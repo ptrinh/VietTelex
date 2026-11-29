@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.15",
   "build": 163,
   "windows": {
-    "version": "1.3.37",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.37/VietTelex-1.3.37-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.37/VietTelex-1.3.37-arm64.msi",
-    "notes": "Chữ viết tắt gõ toàn chữ hoa giữ được Đ, Â, Ê, Ô, Ă, Ơ, Ư: UBDD ra UBĐ, OOB ra ÔB, BCHTUW ra BCHTƯ.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.37/VietTelex-1.3.37-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.37/VietTelex-1.3.37-portable-arm64.zip"
+    "version": "1.3.38",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-arm64.msi",
+    "notes": "Mới: Gõ tắt phụ âm (mặc định tắt) — f/j/w đầu từ ra ph/gi/qu, g/h/k sau nguyên âm ra ng/nh/ch: fog ra phong, tihs nawg ra tính năng.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.32",
