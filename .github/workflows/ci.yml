@@ -105,6 +105,8 @@ jobs:
       # Skipped on the runner (29/11/2026): 9 classes and 2 tests that depend on the
       # machine — key geometry / highlight layout under the runner's Xcode, wall-clock
       # speed limits and timers. They still run locally before an iOS release.
+      # Retries: the remaining wall-clock limits (search speed, latency bounds) fail at
+      # random on a busy shared runner; a real regression fails all three attempts.
       - name: xcodebuild test (simulator)
         run: |
           set -o pipefail
@@ -114,6 +116,7 @@ jobs:
           echo "simulator: $SIM"
           xcodebuild test -project VietTelex-iOS.xcodeproj -scheme VietTelexKeyboardTests \
                      -destination "platform=iOS Simulator,id=$SIM" \
+                     -retry-tests-on-failure -test-iterations 3 \
                      -skip-testing:VietTelexKeyboardTests/SwipeThenDigitTests \
                      -skip-testing:VietTelexKeyboardTests/KeyHitBiasTests \
                      -skip-testing:VietTelexKeyboardTests/SuggestionSlotsTests \
