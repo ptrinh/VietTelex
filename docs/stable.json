@@ -1,7 +1,7 @@
 {
-  "version": "1.9.15",
-  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.15",
-  "build": 163,
+  "version": "1.9.16",
+  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.16",
+  "build": 164,
   "windows": {
     "version": "1.3.38",
     "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-x64.msi",
@@ -76,8 +76,8 @@
     "notes": "Chữ viết tắt gõ toàn chữ hoa giữ được Đ, Â, Ê, Ô, Ă, Ơ, Ư: UBDD ra UBĐ, OOB ra ÔB, BCHTUW ra BCHTƯ."
   },
   "android": {
-    "version": "1.6.28",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.28/VietTelex-android-1.6.28.apk",
+    "version": "1.6.29",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.29/VietTelex-android-1.6.29.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
