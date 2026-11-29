@@ -49,7 +49,11 @@ class PrefSyncTest {
         val app = manifest().getElementsByTagName("application").item(0) as org.w3c.dom.Element
         fun one(tag: String) = app.getElementsByTagName(tag).item(0) as org.w3c.dom.Element
         assertEquals(":settings", attr(one("activity"), "process"))
-        assertEquals(":settings", attr(one("provider"), "process"))
+        // Provider của chính app (thẻ <provider> đầu tiên là dòng gỡ MlKitInitProvider, không có process).
+        val providers = app.getElementsByTagName("provider")
+        val fileProvider = (0 until providers.length).map { providers.item(it) as org.w3c.dom.Element }
+            .first { attr(it, "name") == "androidx.core.content.FileProvider" }
+        assertEquals(":settings", attr(fileProvider, "process"))
         assertNull("bàn phím ở process chính", attr(one("service"), "process"))
         // Activity của app + activity thư viện mở từ app (Billing, Play Core, GMS) đều ở ":settings".
         val acts = app.getElementsByTagName("activity")
