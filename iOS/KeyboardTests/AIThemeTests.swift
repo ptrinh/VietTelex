@@ -404,7 +404,7 @@ final class AIThemeTests: XCTestCase {
         let spec = try XCTUnwrap(KeyboardTheme.ai.spec)
         XCTAssertTrue(KeyboardTheme.ai.isPlus)
         XCTAssertEqual(spec.nameVi, "AI"); XCTAssertEqual(spec.nameEn, "AI"); XCTAssertEqual(L10n.en["AI"], "AI")
-        XCTAssertEqual(spec.effect, "tokens"); XCTAssertEqual(spec.sound, "ai"); XCTAssertEqual(spec.swipe, "neon")
+        XCTAssertEqual(spec.effect, "tokens"); XCTAssertEqual(spec.sound, "ai"); XCTAssertEqual(spec.swipe, "matrix")
         XCTAssertNil(spec.corner)
         for dark in [false, true] {
             let p = KeyboardTheme.ai.palette(systemDark: dark)

@@ -220,7 +220,7 @@ class AIThemeTests {
         val spec = KeyboardTheme.AI.spec!!
         assertTrue(KeyboardTheme.AI.isPlus)
         assertEquals("AI", spec.nameVi); assertEquals("AI", spec.nameEn); assertEquals("AI", L10nTable.EN["AI"])
-        assertEquals("tokens", spec.effect); assertEquals("ai", spec.sound); assertEquals("neon", spec.swipe)
+        assertEquals("tokens", spec.effect); assertEquals("ai", spec.sound); assertEquals("matrix", spec.swipe)
         assertNull(spec.corner)
         for (dk in listOf(false, true)) {
             val p = KeyboardTheme.AI.palette(dk)!!

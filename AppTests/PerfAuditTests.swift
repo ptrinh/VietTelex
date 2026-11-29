@@ -19,10 +19,12 @@ final class PerfAuditTests: XCTestCase {
         XCTAssertEqual(f.liveSpellCheck, s.liveSpellCheck)
         XCTAssertEqual(f.simpleTelex, s.simpleTelex)
         XCTAssertEqual(f.quickTelex, s.quickTelex)
+        XCTAssertEqual(f.consonantShorthand, s.consonantShorthand)
         XCTAssertEqual(f.vniMode, s.vniMode)
         XCTAssertEqual(f.bracketVowels, s.bracketVowels)
         XCTAssertEqual(f.contextualEnglish, s.contextualEnglish)
-        XCTAssertEqual(f.retroactiveEnglish, s.retroactiveEnglish)
+        // Cờ engine đi theo contextualEnglish (RetroApply), không theo công tắc "tự áp dụng".
+        XCTAssertEqual(f.retroactiveEnglish, RetroApply.engineFlag(contextualEnglish: s.contextualEnglish))
         XCTAssertEqual(f.englishByFrequency, s.englishByFrequency)
         XCTAssertEqual(f.teencode, s.teencode)
         XCTAssertEqual(f.autoCircumflex, s.autoCircumflex)
@@ -46,7 +48,7 @@ final class PerfAuditTests: XCTestCase {
         flags.simpleTelex = true; flags.quickTelex = true; flags.vniMode = true
         flags.bracketVowels = true; flags.contextualEnglish = true; flags.teencode = true
         flags.autoRestore = true; flags.retroactiveEnglish = true; flags.englishByFrequency = true
-        flags.autoCircumflex = true
+        flags.autoCircumflex = true; flags.consonantShorthand = true
         var e = TelexEngine()
         e.apply(flags)
         XCTAssertTrue(e.freeMarking); XCTAssertTrue(e.modernTone)
@@ -54,21 +56,21 @@ final class PerfAuditTests: XCTestCase {
         XCTAssertTrue(e.quickTelex); XCTAssertTrue(e.vniMode)
         XCTAssertTrue(e.bracketVowels); XCTAssertTrue(e.contextualEnglish); XCTAssertTrue(e.teencode)
         XCTAssertTrue(e.eagerEnglishRestore); XCTAssertTrue(e.retroactiveEnglish); XCTAssertTrue(e.englishByFrequency)
-        XCTAssertTrue(e.autoCircumflex)
+        XCTAssertTrue(e.autoCircumflex); XCTAssertTrue(e.consonantShorthand)
 
         var allOff = AppState.EngineFlags()
         allOff.freeMarking = false; allOff.modernTone = false; allOff.liveSpellCheck = false
         allOff.simpleTelex = false; allOff.quickTelex = false; allOff.vniMode = false
         allOff.bracketVowels = false; allOff.contextualEnglish = false; allOff.teencode = false
         allOff.autoRestore = false; allOff.retroactiveEnglish = false; allOff.englishByFrequency = false
-        allOff.autoCircumflex = false
+        allOff.autoCircumflex = false; allOff.consonantShorthand = false
         e.apply(allOff)
         XCTAssertFalse(e.freeMarking); XCTAssertFalse(e.modernTone)
         XCTAssertFalse(e.liveSpellCheck); XCTAssertFalse(e.simpleTelex)
         XCTAssertFalse(e.quickTelex); XCTAssertFalse(e.vniMode)
         XCTAssertFalse(e.bracketVowels); XCTAssertFalse(e.contextualEnglish); XCTAssertFalse(e.teencode)
         XCTAssertFalse(e.eagerEnglishRestore); XCTAssertFalse(e.retroactiveEnglish); XCTAssertFalse(e.englishByFrequency)
-        XCTAssertFalse(e.autoCircumflex)
+        XCTAssertFalse(e.autoCircumflex); XCTAssertFalse(e.consonantShorthand)
     }
 
     /// "Tự thêm dấu mũ" (issue #166): công tắc mặc định TẮT ở cả ảnh chụp lẫn engine.

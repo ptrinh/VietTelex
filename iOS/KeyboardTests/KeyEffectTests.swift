@@ -2129,7 +2129,7 @@ final class RainFxTests: XCTestCase {
         let spec = try XCTUnwrap(t.spec)
         XCTAssertEqual(spec.nameVi, "Mưa đêm"); XCTAssertEqual(spec.nameEn, "Rainy Night")
         XCTAssertEqual(L10n.en[t.title], "Rainy Night")
-        XCTAssertEqual(spec.sound, "rain"); XCTAssertEqual(spec.effect, "rain"); XCTAssertEqual(spec.swipe, "simple")
+        XCTAssertEqual(spec.sound, "rain"); XCTAssertEqual(spec.effect, "rain"); XCTAssertEqual(spec.swipe, "firefly")
         XCTAssertNil(spec.dark)
         XCTAssertTrue(ThemeSpecParser.contrastIssues(spec).isEmpty)
         let p = t.palette(systemDark: false)

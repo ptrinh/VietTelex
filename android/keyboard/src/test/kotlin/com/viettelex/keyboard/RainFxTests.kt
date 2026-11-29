@@ -158,7 +158,7 @@ class RainFxTests {
         val spec = t.spec!!
         assertEquals("Mưa đêm", spec.nameVi); assertEquals("Rainy Night", spec.nameEn)
         assertEquals("Rainy Night", L10nTable.EN[t.viTitle])
-        assertEquals("rain", spec.sound); assertEquals("rain", spec.effect); assertEquals("simple", spec.swipe)
+        assertEquals("rain", spec.sound); assertEquals("rain", spec.effect); assertEquals("firefly", spec.swipe)
         assertEquals(null, spec.dark)
         assertTrue(ThemeSpecParser.contrastIssues(spec).isEmpty())
         val p = t.palette(false)!!
