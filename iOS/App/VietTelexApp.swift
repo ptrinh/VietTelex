@@ -987,6 +987,8 @@ struct TypingAdvancedPage: View {
     private var simpleTelex = true
     @AppStorage("quickTelex", store: UserDefaults(suiteName: AppFlavor.appGroup))
     private var quickTelex = false
+    @AppStorage("consonantShorthand", store: UserDefaults(suiteName: AppFlavor.appGroup))
+    private var consonantShorthand = false
     @AppStorage("modernTone", store: UserDefaults(suiteName: AppFlavor.appGroup))
     private var modernTone = false
     @AppStorage("teencode", store: UserDefaults(suiteName: AppFlavor.appGroup))
@@ -1008,6 +1010,9 @@ struct TypingAdvancedPage: View {
                         settingToggle(L(SettingLabel.freeMarking), L(SettingCaption.freeMarking), isOn: $freeMarking)
                     case .quickTelex:
                         settingToggle(L(SettingLabel.quickTelex), L(SettingCaption.quickTelex), isOn: $quickTelex)
+                    case .consonantShorthand:
+                        settingToggle(L(SettingLabel.consonantShorthand), L(SettingCaption.consonantShorthand),
+                                      isOn: $consonantShorthand)
                     case .modernTone:
                         settingToggle(L(SettingLabel.modernTone), L(SettingCaption.modernTone), isOn: $modernTone)
                     case .teencode:

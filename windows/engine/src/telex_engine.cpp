@@ -258,7 +258,7 @@ void TelexEngine::feedAscii(uint8_t ascii, Action& out) {
         rebuildFrozenAware();
     } else if (pProcessed_ != rawCount_ - 1 || pFreeMarking_ != freeMarking ||
                pSimpleTelex_ != simpleTelex || pQuickTelex_ != quickTelex || pVniMode_ != vniMode ||
-               pBracketVowels_ != bracketVowels) {
+               pConsonantShorthand_ != consonantShorthand || pBracketVowels_ != bracketVowels) {
         rebuildFrozenAware();
     } else {
         parseStep(rawCount_ - 1);
@@ -305,6 +305,13 @@ void TelexEngine::feedAscii(uint8_t ascii, Action& out) {
             tonesFolded_ = true;
             newCount = render();
             takeSnapshots();
+        } else if (pShorthandUsed_) {
+            // Consonant shorthand in a word that cannot be Vietnamese: show the keys as
+            // typed ("phr" -> "fr", "liche" -> "like"). parseStep stops expanding once the
+            // word is frozen, so a plain rebuild does it. (Swift re-takes no snapshots here.)
+            rebuildParseState();
+            tonesFolded_ = false;
+            newCount = render();
         }
     }
 
@@ -524,6 +531,10 @@ bool TelexEngine::shouldRestoreRawBase() const {
     if (initialsSplitAt_ >= 0) return false;   // "PhươngTH" (issue #138) — see Swift
     if (isListedCapsAcronym()) return true;     // "ASAP", "WWDC" — see Swift
     if (markCancelled_) {
+        // Consonant shorthand undone by a double letter in the MIDDLE of the word
+        // ("bagger", "egging"): a doubled English letter, not the escape — that is the
+        // word's last key ("bagg" -> bag).
+        if (pShorthandCodaCancelAt_ >= 0 && pShorthandCodaCancelAt_ < rawCount_ - 1) return true;
         if (composedIsValidSyllable()) return false;
         if (toneCancelSpan_ > 1) return !composedIsRecognizedEnglish() || rawIsEnglishContextWord();
         if (toneCancelAt_ >= 0 && toneCancelAt_ < rawCount_ - 1 && rawIsEnglishCollision()) return true;
@@ -542,6 +553,14 @@ bool TelexEngine::shouldRestoreRawBase() const {
     // Tự thêm dấu mũ turned an INVALID syllable (always restored before) into a valid one;
     // keys with an English reading ("diets", "hues") still restore — see Swift.
     if (inferredCircumflex_ && rawHasEnglishReading()) return true;
+    // Consonant shorthand turns English words into valid syllables the collision table has
+    // never seen ("for" -> phỏ, "first" -> phít): a known English word goes back to its keys
+    // unless the syllable is a common one ("was" -> quá). A syllable with no mark at all
+    // stays ("we" -> que, "ah" -> anh); an English run still restores it below.
+    if (pShorthandUsed_) {
+        if (rawCount_ == 1) return true;   // a lone f / j / w
+        if (composedHasDiacritic() && !lettersAreCommonSyllable(pCount_) && rawHasEnglishReading()) return true;
+    }
     // Đuôi -k (ták/ák/rík) không thắng bảng collision (issue #127) — song sinh Swift.
     if (rawIsEnglishCollision() && !(collisionPrefersVietnamese && composedIsValidSyllable() && !composedEndsWithK())) return true;
     // Vietnamese typo ("lanwm" -> "lănm") keeps the screen — Swift isVietnameseTypoKeep.
@@ -1984,6 +2003,10 @@ void TelexEngine::rebuildParseState() {
     pFreeMarking_ = freeMarking;
     pSimpleTelex_ = simpleTelex;
     pQuickTelex_ = quickTelex;
+    pConsonantShorthand_ = consonantShorthand;
+    pShorthandAt_ = -1;
+    pShorthandUsed_ = false;
+    pShorthandCodaCancelAt_ = -1;
     pVniMode_ = vniMode;
     pBracketVowels_ = bracketVowels;
     pLiveSpellCheck_ = liveSpellCheck;
@@ -2015,6 +2038,10 @@ void TelexEngine::parseStep(int at) {
             return;
         }
     }
+
+    // Consonant shorthand (opt-in), before every other letter rule: its keys are f/j/w
+    // (tone and horn keys in Telex) and g/h/k.
+    if (consonantShorthand && shorthandStep(at, lower, upper)) return;
 
     if (pVniMode_) { parseStepVNI(at, key, lower, upper); return; }
 
@@ -2223,6 +2250,91 @@ void TelexEngine::parseStep(int at) {
 
     appendLetter(lower, Mark::None, upper);
     rawLetter_[at] = pCount_ - 1;
+}
+
+// consonantShorthand for raw key `at` (Swift shorthandStep). True when the key was consumed.
+// Off in a frozen word, so a rebuild after the freeze shows the keys as typed — except the
+// kept-tone freeze (PR #133), which keeps the word before the freeze exactly as it was shown.
+bool TelexEngine::shorthandStep(int at, uint8_t lower, bool upper) {
+    // The same key again right after its expansion: undo, type the letter itself, and the
+    // rest of the word is literal (the usual doubler escape).
+    if (pShorthandAt_ >= 0 && pShorthandAt_ == at - 1 && pCount_ >= 2 && lowercased(raw_[at - 1]) == lower) {
+        pCount_ -= 2;
+        appendLetter(lower, Mark::None, isUpperAscii(raw_[at - 1]));
+        rawLetter_[at - 1] = pCount_ - 1;
+        rawLetter_[at] = pCount_ - 1;
+        if (at > 1) pShorthandCodaCancelAt_ = at;
+        pShorthandAt_ = -1;
+        pShorthandUsed_ = false;
+        pCancelled_ = true;
+        return true;
+    }
+    // Frozen word: no expansion — unless the very next key is the same letter and undoes
+    // it, so the escape ("ff" -> f, "bagg" -> bag) survives the rebuild that follows the
+    // freeze it causes.
+    if (disabledAtCount_ != kNotDisabled && !freezeKeepsTone_) {
+        if (!(at + 1 < rawCount_ && at + 1 < disabledAtCount_ && lowercased(raw_[at + 1]) == lower)) return false;
+    }
+    if (at == 1 && pShorthandAt_ == 0 && pCount_ == 2) {
+        // "FO…" typed in capitals: the onset's second letter follows the next key.
+        if (upper) letters_[1].upper = true;
+        // j already types "gi", w "qu": the i / u right after it is that same letter
+        // ("jif" -> gì, "wuyeen" -> quyên).
+        if (lower == letters_[1].base && (lower == 'i' || lower == 'u')) {
+            rawLetter_[at] = 1;
+            return true;
+        }
+    }
+    if (at == 0) {
+        uint8_t a, b;
+        switch (lower) {
+        case 'f': a = 'p'; b = 'h'; break;
+        case 'j': a = 'g'; b = 'i'; break;
+        case 'w': a = 'q'; b = 'u'; break;
+        default: return false;
+        }
+        appendLetter(a, Mark::None, upper);
+        appendLetter(b, Mark::None, false);
+        rawLetter_[at] = pCount_ - 1;
+        pShorthandAt_ = at;
+        pShorthandUsed_ = true;
+        return true;
+    }
+    if (pCount_ < 1 || pCount_ + 2 > kCapacity) return false;
+    // The vowel must already be the one the rime needs — the prefix check below is lenient
+    // about marks still to come ("enh" may become "ênh").
+    const Letter v = letters_[pCount_ - 1];
+    uint8_t a, b;
+    if (lower == 'g') {
+        // -ng: not after i, y, ê, ơ.
+        if (v.base == 'a' || v.base == 'u' || (v.base == 'e' && v.mark == Mark::None) ||
+            (v.base == 'o' && (v.mark == Mark::None || v.mark == Mark::Circumflex))) {
+        } else if (v.base == 'e' && v.mark == Mark::Circumflex) {
+            // iêng / yêng only.
+            if (!(pCount_ >= 2 && (letters_[pCount_ - 2].base == 'i' || letters_[pCount_ - 2].base == 'y'))) return false;
+        } else if (v.base == 'o' && v.mark == Mark::Horn) {
+            // ương only (the u may get its horn from render).
+            if (!(pCount_ >= 2 && letters_[pCount_ - 2].base == 'u')) return false;
+        } else {
+            return false;
+        }
+        a = 'n'; b = 'g';
+    } else if (lower == 'h' || lower == 'k') {
+        // -nh / -ch: after a, ê, i, y.
+        if (!((v.base == 'a' && v.mark == Mark::None) || (v.base == 'e' && v.mark == Mark::Circumflex) ||
+              v.base == 'i' || v.base == 'y'))
+            return false;
+        a = lower == 'h' ? 'n' : 'c'; b = 'h';
+    } else {
+        return false;
+    }
+    appendLetter(a, Mark::None, upper);
+    appendLetter(b, Mark::None, upper);
+    if (!prefixIsValid(pCount_)) { pCount_ -= 2; return false; }
+    rawLetter_[at] = pCount_ - 1;
+    pShorthandAt_ = at;
+    pShorthandUsed_ = true;
+    return true;
 }
 
 void TelexEngine::parseStepVNI(int at, uint8_t key, uint8_t lower, bool upper) {

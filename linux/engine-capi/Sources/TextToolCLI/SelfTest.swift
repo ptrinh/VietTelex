@@ -92,6 +92,7 @@ func caretSelfTest(fixtures: String) -> Int {
     check(T.EngineFlags(bits: "0000010000").vniMode, "flags vni")
     check(T.EngineFlags(bits: "00000000001").autoCircumflex, "flags autoCircumflex")
     eq(T.EngineFlags(bits: "10100001100"), T.EngineFlags(), "flags mặc định (11 chữ số)")
+    check(T.EngineFlags(bits: "000000000001").consonantShorthand, "flags consonantShorthand")
 
     typealias C = T.Cand
     let p = T.Params(minLen: 3, minFreq: 150, margin: 80, edits: [.sub, .swap], rivals: [.del, .ins])

@@ -329,6 +329,8 @@ class SettingsWindow(Adw.PreferencesWindow):
                                    _("Gõ tắt phụ âm nhanh (cc→ch, gg→gi…)"),
                                    _("Gõ đúp phụ âm đầu: kk → kh, nn → ng, pp → ph, tt → th…")),
                        ("typing", "quick_telex"))
+        self.switch(adv, "typing", "consonant_shorthand", _("Gõ tắt phụ âm (f→ph, g→ng…)"),
+                    _("Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch."))
         self.switch(adv, "typing", "modern_tone", _("Bỏ dấu kiểu mới (oà, uý)"),
                     _("hoà, thuý, khoẻ thay vì hòa, thủy, khỏe."))
         self.switch(adv, "typing", "teencode", _("Chính tả teencode"),

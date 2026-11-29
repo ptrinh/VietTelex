@@ -81,6 +81,9 @@ EN = {
         "Type vietj for việt when the plain vowel isn’t a valid syllable.",
     "Gõ đúp phụ âm đầu: kk → kh, nn → ng, pp → ph, tt → th…":
         "Double the first consonant: kk → kh, nn → ng, pp → ph, tt → th…",
+    "Gõ tắt phụ âm (f→ph, g→ng…)": "Consonant shorthand (f→ph, g→ng…)",
+    "Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch.":
+        "Word start: f → ph, j → gi, w → qu. After a vowel: g → ng, h → nh, k → ch.",
     "Bỏ dấu tự do": "Free tone placement",
     "Đặt dấu ở đâu trong từ cũng được (ama → âm). Tắt: chặt hơn, hợp gõ tiếng Anh/code.":
         "Put the tone anywhere in the word (ama → âm). Off: stricter, better for English/code.",

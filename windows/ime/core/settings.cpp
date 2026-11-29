@@ -44,6 +44,7 @@ const BoolKey kBoolKeys[] = {
     {"switchSound", &Settings::switchSound},
     // ---- extension word (bit 32 on): see serialize() ----
     {"autoCircumflex", &Settings::autoCircumflex},
+    {"consonantShorthand", &Settings::consonantShorthand},
 };
 constexpr size_t kBoolCount = sizeof(kBoolKeys) / sizeof(kBoolKeys[0]);
 constexpr uint32_t kMagic = 0x53585456;  // "VTXS"
@@ -96,6 +97,7 @@ uint32_t Settings::engineFlags() const {
     if (simpleTelex) f |= VTX_SIMPLE_TELEX;
     if (teencode) f |= VTX_TEENCODE;
     if (quickTelex) f |= VTX_QUICK_TELEX;
+    if (consonantShorthand) f |= VTX_CONSONANT_SHORTHAND;
     if (bracketVowels) f |= VTX_BRACKET_VOWELS;
     if (autoCircumflex) f |= VTX_AUTO_CIRCUMFLEX;
     if (vniMode) f |= VTX_VNI;

@@ -893,6 +893,7 @@ extension AppSupportTests {
             ({ s.liveSpellCheck }, { s.liveSpellCheck = $0 }),
             ({ s.simpleTelex }, { s.simpleTelex = $0 }),
             ({ s.quickTelex }, { s.quickTelex = $0 }),
+            ({ s.consonantShorthand }, { s.consonantShorthand = $0 }),
             ({ s.vniMode }, { s.vniMode = $0 }),
             ({ s.contextualEnglish }, { s.contextualEnglish = $0 }),
             ({ s.retroactiveEnglish }, { s.retroactiveEnglish = $0 }),

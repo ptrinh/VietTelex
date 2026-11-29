@@ -353,6 +353,8 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Restore English words, context, colliding words, fixing earlier words…" = "Khôi phục từ tiếng Anh, ngữ cảnh, khi trùng từ, sửa từ phía trước…";
 "Keep VietTelex when macOS switches, macOS shortcut…" = "Giữ VietTelex khi macOS tự đổi bộ gõ, phím tắt của macOS…";
 "Quick consonants (cc→ch, gg→gi…)" = "Gõ tắt phụ âm nhanh (cc→ch, gg→gi…)";
+"Consonant shorthand (f→ph, g→ng…)" = "Gõ tắt phụ âm (f→ph, g→ng…)";
+"Word start: f → ph, j → gi, w → qu. After a vowel: g → ng, h → nh, k → ch." = "Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch.";
 "Fix tones of typed words" = "Sửa dấu từ đã gõ";
 "Auto-restore English words" = "Tự khôi phục từ tiếng Anh";
 "Switching Vietnamese/English" = "Chuyển Việt/Anh";

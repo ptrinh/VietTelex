@@ -113,6 +113,7 @@ object SyncMerge {
                 SettingKind.BuddyName -> out[k] = BuddyName.clean(s)
                 SettingKind.StyleMap -> KeyStyleStore.normalize(s)?.let { out[k] = it }
                 SettingKind.ThemeMap -> CustomThemeStore.normalize(s)?.let { out[k] = it }
+                is SettingKind.StringList -> kind.normalize(s)?.let { out[k] = it }
             }
         }
         return out

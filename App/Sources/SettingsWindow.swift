@@ -156,6 +156,7 @@ final class SettingsModel: ObservableObject {
     @Published var teencode: Bool { didSet { AppState.shared.teencode = teencode } }
     @Published var autoCircumflex: Bool { didSet { AppState.shared.autoCircumflex = autoCircumflex } }
     @Published var quickTelex: Bool { didSet { AppState.shared.quickTelex = quickTelex } }
+    @Published var consonantShorthand: Bool { didSet { AppState.shared.consonantShorthand = consonantShorthand } }
     @Published var vniMode: Bool { didSet { AppState.shared.vniMode = vniMode } }
     @Published var contextualEnglish: Bool { didSet { AppState.shared.contextualEnglish = contextualEnglish } }
     @Published var retroactiveEnglish: Bool { didSet { AppState.shared.retroactiveEnglish = retroactiveEnglish } }
@@ -269,6 +270,7 @@ final class SettingsModel: ObservableObject {
         teencode = AppState.shared.teencode
         autoCircumflex = AppState.shared.autoCircumflex
         quickTelex = AppState.shared.quickTelex
+        consonantShorthand = AppState.shared.consonantShorthand
         vniMode = AppState.shared.vniMode
         contextualEnglish = AppState.shared.contextualEnglish
         retroactiveEnglish = AppState.shared.retroactiveEnglish
@@ -899,6 +901,7 @@ struct TypingTab: View {
         static let simpleTelex = "A lone w stays w (type uw for ư)."
         static let freeMarking = "Put the tone anywhere in the word (ama → âm). Off: stricter, better for English/code."
         static let quickTelex = "Double the first consonant: kk → kh, nn → ng, pp → ph, tt → th…"
+        static let consonantShorthand = "Word start: f → ph, j → gi, w → qu. After a vowel: g → ng, h → nh, k → ch."
         static let modern = "hoà, thuý, khoẻ instead of hòa, thủy, khỏe."
         static let teencode = "Accept chat spellings: wá, zui zẻ, kó. Off: was, zoo stay as typed."
         static let autoCircumflex = "Type vietj for việt when the plain vowel isn’t a valid syllable."
@@ -918,7 +921,7 @@ struct TypingTab: View {
         static let liveSpell = "Stop adding tones once a word can’t be Vietnamese (google, github)."
         /// Thay cả nhóm "Gõ lẫn tiếng Anh" khi chọn VNI (spec §1) — cùng chữ iOS/Android.
         static let vniMixedNote = "VNI leaves English words as typed, so there is nothing to set here."
-        static let all = [vni, simpleTelex, freeMarking, quickTelex, modern, teencode, autoCircumflex, bracket, reEdit, layout,
+        static let all = [vni, simpleTelex, freeMarking, quickTelex, consonantShorthand, modern, teencode, autoCircumflex, bracket, reEdit, layout,
                           autoRestore, collisionVi, collisionEn, context, retro, frequency, hotkey, sticky,
                           osShortcut, liveSpell, vniMixedNote]
     }
@@ -973,6 +976,9 @@ struct TypingTab: View {
             toggleRow("Free tone placement", isOn: $model.freeMarking, caption: C.freeMarking)
         case .quickTelex:
             toggleRow("Quick consonants (cc→ch, gg→gi…)", isOn: $model.quickTelex, caption: C.quickTelex)
+        case .consonantShorthand:
+            toggleRow("Consonant shorthand (f→ph, g→ng…)", isOn: $model.consonantShorthand,
+                      caption: C.consonantShorthand)
         case .modern:
             toggleRow("Modern tone placement (oà, uý)", isOn: $model.modernOrthography, caption: C.modern)
         case .teencode:

@@ -153,6 +153,7 @@ Settings parseConfig(const std::string &toml) {
             else if (key == "free_marking") setBool(s.freeMarking, v);
             else if (key == "modern_tone") setBool(s.modernTone, v);
             else if (key == "quick_telex") setBool(s.quickTelex, v);
+            else if (key == "consonant_shorthand") setBool(s.consonantShorthand, v);
             else if (key == "spell_check") setBool(s.spellCheck, v);
             else if (key == "auto_restore") setBool(s.autoRestore, v);
             else if (key == "teencode") setBool(s.teencode, v);
@@ -229,6 +230,7 @@ std::string serializeConfig(const Settings &s) {
       << "free_marking = " << b(s.freeMarking) << "\n"
       << "modern_tone = " << b(s.modernTone) << "\n"
       << "quick_telex = " << b(s.quickTelex) << "\n"
+      << "consonant_shorthand = " << b(s.consonantShorthand) << "\n"
       << "spell_check = " << b(s.spellCheck) << "\n"
       << "auto_restore = " << b(s.autoRestore) << "\n"
       << "teencode = " << b(s.teencode) << "\n"

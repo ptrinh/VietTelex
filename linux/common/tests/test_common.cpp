@@ -3696,6 +3696,22 @@ void testFrequencySettingsGate() {
                  run("his huwngr ", mode, frequencySettings(false, false, false)));
 }
 
+// MARK: - Gõ tắt phụ âm (consonant_shorthand, engine consonantShorthand, issue #183)
+
+void testConsonantShorthandSetting() {
+    Settings d;
+    CHECK(!d.consonantShorthand);  // default OFF
+    Settings p = parseConfig("[typing]\nconsonant_shorthand = true\n");
+    CHECK(p.consonantShorthand);
+    CHECK(parseConfig(serializeConfig(p)).consonantShorthand);
+    CHECK(!parseConfig(serializeConfig(d)).consonantShorthand);
+    for (auto mode : {DisplayMode::Preedit, DisplayMode::Surrounding})
+        CHECK(run("fog ", mode, d) != "phong ");   // off: keys as typed
+    bothModes("fog ", "phong ", p);
+    bothModes("nawg tihs ", "năng tính ", p);
+    bothModes("from ", "from ", p);
+}
+
 // MARK: - Tự thêm dấu mũ (auto_circumflex, engine autoCircumflex, issue #166)
 
 void testAutoCircumflexSetting() {
@@ -3816,6 +3832,7 @@ int main() {
     testRetroOfferNeedsVerifiedText();
     testRetroOfferWinsOverOtherSuggestions();
     testAutoCircumflexSetting();
+    testConsonantShorthandSetting();
     testFrequencySettingsGate();
     testFrequencyFlipBack();
     testFrequencyFlipBackBeforeEnter();

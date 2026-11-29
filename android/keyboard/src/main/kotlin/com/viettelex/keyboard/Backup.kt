@@ -30,6 +30,10 @@ sealed class SettingKind {
     object StyleMap : SettingKind()
     /** Chuỗi JSON kho theme tự tạo ([CustomThemeStore]) — chuẩn hoá (kiểm chặt) khi đọc/ghi, mặc định "{}". */
     object ThemeMap : SettingKind()
+    /** Chuỗi JSON mảng chuỗi ngắn ([StringListPref]) — chuẩn hoá khi đọc/ghi, mặc định "[]". */
+    data class StringList(val maxItems: Int, val maxLength: Int) : SettingKind() {
+        fun normalize(raw: Any?): String? = (raw as? String)?.let { StringListPref.normalize(it, maxItems, maxLength) }
+    }
 }
 
 object BackupSettings {
@@ -38,6 +42,7 @@ object BackupSettings {
         Spec(Keys.SIMPLE_TELEX, SettingKind.Bool(true)),
         Spec(Keys.FREE_MARKING, SettingKind.Bool(true)),
         Spec(Keys.QUICK_TELEX, SettingKind.Bool(false)),
+        Spec(Keys.CONSONANT_SHORTHAND, SettingKind.Bool(false)),
         Spec(Keys.MODERN_TONE, SettingKind.Bool(false)),
         Spec(Keys.CONTEXTUAL_ENGLISH, SettingKind.Bool(true)),
         Spec(Keys.RETRO_ENGLISH_AUTO, SettingKind.Bool(false)),
@@ -153,6 +158,10 @@ object BackupSettings {
         Spec(Keys.UI_LANGUAGE, SettingKind.Choice(L10n.DEFAULT, L10n.supported)),
         // Ngôn ngữ đích của Dịch trên máy (gói model KHÔNG đi theo — máy mới tải lại trong app).
         Spec(Keys.TRANSLATE_TARGET, SettingKind.Choice(TranslateLangs.DEFAULT_TARGET, TranslateLangs.TARGETS)),
+        // Dịch trên máy: các ngôn ngữ chọn nhanh (mảng mã ngôn ngữ) — cùng khoá + luật iOS.
+        Spec(Keys.TRANSLATE_EXTRA_TARGETS, SettingKind.StringList(TranslateLangs.MAX_EXTRAS, TranslateLangs.CODE_MAX_LENGTH)),
+        // Ký tự của tôi trong bảng emoji — cùng khoá + luật iOS.
+        Spec(Keys.CUSTOM_SYMBOLS, SettingKind.StringList(CustomSymbols.MAX_ITEMS, CustomSymbols.MAX_LENGTH)),
     )
     /**
      * Chỉ để NHẬN (file sao lưu từ bản cũ ≤ Android 1.5.12 / iOS 1.2.17): bộ "Tuỳ chỉnh nâng cao" CHUNG cũ —
@@ -277,6 +286,7 @@ object BackupCodec {
                     SettingKind.BuddyName -> (raw as? String)?.let { out[k] = com.viettelex.keyboard.BuddyName.clean(it) }
                     SettingKind.StyleMap -> (raw as? String)?.let(KeyStyleStore::normalize)?.let { out[k] = it }
                     SettingKind.ThemeMap -> (raw as? String)?.let(CustomThemeStore::normalize)?.let { out[k] = it }
+                    is SettingKind.StringList -> kind.normalize(raw)?.let { out[k] = it }
                 }
             }
             out
@@ -378,6 +388,7 @@ object BackupPrefs {
             SettingKind.BuddyName -> out[spec.key] = com.viettelex.keyboard.BuddyName.clean((read(spec.key) as? String) ?: "")
             SettingKind.StyleMap -> out[spec.key] = (read(spec.key) as? String)?.let(KeyStyleStore::normalize) ?: KeyStyleStore.EMPTY
             SettingKind.ThemeMap -> out[spec.key] = (read(spec.key) as? String)?.let(CustomThemeStore::normalize) ?: "{}"
+            is SettingKind.StringList -> out[spec.key] = k.normalize(read(spec.key)) ?: "[]"
         }
         return out
     }

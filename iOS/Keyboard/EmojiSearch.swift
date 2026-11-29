@@ -268,6 +268,7 @@ struct EmojiSearchSession {
         e.freeMarking = s.freeMarking
         e.simpleTelex = s.simpleTelex
         e.quickTelex = s.quickTelex
+        e.consonantShorthand = s.consonantShorthand
         e.modernTone = s.modernTone
         e.liveSpellCheck = s.liveSpellCheck
         e.eagerEnglishRestore = s.autoRestore

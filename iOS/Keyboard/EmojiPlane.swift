@@ -493,11 +493,17 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
 
     // MARK: kaomoji
 
+    /// Nhóm của tab ký tự đặc biệt: "Của tôi" (CustomSymbols) đứng đầu khi có mục, rồi các nhóm sẵn.
+    static func kaomojiGroups(custom: [String]) -> [(name: String, items: [String])] {
+        (custom.isEmpty ? [] : [(L("Của tôi"), custom)]) + EmojiData.kaomoji
+    }
+
     private func showKaomoji() {
         KeyboardView.clickModifier()
         dismissTonePopup()
         if kaomojiView == nil {
-            let v = KaomojiView(groups: EmojiData.kaomoji, dark: dark)
+            let v = KaomojiView(groups: Self.kaomojiGroups(custom: CustomSymbols.load(UserDefaultsProvider.shared)),
+                                dark: dark)
             v.onPick = { [weak self] s in
                 KeyboardView.clickLetter()
                 self?.onKaomoji?(s)

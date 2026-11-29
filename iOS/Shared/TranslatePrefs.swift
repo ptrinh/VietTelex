@@ -43,6 +43,32 @@ enum TranslatePrefs {
 
     static func setTarget(_ v: String, _ d: UserDefaults?) { d?.set(normalized(v), forKey: targetKey) }
 
+    // MARK: ngôn ngữ chọn nhanh — mỗi ngôn ngữ thêm một chip "Dịch ↔ …" trong Công cụ
+
+    /// Chuỗi JSON mảng mã ngôn ngữ (StringListPref). Có trong sao lưu.
+    static let extraKey = "translateExtraTargets"
+    static let maxExtras = 3
+
+    /// Các ngôn ngữ chọn nhanh NGOÀI ngôn ngữ chính: bỏ tiếng Việt, bỏ ngôn ngữ trùng gốc với
+    /// ngôn ngữ chính hoặc với nhau (chip trùng nhãn vô nghĩa), tối đa `maxExtras`.
+    static func extraTargets(_ d: UserDefaults?) -> [String] {
+        extras(StringListPref.decode(d?.string(forKey: extraKey), maxItems: 16, maxLength: 12), main: target(d))
+    }
+    static func extras(_ ids: [String], main: String) -> [String] {
+        var seen: Set<String> = [main]
+        var out: [String] = []
+        for id in ids where base(id) != vietnamese && seen.insert(id).inserted {
+            out.append(id)
+            if out.count == maxExtras { break }
+        }
+        return out
+    }
+    static func setExtraTargets(_ ids: [String], _ d: UserDefaults?) {
+        d?.set(StringListPref.encode(extras(ids, main: target(d)), maxItems: maxExtras, maxLength: 12), forKey: extraKey)
+    }
+    /// Ngôn ngữ chính rồi tới các ngôn ngữ chọn nhanh — thứ tự chip trên bàn phím.
+    static func allTargets(_ d: UserDefaults?) -> [String] { [target(d)] + extraTargets(d) }
+
     /// Tên ngôn ngữ theo ngôn ngữ giao diện ("Tiếng Nhật" / "Japanese"), viết hoa chữ đầu.
     static func displayName(_ id: String, uiLanguage: String = L10n.lang) -> String {
         let name = Locale(identifier: uiLanguage).localizedString(forIdentifier: id) ?? id

@@ -270,6 +270,7 @@ class EmojiSearchSession(settings: KeyboardSettings = KeyboardSettings()) {
         liveSpellCheck = settings.liveSpellCheck
         eagerEnglishRestore = settings.autoRestore
         quickTelex = settings.quickTelex
+        consonantShorthand = settings.consonantShorthand
         modernTone = settings.modernTone
         teencode = settings.teencode
         autoCircumflex = settings.autoCircumflex

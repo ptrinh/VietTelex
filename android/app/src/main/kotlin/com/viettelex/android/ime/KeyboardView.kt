@@ -121,6 +121,8 @@ class KeyboardView(
         fun onTextTool(tool: TextTool)
         /** Chạm "Dịch" (dịch trên máy, Plus) — lưới công cụ hoặc hàng công cụ bảng sửa. */
         fun onTranslate() {}
+        /** Chạm chip "Dịch ↔ <ngôn ngữ>" (ngôn ngữ chọn nhanh): dịch sang [target] thay vì ngôn ngữ chính. */
+        fun onTranslateTo(target: String) { onTranslate() }
         /** Chạm "Thêm dấu" (AddTones, Plus) — lưới công cụ hoặc hàng công cụ bảng sửa. */
         fun onAddTones() {}
         fun onPlaneChanged(plane: Plane)
@@ -274,6 +276,15 @@ class KeyboardView(
             }
         }
 
+    /**
+     * Ngôn ngữ dịch của thẻ Công cụ (chính rồi chọn nhanh — [com.viettelex.keyboard.TranslateLangs.allTargets]):
+     * nguồn LƯỜI, chỉ gọi khi thẻ Công cụ dựng lại ([syncTemplatesPane]); không đọc gì lúc gõ.
+     */
+    var translateTargets: () -> List<String> = { emptyList() }
+
+    /** "Ký tự của tôi" ([com.viettelex.keyboard.CustomSymbols]): nguồn LƯỜI, chỉ gọi lúc mở tab ký tự đặc biệt. */
+    var customSymbols: () -> List<String> = { emptyList() }
+
     /** Ô ☰ (TemplatesMenu): mẫu câu / chỉ công cụ (Mẫu câu tắt) / ẩn. */
     val leftZone get() = TemplatesMenu.leftZone(templatesEnabled, textToolsEnabled || translateEnabled)
 
@@ -291,7 +302,7 @@ class KeyboardView(
     private fun syncTemplatesPane() {
         if (!templatesPaneStale) return
         templatesPaneStale = false
-        val p = TemplatesMenu.pane(textToolsMode, templatesEnabled, textToolsEnabled, translateEnabled)
+        val p = TemplatesMenu.pane(textToolsMode, templatesEnabled, textToolsEnabled, translateEnabled, translateTargets)
         templatesPane.setItems(if (p.showTemplates) templates() else emptyList())
         templatesPane.setExtras(p.tools, gear = p.gear, segmented = p.segmented, toolsTab = p.tab == TemplatesMenu.Tab.TOOLS)
         templatesPane.setQuick(TemplatesMenu.quick(clipAvailable, voiceAvailable))
@@ -2812,6 +2823,11 @@ class KeyboardView(
                 listener?.onAddTones()
             }
             else -> {
+                TemplatesMenu.translateTarget(id)?.let { code ->
+                    setPlane(Plane.LETTERS)
+                    listener?.onTranslateTo(code)
+                    return
+                }
                 val tool = TextTool.byId(id) ?: return
                 setPlane(Plane.LETTERS)
                 listener?.onTextTool(tool)

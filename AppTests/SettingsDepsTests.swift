@@ -8,7 +8,7 @@ final class SettingsDepsTests: XCTestCase {
     func testVniHidesTelexOnlyStyleRows() {
         XCTAssertEqual(SettingsDeps.styleRows(vniMode: false), SettingsDeps.StyleRow.allCases)
         XCTAssertEqual(SettingsDeps.styleRows(vniMode: true),
-                       [.modern, .teencode, .autoCircumflex, .bracket, .reEdit, .layout])
+                       [.consonantShorthand, .modern, .teencode, .autoCircumflex, .bracket, .reEdit, .layout])
     }
 
     /// Teencode và Phím ngoặc chạy cả ở VNI (trước đây làm mờ nhầm "Chỉ áp dụng cho Telex").

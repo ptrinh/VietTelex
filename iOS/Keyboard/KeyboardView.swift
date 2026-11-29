@@ -1600,7 +1600,20 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
     var onTranslate: (() -> Void)?
+    /// Ngôn ngữ chọn nhanh (TranslatePrefs.extraTargets): mỗi ngôn ngữ một chip "Dịch ↔ …" ngay
+    /// sau chip chính. Rỗng khi chip chính ẩn.
+    var translateExtraChips: [(label: String, lang: String)] = [] {
+        didSet {
+            if oldValue.map(\.lang) != translateExtraChips.map(\.lang), templatesActive { rebuildUncachedPlane() }
+        }
+    }
+    var onTranslateTo: ((String) -> Void)?
     private static let translateID = "\u{E000}translate"
+    /// id chip dịch của một ngôn ngữ chọn nhanh; `translateLang` đọc ngược lại.
+    static func translateID(lang: String) -> String { translateID + ":" + lang }
+    static func translateLang(id: String) -> String? {
+        id.hasPrefix(translateID + ":") ? String(id.dropFirst(translateID.count + 1)) : nil
+    }
     /// Ô "Thêm dấu" (AddTones, Plus .sentenceDiacritics) trong danh sách công cụ.
     static let addTonesID = "\u{E000}addTones"
     var onAddTones: (() -> Void)?
@@ -3458,7 +3471,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let tools = textToolsEnabled && (textToolsMode || toolsOnly)
         let segmented = templatesEnabled && textToolsEnabled
         let extras = tools
-            ? Self.toolItems(addTones: PlusGate.isUnlocked(.sentenceDiacritics), translateLabel: translateChipLabel)
+            ? Self.toolItems(addTones: PlusGate.isUnlocked(.sentenceDiacritics), translateLabel: translateChipLabel,
+                             extraTranslations: translateExtraChips)
             : []
         let chips = TemplateChipsView(items: tools || toolsOnly ? [] : userTemplates, extras: extras,
                                       segments: segmented ? [L("Mẫu câu"), L("Công cụ")] : nil,
@@ -3475,13 +3489,15 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                                       onExtra: { [weak self] id in
             guard let self else { return }
             let tool = TextTool(rawValue: id)
-            guard tool != nil || id == Self.translateID || id == Self.addTonesID else { return }
+            let lang = Self.translateLang(id: id)
+            guard tool != nil || lang != nil || id == Self.translateID || id == Self.addTonesID else { return }
             Self.clickModifier()
             self.plane = .letters
             self.rebuild()
             self.styleBurger()
             if let tool { self.onTextTool?(tool) }
             else if id == Self.addTonesID { self.onAddTones?() }
+            else if let lang { self.onTranslateTo?(lang) }
             else { self.onTranslate?() }
         },
                                       onTap: { [weak self] text in
@@ -3508,10 +3524,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     // MARK: lưới mẫu câu / công cụ — hàm THUẦN (TemplateGridTests), song sinh Android TemplatesMenu
 
     /// Ô công cụ theo thứ tự (cùng Android EditPanel.toolCells): TextTool…, Thêm dấu, Dịch.
-    static func toolItems(addTones: Bool, translateLabel: String?) -> [(display: String, id: String)] {
+    static func toolItems(addTones: Bool, translateLabel: String?,
+                          extraTranslations: [(label: String, lang: String)] = []) -> [(display: String, id: String)] {
         TextTool.allCases.map { ($0.label, $0.rawValue) }
             + (addTones ? [(L("Thêm dấu"), addTonesID)] : [])
             + (translateLabel.map { [($0, translateID)] } ?? [])
+            + (translateLabel == nil ? [] : extraTranslations.map { ($0.label, translateID(lang: $0.lang)) })
     }
 
     /// Số cột lưới mẫu câu theo bề ngang (pt): điện thoại 5, rộng hơn thêm cột, 4…8.

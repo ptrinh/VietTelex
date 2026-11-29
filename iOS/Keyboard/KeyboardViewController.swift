@@ -217,6 +217,7 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.onOpenTemplates = { [weak self] in self?.openTemplatesInApp() }
         keyboard.onTextTool = { [weak self] in self?.applyTextTool($0) }
         keyboard.onTranslate = { [weak self] in self?.applyTranslate() }
+        keyboard.onTranslateTo = { [weak self] lang in self?.applyTranslate(to: lang) }
         keyboard.onAddTones = { [weak self] in self?.applyAddTonesTool() }
         keyboard.onOneHandChange = { side in
             // Bàn phím tự lưu (không Full Access thì không ghi được App Group).
@@ -453,6 +454,10 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.translateChipLabel = TranslateText.isSupportedOS && PlusGate.isUnlocked(.translate)
             ? L("Dịch ↔ %@", TranslatePrefs.displayName(TranslatePrefs.target(UserDefaultsProvider.shared)))
             : nil
+        keyboard.translateExtraChips = keyboard.translateChipLabel == nil ? []
+            : TranslatePrefs.extraTargets(UserDefaultsProvider.shared).map {
+                (L("Dịch ↔ %@", TranslatePrefs.displayName($0)), $0)
+            }
         // App sửa Từ điển cá nhân: chỉ ảnh hưởng model cá nhân (tạo lười / nạp sau khung đầu) ⇒
         // đối chiếu sau khung đầu, TRƯỚC warmUpData (cùng hàng PostFrameWork, theo thứ tự).
         postFrame.schedule { [weak self] in self?.checkExternalDictEdit() }
@@ -3572,7 +3577,8 @@ extension KeyboardViewController {
 extension KeyboardViewController {
     /// Bấm chip "Dịch ↔ …": nguồn như công cụ văn bản; dịch bất đồng bộ (Translation chạy
     /// ngoài tiến trình), xong mới thay chữ — chỉ khi ô còn y như lúc bấm.
-    fileprivate func applyTranslate() {
+    /// `to`: ngôn ngữ của chip chọn nhanh; nil = ngôn ngữ chính.
+    fileprivate func applyTranslate(to override: String? = nil) {
         guard #available(iOS 26.0, *), PlusGate.isUnlocked(.translate) else { return }
         translateTask?.cancel(); translateTask = nil
         bridge.reset()
@@ -3590,7 +3596,7 @@ extension KeyboardViewController {
         // thì nói rõ thay vì lặng lẽ dịch một phần (tester Plus 15/10/2026).
         let partial = TranslateText.coversOnlyPart(isSelection: src.isSelection, source: src.text, before: before,
                                                    after: src.isSelection ? nil : textProxy.documentContextAfterInput)
-        let target = TranslatePrefs.target(UserDefaultsProvider.shared)
+        let target = override.map(TranslatePrefs.normalized) ?? TranslatePrefs.target(UserDefaultsProvider.shared)
         showTranslateNotice(L("Đang dịch…"))
         translateTask = Task { @MainActor [weak self] in
             let core = TranslateText.splitWhitespace(src.text).core

@@ -57,6 +57,7 @@ internal enum class TypingOption(val viTitle: String, val keywords: String, val 
     SimpleTelex("Telex đơn giản", "simple telex w ư nâng cao advanced", Keys.SIMPLE_TELEX, true, true), // l10n-key
     FreeMarking("Bỏ dấu tự do", "free marking đặt dấu thứ tự nâng cao advanced", Keys.FREE_MARKING, true, true), // l10n-key
     QuickTelex("Gõ nhanh (Quick Telex)", "quick telex cc ch gg gi phụ âm nâng cao advanced", Keys.QUICK_TELEX, true, true), // l10n-key
+    ConsonantShorthand("Gõ tắt phụ âm (f→ph, g→ng…)", "consonant shorthand gõ tắt phụ âm f ph j gi w qu g ng h nh k ch nâng cao advanced", Keys.CONSONANT_SHORTHAND, true, false), // l10n-key
     ModernTone("Bỏ dấu kiểu mới (oà, uý)", "modern tone hoà thuý dấu mới cũ nâng cao advanced", Keys.MODERN_TONE, true, false), // l10n-key
     Teencode("Chính tả teencode", "teencode chat wá zui kó nâng cao advanced", Keys.TEENCODE, true, false); // l10n-key
 
@@ -83,7 +84,7 @@ internal enum class TypingOption(val viTitle: String, val keywords: String, val 
 /** Dòng phụ của mục "Nâng cao" trong mục Kiểu gõ — liệt kê những gì bên trong. */
 internal const val TYPING_ADVANCED_SUMMARY = "Telex đơn giản, bỏ dấu tự do, gõ nhanh, bỏ dấu kiểu mới, teencode…" // l10n-key
 /** Như trên khi chọn VNI (ba mục chỉ-Telex đã ẩn). */
-internal const val TYPING_ADVANCED_SUMMARY_VNI = "Bỏ dấu kiểu mới, teencode" // l10n-key
+internal const val TYPING_ADVANCED_SUMMARY_VNI = "Gõ tắt phụ âm, bỏ dấu kiểu mới, teencode" // l10n-key
 
 /** Bọc một dòng để ô tìm kiếm cuộn tới + tô sáng (~1,6 s). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -149,6 +150,7 @@ internal fun TypingAdvancedPage(onBack: () -> Unit) {
                 TypingOption.SimpleTelex -> Prefs.D.simpleTelex to SettingCaption.simpleTelex
                 TypingOption.FreeMarking -> Prefs.D.freeMarking to SettingCaption.freeMarking
                 TypingOption.QuickTelex -> Prefs.D.quickTelex to SettingCaption.quickTelex
+                TypingOption.ConsonantShorthand -> Prefs.D.consonantShorthand to SettingCaption.consonantShorthand
                 TypingOption.ModernTone -> Prefs.D.modernTone to SettingCaption.modernTone
                 TypingOption.Teencode -> Prefs.D.teencode to SettingCaption.teencode
                 TypingOption.InputMethod, TypingOption.AutoCapitalize -> return@forEachIndexed

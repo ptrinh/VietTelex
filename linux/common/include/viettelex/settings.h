@@ -31,6 +31,7 @@ struct Settings {
     bool freeMarking = true;
     bool modernTone = false;
     bool quickTelex = false;
+    bool consonantShorthand = false;   // gõ tắt phụ âm (issue #183)
     bool spellCheck = true;
     bool autoRestore = true;
     bool teencode = false;

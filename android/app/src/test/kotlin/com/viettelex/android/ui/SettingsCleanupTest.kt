@@ -63,7 +63,7 @@ class SettingsCleanupTest {
             assertEquals(FeaturePage.NangCao, hit("debug", "Debug mode — ghi log chạm phím").page)
             // Kiểu gõ: trang "Nâng cao".
             for (o in listOf(TypingOption.SimpleTelex, TypingOption.FreeMarking, TypingOption.QuickTelex,
-                    TypingOption.ModernTone, TypingOption.Teencode)) {
+                    TypingOption.ConsonantShorthand, TypingOption.ModernTone, TypingOption.Teencode)) {
                 val e = FeatureSearchEntry.all.single { it.typing == o }
                 assertNull(e.page)
                 assertEquals(o.name, KieuGoPage.TypingAdvanced, e.kieuGoTarget?.page)
@@ -97,7 +97,8 @@ class SettingsCleanupTest {
     @Test fun typingOptionsKeysAndTelexOnly() {
         val keys = mapOf(TypingOption.InputMethod to "vniMode", TypingOption.AutoCapitalize to "autoCapitalize",
             TypingOption.SimpleTelex to "simpleTelex", TypingOption.FreeMarking to "freeMarking",
-            TypingOption.QuickTelex to "quickTelex", TypingOption.ModernTone to "modernTone",
+            TypingOption.QuickTelex to "quickTelex", TypingOption.ConsonantShorthand to "consonantShorthand",
+            TypingOption.ModernTone to "modernTone",
             TypingOption.Teencode to "teencode")
         for (o in TypingOption.entries) assertEquals(o.name, keys[o], o.prefKey)
         // VNI ⇒ ẨN Telex đơn giản / Bỏ dấu tự do / Gõ nhanh (§6); teencode chạy cả ở VNI ⇒ luôn hiện.
@@ -107,6 +108,7 @@ class SettingsCleanupTest {
             assertEquals(o.name, o in telexOnly, TypingOption.hidden(o, vniMode = true))
         }
         assertFalse(TypingOption.Teencode.hiddenInVni)
+        assertFalse(TypingOption.ConsonantShorthand.hiddenInVni)
         assertEquals("Chỉ áp dụng cho Telex", MixedTypingUI.TELEX_ONLY)
         // Cấp 1 tab Kiểu Gõ chỉ còn Telex/VNI + Tự viết hoa; còn lại ở Nâng cao.
         assertEquals(listOf(TypingOption.InputMethod, TypingOption.AutoCapitalize), TypingOption.entries.filter { !it.advanced })
@@ -169,11 +171,13 @@ class SettingsCleanupTest {
 
     @Test fun typingAdvancedRowsVni() {
         assertEquals(listOf(TypingOption.SimpleTelex, TypingOption.FreeMarking, TypingOption.QuickTelex,
-            TypingOption.ModernTone, TypingOption.Teencode), TypingOption.advancedRows(false))
-        assertEquals(listOf(TypingOption.ModernTone, TypingOption.Teencode), TypingOption.advancedRows(true))
+            TypingOption.ConsonantShorthand, TypingOption.ModernTone, TypingOption.Teencode), TypingOption.advancedRows(false))
+        // Gõ tắt phụ âm chạy cả ở VNI ⇒ vẫn hiện.
+        assertEquals(listOf(TypingOption.ConsonantShorthand, TypingOption.ModernTone, TypingOption.Teencode),
+            TypingOption.advancedRows(true))
         assertEquals(TYPING_ADVANCED_SUMMARY, TypingOption.advancedSummary(false))
         assertEquals(TYPING_ADVANCED_SUMMARY_VNI, TypingOption.advancedSummary(true))
-        assertEquals("Modern tones, teencode", L10nTable.EN[TYPING_ADVANCED_SUMMARY_VNI])
+        assertEquals("Consonant shorthand, modern tones, teencode", L10nTable.EN[TYPING_ADVANCED_SUMMARY_VNI])
         // Tìm tới mục đang ẩn (VNI) ⇒ tô sáng bộ chọn Telex/VNI; mục còn hiện giữ đích.
         for (o in TypingOption.entries) {
             val expected = if (TypingOption.hidden(o, true)) TypingOption.InputMethod.target else o.target

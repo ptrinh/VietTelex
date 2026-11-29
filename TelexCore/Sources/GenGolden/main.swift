@@ -13,7 +13,7 @@
 // flags: letters; A autoRestore, F freeMarking, M modernTone, L liveSpellCheck,
 //   S simpleTelex, t teencode OFF, Q quickTelex, B bracketVowels, V vniMode,
 //   C contextualEnglish, e englishWordRestore OFF, P collisionPrefersVietnamese,
-//   E eagerEnglishRestore; "-" = none.
+//   E eagerEnglishRestore, H consonantShorthand; "-" = none.
 // ops: each char is fed, except  ' ' '.' ',' '_' '/'  boundary (commitBoundary + insert char,
 //   then noteBoundaryCharacter), '=' a DIGIT boundary (same, inserting '1'),
 //   '<' backspace, '^' reopenLastCommit, '#' reset, '!' resetContext,
@@ -60,6 +60,7 @@ func configure(_ e: inout TelexEngine, _ flags: String) -> Bool {
         case "e": e.englishWordRestore = false
         case "P": e.collisionPrefersVietnamese = true
         case "E": e.eagerEnglishRestore = true
+        case "H": e.consonantShorthand = true
         default: break
         }
     }
@@ -81,6 +82,7 @@ func toggle(_ e: inout TelexEngine, _ c: Character, _ auto: inout Bool) {
     case "e": e.englishWordRestore.toggle()
     case "P": e.collisionPrefersVietnamese.toggle()
     case "E": e.eagerEnglishRestore.toggle()
+    case "H": e.consonantShorthand.toggle()
     default: break
     }
 }
@@ -489,6 +491,89 @@ for w in ["tien", "hoc", "nguoi", "viet", "mot", "github", "google"] {
     for cfg in ["", "A", "AL", "AFL", macEager, iosDefault] {
         run(cfg, w + " ^"); run(cfg, w + " ^j "); run(cfg, w + " ^s%"); run(cfg, w + ".^j ")
     }
+}
+
+// Consonant shorthand (issue #183, 28/11/2026): f/j/w word-initial, g/h/k after a vowel.
+// Every syllable re-keyed the short way, the English lists, the escape double, ⌫, reopen,
+// capitals, VNI and a fuzz stream. Own PRNG so the streams above stay byte-identical.
+func shorthandKeys(_ k: String) -> String {
+    var s = k
+    for (long, short) in [("ph", "f"), ("gi", "j"), ("qu", "w")] where s.hasPrefix(long) {
+        s = short + s.dropFirst(2)
+        break
+    }
+    // The tone / mark keys trail the coda in `syllableKeys`; swap the coda itself.
+    for (long, short) in [("ng", "g"), ("nh", "h"), ("ch", "k")] {
+        if let r = s.range(of: long, options: .backwards), r.lowerBound > s.startIndex,
+           "aeiouyw".contains(s[s.index(before: r.lowerBound)]) {
+            s.replaceSubrange(r, with: short)
+            break
+        }
+    }
+    return s
+}
+let shortConfigs = ["AFLH", macEager + "H", iosDefault + "H", "AH", "H", "ALH"]
+for (i, k) in syllableKeys.enumerated() {
+    let sk = shorthandKeys(k)
+    guard sk != k else { continue }
+    run(shortConfigs[i % shortConfigs.count], sk + " ")
+    if i % 5 == 0 {
+        run(macEager + "H", sk + "<" + " ")
+        run("AFLH", sk.prefix(1).uppercased() + sk.dropFirst() + " ")
+        run("ALH", sk.uppercased() + " ")
+    }
+    if i % 11 == 0 { run("AFLH", sk + "<<" + "a "); run("AH", sk + " ^s "); run("AFLH", sk + "%") }
+}
+for (i, k) in syllableKeys.enumerated() where i % 4 == 0 { run(macEager + "H", k + " ") }
+for (i, k) in syllableVNI.enumerated() where i % 3 == 0 {
+    let sk = shorthandKeys(k)
+    if sk != k { run("AVLH", sk + " "); if i % 15 == 0 { run("AVLH", sk + "< ") } }
+}
+for w in uniqWords {
+    run(macEager + "H", w + " ")
+    run(iosDefault + "H", w + " ")
+    run("AH", w + " ")
+    run("ALH", w.uppercased() + " ")
+    run(macEager + "H", w + "<<" + " ")
+    run(macEager + "H", "the " + w + " ")
+}
+for w in ["ff", "ffan", "jj", "jjob", "ww", "wwin", "www", "bagg", "bagger", "egging", "ag", "agg",
+          "f", "j", "w", "F", "J", "W", "FO", "Fo", "FOG", "JAS", "Was", "NAWG", "fowru", "jif",
+          "wuyeen", "wu", "ji", "jii", "wuu", "fa2", "kih1", "ti1h", "FPT", "WTO", "JS", "fog", "from"] {
+    for cfg in ["H", "AH", "ALH", "AFLH", macEager + "H", iosDefault + "H", "AVLH"] {
+        run(cfg, w + " "); run(cfg, w + "%"); run(cfg, w + "<" + " "); run(cfg, w + " ^"); run(cfg, w + "<<<" + "a ")
+    }
+}
+var rngH = XorShift(s: 0x1831_2026_1128_0001)
+let flagLettersH = Array("AFMLStQBVCePEH")
+let heavyH = Array("aaeeoouuwwddsfrxjzinghtcmqyffjjwwgghhkk")
+for n in 0..<24000 {
+    var flags = "H"
+    for f in flagLetters where rngH.chance(f == "A" ? 85 : (f == "L" ? 70 : (f == "V" || f == "B" ? 8 : 30))) { flags.append(f) }
+    if rngH.chance(40) { flags.append("E") }
+    var ops = ""
+    if rngH.chance(35) {
+        let k = rngH.chance(60) ? shorthandKeys(syllableKeys[rngH.int(syllableKeys.count)])
+                                : englishPool[rngH.int(englishPool.count)]
+        ops += String(k.prefix(1 + rngH.int(max(1, k.count))))
+    }
+    let len = n % 50 == 0 ? 20 + rngH.int(15) : 1 + rngH.int(10)
+    for _ in 0..<len {
+        let r = rngH.int(1000)
+        var c: Character
+        if r < 560 { c = heavyH[rngH.int(heavyH.count)] }
+        else if r < 760 { c = light[rngH.int(light.count)] }
+        else if r < 820 { c = Character(String(heavyH[rngH.int(heavyH.count)]).uppercased()) }
+        else if r < 900 { c = "<" }
+        else if r < 940 { c = " " }
+        else if r < 955 { c = "^" }
+        else if r < 962 { c = "%" }
+        else if r < 970 { c = Character(String(rngH.int(10))) }
+        else if r < 985 { ops.append("`"); c = flagLettersH[rngH.int(flagLettersH.count)] }
+        else { c = "." }
+        ops.append(c)
+    }
+    run(flags, ops + " ")
 }
 
 // MARK: - Write (gzip)

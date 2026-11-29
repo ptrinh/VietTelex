@@ -307,6 +307,117 @@ void hatInitialism() {
     }
 }
 
+// ---- Twin of Swift ConsonantShorthandTests (issue #183, 28/11/2026) -------------------
+// f/j/w at word start -> ph/gi/qu, g/h/k right after a vowel -> ng/nh/ch. Default OFF.
+
+void shMacFlags(vtx::TelexEngine& e) {
+    e.freeMarking = true; e.liveSpellCheck = true; e.contextualEnglish = true;
+    e.collisionPrefersVietnamese = true; e.teencode = false; e.eagerEnglishRestore = true;
+    e.consonantShorthand = true;
+}
+void shMacOff(vtx::TelexEngine& e) { shMacFlags(e); e.consonantShorthand = false; }
+void shPlain(vtx::TelexEngine& e) { e.consonantShorthand = true; }
+void shVni(vtx::TelexEngine& e) { shMacFlags(e); e.vniMode = true; }
+
+// Host simulation: '<' is backspace.
+std::string shScreen(const std::string& s, void (*cfg)(vtx::TelexEngine&)) {
+    vtx::TelexEngine e;
+    cfg(e);
+    std::u32string sb;
+    vtx::Action a;
+    bool ok = true;
+    for (char c : s) {
+        if (c == '<') { e.backspace(a); applyScreen(sb, a, 0, true, ok); }
+        else { e.feed(static_cast<char32_t>(c), a); applyScreen(sb, a, static_cast<char32_t>(c), false, ok); }
+    }
+    CHECK(ok);
+    return toUtf8(sb);
+}
+
+struct ShPair { const char* keys; const char* want; };
+
+template <size_t N>
+void shCheck(const ShPair (&pairs)[N], void (*cfg)(vtx::TelexEngine&)) {
+    for (const ShPair& p : pairs) CHECK_EQ(liveAndCommit(p.keys, cfg).second, std::string(p.want));
+}
+
+void consonantShorthand() {
+    const ShPair onset[] = {{"fog", "phong"}, {"fo", "pho"}, {"fowr", "phở"}, {"fuwowg", "phương"},
+        {"jas", "giá"}, {"jf", "gì"}, {"jif", "gì"}, {"jeets", "giết"}, {"jieeg", "giêng"}, {"jag", "giang"},
+        {"was", "quá"}, {"wen", "quen"}, {"wy", "quy"}, {"wuyeen", "quyên"}, {"wyeenf", "quyền"}, {"wag", "quang"}};
+    shCheck(onset, shMacFlags);
+
+    const ShPair coda[] = {{"nawg", "năng"}, {"tihs", "tính"}, {"tish", "tính"}, {"thafh", "thành"},
+        {"cask", "cách"}, {"khoog", "không"}, {"thuowg", "thương"}, {"truowfg", "trường"},
+        {"nghieeg", "nghiêng"}, {"ddag", "đang"}, {"beeh", "bênh"}, {"lih", "linh"}, {"quyh", "quynh"},
+        {"uwg", "ưng"}, {"hoag", "hoang"}, {"ag", "ang"}, {"ah", "anh"}};
+    shCheck(coda, shMacFlags);
+
+    // The reporter's own examples, in both engine configurations.
+    const ShPair issue[] = {{"tihs", "tính"}, {"nawg", "năng"}, {"thafh", "thành"}, {"tw", "tư"},
+        {"thwr", "thử"}, {"cask", "cách"}, {"fog", "phong"}};
+    shCheck(issue, shMacFlags);
+    shCheck(issue, shPlain);
+
+    const ShPair caps[] = {{"Fo", "Pho"}, {"FO", "PHO"}, {"FOG", "PHONG"}, {"Jas", "Giá"}, {"JAS", "GIÁ"},
+        {"Was", "Quá"}, {"NAWG", "NĂNG"}, {"Nawg", "Năng"}};
+    shCheck(caps, shMacFlags);
+
+    // Only where the rime is Vietnamese: the key stays the letter.
+    const ShPair noRime[] = {{"ok", "ok"}, {"ddawsk", "đắk"}, {"big", "big"}, {"oh", "oh"}, {"eh", "eh"},
+        {"owg", "ơg"}, {"hojk", "hojk"}};
+    for (const ShPair& p : noRime) CHECK_EQ(liveAndCommit(p.keys, shMacFlags).first, std::string(p.want));
+    const ShPair spelled[] = {{"phong", "phong"}, {"tinhs", "tính"}, {"cachs", "cách"}, {"giaf", "già"}};
+    shCheck(spelled, shMacFlags);
+
+    // The same key again types the letter; a doubled letter mid-word is English.
+    const ShPair escape[] = {{"ff", "f"}, {"ffan", "fan"}, {"jj", "j"}, {"jjob", "job"}, {"ww", "w"},
+        {"wwin", "win"}, {"bagg", "bag"}, {"bagger", "bagger"}, {"egging", "egging"}};
+    shCheck(escape, shMacFlags);
+
+    // English words frozen by live spell-check show as typed, live and at commit.
+    for (const char* w : {"from", "with", "what", "when", "will", "work", "want", "free", "file", "find",
+                          "job", "join", "like", "make", "take", "high", "yeah", "think", "back"}) {
+        auto r = liveAndCommit(w, shMacFlags);
+        CHECK_EQ(r.first, std::string(w));
+        CHECK_EQ(r.second, std::string(w));
+    }
+    // Valid but uncommon syllable + a known English word: restored at the boundary.
+    const ShPair english[] = {{"for", "for"}, {"just", "just"}, {"first", "first"}, {"week", "week"},
+        {"feel", "feel"}, {"food", "food"}, {"look", "look"}, {"book", "book"}, {"f", "f"}, {"j", "j"}, {"w", "w"}};
+    shCheck(english, shMacFlags);
+    // A common syllable stays Vietnamese.
+    const ShPair common[] = {{"was", "quá"}, {"we", "que"}, {"way", "quay"}, {"fan", "phan"}, {"bag", "bang"}};
+    shCheck(common, shMacFlags);
+
+    // ⌫ removes the whole expansion.
+    CHECK_EQ(shScreen("fog<", shMacFlags), std::string("pho"));
+    CHECK_EQ(shScreen("fog<<", shMacFlags), std::string("ph"));
+    CHECK_EQ(shScreen("fog<<<", shMacFlags), std::string(""));
+    CHECK_EQ(shScreen("fog<<<fa", shMacFlags), std::string("pha"));
+    CHECK_EQ(shScreen("nawg<", shMacFlags), std::string("nă"));
+    CHECK_EQ(shScreen("from<<", shMacFlags), std::string("fr"));
+    CHECK_EQ(shScreen("from<<<", shMacFlags), std::string("ph"));   // "f" alone is "ph" again
+    CHECK_EQ(shScreen("tihs<n", shMacFlags), std::string("tín"));
+
+    const ShPair vni[] = {{"fa2", "phà"}, {"kih1", "kính"}, {"ti1h", "tính"}, {"na8g", "năng"}, {"ja1", "giá"}};
+    shCheck(vni, shVni);
+
+    // Off by default.
+    CHECK(!vtx::TelexEngine().consonantShorthand);
+    const ShPair off[] = {{"fog", "fog"}, {"nawg", "nawg"}, {"jas", "jas"}};
+    shCheck(off, shMacOff);
+    CHECK_EQ(liveAndCommit("tihs", shMacOff).first, std::string("tihs"));
+
+    // C API round-trips the new bit and leaves the others alone.
+    vtx_engine* h = vtx_create();
+    vtx_set_flags(h, VTX_ENGINE_DEFAULT_FLAGS | VTX_CONSONANT_SHORTHAND);
+    CHECK(vtx_get_flags(h) == (VTX_ENGINE_DEFAULT_FLAGS | VTX_CONSONANT_SHORTHAND));
+    vtx_set_flags(h, VTX_ENGINE_DEFAULT_FLAGS);
+    CHECK((vtx_get_flags(h) & VTX_CONSONANT_SHORTHAND) == 0);
+    vtx_destroy(h);
+}
+
 void reopenAfterNoOpRestore() {
     struct C { const char* w; char32_t tone; const char* expected; };
     const C cases[] = {{"hoc", U'j', "học"}, {"tien", U's', "tién"}, {"nguoi", U'f', "nguòi"},
@@ -794,6 +905,7 @@ int runUnit() {
     reachBackVowelCancel();
     allCapsAcronyms();
     hatInitialism();
+    consonantShorthand();
     reopenAfterNoOpRestore();
     seedRoundTrips();
     overflowPassesThrough();

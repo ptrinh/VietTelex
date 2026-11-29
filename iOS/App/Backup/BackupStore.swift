@@ -46,6 +46,10 @@ final class BackupStore: SyncLocal {
                 out[spec.key] = .string((raw as? String).flatMap(KeyStyleStore.normalize) ?? KeyStyleStore.empty)
             case .themeMap:
                 out[spec.key] = .string((raw as? String).flatMap(CustomThemeStore.normalize) ?? "{}")
+            case .stringList(let n, let len):
+                out[spec.key] = .string((raw as? String).flatMap {
+                    StringListPref.normalize($0, maxItems: n, maxLength: len)
+                } ?? "[]")
             }
         }
         return out

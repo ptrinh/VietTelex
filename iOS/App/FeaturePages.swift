@@ -701,6 +701,7 @@ struct PhimPage: View {
                         .pickerStyle(.segmented)
                         .labelsHidden()
                     }
+                    CustomSymbolsRow()
                     if !numberRow {
                         settingToggle(L("Giữ phím hàng trên để ra số"), L(SettingCaption.longPressNumbers), isOn: $longPressNumbers)
                     }

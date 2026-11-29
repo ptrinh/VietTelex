@@ -11,7 +11,7 @@ const mod = await loadModule();
 
 // GenGolden: configure() SETS letters on a fresh engine (engine defaults = teencode + englishWordRestore).
 const LETTER = { F: 'freeMarking', M: 'modernTone', L: 'liveSpellCheck', S: 'simpleTelex', t: 'teencode', Q: 'quickTelex',
-  B: 'bracketVowels', V: 'vni', C: 'contextualEnglish', e: 'englishWordRestore', P: 'collisionPrefersVietnamese', E: 'eagerEnglishRestore' };
+  B: 'bracketVowels', V: 'vni', C: 'contextualEnglish', e: 'englishWordRestore', P: 'collisionPrefersVietnamese', E: 'eagerEnglishRestore', H: 'consonantShorthand' };
 const ENGINE_DEFAULT = Flags.teencode | Flags.englishWordRestore;
 
 function makeEngine(flagsField) {

@@ -10,6 +10,8 @@ data class KeyboardSettings(
     var liveSpellCheck: Boolean = true,
     var autoRestore: Boolean = true,
     var quickTelex: Boolean = false,
+    /** Gõ tắt phụ âm (engine `consonantShorthand`) — mặc định TẮT. */
+    var consonantShorthand: Boolean = false,
     var modernTone: Boolean = false,
     /** Chính tả teencode — mặc định TẮT (issue #94). */
     var teencode: Boolean = false,
@@ -195,6 +197,7 @@ data class KeyboardSettings(
             s.liveSpellCheck = b(Keys.LIVE_SPELL_CHECK, s.liveSpellCheck)
             s.autoRestore = b(Keys.AUTO_RESTORE, s.autoRestore)
             s.quickTelex = b(Keys.QUICK_TELEX, s.quickTelex)
+            s.consonantShorthand = b(Keys.CONSONANT_SHORTHAND, s.consonantShorthand)
             s.modernTone = b(Keys.MODERN_TONE, s.modernTone)
             s.teencode = b(Keys.TEENCODE, s.teencode)
             s.vniMode = b(Keys.VNI_MODE, s.vniMode)

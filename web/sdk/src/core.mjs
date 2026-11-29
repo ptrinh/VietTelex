@@ -30,6 +30,7 @@ export const Flags = Object.freeze({
   englishWordRestore: 1 << 9,
   collisionPrefersVietnamese: 1 << 10,
   eagerEnglishRestore: 1 << 11,   // apps: = autoRestore (flagsFromOptions follows autoRestore unless set)
+  consonantShorthand: 1 << 15,    // f/j/w word-initial → ph/gi/qu, g/h/k after a vowel → ng/nh/ch
 });
 
 /** Defaults of the VietTelex apps (macOS 1.7.12 / iOS / Android). */
@@ -41,6 +42,7 @@ export const DEFAULT_OPTIONS = Object.freeze({
   simpleTelex: false,
   teencode: false,
   quickTelex: false,
+  consonantShorthand: false,
   bracketVowels: false,
   contextualEnglish: true,
   englishWordRestore: true,

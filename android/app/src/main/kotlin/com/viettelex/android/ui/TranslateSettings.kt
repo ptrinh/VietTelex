@@ -39,6 +39,11 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
     val ctx = LocalContext.current
     var targetRaw by rememberStringPref(Keys.TRANSLATE_TARGET, TranslateLangs.DEFAULT_TARGET)
     val target = TranslateLangs.normalizeTarget(targetRaw)
+    var extrasRaw by rememberStringPref(Keys.TRANSLATE_EXTRA_TARGETS, "[]")
+    val extras = TranslateLangs.extraTargets(extrasRaw, target)
+    /** Mọi ngôn ngữ cần gói: ngôn ngữ chính rồi các ngôn ngữ chọn nhanh. */
+    val langs = listOf(target) + extras
+    var pickingExtras by remember { mutableStateOf(false) }
     var wifiOnly by rememberBoolPref(Keys.TRANSLATE_WIFI_ONLY, true)
     var backend by remember { mutableStateOf<MlKitBackend?>(null) }
     var have by remember { mutableStateOf<Set<String>?>(null) }
@@ -70,6 +75,16 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
             style = VTType.footnote, color = c.secondary)
     }
     RowDivider()
+    // Ngôn ngữ chọn nhanh (tối đa 3): mỗi ngôn ngữ thêm một chip "Dịch ↔ …" trong Công cụ — song sinh iOS.
+    VTRow(onClick = { pickingExtras = true }) {
+        Text(tr("Ngôn ngữ chọn nhanh"), style = VTType.body, color = c.label, modifier = Modifier.weight(1f))
+        Text((if (extras.isEmpty()) tr("Chưa chọn") else extras.joinToString { TranslateLangs.displayName(it, ui) }) + " ›",
+            style = VTType.body, color = c.secondary, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
+    }
+    VTRow {
+        Text(tr("Mỗi ngôn ngữ thêm một chip Dịch trong Công cụ trên bàn phím."), style = VTType.footnote, color = c.secondary)
+    }
+    RowDivider()
     SettingToggle(tr("Chỉ tải qua Wi-Fi"), null, wifiOnly) { wifiOnly = it }
     RowDivider()
     if (nanoReady || aiOn) {
@@ -80,12 +95,14 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
     }
 
     val b = backend
-    val ready = have?.containsAll(listOf(TranslateLangs.VI, target)) == true
+    // Mỗi ngôn ngữ (chính + chọn nhanh) cần gói riêng — một dòng tải chung, mỗi gói tải một lần.
+    val ready = have?.containsAll(listOf(TranslateLangs.VI) + langs) == true
+    val names = langs.joinToString { TranslateLangs.displayName(it, ui) }
     val status = when {
         b == null || have == null -> "…"
         busy -> tr("Đang tải gói dịch…")
-        ready -> tr("✓ Đã có gói: Tiếng Việt + %s", TranslateLangs.displayName(target, ui))
-        else -> tr("Tải gói dịch (Tiếng Việt + %s, %s)", TranslateLangs.displayName(target, ui), tr("~30 MB mỗi ngôn ngữ"))
+        ready -> tr("✓ Đã có gói: Tiếng Việt + %s", names)
+        else -> tr("Tải gói dịch (Tiếng Việt + %s, %s)", names, tr("~30 MB mỗi ngôn ngữ"))
     }
     VTRow(onClick = if (b == null || ready || busy || have == null) null else {
         {
@@ -95,7 +112,7 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
             else {
                 busy = true
                 // English kèm theo (ML Kit đi vòng qua English) — đã có thì ML Kit bỏ qua ngay.
-                val missing = linkedSetOf(TranslateLangs.VI, target, "en").filter { it == "en" || have?.contains(it) != true }
+                val missing = (linkedSetOf(TranslateLangs.VI) + langs + "en").filter { it == "en" || have?.contains(it) != true }
                 b.downloadModels(missing, wifiOnly) { code ->
                     busy = false
                     if (code != null) error = TranslateDownloadError.text(code, wifiOnly, ::tr)
@@ -106,8 +123,8 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
     }) {
         Text(status, style = VTType.body, color = if (ready) c.green else c.accent)
     }
-    // Gói đã tải khác (đổi đích nhiều lần) — xoá để lấy lại chỗ. Không xoá tiếng Việt / đích hiện tại.
-    val extra = have.orEmpty().filter { it != TranslateLangs.VI && it != target && it != "en" }
+    // Gói đã tải khác (đổi đích nhiều lần) — xoá để lấy lại chỗ. Không xoá tiếng Việt / các đích đang dùng.
+    val extra = have.orEmpty().filter { it != TranslateLangs.VI && it !in langs && it != "en" }
     if (b != null && extra.isNotEmpty()) {
         RowDivider()
         VTRow(onClick = {
@@ -142,6 +159,34 @@ fun TranslateSettings(leadingDivider: Boolean = true) {
             }
         },
         confirmButton = { TextButton(onClick = { picking = false }) { Text(tr("Đóng"), color = c.accent) } },
+    )
+
+    if (pickingExtras) AlertDialog(
+        onDismissRequest = { pickingExtras = false },
+        title = { Text(tr("Ngôn ngữ chọn nhanh")) },
+        text = {
+            Column {
+                Text(tr("Tối đa %d ngôn ngữ", TranslateLangs.MAX_EXTRAS), style = VTType.footnote, color = c.secondary)
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(TranslateLangs.pickerOrder(ui).filter { it != target }) { code ->
+                        val on = code in extras
+                        val full = !on && extras.size >= TranslateLangs.MAX_EXTRAS
+                        VTRow(onClick = if (full) null else {
+                            {
+                                extrasRaw = TranslateLangs.encodeExtras(if (on) extras - code else extras + code, target)
+                                error = null
+                            }
+                        }) {
+                            Text(TranslateLangs.displayName(code, ui), style = VTType.body,
+                                color = if (full) c.secondary else c.label, modifier = Modifier.weight(1f))
+                            if (on) Text("✓", style = VTType.body, color = c.accent, modifier = Modifier.padding(start = 8.dp))
+                            else if (have?.contains(code) == true) Text("↓", style = VTType.footnote, color = c.secondary)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { pickingExtras = false }) { Text(tr("Đóng"), color = c.accent) } },
     )
 }
 

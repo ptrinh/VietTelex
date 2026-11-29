@@ -151,12 +151,14 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Mẫu câu", "template câu soạn sẵn", FeaturePage.GoTat), // l10n-key
             FeatureSearchEntry("Công cụ văn bản", "text tools hoa thường bỏ dấu dịch translate plus", FeaturePage.GoTat), // l10n-key
             FeatureSearchEntry("Dịch trên máy", "translate dịch ngôn ngữ language ml kit plus", FeaturePage.GoTat), // l10n-key
+            FeatureSearchEntry("Ngôn ngữ chọn nhanh", "translate dịch nhiều ngôn ngữ quick languages chip công cụ tools plus", FeaturePage.GoTat), // l10n-key
             FeatureSearchEntry("Hàng phím số", "number row số", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Hàng số cao bằng hàng chữ", "number row tall height cao số", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Phím cạnh dấu cách", "dấu phẩy dấu chấm cả hai comma period both key next to space", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Về bàn chữ sau ký hiệu", "123 ký hiệu symbols bàn số quay về chữ letters tự động luôn tắt auto always", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Cỡ phím chấm và phẩy", "larger keys phím lớn dấu phẩy dấu chấm comma period bấm nhầm phím cách", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Nút emoji", "emoji biểu tượng cảm xúc thanh trên top bar toolbar", FeaturePage.Phim), // l10n-key
+            FeatureSearchEntry("Ký tự của tôi", "emoji ký tự đặc biệt kaomoji symbol special characters custom tự thêm mine", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Cỡ chữ trên phím", "cỡ chữ to lớn font size label large key", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Giữ phím hàng trên để ra số", "số giữ lâu number long press", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Giữ phím hàng 2, 3 để ra ký tự đặc biệt", "ký hiệu symbol @ # giữ lâu long press", FeaturePage.Phim), // l10n-key
@@ -759,6 +761,8 @@ private fun KeyLabelSizeRow() = ChoiceRow(Keys.KEY_LABEL_SIZE, Prefs.D.keyLabelS
 @Composable
 private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen: (Boolean) -> Unit) {
     if (feedbackOpen) { FeedbackPage { setFeedbackOpen(false) }; return }
+    var symbolsOpen by rememberSaveable { mutableStateOf(false) }
+    if (symbolsOpen) { CustomSymbolsPage { symbolsOpen = false }; return }
     SubPageHeader(FeaturePage.Phim.title, onBack)
     val numberRow by rememberBoolPref(Keys.NUMBER_ROW, Prefs.D.numberRow)
     VTSection(header = tr("Phím")) {
@@ -780,6 +784,12 @@ private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen:
             RowDivider()
         }
         EmojiPlacementRow()
+        RowDivider()
+        // "Ký tự của tôi" — nhóm đầu tab ký tự đặc biệt của bảng emoji (cạnh "Nút emoji").
+        val symbolsRaw by rememberStringPref(Keys.CUSTOM_SYMBOLS, "[]")
+        val symbolCount = com.viettelex.keyboard.CustomSymbols.load(symbolsRaw).size
+        NavRow(tr("Ký tự của tôi"), tr(SettingCaption.customSymbols) +
+            (if (symbolCount > 0) " · " + tr("%d mục", symbolCount) else "")) { symbolsOpen = true }
         RowDivider()
         KeyLabelSizeRow()
         RowDivider()

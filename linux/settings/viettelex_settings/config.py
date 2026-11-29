@@ -20,6 +20,7 @@ DEFAULTS = {
         "free_marking": True,
         "modern_tone": False,
         "quick_telex": False,
+        "consonant_shorthand": False,
         "spell_check": True,
         "auto_restore": True,
         "teencode": False,

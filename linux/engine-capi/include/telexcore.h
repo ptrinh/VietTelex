@@ -60,9 +60,12 @@ enum {
                                                  inert unless CONTEXTUAL_ENGLISH is on      */
     VT_FLAG_ENGLISH_BY_FREQUENCY = 13,        /* default false; EXPERIMENTAL englishByFrequency,
                                                  inert unless RETRO_ENGLISH is in effect    */
-    VT_FLAG_AUTO_CIRCUMFLEX = 14              /* default false; autoCircumflex (issue #166):
+    VT_FLAG_AUTO_CIRCUMFLEX = 14,             /* default false; autoCircumflex (issue #166):
                                                  vietj → việt when the plain rime is not a
                                                  syllable. Older libs ignore unknown flags. */
+    VT_FLAG_CONSONANT_SHORTHAND = 15          /* default false; consonantShorthand (issue #183):
+                                                 f/j/w word-initial → ph/gi/qu, g/h/k after a
+                                                 vowel → ng/nh/ch.                           */
 };
 
 /* Lifecycle */

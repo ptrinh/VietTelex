@@ -6,6 +6,7 @@ import android.text.TextPaint
 import android.view.VelocityTracker
 import android.view.ViewConfiguration
 import android.widget.OverScroller
+import com.viettelex.keyboard.CustomSymbols
 import com.viettelex.keyboard.EmojiData
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -97,6 +98,8 @@ class EmojiPane(
     private val chipFill = theme.fill(theme.keyFill)
     private val kaoTabPaint = theme.text(12f, bold = true)
     private val kaoTabOff = theme.centerOffset(kaoTabPaint)
+    /** "Ký tự của tôi" — đọc lúc mở tab ([showKaomoji]); có mục ⇒ nhóm "Của tôi" đứng đầu. */
+    private var mine: List<String> = emptyList()
 
     fun open(recents: List<String>) {
         dismissPopup()
@@ -140,6 +143,12 @@ class EmojiPane(
 
     private fun ensureKaomoji() { if (kaoDirty) layoutKaomoji() }
 
+    /** Đọc lại "Ký tự của tôi" (một chuỗi pref, chỉ lúc mở tab); đổi ⇒ dàn lại. */
+    private fun refreshMine() {
+        val m = host.customSymbols()
+        if (m != mine) { mine = m; kaoDirty = true }
+    }
+
     /** Dàn dòng các viên kaomoji theo bề ngang (toạ độ nội dung, chưa trừ kaoScrollY). */
     private fun layoutKaomoji() {
         chips.clear(); kaoHeaders.clear()
@@ -148,7 +157,7 @@ class EmojiPane(
         ImeCost.kaomojiLayouts++
         val side = 8 * d; val gap = 6 * d; val h = 34 * d
         var y = collTop + 2 * d
-        for (g in EmojiData.kaomoji) {
+        for (g in CustomSymbols.groups(mine, EmojiData.kaomoji)) {
             kaoHeaders += KaoHeader(g.name.uppercase(), y - headerPaint.fontMetrics.ascent)
             y += 18 * d
             var x = side
@@ -167,7 +176,7 @@ class EmojiPane(
     private fun maxKaoScroll() = maxOf(0f, kaoContentH - (rowTop - theme.dp(1f)))
 
     /** Test hook: các mục kaomoji theo thứ tự hiển thị. */
-    internal val kaomojiItems: List<String> get() { ensureKaomoji(); return chips.map { it.text } }
+    internal val kaomojiItems: List<String> get() { refreshMine(); ensureKaomoji(); return chips.map { it.text } }
 
     private fun relayoutSections() {
         if (width == 0f) return
@@ -476,6 +485,7 @@ class EmojiPane(
 
     private fun showKaomoji() {
         kaomoji = true
+        refreshMine()
         ensureKaomoji()
         scroller.forceFinished(true)
         dismissPopup()

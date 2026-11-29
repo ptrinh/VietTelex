@@ -56,7 +56,9 @@ import com.viettelex.keyboard.PlusGate
 import com.viettelex.keyboard.TextTool
 import com.viettelex.keyboard.TextToolRunner
 import com.viettelex.keyboard.TextTools
+import com.viettelex.keyboard.CustomSymbols
 import com.viettelex.keyboard.TranslateController
+import com.viettelex.keyboard.TranslateLangs
 import com.viettelex.keyboard.TranslateJob
 import com.viettelex.keyboard.TranslateResult
 import com.viettelex.keyboard.TranslateRunner
@@ -239,6 +241,12 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         if (!settings().templatesEnabled) emptyList()
         else templatesCache ?: run { ImeCost.templateLoads++; VTPrefs.templates(this, prefs) }.also { templatesCache = it }
     }
+    /** Ngôn ngữ dịch của thẻ Công cụ (chính + chọn nhanh) — KeyboardView gọi LƯỜI lúc dựng thẻ. */
+    private val translateTargetsSource: () -> List<String> = {
+        TranslateLangs.allTargets(prefs.getString(Keys.TRANSLATE_TARGET, null), prefs.getString(Keys.TRANSLATE_EXTRA_TARGETS, null))
+    }
+    /** "Ký tự của tôi" — KeyboardView gọi LƯỜI lúc mở tab ký tự đặc biệt của bảng emoji. */
+    private val customSymbolsSource: () -> List<String> = { CustomSymbols.load(prefs.getString(Keys.CUSTOM_SYMBOLS, null)) }
     /** Pref đổi từ lần so theme trước ⇒ phải dựng lại ImeTheme để so chữ ký. */
     private var themeStale = true
     private var themeUiMode = -1
@@ -916,6 +924,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         kb.textToolsEnabled = settings.textToolsActive(PlusGate.isUnlocked(PlusFeature.TEXT_TOOLS), field.isSecure)
         // Dịch nằm trong Công cụ ⇒ tắt Công cụ là tắt luôn Dịch.
         kb.translateEnabled = kb.textToolsEnabled && PlusGate.isUnlocked(PlusFeature.TRANSLATE)
+        kb.translateTargets = translateTargetsSource
+        kb.customSymbols = customSymbolsSource
         st.toolsEnabled = kb.textToolsEnabled || kb.translateEnabled   // ☰ khi Mẫu câu tắt
         st.setPlane(kb.plane)
         // Giữ lâu "," = gõ giọng nói: chỉ khi máy có IME giọng nói (đọc lại khi vào ô mới —
@@ -1652,14 +1662,20 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
      * trong app ([Keys.TRANSLATE_TARGET]); đoạn đã là ngôn ngữ đích ⇒ dịch sang tiếng Việt.
      * Chạy nền (ML Kit), thanh gợi ý hiện "Đang dịch…"; kết quả chỉ ghi nếu ô chưa đổi.
      */
-    override fun onTranslate() {
+    override fun onTranslate() = runTranslate(null)
+
+    /** Chip "Dịch ↔ <ngôn ngữ>" (ngôn ngữ chọn nhanh): cùng luồng, đích là [target]. */
+    override fun onTranslateTo(target: String) = runTranslate(target)
+
+    /** [target] null = ngôn ngữ chính ([Keys.TRANSLATE_TARGET]). */
+    private fun runTranslate(target: String?) {
         if (!PlusGate.isUnlocked(PlusFeature.TRANSLATE) || proxy.isSecure) return
         clearSwipeUndo()
         handler.removeCallbacks(suggestRun)
         if (!proxy.begin()) return
         val job = try {
             session.commitComposing(proxy)
-            TranslateRunner.prepare(proxy, prefs.getString(Keys.TRANSLATE_TARGET, null), IcProxy.CONTEXT_CAP)
+            TranslateRunner.prepare(proxy, target ?: prefs.getString(Keys.TRANSLATE_TARGET, null), IcProxy.CONTEXT_CAP)
         } finally { proxy.end() }
         resetIfEditFailed()
         if (job == null) { refreshBar(); return }

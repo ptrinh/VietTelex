@@ -37,6 +37,7 @@ simple_telex = false                # w đứng một mình không thành ư
 free_marking = true                 # Bỏ dấu tự do
 modern_tone = false                 # Kiểu dấu mới (hoà/khoẻ/thuý); false = kiểu cũ (hòa)
 quick_telex = false                 # Gõ nhanh cc→ch, gg→gi, kk→kh, nn→ng, pp→ph, qq→qu, tt→th
+consonant_shorthand = false         # Gõ tắt phụ âm: f/j/w đầu từ → ph/gi/qu, g/h/k sau nguyên âm → ng/nh/ch
 spell_check = true                  # Kiểm tra chính tả khi gõ (dừng biến đổi từ không hợp lệ)
 auto_restore = true                 # Tự khôi phục từ không phải tiếng Việt (tiếng Anh)
 teencode = false                    # Chấp nhận teencode (wá, zô, kó, thík…)
@@ -88,7 +89,7 @@ no_underline = "off"                # "off" | "forward-keys": Chromium/Electron 
 Mặc định = giống bản macOS hiện tại (bảng trên là mặc định chính xác, trừ ví dụ `[app_modes]`
 vốn rỗng). Map sang cờ engine (`vt_engine_set_flag`):
 `input_method=vni→VT_FLAG_VNI`, `simple_telex→SIMPLE_TELEX`, `free_marking→FREE_MARKING`,
-`modern_tone→MODERN_TONE`, `quick_telex→QUICK_TELEX`, `spell_check→LIVE_SPELL_CHECK`,
+`modern_tone→MODERN_TONE`, `quick_telex→QUICK_TELEX`, `consonant_shorthand→CONSONANT_SHORTHAND`, `spell_check→LIVE_SPELL_CHECK`,
 `teencode→TEENCODE`, `auto_circumflex→AUTO_CIRCUMFLEX`, `contextual_english→CONTEXTUAL_ENGLISH`,
 `contextual_english→RETRO_ENGLISH` (`retroactive_english` chọn tự áp / mời bằng gợi ý),
 `contextual_english && english_by_frequency→ENGLISH_BY_FREQUENCY`,

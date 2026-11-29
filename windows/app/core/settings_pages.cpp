@@ -86,6 +86,7 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.toggle(&Settings::simpleTelex);
             b.toggle(&Settings::freeMarking);
             b.toggle(&Settings::quickTelex);
+            b.toggle(&Settings::consonantShorthand);   // Telex and VNI: never hidden
             b.toggle(&Settings::modernOrthography);
             b.toggle(&Settings::teencode);
             b.toggle(&Settings::bracketVowels);

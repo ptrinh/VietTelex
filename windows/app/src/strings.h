@@ -169,6 +169,8 @@ enum class S {
     SwitchSound, SwitchSoundDesc,
     // Tự thêm dấu mũ (#166): vietj -> việt when the plain rime is not a syllable
     AutoCircumflex, AutoCircumflexDesc,
+    // Gõ tắt phụ âm (#183): f -> ph, g -> ng…
+    ConsonantShorthand, ConsonantShorthandDesc,
     Count
 };
 

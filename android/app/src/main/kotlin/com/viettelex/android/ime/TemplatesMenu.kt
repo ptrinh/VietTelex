@@ -1,5 +1,6 @@
 package com.viettelex.android.ime
 
+import com.viettelex.keyboard.TranslateLangs
 import com.viettelex.keyboard.tr
 
 /**
@@ -60,21 +61,39 @@ object TemplatesMenu {
         val showTemplates: Boolean get() = tab == Tab.TEMPLATES
     }
 
-    /** Ô công cụ theo thứ tự (cùng [EditPanel.toolCells]): TextTool…, Thêm dấu, Dịch. */
-    fun toolItems(textTools: Boolean, translate: Boolean): List<Pair<String, String>> =
-        EditPanel.toolCells(textTools, translate).map { (label, ins) ->
-            label to when (ins) {
-                EditPanel.ADD_TONES_INSERT -> TOOLS_ADD_TONES
-                EditPanel.TRANSLATE_INSERT -> TOOLS_TRANSLATE
-                else -> ins.removePrefix(EditPanel.TOOL_PREFIX)
+    /** Tiền tố id chip "Dịch ↔ <mã>" (có ngôn ngữ chọn nhanh): "translate:ja". */
+    private const val TRANSLATE_TO = "$TOOLS_TRANSLATE:"
+
+    /** id chip dịch sang [code]. */
+    fun translateId(code: String): String = TRANSLATE_TO + code
+
+    /** Mã ngôn ngữ của chip dịch [id]; null = không phải chip "Dịch ↔ …" (chip "Dịch" chung trả null). */
+    fun translateTarget(id: String): String? = id.removePrefix(TRANSLATE_TO).takeIf { id.startsWith(TRANSLATE_TO) && it.isNotEmpty() }
+
+    /**
+     * Ô công cụ theo thứ tự (cùng [EditPanel.toolCells]): TextTool…, Thêm dấu, Dịch. [targets] = ngôn ngữ
+     * chính rồi các ngôn ngữ chọn nhanh ([TranslateLangs.allTargets]): có từ hai ngôn ngữ ⇒ mỗi ngôn ngữ một
+     * chip "Dịch ↔ <tên>" (ngôn ngữ chính đầu); chỉ một ⇒ một chip "Dịch" như cũ.
+     */
+    fun toolItems(textTools: Boolean, translate: Boolean, targets: List<String> = emptyList()): List<Pair<String, String>> {
+        return EditPanel.toolCells(textTools, translate).flatMap { (label, ins) ->
+            when (ins) {
+                EditPanel.ADD_TONES_INSERT -> listOf(label to TOOLS_ADD_TONES)
+                EditPanel.TRANSLATE_INSERT ->
+                    if (targets.size < 2) listOf(label to TOOLS_TRANSLATE)
+                    else targets.map { tr("Dịch ↔ %s", TranslateLangs.displayName(it)) to translateId(it) }
+                else -> listOf(label to ins.removePrefix(EditPanel.TOOL_PREFIX))
             }
         }
+    }
 
-    fun pane(toolsMode: Boolean, templatesEnabled: Boolean, textTools: Boolean, translate: Boolean): Pane {
+    fun pane(toolsMode: Boolean, templatesEnabled: Boolean, textTools: Boolean, translate: Boolean,
+             targets: () -> List<String> = { emptyList() }): Pane {
         val anyTools = textTools || translate
         val tab = if ((toolsMode || !templatesEnabled) && anyTools) Tab.TOOLS else Tab.TEMPLATES
+        // Ngôn ngữ dịch chỉ đọc khi thẻ Công cụ có ô Dịch thật sự hiện.
         return Pane(tab, segmented = templatesEnabled && anyTools,
-            tools = if (tab == Tab.TOOLS) toolItems(textTools, translate) else emptyList(),
+            tools = if (tab == Tab.TOOLS) toolItems(textTools, translate, if (translate) targets() else emptyList()) else emptyList(),
             gear = templatesEnabled)
     }
 

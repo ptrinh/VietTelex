@@ -9,7 +9,7 @@ enum SettingsDeps {
     // MARK: Kiểu gõ › Nâng cao (ngay dưới bộ chọn Telex/VNI)
 
     enum StyleRow: CaseIterable, Equatable {
-        case simpleTelex, freeMarking, quickTelex, modern, teencode, autoCircumflex, bracket, reEdit, layout
+        case simpleTelex, freeMarking, quickTelex, consonantShorthand, modern, teencode, autoCircumflex, bracket, reEdit, layout
     }
 
     /// VNI ⇒ ẩn Telex đơn giản, Bỏ dấu tự do, Gõ nhanh (chỉ chạy trong parseStep của Telex).

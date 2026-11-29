@@ -149,6 +149,7 @@ const ToggleDef kToggles[] = {
     {&Settings::startHidden, S::StartHidden, S::StartHiddenDesc},                      // 28
     {&Settings::switchSound, S::SwitchSound, S::SwitchSoundDesc},                      // 29
     {&Settings::autoCircumflex, S::AutoCircumflex, S::AutoCircumflexDesc},             // 30
+    {&Settings::consonantShorthand, S::ConsonantShorthand, S::ConsonantShorthandDesc}, // 31
 };
 constexpr int kToggleCount = static_cast<int>(sizeof(kToggles) / sizeof(kToggles[0]));
 

@@ -26,6 +26,7 @@ final class MacSyncStore: SyncLocal {
         Setting(canonical: "simpleTelex", local: "simpleTelex"),
         Setting(canonical: "freeMarking", local: "freeMarking"),
         Setting(canonical: "quickTelex", local: "quickTelex"),
+        Setting(canonical: "consonantShorthand", local: "consonantShorthand"),
         Setting(canonical: "modernTone", local: "modernOrthography"),
         Setting(canonical: "contextualEnglish", local: "contextualEnglish"),
         Setting(canonical: "retroactiveEnglish", local: "retroactiveEnglish"),   // "Tự sửa từ phía trước"

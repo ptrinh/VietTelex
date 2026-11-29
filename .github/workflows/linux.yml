@@ -15,7 +15,7 @@ permissions:
 
 on:
   push:
-    branches: [main]
+    branches: [main, "wip/**"]
     paths: &linux_paths
       - "linux/**"
       - "TelexCore/**"

@@ -12,6 +12,7 @@ internal object SettingCaption {
     const val simpleTelex = "w đứng riêng vẫn là w (gõ uw ra ư)." // l10n-key
     const val freeMarking = "Đặt dấu ở đâu trong từ cũng được (ama → âm). Tắt: chặt hơn, hợp gõ tiếng Anh/code." // l10n-key
     const val quickTelex = "Gõ đúp phụ âm đầu: kk → kh, nn → ng, pp → ph, tt → th…" // l10n-key
+    const val consonantShorthand = "Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch." // l10n-key
     const val modernTone = "hoà, thuý, khoẻ thay vì hòa, thủy, khỏe." // l10n-key
     const val teencode = "Nhận kiểu viết chat: wá, zui zẻ, kó. Tắt: was, zoo giữ nguyên." // l10n-key
     // Gõ lẫn tiếng Anh
@@ -57,11 +58,12 @@ internal object SettingCaption {
     const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key
     const val emojiKeyPlacement = "Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn." // l10n-key
+    const val customSymbols = "Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji." // l10n-key
     const val keyLabelSize = "Lớn: chữ trên phím to hơn ~20%. Plus: chỉnh chi tiết ở Giao diện." // l10n-key
     const val longPressNumbers = "Giữ q … p để gõ 1 … 0 (số nhỏ ở góc phím)." // l10n-key
     const val longPressSymbols = "Giữ a … l, z … m để gõ @ # \$ _ & - + ( ) …" // l10n-key
     const val englishApps = "Trong các app đã bật, bàn phím tự ở chế độ Tiếng Anh (không bỏ dấu); sang app khác trở lại như bạn đang để. Hợp với terminal, app viết code, app chỉ dùng tiếng Anh." // l10n-key
-    const val flickDownAlternates = "Vuốt thẳng xuống trên phím để gõ ký tự ở góc phím: y → 6 (tắt khi bật Gõ vuốt). Hàng chữ trên cùng: vuốt thẳng lên cũng ra số, kể cả khi bật Gõ vuốt. Phím phẩy / chấm cạnh dấu cách: vuốt xuống ra dấu còn lại." // l10n-key
+    const val flickDownAlternates = "Vuốt xuống trên phím để gõ ký tự ở góc phím (y → 6). Hàng trên cùng: vuốt lên cũng ra số." // l10n-key
     const val holdShiftSymbols = "Giữ ⇧ rồi chạm phím chữ để gõ ký tự ở góc phím: q w e → 1 2 3." // l10n-key
     const val autoSpaceAfterPunct = "Gõ . , ? ! ; : tự thêm dấu cách sau (trừ trong số, email, đường dẫn)." // l10n-key
     const val symbolReturn = "Tự động: sau , ? ! ; & $ @ và dấu nháy; dấu . : ) thì ở lại. Luôn: sau mọi ký hiệu." // l10n-key
@@ -116,13 +118,13 @@ internal object SettingCaption {
 
     val all: List<String> = listOf(
         keySoundStylesAndroid, keySoundVolumeAndroid, customSound,
-        vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, modernTone,
+        vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
-        spaceSideKey, largeKeys, emojiKeyPlacement, keyLabelSize, longPressNumbers, longPressSymbols,
+        spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
         hardwareTelex, keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes,
         materialYou, moleGame, spotlightPhoto, wallpaper, transparency, transparencyHostApp, rowHeightClamp,

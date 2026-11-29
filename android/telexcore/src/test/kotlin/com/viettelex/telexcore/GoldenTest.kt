@@ -24,6 +24,7 @@ class GoldenTest {
             'S' -> e.simpleTelex = true
             't' -> e.teencode = false
             'Q' -> e.quickTelex = true
+            'H' -> e.consonantShorthand = true
             'B' -> e.bracketVowels = true
             'V' -> e.vniMode = true
             'C' -> e.contextualEnglish = true
@@ -43,6 +44,7 @@ class GoldenTest {
             'S' -> e.simpleTelex = !e.simpleTelex
             't' -> e.teencode = !e.teencode
             'Q' -> e.quickTelex = !e.quickTelex
+            'H' -> e.consonantShorthand = !e.consonantShorthand
             'B' -> e.bracketVowels = !e.bracketVowels
             'V' -> e.vniMode = !e.vniMode
             'C' -> e.contextualEnglish = !e.contextualEnglish

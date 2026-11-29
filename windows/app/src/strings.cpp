@@ -467,6 +467,9 @@ const Pair kStrings[] = {
     {L"Tự thêm dấu mũ", L"Auto-add circumflex"},
     {L"Gõ vietj ra việt, benhj ra bệnh khi vần không mũ không tồn tại.",
      L"Type vietj for việt when the plain vowel isn't a valid syllable."},
+    {L"Gõ tắt phụ âm (f→ph, g→ng…)", L"Consonant shorthand (f→ph, g→ng…)"},
+    {L"Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch.",
+     L"Word start: f → ph, j → gi, w → qu. After a vowel: g → ng, h → nh, k → ch."},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

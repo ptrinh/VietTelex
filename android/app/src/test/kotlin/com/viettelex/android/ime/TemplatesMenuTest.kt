@@ -1,6 +1,8 @@
 package com.viettelex.android.ime
 
 import com.viettelex.keyboard.KeyboardSettings
+import com.viettelex.keyboard.L10n
+import com.viettelex.keyboard.TranslateLangs
 import com.viettelex.keyboard.TextTool
 import com.viettelex.keyboard.tr
 import org.junit.Assert.assertEquals
@@ -38,6 +40,35 @@ class TemplatesMenuTest {
         assertEquals(TemplatesMenu.TOOLS_ADD_TONES, p.tools[TextTool.entries.size].second)
         assertEquals(TemplatesMenu.TOOLS_TRANSLATE, p.tools.last().second)
         assertTrue(p.tools.dropLast(2).all { TextTool.byId(it.second) != null })
+    }
+
+    /**
+     * Ngôn ngữ dịch chọn nhanh (29/11/2026, song sinh iOS): ≥ 2 ngôn ngữ ⇒ mỗi ngôn ngữ một chip "Dịch ↔ <tên>",
+     * ngôn ngữ chính đầu; id mang mã ngôn ngữ. Một ngôn ngữ ⇒ chip "Dịch" như cũ. Nguồn ngôn ngữ chỉ đọc khi
+     * thẻ Công cụ có ô Dịch.
+     */
+    @Test fun translateChipPerQuickLanguage() {
+        L10n.lang = "vi"
+        val targets = TranslateLangs.allTargets("en", "[\"ja\",\"ko\",\"vi\",\"en\"]")
+        assertEquals(listOf("en", "ja", "ko"), targets)
+        val p = TemplatesMenu.pane(toolsMode = true, templatesEnabled = false, textTools = true, translate = true) { targets }
+        val chips = p.tools.takeLast(3)
+        assertEquals(toolLabels, p.tools.dropLast(3).map { it.first })
+        assertEquals(listOf("Dịch ↔ Tiếng Anh", "Dịch ↔ Tiếng Nhật", "Dịch ↔ Tiếng Hàn"), chips.map { it.first })
+        assertEquals(listOf("en", "ja", "ko"), chips.map { TemplatesMenu.translateTarget(it.second) })
+        // Một ngôn ngữ ⇒ chip "Dịch" chung (đích = ngôn ngữ chính).
+        val one = TemplatesMenu.pane(toolsMode = true, templatesEnabled = false, textTools = true, translate = true) { listOf("en") }
+        assertEquals(tr("Dịch") to TemplatesMenu.TOOLS_TRANSLATE, one.tools.last())
+        assertEquals(null, TemplatesMenu.translateTarget(TemplatesMenu.TOOLS_TRANSLATE))
+        assertEquals(null, TemplatesMenu.translateTarget(TextTool.entries.first().id))
+        // Dịch tắt / thẻ Mẫu câu ⇒ không đọc nguồn ngôn ngữ.
+        var reads = 0
+        TemplatesMenu.pane(toolsMode = true, templatesEnabled = true, textTools = true, translate = false) { reads++; targets }
+        TemplatesMenu.pane(toolsMode = false, templatesEnabled = true, textTools = true, translate = true) { reads++; targets }
+        assertEquals(0, reads)
+        L10n.lang = "en"
+        assertEquals("Translate ↔ Japanese", TemplatesMenu.toolItems(false, true, targets)[1].first)
+        L10n.lang = L10n.DEFAULT
     }
 
     /** Mẫu câu bật + công cụ: thanh chọn, ⚙️; không còn chip "⚒️ Công cụ" / "‹ Mẫu câu" trong lưới. */

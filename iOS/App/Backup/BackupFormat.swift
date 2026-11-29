@@ -30,6 +30,8 @@ enum BackupSettingKind: Equatable {
     case styleMap
     /// Chuỗi JSON kho theme tự tạo (CustomThemeStore) — chuẩn hoá (kiểm chặt) khi đọc/ghi, mặc định "{}".
     case themeMap
+    /// Chuỗi JSON mảng chuỗi ngắn (StringListPref) — chuẩn hoá khi đọc/ghi, mặc định "[]".
+    case stringList(maxItems: Int, maxLength: Int)
 }
 
 /// Setting được sao lưu/đồng bộ. KHÔNG gồm: debugTouchLog, trạng thái nội bộ
@@ -40,6 +42,7 @@ enum BackupSettings {
         Spec(key: "simpleTelex", kind: .bool(true)),
         Spec(key: "freeMarking", kind: .bool(true)),
         Spec(key: "quickTelex", kind: .bool(false)),
+        Spec(key: "consonantShorthand", kind: .bool(false)),
         Spec(key: "modernTone", kind: .bool(false)),
         Spec(key: "contextualEnglish", kind: .bool(true)),
         Spec(key: "retroactiveEnglish", kind: .bool(false)),
@@ -200,6 +203,10 @@ enum BackupSettings {
         Spec(key: "uiLanguage", kind: .string("vi", ["vi", "en"])),
         // Dịch trên máy (Plus): ngôn ngữ đích — chỉ iOS dùng.
         Spec(key: TranslatePrefs.targetKey, kind: .string(TranslatePrefs.defaultTarget, TranslatePrefs.knownTargets)),
+        // Dịch trên máy: các ngôn ngữ chọn nhanh (mảng mã ngôn ngữ).
+        Spec(key: TranslatePrefs.extraKey, kind: .stringList(maxItems: TranslatePrefs.maxExtras, maxLength: 12)),
+        // Ký tự của tôi trong bảng emoji.
+        Spec(key: CustomSymbols.key, kind: .stringList(maxItems: CustomSymbols.maxItems, maxLength: CustomSymbols.maxLength)),
     ]
     /// Chỉ để NHẬN (file sao lưu / iCloud từ bản cũ ≤ iOS 1.2.17 / Android 1.5.12): bộ "Tuỳ chỉnh nâng cao"
     /// CHUNG cũ — không xuất; nhập ⇒ chuyển vào theme đang chọn (`migrateLegacyStyle`, cùng luật
@@ -260,6 +267,8 @@ enum SettingValue: Equatable {
         case .buddyName: return .string(BuddyName.clean(s))
         case .styleMap: return KeyStyleStore.normalize(s).map(SettingValue.string)
         case .themeMap: return CustomThemeStore.normalize(s).map(SettingValue.string)
+        case .stringList(let n, let len):
+            return StringListPref.normalize(s, maxItems: n, maxLength: len).map(SettingValue.string)
         }
     }
 }
@@ -380,6 +389,10 @@ enum BackupCodec {
                     if let t = raw as? String, let n = KeyStyleStore.normalize(t) { out[k] = .string(n) }
                 case .themeMap:
                     if let t = raw as? String, let n = CustomThemeStore.normalize(t) { out[k] = .string(n) }
+                case .stringList(let n, let len):
+                    if let t = raw as? String, let v = StringListPref.normalize(t, maxItems: n, maxLength: len) {
+                        out[k] = .string(v)
+                    }
                 }
             }
             p.settings = out

@@ -50,6 +50,12 @@ class TelexEngine {
     var teencode = true
     /** Quick Telex: cc→ch, gg→gi, kk→kh, nn→ng, qq→qu, pp→ph, tt→th (word-initial). */
     var quickTelex = false
+    /**
+     * Consonant shorthand (Swift `consonantShorthand`, issue #183): word-initial f→ph, j→gi,
+     * w→qu; after a vowel g→ng, h→nh, k→ch where the rime exists. Same key again undoes it.
+     * Telex and VNI. Default OFF.
+     */
+    var consonantShorthand = false
     /** Bracket vowels: `[`→ơ, `]`→ư, `{`/`}` uppercase. */
     var bracketVowels = false
     /** VNI input method (digits carry the diacritics). */
@@ -159,6 +165,13 @@ class TelexEngine {
     private var pFreeMarking = false
     private var pSimpleTelex = false
     private var pQuickTelex = false
+    private var pConsonantShorthand = false
+    // Raw index of the last key consonantShorthand expanded (-1 none), and whether any
+    // expansion is part of the parse — see Swift.
+    private var pShorthandAt = -1
+    private var pShorthandUsed = false
+    // Raw index of the key that undid an after-vowel expansion ("bagg"), -1 none.
+    private var pShorthandCodaCancelAt = -1
     private var pVniMode = false
     private var pBracketVowels = false
     private var pLiveSpellCheck = false
@@ -213,6 +226,7 @@ class TelexEngine {
         e.freeMarking = freeMarking; e.modernTone = modernTone; e.liveSpellCheck = liveSpellCheck
         e.eagerEnglishRestore = eagerEnglishRestore
         e.simpleTelex = simpleTelex; e.teencode = teencode; e.quickTelex = quickTelex
+        e.consonantShorthand = consonantShorthand
         e.bracketVowels = bracketVowels; e.vniMode = vniMode; e.contextualEnglish = contextualEnglish
         e.previousWordEnglish = previousWordEnglish; e.englishWordRestore = englishWordRestore
         e.englishCandidate = englishCandidate; e.previousGateBits = previousGateBits
@@ -233,6 +247,8 @@ class TelexEngine {
         e.pCancelled = pCancelled; e.pToneCancelSpan = pToneCancelSpan; e.pToneCancelAt = pToneCancelAt
         e.pProcessed = pProcessed; e.pFreeMarking = pFreeMarking; e.pSimpleTelex = pSimpleTelex
         e.pQuickTelex = pQuickTelex; e.pVniMode = pVniMode; e.pBracketVowels = pBracketVowels
+        e.pConsonantShorthand = pConsonantShorthand; e.pShorthandAt = pShorthandAt
+        e.pShorthandUsed = pShorthandUsed; e.pShorthandCodaCancelAt = pShorthandCodaCancelAt
         e.pLiveSpellCheck = pLiveSpellCheck; e.disabledAtCount = disabledAtCount
         e.markCancelled = markCancelled; e.toneCancelAt = toneCancelAt; e.toneCancelSpan = toneCancelSpan
         e.pFoldTones = pFoldTones; e.tonesFolded = tonesFolded; e.lastEffTone = lastEffTone; e.upperToneKey = upperToneKey
@@ -284,6 +300,7 @@ class TelexEngine {
         } else if (pProcessed != rawCount - 1 ||
             pFreeMarking != freeMarking || pSimpleTelex != simpleTelex ||
             pQuickTelex != quickTelex || pVniMode != vniMode ||
+            pConsonantShorthand != consonantShorthand ||
             pBracketVowels != bracketVowels
         ) {
             rebuildFrozenAware()
@@ -330,6 +347,12 @@ class TelexEngine {
                 tonesFolded = true
                 newCount = render()
                 snapshotCancel()
+            } else if (pShorthandUsed) {
+                // Consonant shorthand in a word that cannot be Vietnamese: show the keys as
+                // typed ("phr" → "fr"). Like Swift, no cancel re-snapshot here.
+                rebuildParseState()
+                tonesFolded = false
+                newCount = render()
             }
         }
 
@@ -530,6 +553,8 @@ class TelexEngine {
         if (initialsSplitAt >= 0) return false   // "PhươngTH" (issue #138) — see Swift
         if (isListedCapsAcronym()) return true     // "ASAP", "WWDC" — see Swift
         if (markCancelled) {
+            // Shorthand undone by a double letter mid-word ("bagger", "egging") — see Swift.
+            if (pShorthandCodaCancelAt >= 0 && pShorthandCodaCancelAt < rawCount - 1) return true
             if (composedIsValidSyllable()) return false
             if (toneCancelSpan > 1) {
                 return !composedIsRecognizedEnglish() || rawIsEnglishContextWord(false)
@@ -551,6 +576,12 @@ class TelexEngine {
         // tiết đúng, nên bảng collision chưa biết các từ này: phím gốc có cách đọc tiếng Anh
         // ("diets", "hues") thì trả về phím gốc như trước khi có tính năng.
         if (inferredCircumflex && rawHasEnglishReading()) return true
+        // Consonant shorthand turns English words into valid syllables ("for" → phỏ): a known
+        // English word goes back to its keys unless the syllable is common ("was" → quá) — see Swift.
+        if (pShorthandUsed) {
+            if (rawCount == 1) return true                 // a lone f / j / w
+            if (composedHasDiacritic() && !lettersAreCommonSyllable(pCount) && rawHasEnglishReading()) return true
+        }
         // Đuôi -k (ták/ák/rík) không thắng bảng collision (issue #127) — song sinh Swift.
         if (rawIsEnglishCollision() && !(collisionPrefersVietnamese && composedIsValidSyllable() && !composedEndsWithK())) return true
         if (upperToneKey || rawIsEnglishException() ||
@@ -1818,6 +1849,10 @@ class TelexEngine {
         pFreeMarking = freeMarking
         pSimpleTelex = simpleTelex
         pQuickTelex = quickTelex
+        pConsonantShorthand = consonantShorthand
+        pShorthandAt = -1
+        pShorthandUsed = false
+        pShorthandCodaCancelAt = -1
         pVniMode = vniMode
         pBracketVowels = bracketVowels
         pLiveSpellCheck = liveSpellCheck
@@ -1878,6 +1913,9 @@ class TelexEngine {
                 return
             }
         }
+
+        // Consonant shorthand (opt-in), before every other letter rule — see Swift.
+        if (consonantShorthand && shorthandStep(at, lower, upper)) return
 
         if (pVniMode) {
             parseStepVNI(at, key, lower, upper)
@@ -2251,6 +2289,90 @@ class TelexEngine {
         if (tone != T.GRAVE && tone != T.HOOK && tone != T.TILDE) return false
         if (!lettersHaveStopCoda(pCount)) return false
         if (tone == T.GRAVE && lettersAreUkRime(pCount)) return false
+        return true
+    }
+
+    /** Swift `shorthandStep`: [consonantShorthand] for raw key [at]. True when the key was consumed. */
+    private fun shorthandStep(at: Int, lower: Int, upper: Boolean): Boolean {
+        // The same key again right after its expansion: undo, type the letter itself.
+        if (pShorthandAt >= 0 && pShorthandAt == at - 1 && pCount >= 2 &&
+            lowercased(raw[at - 1]) == lower
+        ) {
+            pCount -= 2
+            appendLetter(lower, Mark.NONE, isUpperAscii(raw[at - 1]))
+            rawLetter[at - 1] = pCount - 1
+            rawLetter[at] = pCount - 1
+            if (at > 1) pShorthandCodaCancelAt = at
+            pShorthandAt = -1
+            pShorthandUsed = false
+            pCancelled = true
+            return true
+        }
+        // Frozen word: no expansion — unless the very next key is the same letter and undoes it.
+        if (disabledAtCount != Int.MAX_VALUE && !freezeKeepsTone) {
+            if (!(at + 1 < rawCount && at + 1 < disabledAtCount && lowercased(raw[at + 1]) == lower)) return false
+        }
+        if (at == 1 && pShorthandAt == 0 && pCount == 2) {
+            // "FO…" typed in capitals: the onset's second letter follows the next key.
+            if (upper) lUpper[1] = true
+            // j already types "gi", w "qu": the i / u right after it is that same letter.
+            if (lower == lBase[1] && (lower == 'i'.code || lower == 'u'.code)) {
+                rawLetter[at] = 1
+                return true
+            }
+        }
+        if (at == 0) {
+            val p0: Int; val p1: Int
+            when (lower) {
+                'f'.code -> { p0 = 'p'.code; p1 = 'h'.code }
+                'j'.code -> { p0 = 'g'.code; p1 = 'i'.code }
+                'w'.code -> { p0 = 'q'.code; p1 = 'u'.code }
+                else -> return false
+            }
+            appendLetter(p0, Mark.NONE, upper)
+            appendLetter(p1, Mark.NONE, false)
+            rawLetter[at] = pCount - 1
+            pShorthandAt = at
+            pShorthandUsed = true
+            return true
+        }
+        if (pCount < 1 || pCount + 2 > CAPACITY) return false
+        // The vowel must already be the one the rime needs.
+        val vb = lBase[pCount - 1]
+        val vm = lMark[pCount - 1]
+        val p0: Int; val p1: Int
+        when (lower) {
+            'g'.code -> {
+                // -ng: not after i, y, ê, ơ.
+                val ok = when {
+                    vb == 'a'.code || vb == 'u'.code -> true
+                    vb == 'e'.code && vm == Mark.NONE -> true
+                    vb == 'o'.code && (vm == Mark.NONE || vm == Mark.CIRCUMFLEX) -> true
+                    // iêng / yêng only.
+                    vb == 'e'.code && vm == Mark.CIRCUMFLEX ->
+                        pCount >= 2 && (lBase[pCount - 2] == 'i'.code || lBase[pCount - 2] == 'y'.code)
+                    // ương only (the u may get its horn from render).
+                    vb == 'o'.code && vm == Mark.HORN -> pCount >= 2 && lBase[pCount - 2] == 'u'.code
+                    else -> false
+                }
+                if (!ok) return false
+                p0 = 'n'.code; p1 = 'g'.code
+            }
+            'h'.code, 'k'.code -> {
+                // -nh / -ch: after a, ê, i, y.
+                val ok = (vb == 'a'.code && vm == Mark.NONE) || (vb == 'e'.code && vm == Mark.CIRCUMFLEX) ||
+                    vb == 'i'.code || vb == 'y'.code
+                if (!ok) return false
+                p0 = if (lower == 'h'.code) 'n'.code else 'c'.code; p1 = 'h'.code
+            }
+            else -> return false
+        }
+        appendLetter(p0, Mark.NONE, upper)
+        appendLetter(p1, Mark.NONE, upper)
+        if (!prefixIsValid(pCount)) { pCount -= 2; return false }
+        rawLetter[at] = pCount - 1
+        pShorthandAt = at
+        pShorthandUsed = true
         return true
     }
 

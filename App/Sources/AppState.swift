@@ -64,6 +64,7 @@ final class AppState: @unchecked Sendable {
         static let teencode = "teencode"
         static let autoCircumflex = "autoCircumflex"   // "Tự thêm dấu mũ" (issue #166)
         static let quickTelex = "quickTelex"
+        static let consonantShorthand = "consonantShorthand"   // issue #183
         static let vniMode = "vniMode"
         static let contextualEnglish = "contextualEnglish"
         static let retroactiveEnglish = "retroactiveEnglish"   // "Tự sửa từ phía trước"
@@ -155,6 +156,7 @@ final class AppState: @unchecked Sendable {
         // "Tự thêm dấu mũ" (issue #166, 18/11/2026): mặc định TẮT.
         _autoCircumflex = (defaults.object(forKey: Key.autoCircumflex) as? Bool) ?? false
         _quickTelex = (defaults.object(forKey: Key.quickTelex) as? Bool) ?? false
+        _consonantShorthand = (defaults.object(forKey: Key.consonantShorthand) as? Bool) ?? false
         _vniMode = (defaults.object(forKey: Key.vniMode) as? Bool) ?? false
         // LỊCH SỬ DEFAULT: OFF từ 03/08/2026 (hành vi đổi cách gõ diện rộng, user
         // chủ động bật). Bật ON 15/08/2026 (maintainer): sau hai tuần field-use +
@@ -249,6 +251,7 @@ final class AppState: @unchecked Sendable {
     struct EngineFlags {
         var freeMarking = true, modernTone = false, liveSpellCheck = true
         var simpleTelex = false, quickTelex = false, vniMode = false
+        var consonantShorthand = false
         var bracketVowels = false, contextualEnglish = true
         /// Engine `retroactiveEnglish`: ON whenever contextualEnglish is ON (23/10/2026) — both
         /// modes need the decision; the "Tự sửa từ phía trước" switch only picks auto-apply
@@ -273,6 +276,7 @@ final class AppState: @unchecked Sendable {
             EngineFlags(freeMarking: _freeMarking, modernTone: _modernOrthography,
                         liveSpellCheck: _liveSpellCheck, simpleTelex: _simpleTelex,
                         quickTelex: _quickTelex, vniMode: _vniMode,
+                        consonantShorthand: _consonantShorthand,
                         bracketVowels: _bracketVowels, contextualEnglish: _contextualEnglish,
                         retroactiveEnglish: RetroApply.engineFlag(contextualEnglish: _contextualEnglish),
                         englishByFrequency: _englishByFrequency,
@@ -338,6 +342,15 @@ final class AppState: @unchecked Sendable {
     /// Quick Telex ("gõ tắt phụ âm nhanh"): word-initial doubled consonant → onset digraph
     /// (cc→ch, gg→gi, kk→kh, nn→ng, qq→qu, pp→ph, tt→th). Default OFF.
     /// See `TelexEngine.quickTelex`.
+    /// Gõ tắt phụ âm (issue #183): f/j/w đầu từ → ph/gi/qu, g/h/k sau nguyên âm → ng/nh/ch.
+    /// Mặc định TẮT. See `TelexEngine.consonantShorthand`.
+    private var _consonantShorthand: Bool
+    var consonantShorthand: Bool {
+        get { lock.withLock { _consonantShorthand } }
+        set { lock.withLock { _consonantShorthand = newValue }
+              defaults.set(newValue, forKey: Key.consonantShorthand) }
+    }
+
     private var _quickTelex: Bool
     var quickTelex: Bool {
         get { lock.withLock { _quickTelex } }
@@ -1434,6 +1447,7 @@ final class AppState: @unchecked Sendable {
         case Key.simpleTelex: return simpleTelex
         case Key.freeMarking: return freeMarking
         case Key.quickTelex: return quickTelex
+        case Key.consonantShorthand: return consonantShorthand
         case Key.modernOrthography: return modernOrthography
         case Key.contextualEnglish: return contextualEnglish
         case Key.retroactiveEnglish: return retroactiveEnglish
@@ -1462,6 +1476,7 @@ final class AppState: @unchecked Sendable {
         case Key.simpleTelex: simpleTelex = v
         case Key.freeMarking: freeMarking = v
         case Key.quickTelex: quickTelex = v
+        case Key.consonantShorthand: consonantShorthand = v
         case Key.modernOrthography: modernOrthography = v
         case Key.contextualEnglish: contextualEnglish = v
         case Key.retroactiveEnglish: retroactiveEnglish = v
@@ -1644,6 +1659,7 @@ extension TelexEngine {
         liveSpellCheck = f.liveSpellCheck
         simpleTelex = f.simpleTelex
         quickTelex = f.quickTelex
+        consonantShorthand = f.consonantShorthand
         vniMode = f.vniMode
         bracketVowels = f.bracketVowels
         contextualEnglish = f.contextualEnglish

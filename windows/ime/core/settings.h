@@ -24,6 +24,10 @@ struct Settings {
     bool simpleTelex = false;
     bool freeMarking = true;
     bool quickTelex = false;
+    // "Gõ tắt phụ âm" (issue #183, default OFF; engine consonantShorthand): word start
+    // f -> ph, j -> gi, w -> qu; after a vowel g -> ng, h -> nh, k -> ch. Telex and VNI.
+    // Snapshot bit 33 (extension word, after autoCircumflex).
+    bool consonantShorthand = false;
     bool modernOrthography = false;
     bool bracketVowels = false;
     // "Tự thêm dấu mũ" (issue #166, default OFF; engine autoCircumflex): once the word has a

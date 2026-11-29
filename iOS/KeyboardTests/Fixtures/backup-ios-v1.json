@@ -33,6 +33,7 @@
     "autoFixAdjacent" : true,
     "autoRestore" : true,
     "autoSpaceAfterPunct" : true,
+    "consonantShorthand" : false,
     "contextualEnglish" : true,
     "customThemes" : "{\"custom\":{\"dark\":\"same\",\"id\":\"custom\",\"light\":{\"accent\":\"#0A84FF\",\"bg\":\"#EEEEEE\",\"ink\":\"#000000\",\"key\":\"#FFFFFF\",\"special\":\"#DDDDDD\"},\"name\":{\"vi\":\"Thử\"},\"v\":1}}",
     "emojiSuggest" : true,

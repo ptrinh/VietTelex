@@ -228,6 +228,7 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         // "goog" thay vì "gôg" giữa từ — chỉ khi tự khôi phục bật (boundary giữ nguyên).
         e.eagerEnglishRestore = settings.autoRestore
         e.quickTelex = settings.quickTelex
+        e.consonantShorthand = settings.consonantShorthand
         e.modernTone = settings.modernTone
         e.teencode = settings.teencode
         e.vniMode = settings.vniMode

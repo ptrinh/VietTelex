@@ -15,12 +15,24 @@ struct TranslateSettingsView: View {
     private var useAI = false
     @State private var aiAvailable = false
     @State private var languages: [String] = []
-    @State private var status: LanguageAvailability.Status?
+    @AppStorage(TranslatePrefs.extraKey, store: UserDefaults(suiteName: PlusConfig.appGroup))
+    private var storedExtras = "[]"
+    /// Trạng thái gói dịch theo ngôn ngữ (thiếu = đang kiểm).
+    @State private var statuses: [String: LanguageAvailability.Status] = [:]
+    @State private var downloadingLang: String?
     @State private var config: TranslationSession.Configuration?
     @State private var downloading = false
     @State private var failed = false
 
     private var target: String { TranslatePrefs.normalized(storedTarget) }
+    private var extras: [String] {
+        TranslatePrefs.extras(StringListPref.decode(storedExtras, maxItems: 16, maxLength: 12), main: target)
+    }
+    private func toggleExtra(_ id: String) {
+        var v = extras
+        if let i = v.firstIndex(of: id) { v.remove(at: i) } else if v.count < TranslatePrefs.maxExtras { v.append(id) }
+        storedExtras = StringListPref.encode(v, maxItems: TranslatePrefs.maxExtras, maxLength: 12)
+    }
 
     var body: some View {
         List {
@@ -36,30 +48,55 @@ struct TranslateSettingsView: View {
             }
 
             Section {
-                HStack {
-                    Text(L("Tiếng Việt ↔ %@", TranslatePrefs.displayName(target)))
-                    Spacer()
-                    statusLabel
-                }
-                if status == .supported {
-                    Button {
-                        failed = false
-                        downloading = true
-                        if config == nil {
-                            config = .init(source: Locale.Language(identifier: TranslatePrefs.vietnamese),
-                                           target: Locale.Language(identifier: target))
-                        } else {
-                            config?.source = Locale.Language(identifier: TranslatePrefs.vietnamese)
-                            config?.target = Locale.Language(identifier: target)
-                            config?.invalidate()
+                NavigationLink {
+                    List(languages.filter { $0 != target }, id: \.self) { id in
+                        Button { toggleExtra(id) } label: {
+                            HStack {
+                                Text(TranslatePrefs.displayName(id)).foregroundStyle(.primary)
+                                Spacer()
+                                if extras.contains(id) { Image(systemName: "checkmark").foregroundStyle(.tint) }
+                            }
                         }
-                    } label: {
-                        HStack {
-                            Text(L("Tải gói dịch"))
-                            if downloading { Spacer(); ProgressView() }
-                        }
+                        .disabled(!extras.contains(id) && extras.count >= TranslatePrefs.maxExtras)
                     }
-                    .disabled(downloading)
+                    .navigationTitle(L("Ngôn ngữ chọn nhanh"))
+                } label: {
+                    LabeledContent(L("Ngôn ngữ chọn nhanh"),
+                                   value: extras.isEmpty ? L("Không")
+                                       : extras.map { TranslatePrefs.displayName($0) }.joined(separator: ", "))
+                }
+            } footer: {
+                Text(L("Mỗi ngôn ngữ thêm một chip Dịch trong Công cụ trên bàn phím (tối đa %@).", TranslatePrefs.maxExtras))
+            }
+
+            Section {
+                ForEach([target] + extras, id: \.self) { lang in
+                    HStack {
+                        Text(L("Tiếng Việt ↔ %@", TranslatePrefs.displayName(lang)))
+                        Spacer()
+                        statusLabel(statuses[lang])
+                    }
+                    if statuses[lang] == .supported {
+                        Button {
+                            failed = false
+                            downloading = true
+                            downloadingLang = lang
+                            if config == nil {
+                                config = .init(source: Locale.Language(identifier: TranslatePrefs.vietnamese),
+                                               target: Locale.Language(identifier: lang))
+                            } else {
+                                config?.source = Locale.Language(identifier: TranslatePrefs.vietnamese)
+                                config?.target = Locale.Language(identifier: lang)
+                                config?.invalidate()
+                            }
+                        } label: {
+                            HStack {
+                                Text(L("Tải gói dịch"))
+                                if downloading, downloadingLang == lang { Spacer(); ProgressView() }
+                            }
+                        }
+                        .disabled(downloading)
+                    }
                 }
                 if failed {
                     Text(L("Chưa tải được gói dịch — thử lại sau.")).font(.footnote).foregroundStyle(.red)
@@ -87,6 +124,9 @@ struct TranslateSettingsView: View {
         .onChange(of: storedTarget) {
             Task { await refresh() }
         }
+        .onChange(of: storedExtras) {
+            Task { await refresh() }
+        }
         .translationTask(config) { session in
             var ok = true
             do { try await session.prepareTranslation() } catch { ok = false }
@@ -98,7 +138,7 @@ struct TranslateSettingsView: View {
         }
     }
 
-    @ViewBuilder private var statusLabel: some View {
+    @ViewBuilder private func statusLabel(_ status: LanguageAvailability.Status?) -> some View {
         switch status {
         case .installed:
             Label(L("Đã tải"), systemImage: "checkmark.circle.fill")
@@ -113,9 +153,11 @@ struct TranslateSettingsView: View {
     }
 
     @MainActor private func refresh() async {
-        status = nil
-        let s = await LanguageAvailability().status(from: Locale.Language(identifier: TranslatePrefs.vietnamese),
-                                                    to: Locale.Language(identifier: target))
-        status = s
+        var out: [String: LanguageAvailability.Status] = [:]
+        for lang in [target] + extras {
+            out[lang] = await LanguageAvailability().status(from: Locale.Language(identifier: TranslatePrefs.vietnamese),
+                                                            to: Locale.Language(identifier: lang))
+        }
+        statuses = out
     }
 }

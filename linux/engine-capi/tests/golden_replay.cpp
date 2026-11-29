@@ -57,6 +57,7 @@ int flagFor(char c) {
     case 'e': return VT_FLAG_ENGLISH_WORD_RESTORE; // "e" = OFF
     case 'P': return VT_FLAG_COLLISION_PREFERS_VIETNAMESE;
     case 'E': return VT_FLAG_EAGER_ENGLISH_RESTORE;
+    case 'H': return VT_FLAG_CONSONANT_SHORTHAND;
     default: return -1;
     }
 }

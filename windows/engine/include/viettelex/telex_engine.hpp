@@ -70,6 +70,13 @@ public:
     bool simpleTelex = false;
     bool teencode = true;
     bool quickTelex = false;
+    /// Swift `consonantShorthand` ("gõ tắt phụ âm", issue #183, default OFF): one key types
+    /// a two-letter consonant. First key of the word: f->ph, j->gi, w->qu ("fog" -> phong,
+    /// "jas" -> giá, "was" -> quá); right after a vowel: g->ng, h->nh, k->ch where the rime
+    /// exists ("nawg" -> năng, "tihs" -> tính, "cask" -> cách). The same key again undoes it
+    /// ("ff" -> f, "bagg" -> bag); a word frozen by live spell-check shows the keys as typed.
+    /// Telex and VNI. Preserved across reset().
+    bool consonantShorthand = false;
     bool bracketVowels = false;
     bool vniMode = false;
     bool contextualEnglish = false;
@@ -213,6 +220,13 @@ private:
     bool pFreeMarking_ = false;
     bool pSimpleTelex_ = false;
     bool pQuickTelex_ = false;
+    bool pConsonantShorthand_ = false;
+    // Raw index of the last key consonantShorthand expanded (-1: none), and whether any
+    // expansion is part of the word as parsed. Reset with the parse state.
+    int pShorthandAt_ = -1;
+    bool pShorthandUsed_ = false;
+    // Raw index of the key that undid an after-vowel expansion ("bagg"), -1: none.
+    int pShorthandCodaCancelAt_ = -1;
     bool pVniMode_ = false;
     bool pBracketVowels_ = false;
     bool pLiveSpellCheck_ = false;
@@ -390,6 +404,7 @@ private:
     bool lettersAreUkRime(int count) const;
     bool stopCodaRejectsTone(Tone tone) const;
     void appendLetter(uint8_t base, Mark mark, bool upper);
+    bool shorthandStep(int at, uint8_t lower, bool upper);
     bool composedEquals(const char32_t* word, int length) const;
 };
 

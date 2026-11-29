@@ -32,7 +32,7 @@ const Field kAllToggles[] = {
     &Settings::autoOffFullscreen, &Settings::gameMode,          &Settings::filterSensitive,
     &Settings::learnWords,       &Settings::retroactiveEnglish, &Settings::englishByFrequency,
     &Settings::startEnglish,     &Settings::startHidden,        &Settings::switchSound,
-    &Settings::autoCircumflex,
+    &Settings::autoCircumflex,   &Settings::consonantShorthand,
 };
 
 PageContext allOpen() {
@@ -93,8 +93,8 @@ TEST(settings_pages_every_switch_once) {
 // §4 desktop structure: Gõ phím · Gợi ý & công cụ · Gõ tắt · Ứng dụng · Chung.
 TEST(settings_pages_structure) {
     // Kiểu gõ → Nâng cao, teencode included (it was on the Chính tả page).
-    for (Field f : {&Settings::simpleTelex, &Settings::freeMarking, &Settings::quickTelex, &Settings::modernOrthography,
-                    &Settings::teencode, &Settings::bracketVowels, &Settings::autoCircumflex, &Settings::reEditWord})
+    for (Field f : {&Settings::simpleTelex, &Settings::freeMarking, &Settings::quickTelex, &Settings::consonantShorthand,
+                    &Settings::modernOrthography, &Settings::teencode, &Settings::bracketVowels, &Settings::autoCircumflex, &Settings::reEditWord})
         CHECK(placed(f, SettingsPage::Typing, ex(Expander::TypingAdvanced)));
     // Gõ lẫn tiếng Anh → Nâng cao: English detection.
     for (Field f : {&Settings::autoRestore, &Settings::collisionPrefersVietnamese, &Settings::contextualEnglish,
@@ -173,7 +173,10 @@ TEST(settings_pages_vni_hides_telex_only) {
           isTelexOnly(&Settings::quickTelex));
     CHECK(!isTelexOnly(&Settings::teencode) && !isTelexOnly(&Settings::bracketVowels));
     CHECK(!isTelexOnly(&Settings::modernOrthography));  // tone placement applies to VNI too
-    for (Field f : {&Settings::teencode, &Settings::bracketVowels, &Settings::modernOrthography})
+    // Gõ tắt phụ âm works in VNI too (f/j/w at word start, g/h/k after a vowel).
+    CHECK(!isTelexOnly(&Settings::consonantShorthand));
+    for (Field f : {&Settings::teencode, &Settings::bracketVowels, &Settings::modernOrthography,
+                    &Settings::consonantShorthand})
         CHECK(!hiddenByParent(vni, f));
     // Display only: the stored values stay.
     vni.simpleTelex = vni.quickTelex = true;
@@ -480,7 +483,7 @@ TEST(settings_captions_are_short) {
         S::FilterSensitiveDesc, S::UnderlineMisspelledDesc, S::AutoOffFullscreenDesc, S::GameModeDesc,
         S::GameModeHotkeyDesc, S::SwitchIndicatorDesc, S::ConflictDesc, S::WinHotkeyDesc,
         S::DefaultInputDesc, S::TextToolsNoTray, S::LearnWordsDesc, S::ClearLearnedDesc, S::TrayStyleDesc,
-        S::RetroEnglishDesc, S::EnglishByFrequencyDesc, S::StartEnglishDesc, S::StartHiddenDesc, S::SwitchSoundDesc, S::AutoCircumflexDesc, S::MixedCardDesc,
+        S::RetroEnglishDesc, S::EnglishByFrequencyDesc, S::StartEnglishDesc, S::StartHiddenDesc, S::SwitchSoundDesc, S::AutoCircumflexDesc, S::ConsonantShorthandDesc, S::MixedCardDesc,
         S::ProfilePickerIntro, S::ProfileCustomDesc, S::ProfileViEx, S::ProfileMixedEx, S::ProfileEnEx,
         S::TypingAdvancedSummary, S::MixedAdvancedSummary, S::SwitchAdvancedSummary, S::GamesSummary,
         S::AppearanceSummary, S::MixedVniNote, S::PortableHintsNote, S::ReEditWordPortableDesc,

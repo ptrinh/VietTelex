@@ -69,6 +69,7 @@ inline bool toggleFlag(vtx::TelexEngine& e, char c, bool autoRestore) {
     case 'e': e.englishWordRestore = !e.englishWordRestore; break;
     case 'P': e.collisionPrefersVietnamese = !e.collisionPrefersVietnamese; break;
     case 'E': e.eagerEnglishRestore = !e.eagerEnglishRestore; break;
+    case 'H': e.consonantShorthand = !e.consonantShorthand; break;
     default: break;
     }
     return autoRestore;
@@ -91,6 +92,7 @@ inline bool configure(vtx::TelexEngine& e, const std::string& flags) {
         case 'e': e.englishWordRestore = false; break;
         case 'P': e.collisionPrefersVietnamese = true; break;
         case 'E': e.eagerEnglishRestore = true; break;
+        case 'H': e.consonantShorthand = true; break;
         default: break;
         }
     }

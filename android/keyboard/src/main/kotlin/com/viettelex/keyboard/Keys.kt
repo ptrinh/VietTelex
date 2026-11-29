@@ -18,6 +18,8 @@ object Keys {
     const val SIMPLE_TELEX = "simpleTelex"
     const val FREE_MARKING = "freeMarking"
     const val QUICK_TELEX = "quickTelex"
+    /** "Gõ tắt phụ âm" (Bool, mặc định TẮT): engine `consonantShorthand` — f→ph, g→ng… Cả Telex lẫn VNI. */
+    const val CONSONANT_SHORTHAND = "consonantShorthand"
     const val MODERN_TONE = "modernTone"
     const val CONTEXTUAL_ENGLISH = "contextualEnglish"
     /**
@@ -82,7 +84,7 @@ object Keys {
     const val SHORTCUTS_ADDED = "shortcutsAdded"
 
     /** Key ảnh hưởng engine/EngineBridge — đổi lúc bàn phím đang mở thì áp ngay. */
-    val ENGINE_KEYS = setOf(SIMPLE_TELEX, FREE_MARKING, QUICK_TELEX, MODERN_TONE, CONTEXTUAL_ENGLISH, RETRO_ENGLISH_AUTO, ENGLISH_BY_FREQUENCY,
+    val ENGINE_KEYS = setOf(SIMPLE_TELEX, FREE_MARKING, QUICK_TELEX, CONSONANT_SHORTHAND, MODERN_TONE, CONTEXTUAL_ENGLISH, RETRO_ENGLISH_AUTO, ENGLISH_BY_FREQUENCY,
         AUTO_FIX_ADJACENT, TEENCODE, AUTO_RESTORE, LIVE_SPELL_CHECK, AUTO_CIRCUMFLEX, SHORTCUTS_ENABLED, SHORTCUTS, VNI_MODE)
     const val SHOW_SUGGESTIONS = "showSuggestions"
     /**
@@ -260,6 +262,13 @@ object Keys {
      * quá hạn / kết quả bất thường ⇒ ML Kit. Chỉ hiện công tắc khi máy có Gemini Nano.
      */
     const val TRANSLATE_AI = "translateAI"
+    /**
+     * Dịch trên máy: ngôn ngữ chọn nhanh — chuỗi JSON mảng mã ([StringListPref], tối đa
+     * [TranslateLangs.MAX_EXTRAS]); mỗi mã thêm một chip "Dịch ↔ …" trong Công cụ. Có trong sao lưu.
+     */
+    const val TRANSLATE_EXTRA_TARGETS = "translateExtraTargets"
+    /** "Ký tự của tôi" ([CustomSymbols]): chuỗi JSON mảng, nhóm đầu tab ký tự đặc biệt. Có trong sao lưu. */
+    const val CUSTOM_SYMBOLS = "customSymbols"
 
     // file trong filesDir
     const val USERLM_FILE = "userlm.bin"

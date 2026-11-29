@@ -258,6 +258,7 @@ TEST(settings_defaults_match_macos) {
     CHECK(!s.modernOrthography);
     CHECK(!s.bracketVowels);
     CHECK(!s.autoCircumflex);   // Tự thêm dấu mũ (#166): opt-in
+    CHECK(!s.consonantShorthand);   // Gõ tắt phụ âm (#183): opt-in
     CHECK(!s.teencode);
     CHECK(!s.autoUpdateCheck);
     CHECK(!s.debugLogging);
@@ -825,6 +826,41 @@ TEST(no_editable_context_suspects_until_caret_or_focus) {
 // Tự thêm dấu mũ (#166): bit 32, the first bool of the snapshot's extension word (after the
 // appModes block). Older parsers stop at bit 31 and ignore it; a 32-bool snapshot (from an
 // older VietTelex.exe) leaves it at its default.
+// Gõ tắt phụ âm (#183): bit 33, the second bool of the extension word. Telex and VNI both
+// set the engine flag; a 33-bool snapshot (autoCircumflex-era writer) leaves it off.
+TEST(settings_consonant_shorthand_extension_bit) {
+    size_t n = 0;
+    const BoolKey* keys = boolKeys(&n);
+    CHECK(n >= 34);
+    CHECK_EQ(std::string(keys[33].name), std::string("consonantShorthand"));
+    Settings d;
+    CHECK(!d.consonantShorthand);
+    CHECK(!(d.engineFlags() & VTX_CONSONANT_SHORTHAND));
+    Settings s;
+    s.consonantShorthand = true;
+    s.autoCircumflex = true;
+    CHECK(s.engineFlags() & VTX_CONSONANT_SHORTHAND);
+    s.vniMode = true;
+    CHECK(s.engineFlags() & VTX_CONSONANT_SHORTHAND);   // not Telex-only
+    std::vector<uint8_t> b = serialize(s);
+    Settings r;
+    CHECK(deserialize(b.data(), b.size(), r));
+    CHECK(r.consonantShorthand && r.autoCircumflex);
+    CHECK(r == s);
+    Settings off = s;
+    off.consonantShorthand = false;
+    b = serialize(off);
+    CHECK(deserialize(b.data(), b.size(), r));
+    CHECK(!r.consonantShorthand && r.autoCircumflex);
+    CHECK(!(r == s));
+    // A 33-bool snapshot (older writer): bit 33 is ignored and keeps its default.
+    b = serialize(s);
+    b[6] = 33;
+    b[7] = 0;
+    CHECK(deserialize(b.data(), b.size(), r));
+    CHECK(!r.consonantShorthand && r.autoCircumflex);
+}
+
 TEST(settings_auto_circumflex_extension_bit) {
     size_t n = 0;
     const BoolKey* keys = boolKeys(&n);

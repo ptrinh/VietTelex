@@ -51,6 +51,7 @@ enum SettingLabel {
     static let autoRestore = LK("Tự khôi phục từ tiếng Anh")
     static let simpleTelex = LK("Telex đơn giản")
     static let quickTelex = LK("Gõ nhanh (Quick Telex)")
+    static let consonantShorthand = LK("Gõ tắt phụ âm (f→ph, g→ng…)")
     static let teencode = LK("Chính tả teencode")
     static let autoCircumflex = LK("Tự thêm dấu mũ")
     static let autoCapitalize = LK("Tự động viết hoa đầu câu")
@@ -125,6 +126,7 @@ enum SettingsIndex {
             E(viTitle: SettingLabel.simpleTelex, keywords: "w ư simple telex nâng cao advanced", location: .typingAdvanced, key: "simpleTelex"),
             E(viTitle: SettingLabel.freeMarking, keywords: "free marking đặt dấu thứ tự nâng cao advanced", location: .typingAdvanced, key: "freeMarking"),
             E(viTitle: SettingLabel.quickTelex, keywords: "quick telex gõ nhanh cc ch gg gi nn ng phụ âm nâng cao advanced", location: .typingAdvanced, key: "quickTelex"),
+            E(viTitle: SettingLabel.consonantShorthand, keywords: "gõ tắt phụ âm shorthand f ph j gi w qu g ng h nh k ch nâng cao advanced", location: .typingAdvanced, key: "consonantShorthand"),
             E(viTitle: SettingLabel.modernTone, keywords: "hoà hòa thuý thúy kiểu mới kiểu cũ modern tone nâng cao advanced", location: .typingAdvanced, key: "modernTone"),
             E(viTitle: SettingLabel.teencode, keywords: "teencode chat wá zui nâng cao advanced", location: .typingAdvanced, key: "teencode"),
             E(viTitle: SettingLabel.autoCircumflex, keywords: "dấu mũ mũ circumflex hat việt vietj bệnh tự thêm nâng cao advanced", location: .typingAdvanced, key: "autoCircumflex"),
@@ -240,6 +242,7 @@ enum SettingCaption {
     static let simpleTelex = LK("w đứng riêng vẫn là w (gõ uw ra ư).")
     static let freeMarking = LK("Đặt dấu ở đâu trong từ cũng được (ama → âm). Tắt: chặt hơn, hợp gõ tiếng Anh/code.")
     static let quickTelex = LK("Gõ đúp phụ âm đầu: kk → kh, nn → ng, pp → ph, tt → th…")
+    static let consonantShorthand = LK("Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch.")
     static let modernTone = LK("hoà, thuý, khoẻ thay vì hòa, thủy, khỏe.")
     static let teencode = LK("Nhận kiểu viết chat: wá, zui zẻ, kó. Tắt: was, zoo giữ nguyên.")
     static let autoCircumflex = LK("Gõ vietj ra việt, benhj ra bệnh khi vần không mũ không tồn tại.")
@@ -291,9 +294,10 @@ enum SettingCaption {
     static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải.")
     static let largeKeys = LK("Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.")
     static let emojiKeyPlacement = LK("Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn.")
+    static let customSymbols = LK("Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji.")
     static let longPressNumbers = LK("Giữ q … p để gõ 1 … 0 (số nhỏ ở góc phím).")
     static let longPressSymbols = LK("Giữ a … l, z … m để gõ @ # $ _ & - + ( ) …")
-    static let flickDownAlternates = LK("Vuốt thẳng xuống trên phím để gõ ký tự ở góc phím: y → 6 (tắt khi bật Gõ vuốt). Hàng chữ trên cùng: vuốt thẳng lên cũng ra số, kể cả khi bật Gõ vuốt. Phím phẩy / chấm cạnh dấu cách: vuốt xuống ra dấu còn lại.")
+    static let flickDownAlternates = LK("Vuốt xuống trên phím để gõ ký tự ở góc phím (y → 6). Hàng trên cùng: vuốt lên cũng ra số.")
     static let holdShiftSymbols = LK("Giữ ⇧ rồi chạm phím chữ để gõ ký tự ở góc phím: q w e → 1 2 3.")
     static let autoSpaceAfterPunct = LK("Gõ . , ? ! ; : tự thêm dấu cách sau (trừ trong số, email, đường dẫn).")
     static let symbolReturn = LK("Tự động: sau , ? ! ; & $ @ và dấu nháy; dấu . : ) thì ở lại. Luôn: sau mọi ký hiệu.")
@@ -345,14 +349,14 @@ enum SettingCaption {
 
     static let all: [String] = [
         keySoundStylesIos, keySoundVolumeIos, customSound,
-        vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, modernTone,
+        vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, autoCircumflex, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoFixAdjacent,
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields,
         emojiSuggest, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, systemTextReplacement, templates, textTools, translate, numberRow,
-        numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, longPressNumbers, longPressSymbols,
+        numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsIos, oneHandIos, gesturesFooterIos,
         keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes, systemBackdrop,
         moleGame, spotlightPhoto, wallpaper, transparency, rowHeightIos, keyboardRaise, suggestionBarHeight,

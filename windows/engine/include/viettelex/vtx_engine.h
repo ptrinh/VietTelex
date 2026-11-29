@@ -44,8 +44,11 @@ enum {
                                             CONTEXTUAL_ENGLISH, inert without it)        */
     VTX_ENGLISH_BY_FREQUENCY= 1u << 13,  /* englishByFrequency (EXPERIMENTAL, OFF; inert
                                             unless RETRO_ENGLISH is in effect)           */
-    VTX_AUTO_CIRCUMFLEX     = 1u << 14   /* autoCircumflex (OFF): vietj -> việt, benhj ->
+    VTX_AUTO_CIRCUMFLEX     = 1u << 14,  /* autoCircumflex (OFF): vietj -> việt, benhj ->
                                             bệnh when the plain rime is not a syllable   */
+    VTX_CONSONANT_SHORTHAND = 1u << 15   /* consonantShorthand (OFF): f->ph j->gi w->qu at
+                                            word start, g->ng h->nh k->ch after a vowel;
+                                            Telex and VNI                                */
 };
 /* Engine defaults (== Swift TelexEngine()): TEENCODE | ENGLISH_WORD_RESTORE. */
 #define VTX_ENGINE_DEFAULT_FLAGS (VTX_TEENCODE | VTX_ENGLISH_WORD_RESTORE)

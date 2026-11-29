@@ -92,8 +92,10 @@ final class SettingsDepsTests: XCTestCase {
 
     func testVniHidesTelexOnlyTypingOptions() {
         XCTAssertEqual(SettingsDeps.typingAdvancedRows(vniMode: false),
-                       [.simpleTelex, .freeMarking, .quickTelex, .modernTone, .teencode, .autoCircumflex])
-        XCTAssertEqual(SettingsDeps.typingAdvancedRows(vniMode: true), [.modernTone, .teencode, .autoCircumflex])
+                       [.simpleTelex, .freeMarking, .quickTelex, .consonantShorthand, .modernTone, .teencode,
+                        .autoCircumflex])
+        XCTAssertEqual(SettingsDeps.typingAdvancedRows(vniMode: true),
+                       [.consonantShorthand, .modernTone, .teencode, .autoCircumflex])
     }
 
     /// Teencode chạy cả ở VNI (trước đây làm mờ nhầm "Chỉ áp dụng cho Telex").

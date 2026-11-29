@@ -45,6 +45,45 @@ object TranslateLangs {
         return listOf(DEFAULT_TARGET) + rest
     }
 
+    // --- ngôn ngữ chọn nhanh — mỗi ngôn ngữ thêm một chip "Dịch ↔ …" trong Công cụ (song sinh iOS) ---
+
+    /** Tối đa số ngôn ngữ chọn nhanh NGOÀI ngôn ngữ chính. */
+    const val MAX_EXTRAS = 3
+    /** Độ dài tối đa một mã trong danh sách lưu (sao lưu: cùng giới hạn iOS). */
+    const val CODE_MAX_LENGTH = 12
+
+    /** Mã ngôn ngữ gốc: "zh-TW" / "pt_PT" → "zh" / "pt". */
+    fun base(id: String): String = id.split('-', '_').first().lowercase(Locale.ROOT)
+
+    /**
+     * Các ngôn ngữ chọn nhanh NGOÀI ngôn ngữ chính (luật iOS `TranslatePrefs.extras`): bỏ tiếng Việt,
+     * bỏ ngôn ngữ trùng ngôn ngữ chính hoặc trùng nhau, tối đa [MAX_EXTRAS]. Riêng Android: mã vùng
+     * (từ sao lưu iOS, vd "en-GB") quy về mã gốc; mã ML Kit không hỗ trợ ⇒ bỏ.
+     */
+    fun extras(ids: List<String>, main: String): List<String> {
+        val seen = hashSetOf(main)
+        val out = ArrayList<String>()
+        for (raw in ids) {
+            val id = if (raw in TARGETS) raw else base(raw)
+            if (id == VI || id !in TARGETS || !seen.add(id)) continue
+            out.add(id)
+            if (out.size == MAX_EXTRAS) break
+        }
+        return out
+    }
+
+    /** Pref thô ([Keys.TRANSLATE_EXTRA_TARGETS]) ⇒ ngôn ngữ chọn nhanh hợp lệ với ngôn ngữ chính [mainRaw]. */
+    fun extraTargets(raw: String?, mainRaw: Any?): List<String> =
+        extras(StringListPref.decode(raw, 16, CODE_MAX_LENGTH), normalizeTarget(mainRaw))
+
+    /** Chuỗi lưu chuẩn cho [ids] (đã áp luật [extras]). */
+    fun encodeExtras(ids: List<String>, mainRaw: Any?): String =
+        StringListPref.encode(extras(ids, normalizeTarget(mainRaw)), MAX_EXTRAS, CODE_MAX_LENGTH)
+
+    /** Ngôn ngữ chính rồi tới các ngôn ngữ chọn nhanh — thứ tự chip trên bàn phím. */
+    fun allTargets(mainRaw: Any?, extrasRaw: String?): List<String> =
+        listOf(normalizeTarget(mainRaw)) + extraTargets(extrasRaw, mainRaw)
+
     // --- chữ viết của ngôn ngữ đích ---
 
     private val LATIN = setOf(

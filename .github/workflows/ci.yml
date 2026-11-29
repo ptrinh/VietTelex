@@ -8,9 +8,11 @@ name: CI
 permissions:
   contents: read
 
+# Every test suite runs HERE, not on a developer laptop (29/11/2026): push work to a
+# `wip/<name>` branch, wait for this workflow, merge to main when it is green.
 on:
   push:
-    branches: [main]
+    branches: [main, "wip/**"]
     paths-ignore: ["docs/**", "**/*.md", "assets/**"]
   pull_request:
     branches: [main]
@@ -70,3 +72,60 @@ jobs:
           xcodebuild -project VietTelex.xcodeproj -scheme VietTelex \
                      -configuration Release -destination 'platform=macOS' \
                      CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= build
+
+  app-tests:
+    name: macOS app tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: xcodebuild test
+        run: |
+          set -o pipefail
+          xcodebuild test -project VietTelex.xcodeproj -scheme VietTelex \
+                     -destination 'platform=macOS' \
+                     CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY= 2>&1 \
+            | grep -E "error:|Test Case .* failed|Executed [0-9]+ tests|\*\* TEST"
+
+  ios-tests:
+    name: iOS keyboard tests
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: cd iOS && xcodegen generate
+      - name: xcodebuild test (simulator)
+        run: |
+          set -o pipefail
+          cd iOS
+          xcodebuild test -project VietTelex-iOS.xcodeproj -scheme VietTelexKeyboardTests \
+                     -destination 'platform=iOS Simulator,name=iPhone 17' \
+                     CODE_SIGNING_ALLOWED=NO 2>&1 \
+            | grep -E "error:|Test Case .* failed|Executed [0-9]+ tests|\*\* TEST"
+
+  android-tests:
+    name: Android unit tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Gradle unit tests (engine golden corpus, keyboard, app)
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd android
+          ./gradlew --no-daemon :telexcore:test :keyboard:test :app:testDebugUnitTest
+
+  cpp-tests:
+    name: C++ engine + Windows core tests
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: cmake + ctest (golden corpus, unit, IME core, app core)
+        run: |
+          cmake -S windows -B "$RUNNER_TEMP/win-build" -DCMAKE_BUILD_TYPE=Release
+          cmake --build "$RUNNER_TEMP/win-build" -j 4
+          ctest --test-dir "$RUNNER_TEMP/win-build" --output-on-failure

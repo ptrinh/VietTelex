@@ -87,6 +87,7 @@ giới vừa chèn (`"\n"` cho Enter/Tab) — engine cần nó cho dấu nối k
 | `liveSpellCheck` | `true` | Ngừng bỏ dấu khi từ không thể là tiếng Việt |
 | `simpleTelex` | `false` | `w` đứng lẻ giữ nguyên |
 | `quickTelex` | `false` | `cc`→ch, `nn`→ng… |
+| `consonantShorthand` | `false` | Gõ tắt phụ âm: `f`/`j`/`w` đầu từ → ph/gi/qu, `g`/`h`/`k` sau nguyên âm → ng/nh/ch |
 | `teencode` | `false` | Chính tả teencode |
 | `contextualEnglish` | `true` | Quyết định theo ngữ cảnh ("he is" → he is) |
 | `autoRestore` | `true` | Tự khôi phục từ tiếng Anh |

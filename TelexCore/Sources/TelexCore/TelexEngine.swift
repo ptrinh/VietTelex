@@ -107,6 +107,16 @@ public struct TelexEngine {
     /// Default OFF. Preserved across `reset()`; the caller sets it from settings.
     public var quickTelex = false
 
+    /// Consonant shorthand ("gõ tắt phụ âm", issue #183). One key types a two-letter
+    /// consonant:
+    /// - FIRST key of the word: f→ph, j→gi, w→qu ("fog"→phong, "jas"→giá, "was"→quá);
+    /// - right after a vowel: g→ng, h→nh, k→ch, only when the rime that results is
+    ///   Vietnamese ("nawg"→năng, "tihs"→tính, "cask"→cách; "ok", "Đắk" unchanged).
+    /// The same key again undoes it and types the letter itself ("ff"→f, "bagg"→bag).
+    /// A word live spell-check gives up on shows these keys as typed ("from", "like").
+    /// Telex and VNI. Default OFF. Preserved across `reset()`.
+    public var consonantShorthand = false
+
     /// Bracket vowels (UniKey/macOS-Simple-Telex habit, EXPERIMENTAL, default OFF):
     /// `[` types ơ, `]` types ư, `{`/`}` their uppercase. One keystroke each, so ⌫
     /// removes the whole vowel and auto-restore hands back the BRACKET the user
@@ -281,6 +291,13 @@ public struct TelexEngine {
     private var pFreeMarking = false    // settings snapshot the state was built with
     private var pSimpleTelex = false
     private var pQuickTelex = false
+    private var pConsonantShorthand = false
+    // Raw index of the last key `consonantShorthand` expanded (-1: none), and whether
+    // any expansion is part of the word as parsed. Reset with the parse state.
+    private var pShorthandAt = -1
+    private var pShorthandUsed = false
+    // Raw index of the key that undid an after-vowel expansion ("bagg"), -1: none.
+    private var pShorthandCodaCancelAt = -1
     private var pVniMode = false
     private var pBracketVowels = false
     // Snapshot of `liveSpellCheck` the freeze state was computed with. Unlike the
@@ -561,6 +578,7 @@ public struct TelexEngine {
         } else if pProcessed != rawCount - 1
             || pFreeMarking != freeMarking || pSimpleTelex != simpleTelex
             || pQuickTelex != quickTelex || pVniMode != vniMode
+            || pConsonantShorthand != consonantShorthand
             || pBracketVowels != bracketVowels {
             rebuildFrozenAware()
         } else {
@@ -646,6 +664,13 @@ public struct TelexEngine {
                 markCancelled = pCancelled
                 toneCancelAt = pToneCancelAt
                 toneCancelSpan = pToneCancelSpan
+            } else if pShorthandUsed {
+                // Consonant shorthand in a word that cannot be Vietnamese: show the
+                // keys as typed ("phr" → "fr", "liche" → "like"). parseStep stops
+                // expanding once the word is frozen, so a plain rebuild does it.
+                rebuildParseState()
+                tonesFolded = false
+                newCount = render()
             }
         }
 
@@ -1015,6 +1040,10 @@ public struct TelexEngine {
         // ("his"→hís restores "his") and for accidental reach-back cancels
         // ("hosts", span > 1).
         if markCancelled {
+            // Consonant shorthand undone by a double letter in the MIDDLE of the word
+            // ("bagger", "egging"): a doubled English letter, not the escape — that is
+            // the word's last key ("bagg" → bag).
+            if pShorthandCodaCancelAt >= 0, pShorthandCodaCancelAt < rawCount - 1 { return true }
             if composedIsValidSyllable() { return false }
             // A TONE-key cancel that REACHED BACK over letters (span > 1): the tone key
             // it killed was typed keys ago, so that key is itself a letter the word lost
@@ -1075,6 +1104,15 @@ public struct TelexEngine {
         // tiết đúng, nên bảng collision chưa biết các từ này: phím gốc có cách đọc tiếng Anh
         // ("diets", "hues") thì trả về phím gốc như trước khi có tính năng.
         if inferredCircumflex, rawHasEnglishReading() { return true }
+        // Consonant shorthand turns English words into valid syllables the collision
+        // table has never seen ("for" → phỏ, "first" → phít): a known English word
+        // goes back to its keys unless the syllable is a common one ("was" → quá).
+        // A syllable with no mark at all stays ("we" → que, "ah" → anh): this mode is
+        // for Vietnamese, and an English run still restores it below.
+        if pShorthandUsed {
+            if rawCount == 1 { return true }                 // a lone f / j / w
+            if composedHasDiacritic(), !composedIsCommonSyllable(), rawHasEnglishReading() { return true }
+        }
         if rawIsEnglishCollision(),
            !(collisionPrefersVietnamese && composedIsValidSyllable() && !composedEndsWithK()) { return true }
         // `isTeencodeKeep()` runs AFTER the English table above on purpose: the dictionary
@@ -2953,6 +2991,10 @@ public struct TelexEngine {
         pFreeMarking = freeMarking
         pSimpleTelex = simpleTelex
         pQuickTelex = quickTelex
+        pConsonantShorthand = consonantShorthand
+        pShorthandAt = -1
+        pShorthandUsed = false
+        pShorthandCodaCancelAt = -1
         pVniMode = vniMode
         pBracketVowels = bracketVowels
         pLiveSpellCheck = liveSpellCheck
@@ -3014,6 +3056,10 @@ public struct TelexEngine {
             rawLetter[at] = pCount - 1
             return
         }
+
+        // Consonant shorthand (opt-in), before every other letter rule: its keys are
+        // f/j/w (tone and horn keys in Telex) and g/h/k.
+        if consonantShorthand, shorthandStep(at, lower: lower, upper: upper) { return }
 
         // VNI: letters literal, digits carry the diacritics. Separate fold entirely —
         // none of the Telex letter transforms (tone letters, w, doublers, dd) apply.
@@ -3510,6 +3556,99 @@ public struct TelexEngine {
     /// Quick-Telex digraph table: the letter the SECOND key of a doubled onset
     /// consonant becomes (cc→c+h, gg→g+i, …). nil = not a Quick-Telex consonant.
     @inline(__always)
+    /// `consonantShorthand` for raw key `at`. True when the key was consumed.
+    /// Off in a frozen word, so a rebuild after the freeze shows the keys as typed —
+    /// except the kept-tone freeze (PR #133), which keeps the word before the freeze
+    /// exactly as it was shown.
+    private mutating func shorthandStep(_ at: Int, lower: UInt8, upper: Bool) -> Bool {
+        // The same key again right after its expansion: undo, type the letter itself,
+        // and the rest of the word is literal (the usual doubler escape).
+        if pShorthandAt >= 0, pShorthandAt == at - 1, pCount >= 2,
+           lowercased(raw[at - 1]) == lower {
+            pCount -= 2
+            appendLetter(base: lower, mark: .none, upper: isUpperAscii(raw[at - 1]))
+            rawLetter[at - 1] = pCount - 1
+            rawLetter[at] = pCount - 1
+            if at > 1 { pShorthandCodaCancelAt = at }
+            pShorthandAt = -1
+            pShorthandUsed = false
+            pCancelled = true
+            return true
+        }
+        // Frozen word: no expansion — unless the very next key is the same letter and
+        // undoes it, so the escape ("ff" → f, "bagg" → bag) survives the rebuild that
+        // follows the freeze it causes.
+        if disabledAtCount != Int.max, !freezeKeepsTone {
+            guard at + 1 < rawCount, at + 1 < disabledAtCount,
+                  lowercased(raw[at + 1]) == lower else { return false }
+        }
+        if at == 1, pShorthandAt == 0, pCount == 2 {
+            // "FO…" typed in capitals: the onset's second letter follows the next key.
+            if upper { letters[1].upper = true }
+            // j already types "gi", w "qu": the i / u right after it is that same
+            // letter ("jif" → gì, "wuyeen" → quyên).
+            if lower == letters[1].base, lower == UInt8(ascii: "i") || lower == UInt8(ascii: "u") {
+                rawLetter[at] = 1
+                return true
+            }
+        }
+        if at == 0 {
+            let pair: (UInt8, UInt8)
+            switch lower {
+            case UInt8(ascii: "f"): pair = (UInt8(ascii: "p"), UInt8(ascii: "h"))
+            case UInt8(ascii: "j"): pair = (UInt8(ascii: "g"), UInt8(ascii: "i"))
+            case UInt8(ascii: "w"): pair = (UInt8(ascii: "q"), UInt8(ascii: "u"))
+            default: return false
+            }
+            appendLetter(base: pair.0, mark: .none, upper: upper)
+            appendLetter(base: pair.1, mark: .none, upper: false)
+            rawLetter[at] = pCount - 1
+            pShorthandAt = at
+            pShorthandUsed = true
+            return true
+        }
+        guard pCount >= 1, pCount + 2 <= Self.capacity else { return false }
+        // The vowel must already be the one the rime needs — the prefix check below
+        // is lenient about marks still to come ("enh" may become "ênh").
+        let v = letters[pCount - 1]
+        let pair: (UInt8, UInt8)
+        switch lower {
+        case UInt8(ascii: "g"):
+            // -ng: not after i, y, ê, ơ.
+            switch (v.base, v.mark) {
+            case (UInt8(ascii: "a"), _), (UInt8(ascii: "u"), _),
+                 (UInt8(ascii: "e"), .none), (UInt8(ascii: "o"), .none),
+                 (UInt8(ascii: "o"), .circumflex): break
+            case (UInt8(ascii: "e"), .circumflex):
+                // iêng / yêng only.
+                guard pCount >= 2, letters[pCount - 2].base == UInt8(ascii: "i")
+                        || letters[pCount - 2].base == UInt8(ascii: "y") else { return false }
+            case (UInt8(ascii: "o"), .horn):
+                // ương only (the u may get its horn from render).
+                guard pCount >= 2, letters[pCount - 2].base == UInt8(ascii: "u") else { return false }
+            default: return false
+            }
+            pair = (UInt8(ascii: "n"), UInt8(ascii: "g"))
+        case UInt8(ascii: "h"), UInt8(ascii: "k"):
+            // -nh / -ch: after a, ê, i, y.
+            switch (v.base, v.mark) {
+            case (UInt8(ascii: "a"), .none), (UInt8(ascii: "e"), .circumflex),
+                 (UInt8(ascii: "i"), _), (UInt8(ascii: "y"), _): break
+            default: return false
+            }
+            pair = lower == UInt8(ascii: "h") ? (UInt8(ascii: "n"), UInt8(ascii: "h"))
+                                              : (UInt8(ascii: "c"), UInt8(ascii: "h"))
+        default: return false
+        }
+        appendLetter(base: pair.0, mark: .none, upper: upper)
+        appendLetter(base: pair.1, mark: .none, upper: upper)
+        guard prefixIsValid(pCount) else { pCount -= 2; return false }
+        rawLetter[at] = pCount - 1
+        pShorthandAt = at
+        pShorthandUsed = true
+        return true
+    }
+
     private static func quickTelexSecond(_ c: UInt8) -> UInt8? {
         switch c {
         case UInt8(ascii: "c"), UInt8(ascii: "k"), UInt8(ascii: "p"), UInt8(ascii: "t"):

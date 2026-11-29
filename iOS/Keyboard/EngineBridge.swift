@@ -29,6 +29,8 @@ struct KeyboardSettings {
     var liveSpellCheck = true
     var autoRestore = true
     var quickTelex = false
+    /// Gõ tắt phụ âm (issue #183) — xem `TelexEngine.consonantShorthand`. Mặc định TẮT.
+    var consonantShorthand = false
     var modernTone = false
     /// Chính tả teencode (wá, zui, kó, bíe, thík, gòy, ừk) — mặc định TẮT như macOS
     /// 1.7.11 (maintainer 25/09/2026, issue #94).
@@ -154,6 +156,7 @@ struct KeyboardSettings {
         if d.object(forKey: "liveSpellCheck") != nil { s.liveSpellCheck = d.bool(forKey: "liveSpellCheck") }
         if d.object(forKey: "autoRestore") != nil { s.autoRestore = d.bool(forKey: "autoRestore") }
         if d.object(forKey: "quickTelex") != nil { s.quickTelex = d.bool(forKey: "quickTelex") }
+        if d.object(forKey: "consonantShorthand") != nil { s.consonantShorthand = d.bool(forKey: "consonantShorthand") }
         if d.object(forKey: "modernTone") != nil { s.modernTone = d.bool(forKey: "modernTone") }
         if d.object(forKey: "teencode") != nil { s.teencode = d.bool(forKey: "teencode") }
         if d.object(forKey: "autoCircumflex") != nil { s.autoCircumflex = d.bool(forKey: "autoCircumflex") }
@@ -370,6 +373,7 @@ final class EngineBridge {
         // "goog" thay vì "gôg" giữa từ — chỉ khi tự khôi phục bật (boundary giữ nguyên).
         engine.eagerEnglishRestore = settings.autoRestore
         engine.quickTelex = settings.quickTelex
+        engine.consonantShorthand = settings.consonantShorthand
         engine.modernTone = settings.modernTone
         engine.teencode = settings.teencode
         engine.autoCircumflex = settings.autoCircumflex
@@ -1443,6 +1447,7 @@ final class EngineBridge {
         e.liveSpellCheck = settings.liveSpellCheck
         e.eagerEnglishRestore = settings.autoRestore
         e.quickTelex = settings.quickTelex
+        e.consonantShorthand = settings.consonantShorthand
         e.modernTone = settings.modernTone
         e.teencode = settings.teencode
         e.autoCircumflex = settings.autoCircumflex
