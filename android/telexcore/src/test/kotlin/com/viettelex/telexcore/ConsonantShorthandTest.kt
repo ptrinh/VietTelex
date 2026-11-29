@@ -105,7 +105,8 @@ class ConsonantShorthandTest {
         // Valid but uncommon syllable + a known English word: restored at the boundary.
         check(listOf("for" to "for", "just" to "just", "first" to "first", "week" to "week",
             "feel" to "feel", "food" to "food", "look" to "look", "book" to "book",
-            "f" to "f", "j" to "j", "w" to "w"), mac())
+            "f" to "f", "j" to "j", "w" to "ư",
+            "wng" to "ưng", "wa" to "qua", "Wa" to "Qua", "WA" to "QUA", "wans" to "quán"), mac())   // #184: w đứng riêng vẫn ra ư
         // A common syllable stays Vietnamese — the mode is opt-in for exactly this.
         check(listOf("was" to "quá", "we" to "que", "way" to "quay", "fan" to "phan", "bag" to "bang"), mac())
     }

@@ -177,12 +177,38 @@ class ReEditTests {
         assertEquals("viẹt", p.text)
     }
 
-    @Test fun seedHornButNotDoubledVowel() {
-        // a/e/o/d KHÔNG nạp lại (user 26/09/2026): con trỏ sau "to" gõ o = "too", không "tô".
-        run { val s = session(); val p = MockProxy(); p.sb.append("ban to"); s.typeKeys(p, "o"); assertEquals("ban too", p.text) }
+    @Test fun seedHornAndCircumflexButNotD() {
+        // a/e/o thêm mũ khi còn là tiếng Việt (#169, 29/11/2026 — thay quyết định 26/09/2026
+        // "to" + o = "too"); d dính sau từ không bắt đầu bằng d vẫn nối chữ.
+        run { val s = session(); val p = MockProxy(); p.sb.append("ban to"); s.typeKeys(p, "o"); assertEquals("ban tô", p.text) }
         run { val s = session(); val p = MockProxy(); p.sb.append("co"); s.typeKeys(p, "d"); assertEquals("cod", p.text) }
         run { val s = session(); val p = MockProxy(); p.sb.append("tu"); s.typeKeys(p, "w"); assertEquals("tư", p.text) }
         run { val s = session(); val p = MockProxy(); p.sb.append("việt"); s.typeKeys(p, "z"); assertEquals("viêt", p.text) }
+    }
+
+    /**
+     * a e o thêm dấu mũ cho từ liền trước con trỏ khi kết quả còn là tiếng Việt (bình luận
+     * 29/11/2026 ở issue #169; thay quyết định 26/09/2026 "to" + o = "too"). d vẫn không nạp lại.
+     */
+    @Test fun vowelKeysAddTheCircumflexToAVietnameseWord() {
+        fun type(keys: String, initial: String, settings: KeyboardSettings = KeyboardSettings()): String {
+            val s = session(settings = settings); val p = MockProxy(); p.sb.append(initial)
+            s.typeKeys(p, keys); return p.text
+        }
+        assertEquals("tô", type("o", "to"))
+        assertEquals("viêt", type("e", "viet"))           // còn chờ dấu thanh
+        assertEquals("việt", type("ej", "viet"))
+        assertEquals("thâ", type("a", "tha"))
+        assertEquals("mân", type("a", "man"))             // bỏ dấu tự do: với qua phụ âm cuối
+        assertEquals("mối", type("o", "mới"))             // móc → mũ như khi gõ liền (lươn + o → luôn)
+        assertEquals("dd", type("d", "d"))
+        // Không phải tiếng Việt sau khi thêm mũ ⇒ gõ tiếp chữ thường.
+        assertEquals("thê", type("e", "the"))
+        assertEquals("bloo", type("o", "blo"))
+        assertEquals("toa", type("a", "to"))              // phím không đặt được mũ
+        // Từ tiếng Anh sửa dở vẫn được trả lại ở ranh giới như khi gõ liền.
+        assertEquals("good ", type("od ", "go"))
+        assertEquals("too", type("o", "to", KeyboardSettings(vniMode = true)))
     }
 
     /** Issue #169: `d` dính liền sau từ bắt đầu bằng d gạch đ; sau dấu cách vẫn mở từ mới. */

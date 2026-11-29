@@ -509,11 +509,12 @@ final class EngineBridge {
             letter(ch, proxy: proxy)
             return true
         }
-        guard !lastWasOwnBoundary, settings.reEditWord, canReachBack, isReEditKey(ch) else {
+        guard !lastWasOwnBoundary, settings.reEditWord, canReachBack,
+              isReEditKey(ch) || isVowelReEditKey(ch) else {
             return false
         }
         letterUndo = nil
-        return seedWordBeforeCaret(then: ch, proxy: proxy)
+        return seedWordBeforeCaret(then: ch, proxy: proxy, vietnameseOnly: !isReEditKey(ch))
     }
 
     /// Phím chữ ngay sau từ vuốt đang mở: phím dấu Telex (s f r x j z w) BIẾN ĐỔI từ ⇒
@@ -711,6 +712,8 @@ final class EngineBridge {
                 // sửa từ trên màn hình: không huỷ được
                 if seedWordBeforeCaret(then: ch, proxy: proxy) { return }
                 if freeMarkWordBeforeCaret(key: ch, proxy: proxy) { return }
+            } else if isVowelReEditKey(ch) {
+                if seedWordBeforeCaret(then: ch, proxy: proxy, vietnameseOnly: true) { return }
             }
             if continueWordBeforeCaret(ch, proxy: proxy) { return }
         }
@@ -1262,6 +1265,19 @@ final class EngineBridge {
     }
     private func isReEditKey(_ ch: Character) -> Bool { Self.isReEditKey(ch, vni: settings.vniMode) }
 
+    /// a / e / o (Telex) ngay sau một từ đã gõ xong: phím thêm dấu mũ cho từ đó ("to" + o → "tô",
+    /// "man" + a → "mân") — nhưng CHỈ khi kết quả còn là tiếng Việt, xem `seedWordBeforeCaret`
+    /// (`vietnameseOnly`). Bình luận 29/11/2026 ở issue #169; thay quyết định 26/09/2026
+    /// ("to" + o = "too"). Từ tiếng Anh gõ tiếp vẫn được tự khôi phục ở ranh giới như khi gõ liền.
+    static func isVowelReEditKey(_ ch: Character, vni: Bool = false) -> Bool {
+        guard !vni else { return false }
+        switch ch {
+        case "a", "e", "o", "A", "E", "O": return true
+        default: return false
+        }
+    }
+    private func isVowelReEditKey(_ ch: Character) -> Bool { Self.isVowelReEditKey(ch, vni: settings.vniMode) }
+
     /// Phím `d` (Telex) khi con trỏ DÍNH LIỀN sau một từ bắt đầu bằng d: gạch đ cho từ đó
     /// ("dùng|" + d → "đùng", issue #169 — từ vuốt ra "dùng" mà muốn "đúng"). Không ai mở
     /// từ mới dính vào từ trước, nên khác a/e/o ("to" + o = "too") phím này gần như chắc
@@ -1354,7 +1370,11 @@ final class EngineBridge {
     /// biến đổi từ ("viet" + j → "việt"); không thì engine reset, trả false → caller
     /// chèn literal như cũ. Context trước nil ⇒ không áp. Context SAU nil được coi là
     /// hết văn bản (host iOS hay trả nil thay cho "" ở cuối ô).
-    private func seedWordBeforeCaret(then ch: Character, proxy: TextProxyLike) -> Bool {
+    /// `vietnameseOnly` (phím a / e / o): thêm điều kiện phím KHÔNG nối thêm chữ (số ký tự giữ
+    /// nguyên — một dấu mũ vừa được đặt) và kết quả là âm tiết Việt hợp lệ hoặc còn chờ dấu
+    /// thanh ("viet" + e → "viêt"); không thì coi như gõ tiếp chữ thường.
+    private func seedWordBeforeCaret(then ch: Character, proxy: TextProxyLike,
+                                     vietnameseOnly: Bool = false) -> Bool {
         guard !proxy.hasSelection,
               let ctx = proxy.contextBeforeInput,
               let word = CompositionSync.trailingWord(ctx) else { return false }
@@ -1367,6 +1387,14 @@ final class EngineBridge {
               engine.composed != word + String(ch) else {
             engine.reset()
             return false
+        }
+        if vietnameseOnly {
+            let out = engine.composed
+            guard out.count == word.count,
+                  SyllableValidator.isValidPrefix(out.lowercased(), teencode: settings.teencode) else {
+                engine.reset()
+                return false
+            }
         }
         guard safeToApply(action, expected: word, proxy: proxy) else {
             engine.reset()

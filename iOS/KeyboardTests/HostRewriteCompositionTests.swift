@@ -105,11 +105,15 @@ final class HostRewriteCompositionTests: XCTestCase {
         XCTAssertEqual(q.text, "tiếng ")
     }
 
-    /// Không đổi quyết định 26/09/2026: phím thường không BIẾN ĐỔI chữ cũ ("to" + o = "too").
+    /// Phím thường không BIẾN ĐỔI chữ cũ — trừ a / e / o thêm mũ cho âm tiết Việt (#169, 29/11/2026:
+    /// "to" + o = "tô", thay quyết định 26/09/2026).
     func testContinueNeverTransformsExistingText() {
         let p = HostProxy(); p.text = "to"
         type("o", proxy: p)
-        XCTAssertEqual(p.text, "too")
+        XCTAssertEqual(p.text, "tô")
+        let x = HostProxy(); x.text = "to"
+        type("a", proxy: x)
+        XCTAssertEqual(x.text, "toa")
         let q = HostProxy(); q.text = "dd"
         type("a", proxy: q)
         XCTAssertEqual(q.text, "dda")

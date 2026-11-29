@@ -116,7 +116,7 @@ final class EngineBridgeTests: XCTestCase {
         XCTAssertEqual(glued("Dung", "d"), "Đung")
         XCTAssertEqual(glued("co", "d"), "cod")          // không bắt đầu bằng d ⇒ nối chữ như cũ
         XCTAssertEqual(glued("ban", "d"), "band")
-        XCTAssertEqual(glued("to", "o"), "too")          // a/e/o vẫn không sửa (26/09/2026)
+        XCTAssertEqual(glued("to", "o"), "tô")           // a/e/o thêm mũ khi còn là tiếng Việt (#169, 29/11/2026)
         XCTAssertEqual(glued("đúng", "d"), "đúngd")      // đã có đ: không có gì để gạch
         var vni = KeyboardSettings(); vni.vniMode = true
         let p = MockProxy(); p.text = "dùng"

@@ -162,12 +162,24 @@ final class ReEditWordTests: XCTestCase {
         XCTAssertEqual(type("w", initial: "tu"), "tư")
     }
 
-    /// a e o d KHÔNG nạp lại từ (user 26/09/2026): "to" + o = "too", không phải "tô".
-    func testSeedIgnoresCircumflexAndDKeys() {
-        XCTAssertEqual(type("o", initial: "to"), "too")
-        XCTAssertEqual(type("e", initial: "viet"), "viete")
+    /// a e o thêm dấu mũ cho từ liền trước con trỏ khi kết quả còn là tiếng Việt (bình luận
+    /// 29/11/2026 ở issue #169; thay quyết định 26/09/2026 "to" + o = "too"). d vẫn không nạp lại.
+    func testVowelKeysAddTheCircumflexToAVietnameseWord() {
+        XCTAssertEqual(type("o", initial: "to"), "tô")
+        XCTAssertEqual(type("e", initial: "viet"), "viêt")       // còn chờ dấu thanh
+        XCTAssertEqual(type("ej", initial: "viet"), "việt")
+        XCTAssertEqual(type("a", initial: "tha"), "thâ")
+        XCTAssertEqual(type("a", initial: "man"), "mân")         // bỏ dấu tự do: với qua phụ âm cuối
+        XCTAssertEqual(type("o", initial: "mới"), "mối")         // móc → mũ như khi gõ liền (lươn + o → luôn)
         XCTAssertEqual(type("d", initial: "d"), "dd")
-        XCTAssertEqual(type("a", initial: "tha"), "thaa")
+        // Không phải tiếng Việt sau khi thêm mũ ⇒ gõ tiếp chữ thường.
+        XCTAssertEqual(type("e", initial: "the"), "thê")
+        XCTAssertEqual(type("o", initial: "blo"), "bloo")
+        XCTAssertEqual(type("a", initial: "to"), "toa")          // phím không đặt được mũ
+        // Từ tiếng Anh sửa dở vẫn được trả lại ở ranh giới như khi gõ liền.
+        XCTAssertEqual(type("od ", initial: "go"), "good ")
+        var vni = KeyboardSettings(); vni.vniMode = true
+        XCTAssertEqual(type("o", initial: "to", settings: vni), "too")
     }
 
     func testSeedThenKeepsComposing() {

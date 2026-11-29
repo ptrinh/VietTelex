@@ -108,7 +108,7 @@ final class ConsonantShorthandTests: XCTestCase {
         // Valid but uncommon syllable + a known English word: restored at the boundary.
         check([("for", "for"), ("just", "just"), ("first", "first"), ("week", "week"),
                ("feel", "feel"), ("food", "food"), ("look", "look"), ("book", "book"),
-               ("f", "f"), ("j", "j"), ("w", "w")], macEngine())
+               ("f", "f"), ("j", "j")], macEngine())
         // A common syllable stays Vietnamese — the mode is opt-in for exactly this.
         check([("was", "quá"), ("we", "que"), ("way", "quay"), ("fan", "phan"), ("bag", "bang")],
               macEngine())
@@ -123,6 +123,25 @@ final class ConsonantShorthandTests: XCTestCase {
         XCTAssertEqual(screen("from<<", macEngine()), "fr")
         XCTAssertEqual(screen("from<<<", macEngine()), "ph")     // "f" alone is "ph" again
         XCTAssertEqual(screen("tihs<n", macEngine()), "tín")
+    }
+
+    /// Issue #184: w đứng riêng vẫn là w chuẩn (ư); chỉ khi theo sau là nguyên âm mới là "qu".
+    func testLoneWStaysTheStandardW() {
+        check([("w", "ư"), ("W", "Ư"), ("wng", "ưng"), ("ws", "ứ"),
+               ("wa", "qua"), ("we", "que"), ("wi", "qui"), ("wy", "quy"),
+               ("Wa", "Qua"), ("WA", "QUA"), ("wows", "quớ"), ("wans", "quán")], macEngine())
+        XCTAssertEqual(liveAndCommit("w", macEngine()).0, "ư")
+        XCTAssertEqual(liveAndCommit("wa", macEngine()).0, "qua")
+        XCTAssertEqual(screen("wa<", macEngine()), "ư")
+        XCTAssertEqual(screen("was<<", macEngine()), "")
+        // Simple Telex: w đứng riêng là chữ w.
+        var simple = macEngine(); simple.simpleTelex = true
+        XCTAssertEqual(liveAndCommit("w", simple).0, "w")
+        check([("was", "quá"), ("wen", "quen")], simple)
+        // Từ tiếng Anh: w đầu từ hiện lại là w ngay khi từ bị đóng băng.
+        for w in ["with", "what", "work", "want", "will"] {
+            XCTAssertEqual(liveAndCommit(w, macEngine()).0, w, w)
+        }
     }
 
     func testVNI() {

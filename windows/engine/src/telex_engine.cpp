@@ -558,7 +558,7 @@ bool TelexEngine::shouldRestoreRawBase() const {
     // unless the syllable is a common one ("was" -> quá). A syllable with no mark at all
     // stays ("we" -> que, "ah" -> anh); an English run still restores it below.
     if (pShorthandUsed_) {
-        if (rawCount_ == 1) return true;   // a lone f / j / w
+        if (rawCount_ == 1) return true;   // a lone f / j
         if (composedHasDiacritic() && !lettersAreCommonSyllable(pCount_) && rawHasEnglishReading()) return true;
     }
     // Đuôi -k (ták/ák/rík) không thắng bảng collision (issue #127) — song sinh Swift.
@@ -1739,6 +1739,8 @@ void TelexEngine::resetWord() {
 }
 
 bool TelexEngine::prefixIsValid(int n) {
+    // A word-initial w that may still turn into the onset "qu" (consonant shorthand).
+    if (pShorthandLoneW_ && n == 1) return true;
     int o = 0, start = 0;
     if (teencode && n >= 1 && letters_[0].mark == Mark::None && n < kCapacity - 1) {
         switch (letters_[0].base) {
@@ -2007,6 +2009,7 @@ void TelexEngine::rebuildParseState() {
     pShorthandAt_ = -1;
     pShorthandUsed_ = false;
     pShorthandCodaCancelAt_ = -1;
+    pShorthandLoneW_ = false;
     pVniMode_ = vniMode;
     pBracketVowels_ = bracketVowels;
     pLiveSpellCheck_ = liveSpellCheck;
@@ -2273,14 +2276,36 @@ bool TelexEngine::shorthandStep(int at, uint8_t lower, bool upper) {
     // it, so the escape ("ff" -> f, "bagg" -> bag) survives the rebuild that follows the
     // freeze it causes.
     if (disabledAtCount_ != kNotDisabled && !freezeKeepsTone_) {
-        if (!(at + 1 < rawCount_ && at + 1 < disabledAtCount_ && lowercased(raw_[at + 1]) == lower)) return false;
+        if (!(at + 1 < rawCount_ && at + 1 < disabledAtCount_ && lowercased(raw_[at + 1]) == lower)) {
+            // A word-initial w in a word that is not Vietnamese is the letter w, not ư.
+            if (at == 0 && lower == 'w') {
+                appendLetter(lower, Mark::None, upper);
+                rawLetter_[at] = pCount_ - 1;
+                return true;
+            }
+            return false;
+        }
+    }
+    // w first, then a vowel: the w was the onset "qu" ("wa" -> qua). Anything else leaves
+    // the standard w alone ("w" -> ư, "wng" -> ưng). Issue #184.
+    if (at == 1 && pShorthandLoneW_) {
+        pShorthandLoneW_ = false;
+        const bool glide = lower == 'u';
+        if (!(pCount_ == 1 && (glide || lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y')))
+            return false;
+        pCount_ = 0;
+        appendLetter('q', Mark::None, isUpperAscii(raw_[0]));
+        appendLetter('u', Mark::None, upper);
+        rawLetter_[0] = 1;
+        pShorthandUsed_ = true;
+        if (glide) rawLetter_[at] = 1;
+        return glide;
     }
     if (at == 1 && pShorthandAt_ == 0 && pCount_ == 2) {
         // "FO…" typed in capitals: the onset's second letter follows the next key.
         if (upper) letters_[1].upper = true;
-        // j already types "gi", w "qu": the i / u right after it is that same letter
-        // ("jif" -> gì, "wuyeen" -> quyên).
-        if (lower == letters_[1].base && (lower == 'i' || lower == 'u')) {
+        // j already types "gi": the i right after it is that same i ("jif" -> gì).
+        if (lower == letters_[1].base && lower == 'i') {
             rawLetter_[at] = 1;
             return true;
         }
@@ -2290,7 +2315,11 @@ bool TelexEngine::shorthandStep(int at, uint8_t lower, bool upper) {
         switch (lower) {
         case 'f': a = 'p'; b = 'h'; break;
         case 'j': a = 'g'; b = 'i'; break;
-        case 'w': a = 'q'; b = 'u'; break;
+        case 'w':
+            // Decided by the next key; until then it is the standard w.
+            pShorthandAt_ = at;
+            pShorthandLoneW_ = true;
+            return false;
         default: return false;
         }
         appendLetter(a, Mark::None, upper);

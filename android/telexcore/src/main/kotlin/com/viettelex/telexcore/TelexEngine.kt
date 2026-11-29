@@ -172,6 +172,8 @@ class TelexEngine {
     private var pShorthandUsed = false
     // Raw index of the key that undid an after-vowel expansion ("bagg"), -1 none.
     private var pShorthandCodaCancelAt = -1
+    /** Word-initial w still the standard w; the next key decides whether it is "qu" (issue #184). */
+    private var pShorthandLoneW = false
     private var pVniMode = false
     private var pBracketVowels = false
     private var pLiveSpellCheck = false
@@ -249,6 +251,7 @@ class TelexEngine {
         e.pQuickTelex = pQuickTelex; e.pVniMode = pVniMode; e.pBracketVowels = pBracketVowels
         e.pConsonantShorthand = pConsonantShorthand; e.pShorthandAt = pShorthandAt
         e.pShorthandUsed = pShorthandUsed; e.pShorthandCodaCancelAt = pShorthandCodaCancelAt
+        e.pShorthandLoneW = pShorthandLoneW
         e.pLiveSpellCheck = pLiveSpellCheck; e.disabledAtCount = disabledAtCount
         e.markCancelled = markCancelled; e.toneCancelAt = toneCancelAt; e.toneCancelSpan = toneCancelSpan
         e.pFoldTones = pFoldTones; e.tonesFolded = tonesFolded; e.lastEffTone = lastEffTone; e.upperToneKey = upperToneKey
@@ -579,7 +582,7 @@ class TelexEngine {
         // Consonant shorthand turns English words into valid syllables ("for" → phỏ): a known
         // English word goes back to its keys unless the syllable is common ("was" → quá) — see Swift.
         if (pShorthandUsed) {
-            if (rawCount == 1) return true                 // a lone f / j / w
+            if (rawCount == 1) return true                 // a lone f / j
             if (composedHasDiacritic() && !lettersAreCommonSyllable(pCount) && rawHasEnglishReading()) return true
         }
         // Đuôi -k (ták/ák/rík) không thắng bảng collision (issue #127) — song sinh Swift.
@@ -1562,6 +1565,8 @@ class TelexEngine {
     }
 
     private fun prefixIsValid(n: Int): Boolean {
+        // A word-initial w that may still turn into the onset "qu" (consonant shorthand).
+        if (pShorthandLoneW && n == 1) return true
         var o = 0
         var start = 0
         if (teencode && n >= 1 && lMark[0] == Mark.NONE && n < CAPACITY - 1) {
@@ -1853,6 +1858,7 @@ class TelexEngine {
         pShorthandAt = -1
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
+        pShorthandLoneW = false
         pVniMode = vniMode
         pBracketVowels = bracketVowels
         pLiveSpellCheck = liveSpellCheck
@@ -2310,13 +2316,35 @@ class TelexEngine {
         }
         // Frozen word: no expansion — unless the very next key is the same letter and undoes it.
         if (disabledAtCount != Int.MAX_VALUE && !freezeKeepsTone) {
-            if (!(at + 1 < rawCount && at + 1 < disabledAtCount && lowercased(raw[at + 1]) == lower)) return false
+            if (!(at + 1 < rawCount && at + 1 < disabledAtCount && lowercased(raw[at + 1]) == lower)) {
+                // A word-initial w in a word that is not Vietnamese is the letter w, not ư.
+                if (at == 0 && lower == 'w'.code) {
+                    appendLetter(lower, Mark.NONE, upper)
+                    rawLetter[at] = pCount - 1
+                    return true
+                }
+                return false
+            }
+        }
+        // w first, then a vowel: the w was the onset "qu". Anything else leaves the standard w.
+        if (at == 1 && pShorthandLoneW) {
+            pShorthandLoneW = false
+            val glide = lower == 'u'.code
+            if (!(pCount == 1 && (glide || lower == 'a'.code || lower == 'e'.code || lower == 'i'.code ||
+                    lower == 'o'.code || lower == 'y'.code))) return false
+            pCount = 0
+            appendLetter('q'.code, Mark.NONE, isUpperAscii(raw[0]))
+            appendLetter('u'.code, Mark.NONE, upper)
+            rawLetter[0] = 1
+            pShorthandUsed = true
+            if (glide) rawLetter[at] = 1
+            return glide
         }
         if (at == 1 && pShorthandAt == 0 && pCount == 2) {
             // "FO…" typed in capitals: the onset's second letter follows the next key.
             if (upper) lUpper[1] = true
-            // j already types "gi", w "qu": the i / u right after it is that same letter.
-            if (lower == lBase[1] && (lower == 'i'.code || lower == 'u'.code)) {
+            // j already types "gi": the i right after it is that same i.
+            if (lower == lBase[1] && lower == 'i'.code) {
                 rawLetter[at] = 1
                 return true
             }
@@ -2326,7 +2354,12 @@ class TelexEngine {
             when (lower) {
                 'f'.code -> { p0 = 'p'.code; p1 = 'h'.code }
                 'j'.code -> { p0 = 'g'.code; p1 = 'i'.code }
-                'w'.code -> { p0 = 'q'.code; p1 = 'u'.code }
+                'w'.code -> {
+                    // Decided by the next key; until then it is the standard w.
+                    pShorthandAt = at
+                    pShorthandLoneW = true
+                    return false
+                }
                 else -> return false
             }
             appendLetter(p0, Mark.NONE, upper)

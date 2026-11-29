@@ -10,9 +10,8 @@ object ReEdit {
     const val MAX_WORD = 12
 
     /**
-     * Phím được phép NẠP LẠI từ trước con trỏ: chỉ dấu thanh s f r x j z và móc w. KHÔNG
-     * a/e/o/d (mũ/đ bằng phím lặp): con trỏ sau "to" gõ o thường là muốn "too", không phải
-     * "tô" (user quyết 26/09/2026).
+     * Phím được phép NẠP LẠI từ trước con trỏ: dấu thanh s f r x j z và móc w. a/e/o đi
+     * riêng qua [isVowelKey] (chỉ khi kết quả còn là tiếng Việt); `d` qua [isStrokeKey].
      */
     fun isTransformKey(ch: Char, vni: Boolean = false): Boolean =
         if (vni) when (ch) {
@@ -21,6 +20,18 @@ object ReEdit {
             else -> false
         } else when (ch.lowercaseChar()) {
             's', 'f', 'r', 'x', 'j', 'z', 'w' -> true
+            else -> false
+        }
+
+    /**
+     * a / e / o (Telex) ngay sau một từ đã gõ xong: phím thêm dấu mũ cho từ đó ("to" + o → "tô",
+     * "man" + a → "mân") — nhưng CHỈ khi kết quả còn là tiếng Việt (xem `trySeed`,
+     * `vietnameseOnly`). Bình luận 29/11/2026 ở issue #169; thay quyết định 26/09/2026
+     * ("to" + o = "too"). Từ tiếng Anh gõ tiếp vẫn được tự khôi phục ở ranh giới như khi gõ liền.
+     */
+    fun isVowelKey(ch: Char, vni: Boolean = false): Boolean =
+        !vni && when (ch) {
+            'a', 'e', 'o', 'A', 'E', 'O' -> true
             else -> false
         }
 

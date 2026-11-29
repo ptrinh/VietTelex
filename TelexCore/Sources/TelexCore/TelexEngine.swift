@@ -109,7 +109,8 @@ public struct TelexEngine {
 
     /// Consonant shorthand ("gõ tắt phụ âm", issue #183). One key types a two-letter
     /// consonant:
-    /// - FIRST key of the word: f→ph, j→gi, w→qu ("fog"→phong, "jas"→giá, "was"→quá);
+    /// - FIRST key of the word: f→ph, j→gi ("fog"→phong, "jas"→giá), and w→qu when a
+    ///   vowel follows ("was"→quá; a lone w stays the standard w: "w"→ư, "wng"→ưng);
     /// - right after a vowel: g→ng, h→nh, k→ch, only when the rime that results is
     ///   Vietnamese ("nawg"→năng, "tihs"→tính, "cask"→cách; "ok", "Đắk" unchanged).
     /// The same key again undoes it and types the letter itself ("ff"→f, "bagg"→bag).
@@ -298,6 +299,9 @@ public struct TelexEngine {
     private var pShorthandUsed = false
     // Raw index of the key that undid an after-vowel expansion ("bagg"), -1: none.
     private var pShorthandCodaCancelAt = -1
+    // The word's first key was a `w` that is still the standard w (ư, or a literal w in
+    // Simple Telex); the next key decides whether it is the onset "qu" (issue #184).
+    private var pShorthandLoneW = false
     private var pVniMode = false
     private var pBracketVowels = false
     // Snapshot of `liveSpellCheck` the freeze state was computed with. Unlike the
@@ -1110,7 +1114,7 @@ public struct TelexEngine {
         // A syllable with no mark at all stays ("we" → que, "ah" → anh): this mode is
         // for Vietnamese, and an English run still restores it below.
         if pShorthandUsed {
-            if rawCount == 1 { return true }                 // a lone f / j / w
+            if rawCount == 1 { return true }                 // a lone f / j
             if composedHasDiacritic(), !composedIsCommonSyllable(), rawHasEnglishReading() { return true }
         }
         if rawIsEnglishCollision(),
@@ -2569,6 +2573,9 @@ public struct TelexEngine {
         // "z…"/"dz…" as "d…") so live spell-check doesn't freeze "wá"/"zô"-class
         // words at their very first key. Mirrors teencodeOnset() on the PARSE
         // letters (render hasn't happened yet on this path).
+        // A word-initial w that may still turn into the onset "qu" (consonant shorthand):
+        // not a reason to give up on the word yet (Simple Telex shows it as a bare w).
+        if pShorthandLoneW, n == 1 { return true }
         var out = 0
         var start = 0
         if teencode, n >= 1, letters[0].mark == .none, n < Self.capacity - 1 {
@@ -2995,6 +3002,7 @@ public struct TelexEngine {
         pShorthandAt = -1
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
+        pShorthandLoneW = false
         pVniMode = vniMode
         pBracketVowels = bracketVowels
         pLiveSpellCheck = liveSpellCheck
@@ -3580,14 +3588,38 @@ public struct TelexEngine {
         // follows the freeze it causes.
         if disabledAtCount != Int.max, !freezeKeepsTone {
             guard at + 1 < rawCount, at + 1 < disabledAtCount,
-                  lowercased(raw[at + 1]) == lower else { return false }
+                  lowercased(raw[at + 1]) == lower else {
+                // A word-initial w in a word that is not Vietnamese is the letter w
+                // ("with", "what"), not ư.
+                if at == 0, lower == UInt8(ascii: "w") {
+                    appendLetter(base: lower, mark: .none, upper: upper)
+                    rawLetter[at] = pCount - 1
+                    return true
+                }
+                return false
+            }
+        }
+        // w first, then a vowel: the w was the onset "qu" ("wa" → qua, "wuyeen" →
+        // quyên). Anything else leaves the standard w alone ("w" → ư, "wng" → ưng).
+        if at == 1, pShorthandLoneW {
+            pShorthandLoneW = false
+            let glide = lower == UInt8(ascii: "u")
+            guard pCount == 1, glide || lower == UInt8(ascii: "a") || lower == UInt8(ascii: "e")
+                    || lower == UInt8(ascii: "i") || lower == UInt8(ascii: "o")
+                    || lower == UInt8(ascii: "y") else { return false }
+            pCount = 0
+            appendLetter(base: UInt8(ascii: "q"), mark: .none, upper: isUpperAscii(raw[0]))
+            appendLetter(base: UInt8(ascii: "u"), mark: .none, upper: upper)
+            rawLetter[0] = 1
+            pShorthandUsed = true
+            if glide { rawLetter[at] = 1 }      // the u of "qu" itself
+            return glide
         }
         if at == 1, pShorthandAt == 0, pCount == 2 {
             // "FO…" typed in capitals: the onset's second letter follows the next key.
             if upper { letters[1].upper = true }
-            // j already types "gi", w "qu": the i / u right after it is that same
-            // letter ("jif" → gì, "wuyeen" → quyên).
-            if lower == letters[1].base, lower == UInt8(ascii: "i") || lower == UInt8(ascii: "u") {
+            // j already types "gi": the i right after it is that same i ("jif" → gì).
+            if lower == letters[1].base, lower == UInt8(ascii: "i") {
                 rawLetter[at] = 1
                 return true
             }
@@ -3597,7 +3629,11 @@ public struct TelexEngine {
             switch lower {
             case UInt8(ascii: "f"): pair = (UInt8(ascii: "p"), UInt8(ascii: "h"))
             case UInt8(ascii: "j"): pair = (UInt8(ascii: "g"), UInt8(ascii: "i"))
-            case UInt8(ascii: "w"): pair = (UInt8(ascii: "q"), UInt8(ascii: "u"))
+            case UInt8(ascii: "w"):
+                // Decided by the next key; until then it is the standard w.
+                pShorthandAt = at
+                pShorthandLoneW = true
+                return false
             default: return false
             }
             appendLetter(base: pair.0, mark: .none, upper: upper)

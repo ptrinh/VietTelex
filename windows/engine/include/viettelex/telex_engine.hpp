@@ -227,6 +227,7 @@ private:
     bool pShorthandUsed_ = false;
     // Raw index of the key that undid an after-vowel expansion ("bagg"), -1: none.
     int pShorthandCodaCancelAt_ = -1;
+    bool pShorthandLoneW_ = false;   // word-initial w still the standard w (issue #184)
     bool pVniMode_ = false;
     bool pBracketVowels_ = false;
     bool pLiveSpellCheck_ = false;

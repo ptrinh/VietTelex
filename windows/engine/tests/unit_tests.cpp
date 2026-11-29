@@ -384,7 +384,8 @@ void consonantShorthand() {
     }
     // Valid but uncommon syllable + a known English word: restored at the boundary.
     const ShPair english[] = {{"for", "for"}, {"just", "just"}, {"first", "first"}, {"week", "week"},
-        {"feel", "feel"}, {"food", "food"}, {"look", "look"}, {"book", "book"}, {"f", "f"}, {"j", "j"}, {"w", "w"}};
+        {"feel", "feel"}, {"food", "food"}, {"look", "look"}, {"book", "book"}, {"f", "f"}, {"j", "j"}, {"w", "ư"},
+        {"wng", "ưng"}, {"wa", "qua"}, {"Wa", "Qua"}, {"WA", "QUA"}, {"wans", "quán"}};   // #184: lone w stays ư
     shCheck(english, shMacFlags);
     // A common syllable stays Vietnamese.
     const ShPair common[] = {{"was", "quá"}, {"we", "que"}, {"way", "quay"}, {"fan", "phan"}, {"bag", "bang"}};

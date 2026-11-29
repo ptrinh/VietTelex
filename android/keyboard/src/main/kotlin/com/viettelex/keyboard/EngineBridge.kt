@@ -1,6 +1,7 @@
 package com.viettelex.keyboard
 
 import com.viettelex.telexcore.RetroCorrection
+import com.viettelex.telexcore.SyllableValidator
 import com.viettelex.telexcore.TelexAction
 import com.viettelex.telexcore.TelexEngine
 
@@ -279,13 +280,14 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         val editing = editingFinishedWord
         editingFinishedWord = false
         val stroke = strokeTarget(ch, proxy, editing)
+        val toneSeed = ReEdit.isTransformKey(ch, settings.vniMode)
         val seedable = stroke == null && reEdit && engine.isEmpty && !afterOwnBoundary &&
-            ReEdit.isTransformKey(ch, settings.vniMode)
+            (toneSeed || ReEdit.isVowelKey(ch, settings.vniMode))
         val freeMark = if (stroke == null) freeMarkTarget(ch, proxy, editing, seedable) else null
         afterOwnBoundary = false
         checkpoint(ownBoundary)
         if (stroke != null && strokeWord(stroke, proxy)) return
-        if (seedable && trySeed(ch, proxy)) return
+        if (seedable && trySeed(ch, proxy, vietnameseOnly = !toneSeed)) return
         if (freeMark != null && freeMarkWord(freeMark, ch, proxy)) return
         val before = engine.composed
         val action = engine.feed(ch)
@@ -519,8 +521,11 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
      * Phím dấu/mũ khi engine rỗng, con trỏ ở CUỐI một từ đã có trên màn hình ("viet|" + j):
      * seed engine bằng từ đó rồi feed phím ⇒ "việt". Chỉ nhận khi seed khớp đúng từ VÀ phím
      * thật sự biến đổi nó; mọi trường hợp khác trả false (caller gõ literal như cũ).
+     * [vietnameseOnly] (phím a / e / o): thêm điều kiện phím KHÔNG nối thêm chữ (số ký tự giữ
+     * nguyên — một dấu mũ vừa được đặt) và kết quả là âm tiết Việt hợp lệ hoặc còn chờ dấu
+     * thanh ("viet" + e → "viêt"); không thì coi như gõ tiếp chữ thường.
      */
-    private fun trySeed(ch: Char, proxy: TextProxy): Boolean {
+    private fun trySeed(ch: Char, proxy: TextProxy, vietnameseOnly: Boolean = false): Boolean {
         if (!proxy.canReEdit) return false
         val before = proxy.contextBeforeInput() ?: return false
         val word = ReEdit.trailingWord(before) ?: return false
@@ -532,6 +537,14 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
             engine.composed == word + ch) {
             engine.reset()
             return false
+        }
+        if (vietnameseOnly) {
+            val out = engine.composed
+            if (Cp.count(out) != Cp.count(word) ||
+                !SyllableValidator.isValidPrefix(out.lowercase(), settings.teencode)) {
+                engine.reset()
+                return false
+            }
         }
         TouchLog.write("re-edit: seeded ${Cp.count(word)} chars")
         apply(action, ch.toString(), proxy)
