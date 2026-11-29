@@ -1,3 +1,16 @@
+viettelex (1.0.33) UNRELEASED; urgency=medium
+
+  * Mới: Gõ tắt phụ âm (tắt mặc định, bật trong Cài đặt › Kiểu gõ › Nâng cao).
+    Đầu từ f → ph, j → gi, w → qu; sau nguyên âm g → ng, h → nh, k → ch: "fog"
+    ra "phong", "tihs nawg" ra "tính năng". Gõ lại phím đó để lấy chữ gốc.
+  * ---
+  * New: Consonant shorthand (off by default; Settings › Typing › Advanced).
+    Word start f → ph, j → gi, w → qu; after a vowel g → ng, h → nh, k → ch:
+    "fog" gives "phong", "tihs nawg" gives "tính năng". Press the key again for
+    the letter itself.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Sun, 29 Nov 2026 20:00:00 +0700
+
 viettelex (1.0.32) UNRELEASED; urgency=medium
 
   * Chữ viết tắt gõ toàn chữ hoa giữ được Đ, Â, Ê, Ô, Ă, Ơ, Ư dù không phải

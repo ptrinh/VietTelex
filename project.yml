@@ -56,6 +56,7 @@ targets:
       #    phần gọi Apple Translation (iOS: framework VTTranslate nạp lười; macOS: biên dịch thẳng)
       - path: iOS/VTTranslate/TranslateEngine.swift
       - path: iOS/Shared/TranslatePrefs.swift
+      - path: iOS/Shared/StringListPref.swift
       # L("…") của TextTools (giao diện tiếng Anh, b8da26e) — chỉ Foundation.
       - path: iOS/Shared/L10n.swift
       # L10n đọc App Group / ngôn ngữ mặc định qua AppFlavor (giá trị riêng của từng app dựng từ mã iOS).
