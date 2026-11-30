@@ -56,6 +56,16 @@ public enum ClientPolicy {
         "cmkncekebbebpfilplodngbpllndjkfo",
     ]
 
+    /// Clients that act on Return (send the message) WITHOUT forwarding the key to
+    /// the input method, so the IME never sees the word boundary. iPhone Mirroring:
+    /// the phone's field is cleared while the Mac-side composition lives on.
+    public static let returnSwallowingBundleIDs: Set<String> = ["com.apple.ScreenContinuity"]
+
+    public static func swallowsReturn(_ bundleID: String?) -> Bool {
+        guard let bundleID else { return false }
+        return returnSwallowingBundleIDs.contains(bundleID)
+    }
+
     /// True when the built-in list marks this client as force-passthrough.
     public static func isRemoteDesktop(_ bundleID: String?) -> Bool {
         guard let id = bundleID else { return false }

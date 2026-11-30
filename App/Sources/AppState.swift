@@ -72,6 +72,7 @@ final class AppState: @unchecked Sendable {
         static let collisionPrefersVietnamese = "collisionPrefersVietnamese"
         static let reEditWord = "reEditWord"
         static let shortcuts = "shortcuts"
+        static let useSystemReplacements = "useSystemTextReplacements"   // issue #185
         static let fallbackApps = "fallbackApps"      // learned: ignore replacementRange
         static let probedApps = "probedApps"          // learned: verified good
         static let manualModes = "manualAppModes"     // user override: bundleID -> AppMode
@@ -96,6 +97,9 @@ final class AppState: @unchecked Sendable {
     private var shortcutsCache: [String: String]
     // Bảng đã lọc + cờ hasTokenKeys, dựng lại MỖI lần bảng đổi (không phải mỗi ranh giới từ).
     private var shortcutTableCache: ShortcutTable
+    /// Bảng Thay thế văn bản của macOS (#185) — chỉ vào bảng tra khi công tắc bật.
+    private var systemShortcutsCache: [String: String]
+    private var _useSystemReplacements: Bool
     private var fallbackAppsCache: Set<String>
     private var probedAppsCache: Set<String>
     private var manualModesCache: [String: String]
@@ -184,7 +188,13 @@ final class AppState: @unchecked Sendable {
         _bracketVowels = (defaults.object(forKey: Key.bracketVowels) as? Bool) ?? false
         _switchHotkey = (defaults.object(forKey: "switchHotkey") as? String) ?? "off"
         shortcutsCache = (defaults.dictionary(forKey: Key.shortcuts) as? [String: String]) ?? [:]
-        shortcutTableCache = ShortcutTable(shortcutsCache)
+        _useSystemReplacements = (defaults.object(forKey: Key.useSystemReplacements) as? Bool) ?? false
+        systemShortcutsCache = _useSystemReplacements
+            ? SystemTextReplacements.entries(UserDefaults.standard.array(forKey: SystemTextReplacements.defaultsKey))
+            : [:]
+        shortcutTableCache = ShortcutTable(_useSystemReplacements
+            ? SystemTextReplacements.merged(ours: shortcutsCache, system: systemShortcutsCache)
+            : shortcutsCache)
         fallbackAppsCache = Set(defaults.stringArray(forKey: Key.fallbackApps) ?? [])
         probedAppsCache = Set(defaults.stringArray(forKey: Key.probedApps) ?? [])
         manualModesCache = (defaults.dictionary(forKey: Key.manualModes) as? [String: String]) ?? [:]
@@ -650,25 +660,63 @@ final class AppState: @unchecked Sendable {
     /// COW: đọc chỉ là một lần lock + retain, không lọc lại bảng mỗi ranh giới.
     var shortcutTable: ShortcutTable { lock.withLock { shortcutTableCache } }
 
+    /// Dựng lại bảng tra lúc gõ từ bảng của mình (+ bảng macOS khi bật #185).
+    private func rebuildShortcutTable() {
+        let (own, sys, on) = lock.withLock { (shortcutsCache, systemShortcutsCache, _useSystemReplacements) }
+        let table = ShortcutTable(on ? SystemTextReplacements.merged(ours: own, system: sys) : own)
+        lock.withLock { shortcutTableCache = table }
+    }
+
     func setShortcuts(_ dict: [String: String]) {
-        let table = ShortcutTable(dict)
-        lock.withLock { shortcutsCache = dict; shortcutTableCache = table }
+        lock.withLock { shortcutsCache = dict }
+        rebuildShortcutTable()
         defaults.set(dict, forKey: Key.shortcuts)
     }
 
     func upsertShortcut(key: String, value: String) {
         guard !key.isEmpty else { return }
         let snapshot = lock.withLock { shortcutsCache[key] = value; return shortcutsCache }
-        let table = ShortcutTable(snapshot)
-        lock.withLock { shortcutTableCache = table }
+        rebuildShortcutTable()
         defaults.set(snapshot, forKey: Key.shortcuts)
     }
 
     func removeShortcut(key: String) {
         let snapshot = lock.withLock { shortcutsCache.removeValue(forKey: key); return shortcutsCache }
-        let table = ShortcutTable(snapshot)
-        lock.withLock { shortcutTableCache = table }
+        rebuildShortcutTable()
         defaults.set(snapshot, forKey: Key.shortcuts)
+    }
+
+    /// "Dùng cả Thay thế văn bản của macOS" (issue #185). Mặc định TẮT. Bật: bảng tra
+    /// lúc gõ = bảng macOS + bảng VietTelex (trùng khoá thì VietTelex thắng). Bảng macOS
+    /// chỉ được ĐỌC — không chép vào bảng của mình, nên mục thêm/xoá bên macOS (hay từ
+    /// iPhone qua iCloud) tự theo.
+    var useSystemReplacements: Bool {
+        get { lock.withLock { _useSystemReplacements } }
+        set {
+            lock.withLock { _useSystemReplacements = newValue }
+            defaults.set(newValue, forKey: Key.useSystemReplacements)
+            if newValue {
+                setSystemShortcuts(SystemTextReplacements.entries(
+                    UserDefaults.standard.array(forKey: SystemTextReplacements.defaultsKey)), force: true)
+            } else {
+                rebuildShortcutTable()
+            }
+        }
+    }
+
+    /// Số mục macOS đang được dùng (Cài đặt › Gõ tắt).
+    var systemShortcutCount: Int { lock.withLock { systemShortcutsCache.count } }
+
+    /// SystemReplacementGuard gọi mỗi lần đọc lại bảng macOS (≤ 1 lần/30 giây lúc
+    /// activateServer). Không đổi ⇒ không dựng lại gì.
+    func setSystemShortcuts(_ entries: [String: String], force: Bool = false) {
+        let changed: Bool = lock.withLock {
+            guard _useSystemReplacements else { return false }
+            if !force, systemShortcutsCache == entries { return false }
+            systemShortcutsCache = entries
+            return true
+        }
+        if changed { rebuildShortcutTable() }
     }
 
     // MARK: - Learned typing strategy (in-place replacementRange vs marked text)
