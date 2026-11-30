@@ -5,7 +5,15 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.activity.compose.BackHandler
 import com.viettelex.android.plus.PlusController
 import com.viettelex.keyboard.Keys
+import com.viettelex.keyboard.tr
 
 @Composable
 fun RootScreen(
@@ -79,6 +88,13 @@ fun RootScreen(
         plusReturn = null
     }
     BackHandler(showPlus) { closePlus() }
+    // "Gõ thử" (phản hồi 30/11/2026): nút nổi mở một ô gõ + bàn phím thật ngay trong app cài đặt,
+    // để vừa chỉnh (giao diện, phím…) vừa thấy kết quả. Đang gõ thử ⇒ cuộn / chạm trang KHÔNG đóng
+    // bàn phím (bàn phím tự nạp lại cài đặt khi đổi).
+    var tryTyping by rememberSaveable { mutableStateOf(false) }
+    var tryText by rememberSaveable { mutableStateOf("") }
+    val tryFocus = remember { FocusRequester() }
+    BackHandler(tryTyping && !showPlus) { tryTyping = false; focus.clearFocus() }
     var templatesEnabled by rememberBoolPref(Keys.TEMPLATES_ENABLED, Prefs.D.templatesEnabled)
     val tabs = if (templatesEnabled) AppTab.entries else AppTab.entries.filter { it != AppTab.MauCau }
 
@@ -109,6 +125,7 @@ fun RootScreen(
     // đặt"): trước đây MỌI onPreScroll do tay (kể cả cú kéo trong ô nhập nhiều dòng của Mẫu câu,
     // ngón trượt nhẹ khi chạm ô, kéo ở trang không cuộn được / mép trang) đều clearFocus ⇒ bàn phím
     // vừa hiện đã bị đóng.
+    val tryTypingNow = androidx.compose.runtime.rememberUpdatedState(tryTyping)
     val dismissOnScroll = remember(focus, scroll) {
         val tracker = ScrollDismiss(with(density) { ScrollDismiss.THRESHOLD_DP.dp.toPx() })
         object : NestedScrollConnection {
@@ -118,7 +135,8 @@ fun RootScreen(
                 return Offset.Zero
             }
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (tracker.onScroll(source == NestedScrollSource.UserInput, (scroll.value - before).toFloat()))
+                if (tracker.onScroll(source == NestedScrollSource.UserInput, (scroll.value - before).toFloat())
+                    && TryTyping.dismissesKeyboard(tryTypingNow.value))
                     focus.clearFocus()
                 return Offset.Zero
             }
@@ -132,7 +150,7 @@ fun RootScreen(
     Box(Modifier.fillMaxSize().background(c.groupedBg).imePadding()) {
         Column(
             Modifier.fillMaxSize()
-                .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
+                .pointerInput(Unit) { detectTapGestures { if (TryTyping.dismissesKeyboard(tryTypingNow.value)) focus.clearFocus() } }
                 .nestedScroll(dismissOnScroll)
                 .verticalScroll(scroll)
                 .statusBarsPadding(),
@@ -149,8 +167,8 @@ fun RootScreen(
                 AppTab.MauCau -> MauCauTab()
                 AppTab.GioiThieu -> GioiThieuTab(plus) { showPlus = true }
             }
-            // Chừa lối cuộn cho bar nổi (contentMargins 72).
-            Spacer(Modifier.navigationBarsPadding().height(72.dp))
+            // Chừa lối cuộn cho bar nổi (contentMargins 72) + ô gõ thử.
+            Spacer(Modifier.navigationBarsPadding().height(if (tryTyping) 132.dp else 72.dp))
         }
 
         // Tiêu đề inline hiện khi large title cuộn khuất (như navigation bar iOS).
@@ -168,6 +186,34 @@ fun RootScreen(
         SnackbarHost(AppSnackbar.host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
             .padding(bottom = if (keyboardShown) 8.dp else 76.dp)) { data ->
             Snackbar(data, containerColor = c.label, contentColor = c.groupedBg, actionColor = c.accent)
+        }
+
+        if (tryTyping) {
+            // Ô gõ thử: nằm ngay trên bàn phím (hoặc trên tab bar khi bàn phím đang ẩn).
+            val shape = RoundedCornerShape(22.dp)
+            Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
+                .padding(start = 12.dp, end = 12.dp, bottom = if (keyboardShown) 8.dp else 76.dp)
+                .fillMaxWidth()
+                .shadow(10.dp, shape, ambientColor = Color.Black.copy(0.5f), spotColor = Color.Black.copy(0.5f))
+                .background(c.barFill, shape).padding(start = 16.dp, end = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                VTTextField(tryText, { tryText = it }, tr("Gõ thử ở đây…"), maxLines = 3,
+                    modifier = Modifier.weight(1f).padding(vertical = 12.dp).focusRequester(tryFocus))
+                Text(tr("Xong"), style = VTType.headline, color = c.accent,
+                    modifier = Modifier.clickable { tryTyping = false; focus.clearFocus() }.padding(horizontal = 12.dp, vertical = 12.dp))
+            }
+            LaunchedEffect(Unit) { tryFocus.requestFocus() }
+        } else if (!keyboardShown && !showPlus) {
+            val shape = RoundedCornerShape(50)
+            Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 76.dp)
+                .shadow(8.dp, shape, ambientColor = Color.Black.copy(0.5f), spotColor = Color.Black.copy(0.5f))
+                .background(c.barFill, shape)
+                .clickable { tryText = ""; tryTyping = true }
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                GlyphIcon(Glyph.Keyboard, c.accent, 20.dp)
+                Text(tr("Gõ thử"), style = VTType.subheadline, color = c.accent, modifier = Modifier.padding(start = 6.dp))
+            }
         }
 
         if (!keyboardShown) {
@@ -200,4 +246,10 @@ class ScrollDismiss(private val thresholdPx: Float) {
     fun reset() { moved = 0f; fired = false }
 
     companion object { const val THRESHOLD_DP = 24f }
+}
+
+/** "Gõ thử": ô gõ nổi trong app cài đặt giữ bàn phím mở khi cuộn / chạm trang (hàm thuần để test). */
+object TryTyping {
+    /** Cuộn tay / chạm ra ngoài có đóng bàn phím không — KHÔNG khi đang gõ thử. */
+    fun dismissesKeyboard(tryTyping: Boolean): Boolean = !tryTyping
 }

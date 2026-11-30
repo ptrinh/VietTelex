@@ -115,8 +115,11 @@ class BalloonView(context: Context, private val theme: ImeTheme) : View(context)
         bubbleSkin = skin
         val kw = kr - kl; val kh = kb - kt
         val bw = maxOf(kw * 1.2f, theme.dp(44f))
-        val bh = maxOf(kh * 1.15f, theme.dp(52f))
-        // Không vẽ ra ngoài cửa sổ IME được: kẹp ở 0 (strip gợi ý là headroom).
+        val want = maxOf(kh * 1.15f, theme.dp(52f))
+        // Không vẽ ra ngoài cửa sổ IME được (strip gợi ý là headroom): hàng phím trên cùng thiếu
+        // chỗ ⇒ thu nhỏ ô cho vừa thay vì đè xuống phím dưới ngón tay (KeyPreviewFit).
+        val bh = com.viettelex.keyboard.KeyPreviewFit.height(want, kt - theme.dp(4f),
+            theme.dp(com.viettelex.keyboard.KeyPreviewFit.MIN_DP))
         val top = maxOf(kt - theme.dp(4f) - bh, 0f)
         val x = ((kl + kr) / 2 - bw / 2).coerceIn(0f, maxOf(0f, width - bw))
         if (bw != shapeW || bh != shapeH) {
@@ -124,8 +127,12 @@ class BalloonView(context: Context, private val theme: ImeTheme) : View(context)
             path.reset()
             val r = popupRadius(kw, kh, bw, bh, theme.dp(10f))
             path.addRoundRect(0f, 0f, bw, bh, r, r, Path.Direction.CW)
+            val sized = theme.sp(28f) * ps.labelScale * com.viettelex.keyboard.KeyPreviewFit.textScale(bh, want)
             if (styled) {
-                textPaint.textSize = fitCentered(textPaint, theme.sp(28f) * ps.labelScale, bh)
+                textPaint.textSize = fitCentered(textPaint, sized, bh)
+                textOff = theme.centerOffset(textPaint)
+            } else if (textPaint.textSize != sized) {
+                textPaint.textSize = sized
                 textOff = theme.centerOffset(textPaint)
             }
         }

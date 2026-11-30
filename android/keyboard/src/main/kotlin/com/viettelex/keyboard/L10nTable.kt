@@ -554,6 +554,7 @@ object L10nTable {
         put("Chọn một — VietTelex bật sẵn những gì hợp với bạn. Đổi lại lúc nào cũng được ở Kiểu Gõ → Gõ lẫn tiếng Anh.", "Pick one — VietTelex turns on what suits you. You can change it any time in Typing → Mixed Vietnamese/English typing.")
         put("Chọn lại", "Choose again")
         put("Gõ thử", "Try it")
+        put("Gõ thử ở đây…", "Try typing here…")
         put("Câu mẫu", "Sample sentences")
         put("Vừa bật", "Just turned on")
         put("Tắt ngay ở đây nếu không cần. Chỉnh thêm ở Kiểu Gõ → Gõ lẫn tiếng Anh.", "Turn anything off right here if you don’t need it. More options in Typing → Mixed Vietnamese/English typing.")

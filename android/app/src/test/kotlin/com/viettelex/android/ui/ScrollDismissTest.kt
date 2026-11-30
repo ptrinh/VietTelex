@@ -36,4 +36,10 @@ class ScrollDismissTest {
         val d = ScrollDismiss(60f)
         assertFalse(d.onScroll(userInput = false, pageDeltaPx = 500f))
     }
+
+    /** "Gõ thử": bàn phím phải ở lại khi cuộn trang cài đặt để vừa chỉnh vừa xem. */
+    @Test fun tryTypingKeepsTheKeyboardOpen() {
+        assertTrue(TryTyping.dismissesKeyboard(tryTyping = false))
+        assertFalse(TryTyping.dismissesKeyboard(tryTyping = true))
+    }
 }

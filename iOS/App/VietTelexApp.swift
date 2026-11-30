@@ -107,6 +107,12 @@ struct RootView: View {
     /// DEBUG `-focusTryIt 1`: tự focus ô thử gõ khi mở app (chụp màn hình bàn phím trên
     /// simulator không cần chạm — vd. đo bố cục iPhone Duo gập/mở).
     @FocusState private var tryItFocused: Bool
+    /// "Gõ thử" nổi (phản hồi 30/11/2026): nút ở mọi tab / trang con mở một ô gõ ngay trên bàn
+    /// phím, để vừa chỉnh (giao diện, phím…) vừa thấy bàn phím thật. Đang mở ⇒ cuộn KHÔNG đóng
+    /// bàn phím.
+    @State private var floatTry = false
+    @State private var floatTryText = ""
+    @FocusState private var floatTryFocused: Bool
     @State private var tab: AppTab = Self.initialTab
     /// Bản Debug: `-startTab tinhnang` (launch argument) mở thẳng tab — chụp màn hình tự động.
     private static var initialTab: AppTab {
@@ -138,6 +144,27 @@ struct RootView: View {
     /// → dựng lại toàn bộ cây view (id bên dưới) nên áp dụng ngay, không cần mở lại app.
     @AppStorage(L10n.defaultsKey, store: UserDefaults(suiteName: AppFlavor.appGroup))
     private var uiLanguage = "vi"
+
+    /// Ô gõ thử nổi — iOS tự đẩy overlay đáy lên trên bàn phím.
+    private var floatTryBar: some View {
+        HStack(alignment: .center, spacing: 4) {
+            TextField(L("Thử gõ tại đây…"), text: $floatTryText, axis: .vertical)
+                .lineLimit(1...3)
+                .focused($floatTryFocused)
+                .padding(.vertical, 12)
+            Button(L("Xong")) {
+                floatTryFocused = false
+                floatTry = false
+            }
+            .font(.headline)
+            .padding(.horizontal, 8)
+        }
+        .padding(.leading, 16).padding(.trailing, 8)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        .padding(.horizontal, 12).padding(.bottom, 8)
+        .onAppear { DispatchQueue.main.async { floatTryFocused = true } }
+    }
 
     private var visibleTabs: [AppTab] {
         templatesEnabled ? AppTab.allCases
@@ -174,7 +201,7 @@ struct RootView: View {
                 .collapseBarOnScroll($barCollapsed)
                 // Ô "Thử gõ": cuộn là đóng bàn phím. KHÔNG gắn TapGesture lên List —
                 // nó nuốt tap của mọi Button trong row (+, Import, Export, Xoá từ đã học…).
-                .scrollDismissesKeyboard(.immediately)
+                .scrollDismissesKeyboard(floatTry ? .never : .immediately)
                 // Tìm cài đặt chọn một mục "Gõ lẫn tiếng Anh" ⇒ danh sách Kiểu Gõ vừa dựng cuộn tới đó.
                 .onAppear { if tab == .kieuGo { MixedTypingFocus.shared.scrollIfPending(proxy) } }
                 // Đang ở sẵn tab Kiểu Gõ (thẻ người dùng cũ mở nhóm) ⇒ không dựng lại ⇒ cuộn ở đây.
@@ -187,10 +214,33 @@ struct RootView: View {
         // còn đè lên tab mới.
         // … và đổi ngôn ngữ cũng dựng lại để mọi chữ lấy bản dịch mới.
         .id("\(tab)|\(uiLanguage)")
+        // Trang con (Giao diện, Phím…) thừa hưởng: đang gõ thử thì cuộn không đóng bàn phím.
+        .scrollDismissesKeyboard(floatTry ? .never : .automatic)
         .overlay(alignment: .bottom) {
-            if !keyboardShown && !tabBarVisibility.hidden {
-                FloatingTabBar(selected: $tab, tabs: visibleTabs, collapsed: barCollapsed)
-                    .id(uiLanguage)
+            VStack(spacing: 8) {
+                if floatTry {
+                    floatTryBar
+                } else if !keyboardShown && !tabBarVisibility.hidden {
+                    HStack {
+                        Spacer()
+                        Button {
+                            floatTryText = ""
+                            floatTry = true
+                        } label: {
+                            Label(L("Thử gõ"), systemImage: "keyboard")
+                                .font(.subheadline.weight(.medium))
+                                .padding(.horizontal, 14).padding(.vertical, 10)
+                                .background(.regularMaterial, in: Capsule())
+                                .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                        }
+                        .accessibilityHint(L("Thử gõ tại đây…"))
+                    }
+                    .padding(.trailing, 14)
+                }
+                if !keyboardShown && !tabBarVisibility.hidden {
+                    FloatingTabBar(selected: $tab, tabs: visibleTabs, collapsed: barCollapsed)
+                        .id(uiLanguage)
+                }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
