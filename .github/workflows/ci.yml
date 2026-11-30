@@ -102,7 +102,7 @@ jobs:
         run: brew install xcodegen
       - name: Generate project
         run: cd iOS && xcodegen generate
-      # Skipped on the runner (29/11/2026): 9 classes and 4 tests that depend on the
+      # Skipped on the runner (29/11/2026): 10 classes and 4 tests that depend on the
       # machine — key geometry / highlight layout under the runner's Xcode, wall-clock
       # speed limits and timers. They still run locally before an iOS release.
       # Retries: the remaining wall-clock limits (search speed, latency bounds) fail at
@@ -125,6 +125,7 @@ jobs:
                      -skip-testing:VietTelexKeyboardTests/PlusFeedback1015Tests \
                      -skip-testing:VietTelexKeyboardTests/KeyGeometryTests \
                      -skip-testing:VietTelexKeyboardTests/KeyEffectDescriptionTests \
+                     -skip-testing:VietTelexKeyboardTests/KeyEffectHostTests \
                      -skip-testing:VietTelexKeyboardTests/AddTonesTests \
                      -skip-testing:VietTelexKeyboardTests/AdjacentKeyFixerTests/testTypicalMissIsCheap \
                      -skip-testing:VietTelexKeyboardTests/KeyboardBuddyTests/testTypingWakesBuddy \

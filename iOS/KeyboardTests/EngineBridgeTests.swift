@@ -217,7 +217,9 @@ final class EngineBridgeTests: XCTestCase {
 
     func testResetDropsComposition() {
         let proxy = MockProxy()
-        let bridge = EngineBridge(settings: KeyboardSettings())
+        // "Sửa dấu từ đã gõ" tắt: bật thì e sau "vie" thêm mũ cho từ trên màn hình (#169, 29/11/2026).
+        var settings = KeyboardSettings(); settings.reEditWord = false
+        let bridge = EngineBridge(settings: settings)
         for ch in "vie" { bridge.letter(ch, proxy: proxy) }
         bridge.reset()
         // new word starts clean: 'e' does not merge into the abandoned "vie"

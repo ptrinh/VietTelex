@@ -64,8 +64,8 @@ final class ReEditWordTests: XCTestCase {
         XCTAssertEqual(p.text, "tháy")           // ⌫ chỉ xoá space
         XCTAssertFalse(b.isComposing)
         p.fakeContext = nil
-        b.letter("a", proxy: p)
-        XCTAssertEqual(p.text, "tháya")          // không sửa từ cũ
+        b.letter("n", proxy: p)
+        XCTAssertEqual(p.text, "tháyn")          // không sửa từ cũ (phím chữ thường; a/e/o xem testVowelKeys…)
     }
 
     func testReopenNilContextDoesNothing() {
