@@ -545,7 +545,8 @@ final class TelexInputController: IMKInputController {
         let prevEmDashOurs = lastEmDashOurs
         periodSpaceNs = 0; lastEmDashOurs = false
 
-        if NavKeyWitness.consume(keycode: Int64(event.keyCode)) {
+        if NavKeyWitness.consume(keycode: Int64(event.keyCode),
+                                 swallowsReturn: ClientPolicy.swallowsReturn(AppState.shared.currentBundleID)) {
             logDecision("nav key swallowed by app → composition dropped before this key")
             dropComposition(cause: "nav-key-swallowed")
             shortcutTail.reset()

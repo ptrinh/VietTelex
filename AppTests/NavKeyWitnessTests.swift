@@ -1,5 +1,6 @@
 import XCTest
 @testable import VietTelex
+import TelexCore
 
 /// Word-table cell-jump (maintainer repro 23/08/2026): Word swallows Tab/arrow
 /// cell-navigation without forwarding it to the IME, the controller keeps composing
@@ -59,30 +60,67 @@ final class NavKeyWitnessTests: XCTestCase {
         XCTAssertFalse(NavKeyWitness.consume(keycode: 45))
     }
 
-    /// iPhone Mirroring (30/11/2026): Return sends the message without reaching the
+    /// iPhone Mirroring (PR #187): Return sends the message without reaching the
     /// IME — the next letter must drop the previous message's word ("nayxchuawnayx").
     func testSwallowedReturnThenLetterDrops() {
         NavKeyWitness.stamp(keycode: 36)                       // Return, sent by the app
-        XCTAssertTrue(NavKeyWitness.consume(keycode: 45))      // 'n' arrives → drop
+        NavKeyWitness.stamp(keycode: 45)                       // tap sees 'n'
+        XCTAssertTrue(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))   // one-shot
     }
 
     /// Keypad Enter swallowed the same way.
     func testSwallowedKeypadEnterDrops() {
         NavKeyWitness.stamp(keycode: 76)
+        NavKeyWitness.stamp(keycode: 45)
+        XCTAssertTrue(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))
+    }
+
+    /// Fast "tieengs⏎" in a slow app: the tap stamps Return BEFORE handle() has seen
+    /// the "s". That late key belongs to the word — no drop, and the stamp survives
+    /// for the key that really follows the Return.
+    func testKeyTypedBeforeReturnButDeliveredLateDoesNotDrop() {
+        NavKeyWitness.stamp(keycode: 1)                        // 's' (tap)
+        NavKeyWitness.stamp(keycode: 36)                       // Return (tap), 's' not handled yet
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 1, swallowsReturn: true))    // late 's'
+        NavKeyWitness.stamp(keycode: 45)                       // next message: 'n'
+        XCTAssertTrue(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))
+    }
+
+    /// Every other app: a Return stamp never drops anything, delivered or not.
+    func testReturnIsIgnoredOutsideSwallowingClients() {
+        NavKeyWitness.stamp(keycode: 36)
+        NavKeyWitness.stamp(keycode: 45)
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 45))
+        NavKeyWitness.stamp(keycode: 48)                       // Tab still works after it
         XCTAssertTrue(NavKeyWitness.consume(keycode: 45))
     }
 
-    /// Normal apps deliver Return to the IME: no drop, the Return boundary path
-    /// (auto-restore, shortcut expansion on ⏎) runs as before.
+    /// A client that does deliver Return: the Return boundary path runs as before.
     func testDeliveredReturnDoesNotDrop() {
         NavKeyWitness.stamp(keycode: 36)
-        XCTAssertFalse(NavKeyWitness.consume(keycode: 36))
-        XCTAssertFalse(NavKeyWitness.consume(keycode: 45))
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 36, swallowsReturn: true))
+        NavKeyWitness.stamp(keycode: 45)
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))
     }
 
-    /// The witness set: the caret/focus movers (Tab, Home, PgUp, End, PgDn, ←, →,
-    /// ↓, ↑) plus Return and keypad Enter.
+    /// reset() also forgets the keys counted after a Return.
+    func testResetClearsReturnCount() {
+        NavKeyWitness.stamp(keycode: 36); NavKeyWitness.stamp(keycode: 45)
+        NavKeyWitness.reset()
+        NavKeyWitness.stamp(keycode: 36)
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 45, swallowsReturn: true))   // nothing seen after it yet
+    }
+
+    func testOnlyIPhoneMirroringSwallowsReturn() {
+        XCTAssertTrue(ClientPolicy.swallowsReturn("com.apple.ScreenContinuity"))
+        XCTAssertFalse(ClientPolicy.swallowsReturn("com.apple.Notes"))
+        XCTAssertFalse(ClientPolicy.swallowsReturn(nil))
+    }
+
+    /// The nav set is exactly the caret/focus movers; Return/Enter live apart.
     func testNavKeycodeSet() {
-        XCTAssertEqual(NavKeyWitness.navKeycodes, [36, 48, 76, 115, 116, 119, 121, 123, 124, 125, 126])
+        XCTAssertEqual(NavKeyWitness.navKeycodes, [48, 115, 116, 119, 121, 123, 124, 125, 126])
+        XCTAssertEqual(NavKeyWitness.returnKeycodes, [36, 76])
     }
 }
