@@ -59,9 +59,30 @@ final class NavKeyWitnessTests: XCTestCase {
         XCTAssertFalse(NavKeyWitness.consume(keycode: 45))
     }
 
-    /// The witness set is exactly the caret/focus movers: Tab, Home, PgUp, End,
-    /// PgDn, ←, →, ↓, ↑.
+    /// iPhone Mirroring (30/11/2026): Return sends the message without reaching the
+    /// IME — the next letter must drop the previous message's word ("nayxchuawnayx").
+    func testSwallowedReturnThenLetterDrops() {
+        NavKeyWitness.stamp(keycode: 36)                       // Return, sent by the app
+        XCTAssertTrue(NavKeyWitness.consume(keycode: 45))      // 'n' arrives → drop
+    }
+
+    /// Keypad Enter swallowed the same way.
+    func testSwallowedKeypadEnterDrops() {
+        NavKeyWitness.stamp(keycode: 76)
+        XCTAssertTrue(NavKeyWitness.consume(keycode: 45))
+    }
+
+    /// Normal apps deliver Return to the IME: no drop, the Return boundary path
+    /// (auto-restore, shortcut expansion on ⏎) runs as before.
+    func testDeliveredReturnDoesNotDrop() {
+        NavKeyWitness.stamp(keycode: 36)
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 36))
+        XCTAssertFalse(NavKeyWitness.consume(keycode: 45))
+    }
+
+    /// The witness set: the caret/focus movers (Tab, Home, PgUp, End, PgDn, ←, →,
+    /// ↓, ↑) plus Return and keypad Enter.
     func testNavKeycodeSet() {
-        XCTAssertEqual(NavKeyWitness.navKeycodes, [48, 115, 116, 119, 121, 123, 124, 125, 126])
+        XCTAssertEqual(NavKeyWitness.navKeycodes, [36, 48, 76, 115, 116, 119, 121, 123, 124, 125, 126])
     }
 }

@@ -21,10 +21,19 @@ import Foundation
 /// Without Accessibility (no tap) there is no witness and the Word-table case
 /// stays broken — same dependency as every other tap-assisted repair.
 enum NavKeyWitness {
-    /// Tab, Home, PgUp, End, PgDn, ←, →, ↓, ↑ — keys that move the caret/focus.
+    /// Tab, Home, PgUp, End, PgDn, ←, →, ↓, ↑ — keys that move the caret/focus —
+    /// plus Return (36) and keypad Enter (76).
     /// ⌘/⌃/⌥ chords never reach stamp() (the tap's chord block returns first);
     /// Shift is allowed — Shift+Tab is the back-cell navigation in Word tables.
-    static let navKeycodes: Set<Int64> = [48, 115, 116, 119, 121, 123, 124, 125, 126]
+    ///
+    /// Return/Enter: iPhone Mirroring (com.apple.ScreenContinuity) sends the message
+    /// on Return WITHOUT forwarding the key to the IME (maintainer log 30/11/2026: no
+    /// boundary-key line, iPhone field cleared, caret back to 0). The controller kept
+    /// composing the previous message's last word, so "mà em ăn sáng chưa"⏎ + "nayx"
+    /// rewrote "chưa"+"nayx" at the old offset → iPhone appended → "nayxchuawnayx".
+    /// Apps that deliver Return normally consume the stamp with the same keycode, so
+    /// the Return boundary path is unchanged there.
+    static let navKeycodes: Set<Int64> = [36, 48, 76, 115, 116, 119, 121, 123, 124, 125, 126]
 
     private static let lock = NSLock()
     private static var pending: Int64 = -1
