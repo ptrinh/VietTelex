@@ -1,9 +1,9 @@
 $ErrorActionPreference = 'Stop'
 
 # Bumped by windows/installer/chocolatey/update.sh - keep these three lines in this form.
-$version       = '1.3.38'
-$checksumX64   = '4B6FF1C19E57FD0FD0582034D543657DC1C285E046C667A5217F3A5E617909DF'
-$checksumArm64 = '590D1F770D8878665C658D386C95F0A5641E29F00800AD1F72F5D69CA176EC85'
+$version       = '1.3.39'
+$checksumX64   = '5128989701EB6014FB193FF27C5EE0CBD69548F82601C56306AD115F2C704A35'
+$checksumArm64 = 'FC0B590D78F2960C426ECE3DA3ED06C68DA424C7F3A35992A1D7DE05BE476DED'
 
 $base = "https://github.com/ptrinh/viettelex/releases/download/windows-v$version"
 

@@ -1,14 +1,14 @@
 {
-  "version": "1.9.16",
-  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.16",
-  "build": 164,
+  "version": "1.9.17",
+  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.17",
+  "build": 165,
   "windows": {
-    "version": "1.3.38",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-arm64.msi",
-    "notes": "Mới: Gõ tắt phụ âm (mặc định tắt) — f/j/w đầu từ ra ph/gi/qu, g/h/k sau nguyên âm ra ng/nh/ch: fog ra phong, tihs nawg ra tính năng.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.38/VietTelex-1.3.38-portable-arm64.zip"
+    "version": "1.3.39",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.39/VietTelex-1.3.39-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.39/VietTelex-1.3.39-arm64.msi",
+    "notes": "Gõ tắt phụ âm: w đứng riêng hoặc trước phụ âm vẫn ra ư (w ra ư, wng ra ưng); chỉ trước nguyên âm mới ra qu (wa ra qua).",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.39/VietTelex-1.3.39-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.39/VietTelex-1.3.39-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.33",
