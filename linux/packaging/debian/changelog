@@ -1,3 +1,14 @@
+viettelex (1.0.34) UNRELEASED; urgency=medium
+
+  * Gõ tắt phụ âm: "w" đứng riêng hoặc trước phụ âm vẫn ra "ư" ("w" ra "ư",
+    "wng" ra "ưng"); chỉ trước nguyên âm mới ra "qu" ("wa" ra "qua").
+  * ---
+  * Consonant shorthand: a lone "w", or "w" before a consonant, still gives "ư"
+    ("w" gives "ư", "wng" gives "ưng"); only before a vowel does it give "qu"
+    ("wa" gives "qua").
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Mon, 30 Nov 2026 11:00:00 +0700
+
 viettelex (1.0.33) UNRELEASED; urgency=medium
 
   * Mới: Gõ tắt phụ âm (tắt mặc định, bật trong Cài đặt › Kiểu gõ › Nâng cao).
