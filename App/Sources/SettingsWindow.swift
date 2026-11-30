@@ -236,6 +236,15 @@ final class SettingsModel: ObservableObject {
     @Published var shortcuts: [ShortcutRow] = []
     /// Khoá gõ tắt cũng có trong Text Replacements của macOS (#117).
     @Published var systemConflicts: [SystemTextReplacements.Conflict] = []
+    /// Dùng cả Thay thế văn bản của macOS làm gõ tắt (#185).
+    @Published var useSystemReplacements = AppState.shared.useSystemReplacements {
+        didSet {
+            guard useSystemReplacements != AppState.shared.useSystemReplacements else { return }
+            AppState.shared.useSystemReplacements = useSystemReplacements
+            systemShortcutCount = AppState.shared.systemShortcutCount
+        }
+    }
+    @Published var systemShortcutCount = AppState.shared.systemShortcutCount
     @Published var modeRows: [AppModeRow] = []            // Bảng chế độ gõ
     @Published var modeFilter: String = ""                // live filter over the table
     /// Header-click sort for the mode table (default: App name A-Z).
@@ -727,6 +736,7 @@ final class SettingsModel: ObservableObject {
             .map { ShortcutRow(key: $0.key, value: $0.value) }
         systemConflicts = SystemTextReplacements.conflicts(
             ours: AppState.shared.shortcuts, system: SystemReplacementGuard.shared.systemTable)
+        systemShortcutCount = AppState.shared.systemShortcutCount
     }
 
     func addShortcut(key: String, value: String) {
@@ -2014,7 +2024,8 @@ struct ShortcutsTab: View {
     enum C {
         static let help = "Expands on space/Enter; case follows (ko → không, Ko → Không). ⌥↩ new line."
         static let conflict = "Chrome/Electron apps expand these via macOS. Short ones (h) can break words: delete in macOS."
-        static let all = [help, conflict]
+        static let useSystem = "Adds the list in System Settings › Keyboard. On a clash, the VietTelex entry wins."
+        static let all = [help, conflict, useSystem]
     }
     @State private var newKey = ""
     @State private var newValue = ""
@@ -2075,6 +2086,17 @@ struct ShortcutsTab: View {
             Text(model.loc(C.help))
                 .font(.caption).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+
+            Toggle(isOn: $model.useSystemReplacements) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.useSystemReplacements && model.systemShortcutCount > 0
+                         ? "\(model.loc("Also use macOS Text Replacements")) (\(model.systemShortcutCount))"
+                         : model.loc("Also use macOS Text Replacements"))
+                    Text(model.loc(C.useSystem))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
 
             if !model.systemConflicts.isEmpty { systemConflictNote }
 

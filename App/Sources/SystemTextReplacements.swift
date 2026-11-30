@@ -49,6 +49,26 @@ enum SystemTextReplacements {
         return out
     }
 
+    /// Bảng macOS để DÙNG làm gõ tắt (issue #185): giữ nguyên hoa/thường của khoá —
+    /// bảng gõ tắt VietTelex tự theo cách viết hoa lúc gõ. Khoá không hợp lệ với
+    /// VietTelex (có khoảng trắng, quá dài) bị ShortcutTable bỏ.
+    static func entries(_ items: [Any]?) -> [String: String] {
+        var out: [String: String] = [:]
+        for case let item as [String: Any] in items ?? [] {
+            guard let key = item["replace"] as? String, let value = item["with"] as? String,
+                  !key.isEmpty, !value.isEmpty else { continue }
+            if let on = item["on"] as? NSNumber, on.intValue == 0 { continue }
+            out[key] = value
+        }
+        return out
+    }
+
+    /// Gộp hai nguồn: trùng khoá (so đúng từng chữ) thì bảng của VietTelex thắng.
+    static func merged(ours: [String: String], system: [String: String]) -> [String: String] {
+        guard !system.isEmpty else { return ours }
+        return system.merging(ours) { _, mine in mine }
+    }
+
     /// Một khoá gõ tắt VietTelex cũng có trong bảng macOS.
     struct Conflict: Equatable, Identifiable {
         var id: String { key }
@@ -113,9 +133,12 @@ final class SystemReplacementGuard {
         let now = Date()
         let stale = lock.withLock { force || now.timeIntervalSince(lastRefresh) >= Self.refreshInterval }
         guard stale else { return }
-        let parsed = SystemTextReplacements.parse(
-            UserDefaults.standard.array(forKey: SystemTextReplacements.defaultsKey))
+        let items = UserDefaults.standard.array(forKey: SystemTextReplacements.defaultsKey)
+        let parsed = SystemTextReplacements.parse(items)
         lock.withLock { table = parsed; enabled = [:]; lastRefresh = now }
+        // "Dùng cả Thay thế văn bản của macOS" (#185): bảng tra lúc gõ theo kịp mục
+        // mới thêm (kể cả từ iPhone qua iCloud) — vẫn không bao giờ mỗi phím.
+        AppState.shared.setSystemShortcuts(SystemTextReplacements.entries(items))
     }
 
     /// activateServer: làm mới bảng (nếu cũ) và, khi có bảng, tính sẵn họ app NGOÀI

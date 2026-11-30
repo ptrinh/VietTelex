@@ -69,4 +69,52 @@ final class SystemTextReplacementsTests: XCTestCase {
         XCTAssertFalse(SystemTextReplacements.shouldDefer(onScreen: "", systemKeys: sys, appSubstitutes: true))
         XCTAssertFalse(SystemTextReplacements.shouldDefer(onScreen: "h", systemKeys: [:], appSubstitutes: true))
     }
+
+    // MARK: Dùng cả Thay thế văn bản của macOS (issue #185)
+
+    func testEntriesKeepKeyCaseAndSkipDisabled() {
+        let items: [Any] = [
+            ["replace": "omw", "with": "On my way!", "on": 1],
+            ["replace": "VN", "with": "Việt Nam"],
+            ["replace": "off", "with": "tắt", "on": 0],
+            ["replace": "", "with": "x"], ["replace": "x", "with": ""], "rác",
+        ]
+        XCTAssertEqual(SystemTextReplacements.entries(items), ["omw": "On my way!", "VN": "Việt Nam"])
+        XCTAssertEqual(SystemTextReplacements.entries(nil), [:])
+    }
+
+    func testMergedPrefersOurEntryOnAClash() {
+        let m = SystemTextReplacements.merged(ours: ["h": "giờ", "ko": "không"],
+                                              system: ["h": "hour", "omw": "On my way!"])
+        XCTAssertEqual(m, ["h": "giờ", "ko": "không", "omw": "On my way!"])
+        XCTAssertEqual(SystemTextReplacements.merged(ours: ["a": "b"], system: [:]), ["a": "b"])
+    }
+
+    /// Công tắc tắt (mặc định): bảng macOS không bao giờ vào bảng tra. Bật: có, và
+    /// bảng của VietTelex vẫn thắng; tắt lại thì hết. Bảng của người dùng không đổi.
+    func testSystemEntriesOnlyReachTheLookupTableWhenEnabled() {
+        let s = AppState.shared
+        let savedOn = s.useSystemReplacements, savedOwn = s.shortcuts
+        defer { s.setShortcuts(savedOwn); s.useSystemReplacements = savedOn }
+        s.useSystemReplacements = false
+        s.setShortcuts(["zzh": "giờ"])
+        s.setSystemShortcuts(["zzomw": "On my way!"], force: true)
+        XCTAssertNil(s.shortcutTable.entries["zzomw"])
+
+        s.useSystemReplacements = true
+        s.setSystemShortcuts(["zzomw": "On my way!", "zzh": "hour", "hai chữ": "bỏ"], force: true)
+        XCTAssertEqual(s.shortcutTable.entries["zzomw"], "On my way!")
+        XCTAssertEqual(s.shortcutTable.entries["zzh"], "giờ")
+        XCTAssertNil(s.shortcutTable.entries["hai chữ"])          // khoá có khoảng trắng: bỏ
+        XCTAssertEqual(s.shortcuts, ["zzh": "giờ"])                // bảng của mình không bị chép thêm
+
+        s.upsertShortcut(key: "zzomw", value: "đang tới")          // thêm bên mình ⇒ thắng
+        XCTAssertEqual(s.shortcutTable.entries["zzomw"], "đang tới")
+
+        s.useSystemReplacements = false
+        XCTAssertEqual(s.shortcutTable.entries["zzh"], "giờ")
+        XCTAssertEqual(s.shortcutTable.entries["zzomw"], "đang tới")
+        s.removeShortcut(key: "zzomw")
+        XCTAssertNil(s.shortcutTable.entries["zzomw"])
+    }
 }

@@ -428,6 +428,8 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Accept the “end of word” signal from other apps" = "Nhận tín hiệu “kết thúc từ” từ app khác";
 "Apps and scripts can post com.viettelex.endWord to end the word being typed." = "App và script có thể gửi com.viettelex.endWord để kết thúc từ đang gõ.";
 "Expands on space/Enter; case follows (ko → không, Ko → Không). ⌥↩ new line." = "Bung ra khi gõ dấu cách/Enter; hoa thường theo bạn (ko → không, Ko → Không). ⌥↩ xuống dòng.";
+"Also use macOS Text Replacements" = "Dùng cả Thay thế văn bản của macOS";
+"Adds the list in System Settings › Keyboard. On a clash, the VietTelex entry wins." = "Thêm danh sách trong Cài đặt hệ thống › Bàn phím. Trùng khoá thì mục của VietTelex thắng.";
 "Chrome/Electron apps expand these via macOS. Short ones (h) can break words: delete in macOS." = "App Chrome/Electron dùng bản của macOS. Mục ngắn (h) có thể làm hỏng chữ: hãy xoá trong macOS.";
 
 /* Gõ lẫn tiếng Anh: chọn VNI ⇒ ẩn nhóm (SETTINGS-CLEANUP-SPEC §1) */
