@@ -30,8 +30,9 @@ final class VowelReEditTests: XCTestCase {
         XCTAssertNil(result("ban", "o"))     // "bano": thêm chữ, không thêm mũ
         XCTAssertNil(result("xin", "a"))
         XCTAssertNil(result("to", "a"))      // "toa": chữ mới
-        // Đã có mũ: gõ lại phím đó là bỏ mũ theo luật Telex (ôo → oo) — vẫn là sửa từ, như trên di động.
-        XCTAssertEqual(result("tô", "o"), "too")
+        // Đã có mũ: gõ lại phím đó ra "too" (dài thêm một chữ) ⇒ không phải thêm mũ, không sửa từ.
+        XCTAssertNil(result("tô", "o"))
+        // Tắt "Bỏ dấu tự do": mũ không với qua phụ âm cuối ⇒ "man" + a là chữ thường.
         XCTAssertNil(result("man", "a", freeMarking: false))
         XCTAssertEqual(result("to", "o", freeMarking: false), "tô")
     }
