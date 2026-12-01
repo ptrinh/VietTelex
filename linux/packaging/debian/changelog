@@ -1,3 +1,14 @@
+viettelex (1.0.35) UNRELEASED; urgency=medium
+
+  * Sửa Gõ tắt phụ âm: "w" rồi dấu cách giữ "ư" (không bị trả về "w"), từ gõ
+    ngay sau không còn bị thêm "qu"; "wg" ra "ưng".
+  * ---
+  * Consonant shorthand fixes: "w" followed by space stays "ư" (no longer
+    reverted to "w"), the next word no longer picks up a stray "qu"; "wg" gives
+    "ưng".
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Tue, 01 Dec 2026 15:00:00 +0700
+
 viettelex (1.0.34) UNRELEASED; urgency=medium
 
   * Gõ tắt phụ âm: "w" đứng riêng hoặc trước phụ âm vẫn ra "ư" ("w" ra "ư",
