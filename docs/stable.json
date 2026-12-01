@@ -76,8 +76,8 @@
     "notes": "Gõ tắt phụ âm: w đứng riêng hoặc trước phụ âm vẫn ra ư (w ra ư, wng ra ưng); chỉ trước nguyên âm mới ra qu (wa ra qua)."
   },
   "android": {
-    "version": "1.6.31",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.31/VietTelex-android-1.6.31.apk",
+    "version": "1.6.32",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.32/VietTelex-android-1.6.32.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
