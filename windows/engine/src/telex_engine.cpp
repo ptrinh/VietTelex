@@ -1736,6 +1736,11 @@ void TelexEngine::resetWord() {
     pToneCancelSpan_ = 0;
     pMarkCancelReachedBack_ = false;
     pProcessed_ = 0;
+    // Consonant shorthand: the committed word's flags must not reach the next word (#188).
+    pShorthandAt_ = -1;
+    pShorthandUsed_ = false;
+    pShorthandCodaCancelAt_ = -1;
+    pShorthandLoneW_ = false;
 }
 
 bool TelexEngine::prefixIsValid(int n) {
@@ -2291,15 +2296,17 @@ bool TelexEngine::shorthandStep(int at, uint8_t lower, bool upper) {
     if (at == 1 && pShorthandLoneW_) {
         pShorthandLoneW_ = false;
         const bool glide = lower == 'u';
-        if (!(pCount_ == 1 && (glide || lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y')))
-            return false;
-        pCount_ = 0;
-        appendLetter('q', Mark::None, isUpperAscii(raw_[0]));
-        appendLetter('u', Mark::None, upper);
-        rawLetter_[0] = 1;
-        pShorthandUsed_ = true;
-        if (glide) rawLetter_[at] = 1;
-        return glide;
+        if (pCount_ == 1 && (glide || lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y')) {
+            pCount_ = 0;
+            appendLetter('q', Mark::None, isUpperAscii(raw_[0]));
+            appendLetter('u', Mark::None, upper);
+            rawLetter_[0] = 1;
+            pShorthandUsed_ = true;
+            if (glide) rawLetter_[at] = 1;
+            return glide;
+        }
+        // Not a vowel: the w stays ư; the key may still be a coda shorthand ("wg" -> ưng, #184).
+        pShorthandAt_ = -1;
     }
     if (at == 1 && pShorthandAt_ == 0 && pCount_ == 2) {
         // "FO…" typed in capitals: the onset's second letter follows the next key.

@@ -144,6 +144,27 @@ final class ConsonantShorthandTests: XCTestCase {
         }
     }
 
+    /// #188 / #184 (01/12/2026): cờ gõ tắt của từ vừa chốt không được sang từ sau, và phụ âm
+    /// cuối gõ tắt vẫn chạy sau w đứng đầu.
+    func testLoneWCommitsAndDoesNotLeakIntoTheNextWord() {
+        // Chốt: w đứng riêng là "ư", không bị trả về "w".
+        XCTAssertEqual(liveAndCommit("w", macEngine()).1, "ư")
+        XCTAssertEqual(liveAndCommit("W", macEngine()).1, "Ư")
+        // "wg" → ưng (g sau nguyên âm ư), cả lúc gõ lẫn lúc chốt.
+        XCTAssertEqual(liveAndCommit("wg", macEngine()).0, "ưng")
+        XCTAssertEqual(liveAndCommit("wg", macEngine()).1, "ưng")
+        XCTAssertEqual(liveAndCommit("twg", macEngine()).1, "tưng")
+        XCTAssertEqual(liveAndCommit("wgs", macEngine()).1, "ứng")
+        // Nhiều từ liên tiếp trên CÙNG một engine.
+        var e = macEngine()
+        var out: [String] = []
+        for w in ["w", "toi", "anh", "w", "em", "fa", "w", "wa", "an"] {
+            for ch in w { _ = e.feed(ch) }
+            out.append(e.commitText(autoRestore: true, boundary: " "))
+        }
+        XCTAssertEqual(out, ["ư", "toi", "anh", "ư", "em", "pha", "ư", "qua", "an"])
+    }
+
     func testVNI() {
         var e = macEngine(); e.vniMode = true
         check([("fa2", "phà"), ("kih1", "kính"), ("ti1h", "tính"), ("na8g", "năng"), ("ja1", "giá")], e)

@@ -387,6 +387,22 @@ void consonantShorthand() {
         {"feel", "feel"}, {"food", "food"}, {"look", "look"}, {"book", "book"}, {"f", "f"}, {"j", "j"}, {"w", "ư"},
         {"wng", "ưng"}, {"wa", "qua"}, {"Wa", "Qua"}, {"WA", "QUA"}, {"wans", "quán"}};   // #184: lone w stays ư
     shCheck(english, shMacFlags);
+    // #188 / #184 (01/12/2026): the coda shorthand still runs after a leading w, and a
+    // committed word's shorthand flags never reach the next word on the same engine.
+    const ShPair loneW[] = {{"wg", "ưng"}, {"twg", "tưng"}, {"wgs", "ứng"}, {"W", "Ư"}};
+    shCheck(loneW, shMacFlags);
+    CHECK_EQ(liveAndCommit("wg", shMacFlags).first, std::string("ưng"));
+    {
+        vtx::TelexEngine e;
+        shMacFlags(e);
+        const char* words[] = {"w", "toi", "anh", "w", "em", "fa", "w", "wa", "an"};
+        const char* want[] = {"ư", "toi", "anh", "ư", "em", "pha", "ư", "qua", "an"};
+        for (size_t i = 0; i < sizeof(words) / sizeof(words[0]); ++i) {
+            feedStr(e, words[i]);
+            char16_t b[vtx::kMaxText];
+            CHECK_EQ(toUtf8(b, e.commitText(true, b, vtx::kMaxText, U' ')), std::string(want[i]));
+        }
+    }
     // A common syllable stays Vietnamese.
     const ShPair common[] = {{"was", "quá"}, {"we", "que"}, {"way", "quay"}, {"fan", "phan"}, {"bag", "bang"}};
     shCheck(common, shMacFlags);

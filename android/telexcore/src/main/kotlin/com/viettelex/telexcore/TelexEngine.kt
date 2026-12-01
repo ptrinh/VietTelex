@@ -1560,6 +1560,11 @@ class TelexEngine {
         pCancelled = false
         pToneCancelAt = -1
         pToneCancelSpan = 0
+        // Gõ tắt phụ âm: cờ của từ vừa chốt không sang từ sau (#188).
+        pShorthandAt = -1
+        pShorthandUsed = false
+        pShorthandCodaCancelAt = -1
+        pShorthandLoneW = false
         pMarkCancelReachedBack = false
         pProcessed = 0
     }
@@ -2330,15 +2335,18 @@ class TelexEngine {
         if (at == 1 && pShorthandLoneW) {
             pShorthandLoneW = false
             val glide = lower == 'u'.code
-            if (!(pCount == 1 && (glide || lower == 'a'.code || lower == 'e'.code || lower == 'i'.code ||
-                    lower == 'o'.code || lower == 'y'.code))) return false
-            pCount = 0
-            appendLetter('q'.code, Mark.NONE, isUpperAscii(raw[0]))
-            appendLetter('u'.code, Mark.NONE, upper)
-            rawLetter[0] = 1
-            pShorthandUsed = true
-            if (glide) rawLetter[at] = 1
-            return glide
+            if (pCount == 1 && (glide || lower == 'a'.code || lower == 'e'.code || lower == 'i'.code ||
+                    lower == 'o'.code || lower == 'y'.code)) {
+                pCount = 0
+                appendLetter('q'.code, Mark.NONE, isUpperAscii(raw[0]))
+                appendLetter('u'.code, Mark.NONE, upper)
+                rawLetter[0] = 1
+                pShorthandUsed = true
+                if (glide) rawLetter[at] = 1
+                return glide
+            }
+            // Not a vowel: the w stays ư; the key may still be a coda shorthand ("wg" → ưng, #184).
+            pShorthandAt = -1
         }
         if (at == 1 && pShorthandAt == 0 && pCount == 2) {
             // "FO…" typed in capitals: the onset's second letter follows the next key.

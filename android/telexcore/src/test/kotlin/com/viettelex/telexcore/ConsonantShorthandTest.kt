@@ -111,6 +111,18 @@ class ConsonantShorthandTest {
         check(listOf("was" to "quá", "we" to "que", "way" to "quay", "fan" to "phan", "bag" to "bang"), mac())
     }
 
+    /** #188 / #184 (01/12/2026): cờ gõ tắt của từ vừa chốt không sang từ sau; "wg" ra ưng. */
+    @Test fun loneWCommitsAndDoesNotLeakIntoTheNextWord() {
+        check(listOf("w" to "ư", "W" to "Ư", "wg" to "ưng", "twg" to "tưng", "wgs" to "ứng"), mac())
+        assertEquals("ưng", liveAndCommit("wg", mac()).first)
+        val e = engineWith(mac())
+        val out = listOf("w", "toi", "anh", "w", "em", "fa", "w", "wa", "an").map { w ->
+            for (ch in w) e.feed(ch)
+            e.commitText(true, ' ')
+        }
+        assertEquals(listOf("ư", "toi", "anh", "ư", "em", "pha", "ư", "qua", "an"), out)
+    }
+
     @Test fun backspaceRemovesTheWholeExpansion() {
         assertEquals("pho", screen("fog<", mac()))
         assertEquals("ph", screen("fog<<", mac()))

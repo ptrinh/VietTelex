@@ -2563,6 +2563,12 @@ public struct TelexEngine {
         pToneCancelSpan = 0
         pMarkCancelReachedBack = false
         pProcessed = 0
+        // Gõ tắt phụ âm: cờ của từ vừa chốt KHÔNG được sang từ sau (#188 — "w␣toi" ra
+        // "ư quoi", rồi "w␣" bị trả về "w").
+        pShorthandAt = -1
+        pShorthandUsed = false
+        pShorthandCodaCancelAt = -1
+        pShorthandLoneW = false
     }
 
     /// True if the current parse state's first `n` letters form a valid Vietnamese
@@ -3604,16 +3610,20 @@ public struct TelexEngine {
         if at == 1, pShorthandLoneW {
             pShorthandLoneW = false
             let glide = lower == UInt8(ascii: "u")
-            guard pCount == 1, glide || lower == UInt8(ascii: "a") || lower == UInt8(ascii: "e")
+            if pCount == 1, glide || lower == UInt8(ascii: "a") || lower == UInt8(ascii: "e")
                     || lower == UInt8(ascii: "i") || lower == UInt8(ascii: "o")
-                    || lower == UInt8(ascii: "y") else { return false }
-            pCount = 0
-            appendLetter(base: UInt8(ascii: "q"), mark: .none, upper: isUpperAscii(raw[0]))
-            appendLetter(base: UInt8(ascii: "u"), mark: .none, upper: upper)
-            rawLetter[0] = 1
-            pShorthandUsed = true
-            if glide { rawLetter[at] = 1 }      // the u of "qu" itself
-            return glide
+                    || lower == UInt8(ascii: "y") {
+                pCount = 0
+                appendLetter(base: UInt8(ascii: "q"), mark: .none, upper: isUpperAscii(raw[0]))
+                appendLetter(base: UInt8(ascii: "u"), mark: .none, upper: upper)
+                rawLetter[0] = 1
+                pShorthandUsed = true
+                if glide { rawLetter[at] = 1 }      // the u of "qu" itself
+                return glide
+            }
+            // Not a vowel: the w stays ư, and this key may still be a coda shorthand
+            // ("wg" → ưng, #184) — fall through to the coda rule below.
+            pShorthandAt = -1
         }
         if at == 1, pShorthandAt == 0, pCount == 2 {
             // "FO…" typed in capitals: the onset's second letter follows the next key.
