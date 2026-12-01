@@ -44,6 +44,13 @@ bool tailOf(const std::u16string& s, int32_t n, std::u16string& out) {
 }
 }  // namespace
 
+// a / e / o (Telex): the doubling letters that add a circumflex (#169).
+bool isVowelReEditKey(char32_t c, bool vni) {
+    if (vni) return false;
+    const char32_t l = c | 0x20;
+    return l == U'a' || l == U'e' || l == U'o';
+}
+
 bool isDiacriticOnlyKey(char32_t c, bool vni) {
     if (vni) return isAsciiDigit(c);
     switch (c | 0x20) {
@@ -629,12 +636,20 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     // macOS isDiacriticOnlyKey: only keys that can ONLY add a diacritic reach back into
     // the word before the caret (s f r x j z w; VNI digits). Doubling letters (a e o d)
     // are ordinary letters too — "ca" + "a" must stay "caa".
-    if (!isDiacriticOnlyKey(c, (opt_.engineFlags & VTX_VNI) != 0)) return false;
+    // #169 (desktop, 01/12/2026): a / e / o (Telex) add the circumflex to the word before the
+    // caret when the result is still Vietnamese ("to" + o -> tô) — checked below.
+    const bool vni = (opt_.engineFlags & VTX_VNI) != 0;
+    const bool toneKey = isDiacriticOnlyKey(c, vni);
+    const bool vowelKey = !toneKey && isVowelReEditKey(c, vni);
+    if (!toneKey && !vowelKey) return false;
+    // Refusals are named in the debug log for tone keys only (#163): a / e / o are ordinary
+    // letters most of the time, and naming every word that starts with one would flood the log.
+    auto say = [&](const char* m) { if (toneKey) note(m); };
     // From here on the key IS a re-edit candidate: every refusal names its reason in the
     // debug log (#163 — silent exits made the feature look dead; lengths only, never text).
     // Caret inside a word ("việ|t"): seeding the left half would rewrite half a word.
     if (isWordCharForReEdit(sink.charAfterCaret())) {
-        note("re-edit: skipped (caret inside a word) -> new word");
+        say("re-edit: skipped (caret inside a word) -> new word");
         return false;
     }
     std::u16string before = sink.textBeforeCaret(kMaxReEditWord + 1);
@@ -642,30 +657,30 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     while (start > 0 && isWordCharForReEdit(before[start - 1])) --start;
     const size_t len = before.size() - start;
     if (len == 0) {
-        note("re-edit: skipped (no word right before the caret) -> new word");
+        say("re-edit: skipped (no word right before the caret) -> new word");
         return false;
     }
     // Word longer than what we read (no separator found) -> could be a longer token.
     if (len > static_cast<size_t>(kMaxReEditWord) ||
         (start == 0 && before.size() == static_cast<size_t>(kMaxReEditWord + 1))) {
-        note("re-edit: skipped (word before the caret too long) -> new word");
+        say("re-edit: skipped (word before the caret too long) -> new word");
         return false;
     }
     // Glued to a token opener ("5h", "#tag") -> not a standalone word.
     if (start > 0 && gluesShortcutToken(before[start - 1])) {
-        note("re-edit: skipped (word glued to a token opener) -> new word");
+        say("re-edit: skipped (word glued to a token opener) -> new word");
         return false;
     }
     const std::u16string word = before.substr(start);
 
     vtx_engine* t = vtx_clone(engine_);
     if (!t) {
-        note("re-edit: skipped (engine clone failed) -> new word");
+        say("re-edit: skipped (engine clone failed) -> new word");
         return false;
     }
     if (!vtx_seed(t, reinterpret_cast<const uint16_t*>(word.data()), static_cast<int32_t>(word.size()))) {
         vtx_destroy(t);
-        note(("re-edit: the word before the caret does not round-trip (len " + std::to_string(len) + ") -> new word")
+        say(("re-edit: the word before the caret does not round-trip (len " + std::to_string(len) + ") -> new word")
                  .c_str());
         return false;
     }
@@ -674,9 +689,16 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     std::u16string now = composedOf(t);
     if (a.kind == VTX_PASSTHROUGH || now == word + static_cast<char16_t>(c)) {
         vtx_destroy(t);  // the key does not transform the word: ordinary new word
-        note(("re-edit: skipped (the key does not change the word before the caret, len " + std::to_string(len) +
+        say(("re-edit: skipped (the key does not change the word before the caret, len " + std::to_string(len) +
               ") -> new word")
                  .c_str());
+        return false;
+    }
+    // A vowel key only re-edits when it adds a mark (same length) and the word stays Vietnamese;
+    // otherwise it is the ordinary letter it always was ("ban" + a -> "bana").
+    if (vowelKey && (now.size() != word.size() || vtx_has_spelling_error(t, opt_.autoRestore ? 1 : 0) != 0)) {
+        vtx_destroy(t);
+        note(("re-edit: skipped (vowel key keeps no Vietnamese word, len " + std::to_string(len) + ") -> new word").c_str());
         return false;
     }
     bool ok;

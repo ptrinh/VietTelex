@@ -79,6 +79,13 @@ bool isDiacriticOnlyKey(uint32_t c, bool vni) {
     }
 }
 
+// a / e / o (Telex): the doubling letters that add a circumflex — re-edit candidates (#169).
+bool isVowelReEditKey(uint32_t c, bool vni) {
+    if (vni) return false;
+    const uint32_t l = c | 0x20;
+    return l == 'a' || l == 'e' || l == 'o';
+}
+
 bool isNewlineKey(uint32_t k) { return k == ks::Return || k == ks::KP_Enter; }
 
 bool endsWithBytes(const std::string &s, const std::string &suffix) {
@@ -386,6 +393,7 @@ void Session::applySettings(const Settings &s) {
     ctrlTapArmed_ = false;
     shortcutsEnabled_ = s.shortcutsEnabled;
     reEdit_ = s.reEditWord;
+    teencode_ = s.teencode;
     vni_ = s.vni;
     bracketVowels_ = s.bracketVowels;
     shortcuts_ = s.shortcuts ? s.shortcuts : std::make_shared<ShortcutTable>();
@@ -1498,6 +1506,19 @@ bool Session::isAddTonesHotkey(const KeyEvent &ev) const {
            (ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SHIFT | VT_MOD_SUPER)) == addTonesMods_;
 }
 
+// The engine holds `word` (seeded). Would the vowel key `ch` only add a mark to it and keep it
+// Vietnamese? Tried on the engine itself, then the engine is put back: seeded again when the
+// answer is yes (the caller feeds the key for real), empty when no.
+bool Session::vowelReEditAccepts(const std::string &word, size_t chars, uint32_t ch) {
+    vt_action a;
+    vt_feed(e_, ch, &a);
+    const std::string out = composed();
+    const bool ok = utf8Chars(out) == chars && out != word && !vt_is_spelling_error(out.c_str(), teencode_);
+    if (ok && vt_seed(e_, word.c_str())) return true;
+    vt_reset(e_);
+    return false;
+}
+
 bool Session::handleLetter(uint32_t ch, InputContext &ic) {
     // RE-EDIT: a diacritic-only key right where the caret landed after a move, directly
     // after a word on screen, adds the diacritic to that word ("toan" + s → "toán").
@@ -1506,7 +1527,10 @@ bool Session::handleLetter(uint32_t ch, InputContext &ic) {
     // last, only when a word really sits before the caret.
     // Issue #163: every refusal of a CANDIDATE (empty engine, feature on, tone key) names its
     // reason (reachBackNote); every other key stops at the first three tests, as before.
-    if (vt_is_empty(e_) && reEdit_ && isDiacriticOnlyKey(ch, vni_)) {
+    // #169 (desktop, 01/12/2026): a / e / o add the circumflex to the word before the caret
+    // when the result is still Vietnamese ("to" + o → tô); else the key is an ordinary letter.
+    const bool vowelReEdit = !isDiacriticOnlyKey(ch, vni_) && isVowelReEditKey(ch, vni_);
+    if (vt_is_empty(e_) && reEdit_ && (isDiacriticOnlyKey(ch, vni_) || vowelReEdit)) {
         if (!surroundingEdits_) {
             reachBackNote_ = noEditsReason(false);
         } else if (!caretMoved_) {
@@ -1543,6 +1567,8 @@ bool Session::handleLetter(uint32_t ch, InputContext &ic) {
                     reachBackNote_ = "re-edit: skipped (selection at the caret)";
                 } else if (!vt_seed(e_, word.c_str())) {
                     reachBackNote_ = "re-edit: skipped (word before the caret does not round-trip)";
+                } else if (vowelReEdit && !vowelReEditAccepts(word, n, ch)) {
+                    reachBackNote_ = "re-edit: skipped (vowel key keeps no Vietnamese word)";
                 } else {
                     reachBackNote_ = "re-edit: seeded the word before the caret";
                     if (hintsOn_) tailPop(n);  // the word is being edited again (back in the engine)
@@ -1553,6 +1579,9 @@ bool Session::handleLetter(uint32_t ch, InputContext &ic) {
                 }
             }
         }
+        // Refusals are named for tone keys only (#163): a / e / o are ordinary letters most of
+        // the time — naming every word that starts with one would flood the debug log.
+        if (vowelReEdit && vt_is_empty(e_)) reachBackNote_ = nullptr;
     }
 
     // Sentence capital (auto_capitalize): decided ONCE, on the first letter of a word, by

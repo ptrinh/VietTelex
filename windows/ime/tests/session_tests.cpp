@@ -229,8 +229,8 @@ TEST(session_reopen_needs_fresh_boundary) {
         CHECK_EQ(r.text(), std::string("tháy"));
         CHECK(!r.s.wordActive());
         CHECK(!r.doc.comp);
-        r.type("a");  // 'a' is an ordinary letter: no re-edit either
-        CHECK_EQ(r.text(), std::string("tháya"));
+        r.type("a");  // #169 (01/12/2026): a adds the circumflex to the word before the caret
+        CHECK_EQ(r.text(), std::string("thấy"));
     }
 }
 
@@ -419,9 +419,27 @@ TEST(session_orphan_composition_is_closed_not_overwritten) {
 TEST(session_reedit_only_on_diacritic_keys) {
     for (OutputMode m : {OutputMode::Composition, OutputMode::InPlace}) {
         Rig r(m);
+        // #169 (01/12/2026): a / e / o re-edit only when they add a mark and the word stays
+        // Vietnamese; otherwise they are the ordinary letters they always were.
         r.doc.setText(u"ca");
-        r.type("a");  // doubling letter: ordinary letter, no re-edit
-        CHECK_EQ(r.text(), std::string("caa"));
+        r.type("a");
+        CHECK_EQ(r.text(), std::string("câ"));
+        struct { const char16_t* doc; const char* key; const char* want; } vowel[] = {
+            {u"to", "o", "tô"}, {u"man", "a", "mân"}, {u"te", "e", "tê"},
+            {u"ban", "o", "bano"}, {u"xin", "a", "xina"}, {u"to", "a", "toa"},
+        };
+        for (const auto& v : vowel) {
+            Rig q(m);
+            q.doc.setText(v.doc);
+            q.type(v.key);
+            CHECK_EQ(q.text(), std::string(v.want));
+        }
+        Rig off(m);
+        off.settings.reEditWord = false;
+        off.apply();
+        off.doc.setText(u"to");
+        off.type("o");
+        CHECK_EQ(off.text(), std::string("too"));
         Rig w(m);
         w.doc.setText(u"tu");
         w.type("w");  // horn: diacritic-only

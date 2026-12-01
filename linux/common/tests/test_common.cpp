@@ -471,6 +471,32 @@ void testReEditAfterCaretMove() {
         type(s, m, ">s");
         CHECK_EQ(m.screen(), std::string("toans"));
     }
+    // #169 (desktop, 01/12/2026): a / e / o add the circumflex to the word before the caret when
+    // the result is still Vietnamese; otherwise the key stays an ordinary letter.
+    for (auto mode : {DisplayMode::Preedit, DisplayMode::Surrounding}) {
+        struct { const char *doc, *keys, *want; } cases[] = {
+            {"toi to", ">o ", "toi tô "}, {"man", ">a ", "mân "}, {"mới", ">o ", "mối "},
+            {"te", ">e ", "tê "}, {"ban", ">o ", "bano "}, {"xin", ">a ", "xina "},
+        };
+        for (const auto &c : cases) {
+            Session s;
+            Mock m;
+            s.setDisplayMode(mode, m);
+            m.doc = c.doc;
+            type(s, m, c.keys);
+            CHECK_EQ(m.screen(), std::string(c.want));
+        }
+        // Setting off: never.
+        Session s;
+        Mock m;
+        s.setDisplayMode(mode, m);
+        Settings st;
+        st.reEditWord = false;
+        s.applySettings(st);
+        m.doc = "to";
+        type(s, m, ">o");
+        CHECK_EQ(m.screen(), std::string("too"));
+    }
 }
 
 // Verify-before-delete (lesson from fcitx5-lotus): every edit that deletes text before the
