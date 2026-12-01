@@ -139,14 +139,37 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      # Maven Central rate-limits shared runners (HTTP 429, three red runs 30/11–01/12/2026 with no
+      # test ever started): keep the downloaded dependencies between runs, and retry the build —
+      # what one attempt downloaded stays on disk for the next.
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**', 'android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
       - name: Gradle unit tests (engine golden corpus, keyboard, app)
         run: |
           # android/gradle.properties pins a developer-machine JDK path; point Gradle at
           # the runner's JDK 21 instead.
+          set -o pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
           cd android
-          ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME_21_X64" \
-                    :telexcore:test :keyboard:test :app:testDebugUnitTest
+          run() {
+            ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME_21_X64" \
+                      :telexcore:test :keyboard:test :app:testDebugUnitTest 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          }
+          # Retry ONLY when the failure is a dependency download (Gradle's own, or Robolectric
+          # fetching its android-all jar inside a test); a genuinely failing test fails at once.
+          for attempt in 1 2 3 4; do
+            if run; then exit 0; fi
+            if ! grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429|HttpURLConnection\.java|MavenDependencyResolver" "$RUNNER_TEMP/gradle.log"; then exit 1; fi
+            echo "::warning::dependency download failed (attempt $attempt) — retrying in 90 s"
+            sleep 90
+          done
+          exit 1
 
   cpp-tests:
     name: C++ engine + Windows core tests
