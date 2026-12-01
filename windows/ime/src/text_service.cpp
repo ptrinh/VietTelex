@@ -466,9 +466,11 @@ bool TextService::typingEnabled() const {
     // The word start this TIP claimed in OnTestKeyDown: the ack may have appeared before the
     // OnKeyDown of that same key (tip_caches.h TestClaim) — the word is still this TIP's.
     if (testClaim_.holds(keyGen_)) return true;
-    if (directActive_ || directWanted_) return !directServesHere();  // not (yet) typed by the hook: compose
     AppMode m = config::appMode();
-    if (m == AppMode::Direct) return !directServesHere();  // the hook types; else compose
+    // AutoCAD: a composition there crashes the app — the hook types or nobody does.
+    const bool compose = composeWhileHookAbsent(m, config::exeName());
+    if (directActive_ || directWanted_) return compose && !directServesHere();  // not (yet) typed by the hook: compose
+    if (m == AppMode::Direct) return compose && !directServesHere();  // the hook types; else compose
     return m == AppMode::Composition || m == AppMode::InPlace;
 }
 

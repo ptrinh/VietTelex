@@ -747,6 +747,17 @@ TEST(host_text_policy) {
         CHECK(resolveAppMode(exe, no) == AppMode::Direct);
         CHECK(hookTypes(resolveAppMode(exe, no)));
     }
+    // AutoCAD (field log 01/12/2026): a composition in its command line crashed acad.exe —
+    // the hook types from the first key, and with no hook the keys pass as typed.
+    for (const char* exe : {"acad.exe", "acadlt.exe"}) {
+        CHECK(resolveAppMode(exe, no) == AppMode::Direct);
+        CHECK(compositionCrashesApp(exe));
+        CHECK(!composeWhileHookAbsent(AppMode::Direct, exe));
+        CHECK(composeWhileHookAbsent(AppMode::Composition, exe));   // the user's own choice in Settings wins
+        CHECK(composeWhileHookAbsent(AppMode::InPlace, exe));
+    }
+    CHECK(!compositionCrashesApp("notepad.exe"));
+    CHECK(composeWhileHookAbsent(AppMode::Direct, "conhost.exe"));  // terminals still compose when the app is off
     for (const char* exe : {"vmware.exe", "vmware-vmx.exe", "vmware-view.exe", "virtualboxvm.exe", "wfica32.exe",
                             "cdviewer.exe", "ultraviewer_desktop.exe", "moonlight.exe"})
         CHECK(resolveAppMode(exe, no) == AppMode::Off);

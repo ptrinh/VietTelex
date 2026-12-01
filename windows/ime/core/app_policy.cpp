@@ -61,6 +61,14 @@ constexpr Rule kRules[] = {
     {"putty.exe", AppMode::Direct},
     {"kitty.exe", AppMode::Direct},        // KiTTY (PuTTY fork)
     {"tabby.exe", AppMode::Direct},
+    // AutoCAD (field log 01/12/2026, 1.3.39): the first keys land in the drawing window (no
+    // text store -> Direct requested), ~50 ms later AutoCAD creates its command-line Edit
+    // (IMM host that shows none of the typed text) and the TIP started a composition in it
+    // — acad.exe crashed 2 s later (senddmp.exe), twice in a row with the same sequence; and
+    // command aliases ("pl" -> polyline) were sometimes not taken. The hook types from the
+    // first key instead: no composition ever enters AutoCAD.
+    {"acad.exe", AppMode::Direct},
+    {"acadlt.exe", AppMode::Direct},        // AutoCAD LT: same command line
     // Remote / virtual machines: the guest's input method types.
     {"vmware.exe", AppMode::Off},
     {"vmware-vmx.exe", AppMode::Off},
@@ -86,6 +94,8 @@ std::string appIdentity(const std::string& processExe, const std::string& rootOw
         return rootOwnerExe;
     return processExe;
 }
+
+bool compositionCrashesApp(const std::string& exe) { return exe == "acad.exe" || exe == "acadlt.exe"; }
 
 bool builtInAppMode(const std::string& exe, AppMode& out) {
     for (const Rule& r : kRules) {

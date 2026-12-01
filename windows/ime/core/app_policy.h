@@ -63,6 +63,15 @@ std::string appIdentity(const std::string& processExe, const std::string& rootOw
 
 // Built-in default for `exe` (normalized), or false when the table has no entry.
 bool builtInAppMode(const std::string& exe, AppMode& out);
+// Apps a TSF/IMM composition must never enter (AutoCAD: a composition started in its
+// command-line Edit crashed acad.exe — field log 01/12/2026). Their rule is Direct; when the
+// hook is not typing there (VietTelex.exe not running, handover not acked yet) the keys pass
+// through as typed instead of being composed. `mode` = the resolved mode: a user who sets
+// such an app to another mode in Settings gets exactly that mode.
+bool compositionCrashesApp(const std::string& exe);
+inline bool composeWhileHookAbsent(AppMode mode, const std::string& exe) {
+    return !(mode == AppMode::Direct && compositionCrashesApp(exe));
+}
 
 // User override first, then built-in table, then InPlace (explicit per-app choices —
 // including "composition" picked before 1.0.9 — are kept as they are).
