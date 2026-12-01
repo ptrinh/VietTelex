@@ -136,6 +136,16 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private var workerThread: HandlerThread? = null
 
     private var root: ImeRootView? = null
+    /** Khung bọc view gốc — dải trong suốt cho ô phóng to khi thanh gợi ý tắt ([ImeHeadroomHost]). */
+    private var rootHost: ImeHeadroomHost? = null
+
+    /** View gốc luôn nằm trong MỘT khung bọc (dựng lại bàn phím chỉ thay con của khung). */
+    override fun setInputView(view: View?) {
+        if (view !is ImeRootView) { super.setInputView(view); return }
+        val host = rootHost ?: ImeHeadroomHost(this, resources.displayMetrics.density).also { rootHost = it }
+        host.setRoot(view)
+        if (host.parent == null) super.setInputView(host)
+    }
     private var keyboard: KeyboardView? = null
     private var strip: StripView? = null
     private var theme: ImeTheme? = null
@@ -419,6 +429,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             }
         }
         root = null; keyboard = null; strip = null; clipPane = null; theme = null
+        rootHost?.removeAllViews(); rootHost = null
         portCache = null
         synchronized(swipeLock) { swipeDecoder = null; futo = null }
         super.onDestroy()
@@ -910,6 +921,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         ImeTrace.begin("VT.startInput.extras")
         powerSaveShow.reset()   // Trình tiết kiệm pin: đọc lại tối đa một lần cho lần hiện này
         kb.keyPreview = settings.keyPreview
+        rootHost?.keyPreview = settings.keyPreview
         kb.keyPressHighlight = settings.keyPressHighlight
         applyKeyEffect(settings.keyEffect, th, kb)
         applyBuddy(settings.buddy, settings.buddyStyle, settings.buddyPlacement, th, st)
@@ -1140,6 +1152,17 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             val g = FloatingKeyboard.touchRegion(insetsLoc[0], insetsLoc[1], p.left, p.top, p.right, p.bottom)
             outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
             outInsets.touchableRegion.set(g[0], g[1], g[2], g[3])
+            return
+        }
+        val host = rootHost
+        if (r != null && host != null && host.headPx > 0 && host.isAttachedToWindow) {
+            // Dải trong suốt cho ô phóng to: app KHÔNG co thêm (content/visible top = mép bàn phím
+            // thật), và chạm vào dải rơi xuống app — chỉ bàn phím nhận chạm.
+            r.getLocationInWindow(insetsLoc)
+            outInsets.contentTopInsets = insetsLoc[1]
+            outInsets.visibleTopInsets = insetsLoc[1]
+            outInsets.touchableInsets = InputMethodService.Insets.TOUCHABLE_INSETS_REGION
+            outInsets.touchableRegion.set(insetsLoc[0], insetsLoc[1], insetsLoc[0] + r.width, insetsLoc[1] + r.height)
             return
         }
         // Toàn khung input view nhận touch — chạm vào khe không rơi sang app (§5).

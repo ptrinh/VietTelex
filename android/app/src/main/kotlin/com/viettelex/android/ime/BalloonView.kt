@@ -51,6 +51,8 @@ class BalloonView(context: Context, private val theme: ImeTheme) : View(context)
             above / want, below / want, h - 2 * theme.dp(com.viettelex.keyboard.KeyLabelFitter.V_PAD_DP))
     }
 
+    /** Dải trong suốt phía trên bàn phím ([ImeHeadroomHost]) — ô được vẽ lên tới -headroomPx. */
+    var headroomPx = 0
     private var visible = false
     private var text = ""
     /** Skin phím của theme cho ô phóng to (null = nền đục như cũ). */
@@ -118,9 +120,9 @@ class BalloonView(context: Context, private val theme: ImeTheme) : View(context)
         val want = maxOf(kh * 1.15f, theme.dp(52f))
         // Không vẽ ra ngoài cửa sổ IME được (strip gợi ý là headroom): hàng phím trên cùng thiếu
         // chỗ ⇒ thu nhỏ ô cho vừa thay vì đè xuống phím dưới ngón tay (KeyPreviewFit).
-        val bh = com.viettelex.keyboard.KeyPreviewFit.height(want, kt - theme.dp(4f),
+        val bh = com.viettelex.keyboard.KeyPreviewFit.height(want, kt - theme.dp(4f) + headroomPx,
             theme.dp(com.viettelex.keyboard.KeyPreviewFit.MIN_DP))
-        val top = maxOf(kt - theme.dp(4f) - bh, 0f)
+        val top = maxOf(kt - theme.dp(4f) - bh, -headroomPx.toFloat())
         val x = ((kl + kr) / 2 - bw / 2).coerceIn(0f, maxOf(0f, width - bw))
         if (bw != shapeW || bh != shapeH) {
             shapeW = bw; shapeH = bh

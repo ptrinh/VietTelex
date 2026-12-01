@@ -137,6 +137,8 @@ class ImeRootView(
     }
 
     private fun stripPx() = strip.stripPx().roundToInt()
+    /** Chiều cao thanh gợi ý đang giữ chỗ (px) — [ImeHeadroomHost] quyết định dải phía trên. */
+    fun stripHeightPx(): Float = strip.stripPx()
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
