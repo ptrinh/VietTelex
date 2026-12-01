@@ -237,7 +237,20 @@ final class EmailFieldPolicyTests: XCTestCase {
         }
         XCTAssertFalse(FieldPolicy.emailCompose(keyboardType: .URL, contentType: .emailAddress))
         XCTAssertFalse(FieldTraits(keyboardType: .emailAddress, secure: true).emailCompose)
-        XCTAssertTrue(FieldTraits(keyboardType: .URL).telexLiteral)
+        // Ô URL thuần: Telex có bảo vệ địa chỉ (báo lỗi 01/12/2026 — từ đầu ở thanh địa chỉ ra phím thô).
+        XCTAssertFalse(FieldTraits(keyboardType: .URL).telexLiteral)
+        XCTAssertTrue(FieldTraits(keyboardType: .URL).urlCompose)
+        XCTAssertTrue(FieldTraits(keyboardType: .URL).tokenGuarded)
+        XCTAssertTrue(FieldTraits(keyboardType: .URL, contentType: .URL).urlCompose)
+        XCTAssertTrue(FieldTraits(contentType: .URL).urlCompose)
+        XCTAssertFalse(FieldTraits(keyboardType: .webSearch).urlCompose)     // omnibox Safari/Chrome: ô chữ thường
+        XCTAssertFalse(FieldTraits(keyboardType: .URL, secure: true).urlCompose)
+        for c: UITextContentType in [.username, .password, .newPassword, .oneTimeCode, .emailAddress] {
+            XCTAssertTrue(FieldTraits(keyboardType: .URL, contentType: c).telexLiteral, c.rawValue)
+        }
+        // Dấu của địa chỉ web: cụm có "." "/" ":" trở về phím thô.
+        for m: Character in [".", "/", ":", "@"] { XCTAssertTrue(EmailTokenGuard.isMark(m), String(m)) }
+        XCTAssertFalse(EmailTokenGuard.isMark("-"))
         XCTAssertTrue(FieldTraits(contentType: .username).telexLiteral)
         XCTAssertTrue(FieldTraits(keyboardType: .numberPad, contentType: .oneTimeCode).telexLiteral)
         XCTAssertFalse(FieldTraits().telexLiteral)

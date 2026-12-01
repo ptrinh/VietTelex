@@ -910,15 +910,16 @@ final class KeyboardViewController: UIInputViewController {
         // Safari/Chrome/Spotlight tắt autocorrect ở ô tìm kiếm (xem FieldPolicy).
         // Ô email: Telex BẬT (tìm người nhận theo tên) + bảo vệ địa chỉ (EmailTokenGuard).
         // Đổi chế độ giữa từ → bỏ từ đang gõ (engine không còn khớp cách chèn).
-        if bridge.passthrough != t.telexLiteral || bridge.emailField != t.emailCompose {
+        // Ô URL thuần: như ô email — Telex BẬT, cụm có "." "/" ":" trở về phím thô.
+        if bridge.passthrough != t.telexLiteral || bridge.emailField != t.tokenGuarded {
             bridge.reset()
             bridge.passthrough = t.telexLiteral
-            bridge.emailField = t.emailCompose
+            bridge.emailField = t.tokenGuarded
         }
         // Omnibox (inline autocomplete tự viết lại chữ) / ô email (app đổi chữ thành chip người
         // nhận): không với lại từ đã chốt, không gõ tắt.
-        bridge.reachBackAllowed = t.keyboardType != .webSearch && !t.emailCompose
-        bridge.shortcutsAllowed = t.keyboardType != .webSearch && !t.emailCompose
+        bridge.reachBackAllowed = t.keyboardType != .webSearch && !t.tokenGuarded
+        bridge.shortcutsAllowed = t.keyboardType != .webSearch && !t.tokenGuarded
         // Tự sửa: công tắc + loại ô (mật khẩu/email/URL/số/omnibox/ô tên ⇒ không).
         let ac = autoCorrectSetting && AutoCorrect.fieldAllows(t)
         if force || ac != autoCorrectActive {

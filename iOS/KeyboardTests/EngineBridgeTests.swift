@@ -757,6 +757,21 @@ final class EmailFieldBridgeTests: XCTestCase {
         XCTAssertEqual(type("Sown,"), "Sơn,")
     }
 
+    /// Ô URL thuần (thanh địa chỉ một số trình duyệt, báo lỗi 01/12/2026: từ đầu tiên ra phím thô):
+    /// cùng đường với ô email — gõ tìm kiếm tiếng Việt được ngay từ từ đầu, địa chỉ web giữ phím thô.
+    func testURLFieldComposesSearchWordsFromTheFirstWord() {
+        XCTAssertEqual(type("mojc␣giuwax␣dongf␣soong"), "mọc giữa dòng sông")
+        XCTAssertEqual(type("daan␣tris"), "dân trí")
+    }
+
+    func testURLFieldKeepsWebAddressesRaw() {
+        XCTAssertEqual(type("google.com"), "google.com")
+        XCTAssertEqual(type("vnexpress.net/thoi-su"), "vnexpress.net/thoi-su")
+        XCTAssertEqual(type("https://dantri.com.vn"), "https://dantri.com.vn")
+        XCTAssertEqual(type("localhost:3000"), "localhost:3000")
+        XCTAssertEqual(type("daan␣tris␣dantri.com.vn"), "dân trí dantri.com.vn")   // cụm sau dấu cách tính lại
+    }
+
     func testAddressesStayRaw() {
         XCTAssertEqual(type("phuc.nguyen@gmail.com"), "phuc.nguyen@gmail.com")
         XCTAssertEqual(type("dduc@vn.com"), "dduc@vn.com")

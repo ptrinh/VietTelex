@@ -30,6 +30,17 @@ enum FieldPolicy {
         guard let c = contentType else { return true }
         return ![UITextContentType.username, .URL, .oneTimeCode, .password, .newPassword].contains(c)
     }
+
+    /// Ô URL thuần (keyboardType .URL — thanh địa chỉ một số trình duyệt, báo lỗi 01/12/2026: từ
+    /// đầu tiên ra phím thô vì ô khai .URL lúc trống rồi mới đổi kiểu): Telex/VNI BẬT như ô chữ —
+    /// người dùng gõ TÌM KIẾM tiếng Việt ở đó, và Android vốn đã gõ Telex ở ô URI — nhưng địa chỉ
+    /// được bảo vệ bằng `EmailTokenGuard` ("." "/" ":" ⇒ cụm trở về phím thô). Ô đăng nhập / mật
+    /// khẩu / OTP / email vẫn literal.
+    static func urlCompose(keyboardType: UIKeyboardType, contentType: UITextContentType?) -> Bool {
+        guard keyboardType == .URL || (contentType == .URL && keyboardType != .emailAddress) else { return false }
+        guard let c = contentType else { return true }
+        return ![UITextContentType.username, .emailAddress, .oneTimeCode, .password, .newPassword].contains(c)
+    }
 }
 
 /// Bảo vệ địa chỉ ở ô email (`FieldPolicy.emailCompose`) — THUẦN, song sinh Android
@@ -43,7 +54,8 @@ enum FieldPolicy {
 /// Chi phí mỗi phím: một phép so "@"/"." ở phím ranh giới; phím chữ chỉ đọc cờ `literal`.
 struct EmailTokenGuard: Equatable {
     static func isSeparator(_ c: Character) -> Bool { c.isWhitespace || c == "," || c == ";" }
-    static func isMark(_ c: Character) -> Bool { c == "@" || c == "." }
+    /// "/" ":" — dấu của địa chỉ web (ô URL, `FieldPolicy.urlCompose`): "https://", "a.vn/b".
+    static func isMark(_ c: Character) -> Bool { c == "@" || c == "." || c == "/" || c == ":" }
     static func hasMark<S: StringProtocol>(_ s: S) -> Bool { s.contains(where: isMark) }
     /// Token cuối của `context` (sau ranh giới cuối cùng).
     static func tokenTail(_ context: String) -> Substring {
@@ -184,8 +196,16 @@ struct FieldTraits: Equatable {
         !secure && FieldPolicy.emailCompose(keyboardType: keyboardType, contentType: contentType)
     }
 
-    /// Engine bỏ Telex (gõ literal) — ô passthrough trừ ô email (emailCompose).
-    var telexLiteral: Bool { passthrough && !emailCompose }
+    /// Ô URL gõ Telex có bảo vệ địa chỉ (FieldPolicy.urlCompose). `passthrough` vẫn true như ô email.
+    var urlCompose: Bool {
+        !secure && FieldPolicy.urlCompose(keyboardType: keyboardType, contentType: contentType)
+    }
+
+    /// Ô gõ Telex nhưng cụm địa chỉ được trả về phím thô (EmailTokenGuard): email hoặc URL.
+    var tokenGuarded: Bool { emailCompose || urlCompose }
+
+    /// Engine bỏ Telex (gõ literal) — ô passthrough trừ ô email / URL (tokenGuarded).
+    var telexLiteral: Bool { passthrough && !tokenGuarded }
 
     /// Chip kết quả phép tính (MathResults): không ở ô mật khẩu / URL / email / username /
     /// OTP (ô literal); ô số vẫn có.
