@@ -1,3 +1,16 @@
+viettelex (1.0.36) UNRELEASED; urgency=medium
+
+  * Sửa nhanh dấu mũ cho từ đã gõ: đặt con trỏ ngay sau một từ rồi gõ a, e, o
+    thì từ đó được thêm dấu mũ ("to" + o ra "tô", "man" + a ra "mân") khi kết
+    quả vẫn là tiếng Việt; không thì phím là chữ thường như cũ.
+  * ---
+  * Quick circumflex on a word you already typed: put the caret right after a
+    word and press a, e or o to add the circumflex ("to" + o gives "tô",
+    "man" + a gives "mân") when the result is still Vietnamese; otherwise the
+    key types a plain letter as before.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Tue, 01 Dec 2026 21:00:00 +0700
+
 viettelex (1.0.35) UNRELEASED; urgency=medium
 
   * Sửa Gõ tắt phụ âm: "w" rồi dấu cách giữ "ư" (không bị trả về "w"), từ gõ
