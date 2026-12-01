@@ -1,7 +1,7 @@
 {
-  "version": "1.9.19",
-  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.19",
-  "build": 167,
+  "version": "1.9.20",
+  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.20",
+  "build": 168,
   "windows": {
     "version": "1.3.42",
     "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.42/VietTelex-1.3.42-x64.msi",
@@ -76,8 +76,8 @@
     "notes": "Đặt con trỏ ngay sau một từ rồi gõ a, e, o để thêm dấu mũ (to + o ra tô) khi kết quả vẫn là tiếng Việt."
   },
   "android": {
-    "version": "1.6.33",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.33/VietTelex-android-1.6.33.apk",
+    "version": "1.6.34",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.34/VietTelex-android-1.6.34.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
