@@ -1,14 +1,14 @@
 {
-  "version": "1.9.18",
-  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.18",
-  "build": 166,
+  "version": "1.9.19",
+  "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.19",
+  "build": 167,
   "windows": {
-    "version": "1.3.40",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.40/VietTelex-1.3.40-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.40/VietTelex-1.3.40-arm64.msi",
-    "notes": "Sửa: AutoCAD không còn bị crash khi gõ; lệnh tắt như pl được nhận ổn định.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.40/VietTelex-1.3.40-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.40/VietTelex-1.3.40-portable-arm64.zip"
+    "version": "1.3.41",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.41/VietTelex-1.3.41-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.41/VietTelex-1.3.41-arm64.msi",
+    "notes": "Sửa Gõ tắt phụ âm: w rồi dấu cách giữ ư, từ gõ ngay sau không còn bị thêm qu; wg ra ưng.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.41/VietTelex-1.3.41-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.41/VietTelex-1.3.41-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.34",
@@ -76,8 +76,8 @@
     "notes": "Gõ tắt phụ âm: w đứng riêng hoặc trước phụ âm vẫn ra ư (w ra ư, wng ra ưng); chỉ trước nguyên âm mới ra qu (wa ra qua)."
   },
   "android": {
-    "version": "1.6.32",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.32/VietTelex-android-1.6.32.apk",
+    "version": "1.6.33",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.33/VietTelex-android-1.6.33.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
