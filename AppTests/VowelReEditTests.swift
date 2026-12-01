@@ -5,8 +5,15 @@ import XCTest
 /// #169 trên máy tính (01/12/2026): a / e / o thêm mũ cho từ liền trước con trỏ khi kết quả vẫn
 /// là tiếng Việt; không thì phím là chữ thường như cũ.
 final class VowelReEditTests: XCTestCase {
-    private func result(_ word: String, _ key: Character) -> String? {
-        guard var e = TelexInputController.vowelReEditSeed(base: TelexEngine(), word: word, key: key) else { return nil }
+    /// Engine như app mặc định: "Bỏ dấu tự do" bật (mũ gõ sau phụ âm cuối vẫn về đúng nguyên âm).
+    private func appEngine(freeMarking: Bool = true) -> TelexEngine {
+        var e = TelexEngine()
+        e.freeMarking = freeMarking
+        return e
+    }
+
+    private func result(_ word: String, _ key: Character, freeMarking: Bool = true) -> String? {
+        guard var e = TelexInputController.vowelReEditSeed(base: appEngine(freeMarking: freeMarking), word: word, key: key) else { return nil }
         _ = e.feed(key)
         return e.composed
     }
@@ -23,7 +30,9 @@ final class VowelReEditTests: XCTestCase {
         XCTAssertNil(result("ban", "o"))     // "bano": thêm chữ, không thêm mũ
         XCTAssertNil(result("xin", "a"))
         XCTAssertNil(result("to", "a"))      // "toa": chữ mới
-        XCTAssertNil(result("tô", "o"))      // đã có mũ: gõ lại là bỏ mũ / thêm chữ — không sửa
+        XCTAssertNil(result("tô", "o"))      // đã có mũ: gõ lại là bỏ mũ / thêm chữ — không sửa        // Tắt "Bỏ dấu tự do": mũ không với qua phụ âm cuối ⇒ "man" + a là chữ thường.
+        XCTAssertNil(result("man", "a", freeMarking: false))
+        XCTAssertEqual(result("to", "o", freeMarking: false), "tô")
     }
 
     func testKeysAndTheBaseEngineAreUntouched() {
