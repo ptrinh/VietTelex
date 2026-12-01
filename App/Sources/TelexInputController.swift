@@ -1266,9 +1266,14 @@ final class TelexInputController: IMKInputController {
         // RE-EDIT ("Fix tones of typed words", default ON): a tone/mark key on an EMPTY engine right after a
         // word means "add this diacritic to that word" ("toan" + s → toán). Seed the
         // engine from the text on screen so the normal replace machinery does the edit.
-        if engine.isEmpty, AppState.shared.reEditWord, Self.isDiacriticOnlyKey(ascii, vni: engine.vniMode) {
+        // #169 (máy tính, 01/12/2026): a / e / o thêm mũ cho từ liền trước con trỏ khi kết quả
+        // vẫn là tiếng Việt ("to" + o → tô). Chỉ khi KHÔNG vừa chốt từ bằng chính bàn phím
+        // (canReopenLastCommit) — sau dấu cách thì chữ đầu từ mới không phải đọc lại màn hình.
+        let vowelReEdit = Self.isVowelReEditKey(ascii, vni: engine.vniMode) && !engine.canReopenLastCommit
+        if engine.isEmpty, AppState.shared.reEditWord,
+           Self.isDiacriticOnlyKey(ascii, vni: engine.vniMode) || vowelReEdit {
             if tracking, selToClear == 0, !afterRawInsert {
-                tryReEditWord(caret: anchor, client, id: id)
+                tryReEditWord(caret: anchor, client, id: id, vowel: vowelReEdit ? ch : nil)
             } else {
                 // #163: name the exit (no caret / live selection / raw insert just before).
                 DebugLog.log("re-edit \(id ?? "?"): skipped ("
@@ -1634,7 +1639,30 @@ final class TelexInputController: IMKInputController {
     ///  #163 RC4: "proven" now also covers apps the user pinned to In-place and WebKit
     ///  page content — see ReEditIMKAcceptance.appAllowed for why the edit channel
     ///  (insertText(replacementRange:)) is the trusted one there.
-    private func tryReEditWord(caret: Int, _ client: IMKTextInput, id: String?) {
+    /// a / e / o (Telex): phím nhân đôi thêm dấu mũ — ứng viên sửa từ liền trước con trỏ (#169).
+    static func isVowelReEditKey(_ ascii: UInt8, vni: Bool) -> Bool {
+        if vni { return false }
+        switch ascii | 0x20 {
+        case UInt8(ascii: "a"), UInt8(ascii: "e"), UInt8(ascii: "o"): return true
+        default: return false
+        }
+    }
+
+    /// Engine đã nạp `word` nếu phím nguyên âm `key` được phép sửa từ đó: kết quả CÙNG số ký tự
+    /// (thêm mũ, không thêm chữ), khác từ cũ và vẫn là tiền tố âm tiết Việt. nil = phím là chữ
+    /// thường ("ban" + a không ra gì hợp lệ ⇒ "bana" như cũ). `base` không bị đụng tới.
+    static func vowelReEditSeed(base: TelexEngine, word: String, key: Character) -> TelexEngine? {
+        var seeded = base
+        guard seeded.seed(word) else { return nil }
+        var trial = seeded
+        _ = trial.feed(key)
+        let out = trial.composed
+        guard out.count == word.count, out != word,
+              SyllableValidator.isValidPrefix(out.lowercased(), teencode: base.teencode) else { return nil }
+        return seeded
+    }
+
+    private func tryReEditWord(caret: Int, _ client: IMKTextInput, id: String?, vowel: Character? = nil) {
         guard caret > 0 else {
             DebugLog.log("re-edit \(id ?? "?"): skipped (caret at 0)")
             return
@@ -1682,9 +1710,18 @@ final class TelexInputController: IMKInputController {
             DebugLog.log("re-edit \(id ?? "?"): skipped (word at field start in an offset-0 append app)")
             return
         }
-        guard wordLen <= caret, engine.seed(word) else {
-            DebugLog.log("re-edit \(id ?? "?"): skipped (seed did not round-trip, \(wordLen) chars)")
-            return
+        if let vowel {
+            // Phím nguyên âm: thử trên BẢN SAO — không hợp lệ thì engine (và ngữ cảnh) giữ nguyên.
+            guard wordLen <= caret, let seeded = Self.vowelReEditSeed(base: engine, word: word, key: vowel) else {
+                DebugLog.log("re-edit \(id ?? "?"): skipped (vowel key keeps no Vietnamese word, \(wordLen) chars)")
+                return
+            }
+            engine = seeded
+        } else {
+            guard wordLen <= caret, engine.seed(word) else {
+                DebugLog.log("re-edit \(id ?? "?"): skipped (seed did not round-trip, \(wordLen) chars)")
+                return
+            }
         }
         // The composition now IS that on-screen word: point the tracking window at it so
         // the next replace lands on the word's own characters. `anchorVerified` is set —

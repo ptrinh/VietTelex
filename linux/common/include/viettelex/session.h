@@ -222,6 +222,7 @@ private:
     // A re-edit / ⌫ re-open candidate refused by policy: why (surroundingEdits_ is false).
     const char *noEditsReason(bool reopen) const;
     bool handleLetter(uint32_t ch, InputContext &ic);
+    bool vowelReEditAccepts(const std::string &word, size_t chars, uint32_t ch);
     // Dead keys / Compose (dead_keys.h, #161): the composed text (or the pending accent) is
     // typed like keys of its own — each character a boundary, never a Telex key — and
     // committed by us when the Session lets it through (the app never saw a key for it).
@@ -330,6 +331,7 @@ private:
     bool preeditMisspelled_ = false;    // style of the preedit last sent
     bool shortcutsEnabled_ = true;
     bool reEdit_ = true;
+    bool teencode_ = false;  // for the vowel re-edit's "still Vietnamese" check (#169)
     bool vni_ = false;
     bool bracketVowels_ = false;
     bool passthrough_ = false;
