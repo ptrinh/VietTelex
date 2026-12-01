@@ -877,9 +877,10 @@ class KeyboardView(
                   numberSigned: Boolean = false, numberDecimal: Boolean = false, numberRow: Boolean = false,
                   numberRowFull: Boolean = false, spaceSideKey: SpaceSideKey = SpaceSideKey.DEFAULT,
                   emojiInStrip: Boolean = false, labelSize: KeyLabelSize = KeyLabelSize.DEFAULT,
-                  split: Boolean = false, largeKeys: Boolean = false) {
+                  split: Boolean = false, largeKeys: Boolean = false, iphoneBottomRow: Boolean = false) {
         this.splitSetting = split
         this.largeKeys = largeKeys
+        this.iphoneBottomRow = iphoneBottomRow
         this.numberRow = numberRow
         this.spaceSideKey = spaceSideKey
         this.emojiInStrip = emojiInStrip
@@ -998,6 +999,8 @@ class KeyboardView(
     private var emojiInStrip = false
     /** "Phím to" (Settings, mặc định TẮT — [KeyLayout.largeKeysActive]). Trong chữ ký layout, chỉ đọc lúc dựng. */
     private var largeKeys = false
+    /** "Hàng đáy kiểu iPhone" ([KeyLayout.iphoneBottomActive]). Trong chữ ký layout, chỉ đọc lúc dựng. */
+    private var iphoneBottomRow = false
     /** Chế độ một tay (IME chỉ đặt khác OFF trên điện thoại). */
     var oneHand = OneHandSide.OFF; private set
     /**
@@ -1014,7 +1017,7 @@ class KeyboardView(
     val splitActive: Boolean get() = splitNow
     /** Một tay thực dùng: tách đôi đã chia hai bên ⇒ một tay vô nghĩa (như iOS). */
     private val oneHandNow: OneHandSide get() = if (splitNow) OneHandSide.OFF else oneHand
-    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys"
+    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow"
 
     private fun rebuild() {
         if (width == 0) return
@@ -1027,7 +1030,7 @@ class KeyboardView(
         val cfg = LayoutConfig(plane, width.toFloat(), keyAreaPx, d, inputKind, needsGlobe,
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
-            spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys)
+            spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow)
         keys = planeCache.getOrPut(plane) {
             ImeCost.layoutBuilds++
             ImeTrace.begin(ImeTrace.LAYOUT_BUILD)

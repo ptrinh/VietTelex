@@ -56,6 +56,8 @@ internal object SettingCaption {
     const val numberRow = "Thêm hàng 1 … 0 trên hàng chữ (bàn phím cao thêm gần một hàng)." // l10n-key
     const val numberRowFullHeight = "Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng)." // l10n-key
     const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải." // l10n-key
+    const val iphoneBottomRow = "Bàn 123 bỏ dấu phẩy, dấu chấm cạnh phím cách; phím Enter rộng hơn." // l10n-key
+    const val hapticSystem = "Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key
     const val emojiKeyPlacement = "Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn." // l10n-key
     const val customSymbols = "Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji." // l10n-key
@@ -124,7 +126,7 @@ internal object SettingCaption {
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
-        spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
+        spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
         hardwareTelex, keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes,
         materialYou, moleGame, spotlightPhoto, wallpaper, transparency, transparencyHostApp, rowHeightClamp,

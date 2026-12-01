@@ -849,6 +849,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         kb.holdNewline = field.holdNewline   // giữ lâu Enter = xuống dòng (ô nhiều dòng)
         feedback.hapticsEnabled = settings.hapticFeedback
         feedback.hapticStrength = settings.hapticStrength
+        feedback.hapticSystem = settings.hapticSystem
         // Âm thanh phím riêng: TẮT ⇒ nhả/không dựng gì (tiếng hệ thống như cũ).
         feedback.configureSound(settings.keySound, settings.keySoundVolume, settings.keySoundStyle) { worker().post(it) }
         if (session.warmEnglishOnShow && !SwipeEnglish.isLoaded) worker().post { SwipeEnglish.warm() }   // Tự sửa: main chỉ tra không nạp
@@ -902,7 +903,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             th.dp(KeyLayout.keyAreaDp(th.tablet, th.landscape, settings.rowHeightAdjust, settings.numberRow,
                 settings.numberRowFullHeight, resources.configuration.screenHeightDp.toFloat())),
             field.numberSigned, field.numberDecimal, settings.numberRow, settings.numberRowFullHeight,
-            settings.spaceSideKey, emojiInStrip, settings.keyLabelSize, settings.splitKeyboard, settings.largeKeys)
+            settings.spaceSideKey, emojiInStrip, settings.keyLabelSize, settings.splitKeyboard, settings.largeKeys,
+            settings.iphoneBottomRow)
         } finally { configuringKb = false }
         ImeTrace.end()
         ImeTrace.begin("VT.startInput.extras")

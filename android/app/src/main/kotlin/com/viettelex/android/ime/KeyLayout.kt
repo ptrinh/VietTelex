@@ -122,6 +122,11 @@ data class LayoutConfig(
      * rộng bằng phím 😊, space co lại (không dưới [KeyLayout.LARGE_MIN_SPACE_DP]). Tablet bỏ qua.
      */
     val largeKeys: Boolean = false,
+    /**
+     * "Hàng đáy kiểu iPhone" (Settings, mặc định TẮT — [KeyLayout.iphoneBottomActive]): bàn 123 / #+=
+     * bỏ "," "." cạnh phím cách (hàng 3 đã có) và Enter rộng [KeyLayout.IPHONE_RETURN]. Chỉ điện thoại.
+     */
+    val iphoneBottomRow: Boolean = false,
 )
 
 object KeyLayout {
@@ -458,7 +463,11 @@ object KeyLayout {
             InputKind.URL -> "/"
             else -> ","
         } else ","
-        if (!commaRight) slots += Slot(KeyKind.PUNCT, left, left, 0.10f)
+        // "Hàng đáy kiểu iPhone": bàn 123 / #+= không có "," "." cạnh phím cách (đã có ở hàng 3).
+        val iphone = iphoneBottomActive(c)
+        val symbolic = c.plane == Plane.NUMBERS || c.plane == Plane.SYMBOLS
+        val barePuncts = iphone && symbolic
+        if (!commaRight && !barePuncts) slots += Slot(KeyKind.PUNCT, left, left, 0.10f)
         if (c.needsGlobe) slots += Slot(KeyKind.GLOBE, "", "", 0.10f)
         if (clearInsteadOfEmoji) slots += Slot(KeyKind.CLEAR, "", "", 0.10f)
         else if (!(letters && c.emojiInStrip)) slots += Slot(KeyKind.EMOJI, "", "", 0.10f)   // Thanh trên ⇒ 😊 ở strip
@@ -468,8 +477,8 @@ object KeyLayout {
         side?.left?.let { slots += Slot(KeyKind.PUNCT, it, it, PHONE_LETTERS_COMMA) }
         slots += Slot(KeyKind.SPACE, "", " ", -1f)
         side?.right?.let { slots += Slot(KeyKind.PUNCT, it, it, PHONE_LETTERS_COMMA) }
-        if (hasPeriodKey(c)) slots += Slot(KeyKind.PUNCT, ".", ".", 0.10f)
-        slots += Slot(KeyKind.RETURN, c.returnLabel, "\n", 0.15f)
+        if (hasPeriodKey(c) && !barePuncts) slots += Slot(KeyKind.PUNCT, ".", ".", 0.10f)
+        slots += Slot(KeyKind.RETURN, c.returnLabel, "\n", if (iphone) IPHONE_RETURN else 0.15f)
         if (c.tablet) slots += Slot(KeyKind.DISMISS, "", "", 0.07f)
         var fixed = 0f
         for (s in slots) if (s.mult > 0) fixed += s.mult * W
@@ -491,6 +500,11 @@ object KeyLayout {
     // space co lại đúng phần đó nhưng không dưới [LARGE_MIN_SPACE_DP] (không bao giờ hẹp hơn lúc tắt);
     // bàn tách đôi: "," "." = phím 😊 nửa trái (keyWidth). Hàng Z không đổi: ⇧ / ⌫ Android vốn sát
     // z / m đúng một khe phím (không có khe rộng như iPhone).
+
+    /** Enter kiểu iPhone: 25 % bề ngang hàng (mặc định 15 %). */
+    const val IPHONE_RETURN = 0.25f
+    /** "Hàng đáy kiểu iPhone" có hiệu lực: công tắc bật + không phải tablet. */
+    fun iphoneBottomActive(c: LayoutConfig): Boolean = c.iphoneBottomRow && !c.tablet
 
     /** "Phím to" có hiệu lực: công tắc bật + không phải tablet. */
     fun largeKeysActive(c: LayoutConfig): Boolean = c.largeKeys && !c.tablet

@@ -783,6 +783,12 @@ private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen:
                 tr(SettingCaption.largeKeys))
             RowDivider()
         }
+        // "Hàng đáy kiểu iPhone" — chỉ điện thoại (tablet: bàn phím bỏ qua, KeyLayout.iphoneBottomActive).
+        if (LocalConfiguration.current.smallestScreenWidthDp < 600) {
+            BoolToggle(Keys.IPHONE_BOTTOM_ROW, Prefs.D.iphoneBottomRow, tr("Hàng đáy kiểu iPhone"),
+                tr(SettingCaption.iphoneBottomRow))
+            RowDivider()
+        }
         EmojiPlacementRow()
         RowDivider()
         // "Ký tự của tôi" — nhóm đầu tab ký tự đặc biệt của bảng emoji (cạnh "Nút emoji").
@@ -859,7 +865,13 @@ private fun FeedbackPage(onBack: () -> Unit) {
             tr(SettingCaption.keyPressHighlight))
         RowDivider()
         BoolToggle(Keys.HAPTIC_FEEDBACK, Prefs.D.hapticFeedback, tr("Rung phím"), tr(SettingCaption.hapticFeedback))
-        HapticStrengthRow()
+        val hapticOn by rememberBoolPref(Keys.HAPTIC_FEEDBACK, Prefs.D.hapticFeedback)
+        val hapticSystem by rememberBoolPref(Keys.HAPTIC_SYSTEM, Prefs.D.hapticSystem)
+        if (hapticOn) {
+            RowDivider()
+            BoolToggle(Keys.HAPTIC_SYSTEM, Prefs.D.hapticSystem, tr("Rung theo hệ thống"), tr(SettingCaption.hapticSystem))
+        }
+        if (!hapticSystem) HapticStrengthRow()
         RowDivider()
         KeySoundRows(onOpenStyles = { pickingSound = true })
     }

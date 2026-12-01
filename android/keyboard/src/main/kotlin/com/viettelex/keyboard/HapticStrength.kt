@@ -24,6 +24,13 @@ object HapticStrength {
 
     fun clamp(percent: Int): Int = percent.coerceIn(RANGE)
 
+    /**
+     * Có tự điều khiển mô-tơ (Vibrator + độ mạnh %) không. "Rung theo hệ thống" bật ⇒ KHÔNG: bàn phím
+     * gọi performHapticFeedback để máy phát hiệu ứng bàn phím của hãng (Pixel…), theo cài đặt rung
+     * của máy — không chỉnh được độ mạnh, và im nếu người dùng tắt phản hồi chạm trong máy.
+     */
+    fun drivesMotor(systemHaptics: Boolean): Boolean = !systemHaptics
+
     /** Máy có điều chỉnh biên độ: biên độ 1…255 (10 % ≈ 26, 45 % ≈ 115, 100 % = 255). */
     fun amplitude(percent: Int): Int = Math.round(clamp(percent) * 255f / 100f).coerceIn(1, 255)
     /** Nhịp one-shot ngắn nhất còn cảm được (LRA cần ~1 chu kỳ cộng hưởng ≈ 6 ms): 7…16 ms. */

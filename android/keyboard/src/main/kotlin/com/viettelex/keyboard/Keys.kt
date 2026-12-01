@@ -122,6 +122,9 @@ object Keys {
     const val HAPTIC_FEEDBACK = "hapticFeedback"
     /** Độ mạnh rung 10…100 % (mặc định 30, [HapticStrength]) — giống iOS. */
     const val HAPTIC_STRENGTH = "hapticStrength"
+    /** Bool — "Rung theo hệ thống" (Android, mặc định TẮT): rung phím bằng hiệu ứng bàn phím của máy
+     *  (performHapticFeedback) thay cho mô-tơ tự điều khiển; khi bật, [HAPTIC_STRENGTH] không dùng. */
+    const val HAPTIC_SYSTEM = "hapticSystem"
     /** Bool — âm thanh phím riêng ([KeySoundSynth]), mặc định TẮT (= tiếng hệ thống như cũ). */
     const val KEY_SOUND = "keySound"
     /** Int 0…100 (%) — âm lượng âm phím riêng, mặc định 50. */
@@ -169,6 +172,9 @@ object Keys {
     const val SYMBOL_RETURN = "symbolReturn"
     /** Bool — "Phím to" (điện thoại): "," "." hàng đáy rộng bằng phím 😊, mặc định TẮT. Tên như iOS App Group. */
     const val LARGE_KEYS = "largeKeys"
+    /** Bool — "Hàng đáy kiểu iPhone" (Android, điện thoại, mặc định TẮT): bàn 123 / #+= bỏ "," "." cạnh
+     *  phím cách (hàng 3 đã có) và phím Enter rộng ra — KeyLayout.iphoneBottomActive. */
+    const val IPHONE_BOTTOM_ROW = "iphoneBottomRow"
     /** String "bottom" | "top" — nút 😊 ở hàng đáy hay thanh gợi ý ([EmojiKeyPlacement]), mặc định "bottom". Tên như iOS App Group. */
     const val EMOJI_KEY_PLACEMENT = "emojiKeyPlacement"
     /** String "medium" | "large" — cỡ chữ trên phím ([KeyLabelSize], Android), mặc định "medium". */

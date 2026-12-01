@@ -1,0 +1,78 @@
+package com.viettelex.android.ime
+
+import com.viettelex.keyboard.SpaceSideKey
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * "Hàng đáy kiểu iPhone" (thư góp ý 01/12/2026, người dùng song song iPhone + Android): bàn 123 /
+ * #+= bỏ "," "." cạnh phím cách (hàng 3 đã có), Enter rộng 25 %. Mặc định TẮT ⇒ bố cục y như cũ.
+ */
+class IphoneBottomRowTest {
+    private fun cfg(plane: Plane, on: Boolean, tablet: Boolean = false, kind: InputKind = InputKind.NORMAL,
+                    side: SpaceSideKey = SpaceSideKey.DEFAULT, wDp: Float = 411f, d: Float = 2.625f) =
+        LayoutConfig(plane, wDp * d, d * KeyLayout.keyAreaDp(tablet, false, 0, false), d, kind,
+            tablet = tablet, spaceSideKey = side, iphoneBottomRow = on)
+
+    private fun bottom(c: LayoutConfig): List<LaidKey> {
+        val keys = KeyLayout.build(c)
+        val top = keys.maxOf { it.top }
+        return keys.filter { it.top == top }.sortedBy { it.left }
+    }
+
+    @Test fun offByDefaultAndUnchanged() {
+        assertFalse(LayoutConfig(Plane.LETTERS, 411f, 224f, 1f).iphoneBottomRow)
+        for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) {
+            val row = bottom(cfg(plane, on = false))
+            val ret = row.first { it.kind == KeyKind.RETURN }
+            assertEquals("$plane", 0.15f, (ret.right - ret.left) / (411f * 2.625f), 0.001f)
+        }
+        assertTrue(bottom(cfg(Plane.NUMBERS, on = false)).any { it.kind == KeyKind.PUNCT && it.label == "," })
+    }
+
+    @Test fun symbolPlanesDropCommaAndPeriodBesideSpace() {
+        for (plane in listOf(Plane.NUMBERS, Plane.SYMBOLS)) {
+            val row = bottom(cfg(plane, on = true))
+            assertTrue("$plane", row.none { it.kind == KeyKind.PUNCT })
+            // "," "." vẫn gõ được: hàng 3 của bàn số / ký hiệu.
+            val all = KeyLayout.build(cfg(plane, on = true)).map { it.label }
+            assertTrue("$plane", "," in all && "." in all)
+        }
+    }
+
+    /** Bàn chữ: phím cạnh dấu cách vẫn theo "Phím cạnh dấu cách"; chỉ Enter rộng ra. */
+    @Test fun lettersKeepTheSideKeyAndWidenEnter() {
+        for (side in SpaceSideKey.entries) {
+            val off = bottom(cfg(Plane.LETTERS, on = false, side = side))
+            val on = bottom(cfg(Plane.LETTERS, on = true, side = side))
+            assertEquals("$side", off.filter { it.kind == KeyKind.PUNCT }.map { it.label },
+                on.filter { it.kind == KeyKind.PUNCT }.map { it.label })
+            val ret = on.first { it.kind == KeyKind.RETURN }
+            assertEquals("$side", KeyLayout.IPHONE_RETURN, (ret.right - ret.left) / (411f * 2.625f), 0.001f)
+            // Phím cách co lại nhưng vẫn là phím rộng nhất hàng, không phím nào chồng nhau.
+            val space = on.first { it.kind == KeyKind.SPACE }
+            assertTrue("$side", on.all { it === space || (it.right - it.left) <= (space.right - space.left) })
+            for (i in 1 until on.size) assertTrue("$side", on[i].left >= on[i - 1].right)
+        }
+    }
+
+    @Test fun narrowPhonesStillFit() {
+        for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) for (w in listOf(320f, 360f)) {
+            val row = bottom(cfg(plane, on = true, side = SpaceSideKey.BOTH, wDp = w, d = 2f))
+            for (i in 1 until row.size) assertTrue("$plane $w", row[i].left >= row[i - 1].right)
+            assertTrue("$plane $w", row.last().right <= w * 2f + 0.5f)
+            val space = row.first { it.kind == KeyKind.SPACE }
+            assertTrue("$plane $w", space.right - space.left > 0.2f * w * 2f)
+        }
+    }
+
+    @Test fun tabletIgnoresTheSwitch() {
+        for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) {
+            val on = KeyLayout.build(cfg(plane, on = true, tablet = true, wDp = 800f, d = 2f)).map { it.toString() }
+            val off = KeyLayout.build(cfg(plane, on = false, tablet = true, wDp = 800f, d = 2f)).map { it.toString() }
+            assertEquals("$plane", off, on)
+        }
+    }
+}

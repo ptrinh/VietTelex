@@ -80,4 +80,12 @@ class HapticStrengthTests {
         assertEquals(100, BackupPrefs.snapshot({ prefs[it] }, emptyList(), null).settings!![Keys.HAPTIC_STRENGTH])
         assertEquals(30, BackupPrefs.snapshot({ null }, emptyList(), null).settings!![Keys.HAPTIC_STRENGTH])
     }
+
+    /** "Rung theo hệ thống": bật ⇒ không tự điều khiển mô-tơ (để máy phát hiệu ứng bàn phím của hãng). */
+    @Test fun systemHapticsDoNotDriveTheMotor() {
+        assertEquals(true, HapticStrength.drivesMotor(systemHaptics = false))
+        assertEquals(false, HapticStrength.drivesMotor(systemHaptics = true))
+        assertEquals(false, KeyboardSettings().hapticSystem)   // mặc định TẮT
+        assertEquals(false, KeyboardSettings().iphoneBottomRow)
+    }
 }

@@ -147,6 +147,10 @@ data class KeyboardSettings(
     var symbolReturn: SymbolReturn = SymbolReturn.DEFAULT,
     /** "Phím to" (điện thoại): "," "." cạnh space rộng bằng phím 😊 — mặc định TẮT. Giống iOS (LargeKeys). */
     var largeKeys: Boolean = false,
+    /** "Hàng đáy kiểu iPhone" ([Keys.IPHONE_BOTTOM_ROW]) — mặc định TẮT. */
+    var iphoneBottomRow: Boolean = false,
+    /** "Rung theo hệ thống" ([Keys.HAPTIC_SYSTEM]) — mặc định TẮT. */
+    var hapticSystem: Boolean = false,
     /** Nút 😊: hàng đáy (mặc định) / thanh gợi ý ([EmojiKeyPlacement]). */
     var emojiKeyPlacement: EmojiKeyPlacement = EmojiKeyPlacement.DEFAULT,
     /** Cỡ chữ trên phím: Vừa (mặc định) / Lớn ([KeyLabelSize]). */
@@ -256,6 +260,8 @@ data class KeyboardSettings(
             s.spaceSideKey = SpaceSideKey.of(get(Keys.SPACE_SIDE_KEY))
             s.symbolReturn = SymbolReturn.of(get(Keys.SYMBOL_RETURN))
             s.largeKeys = b(Keys.LARGE_KEYS, s.largeKeys)
+            s.iphoneBottomRow = b(Keys.IPHONE_BOTTOM_ROW, s.iphoneBottomRow)
+            s.hapticSystem = b(Keys.HAPTIC_SYSTEM, s.hapticSystem)
             s.suggestionBarHeight = SuggestionBarHeight.of(get(Keys.SUGGESTION_BAR_HEIGHT))
             s.suggestionInk = SuggestionInk.of(get(Keys.SUGGESTION_INK))
             s.emojiKeyPlacement = EmojiKeyPlacement.of(get(Keys.EMOJI_KEY_PLACEMENT))

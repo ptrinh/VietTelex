@@ -75,8 +75,11 @@ class Feedback(private val ctx: Context) {
         set(v) { field = HapticStrength.clamp(v) }
 
     /** Rung một nhịp theo độ mạnh; false ⇒ không có Vibrator, gọi view.performHapticFeedback. */
+    /** "Rung theo hệ thống": không đụng Vibrator — mọi nhịp rơi xuống performHapticFeedback của máy. */
+    @Volatile var hapticSystem = false
+        set(v) { field = v; if (v) vibrator.clear() }
     private fun vibrate(tick: Boolean): Boolean =
-        vibrator.vibrate(if (tick) hapticStrength / 2 else hapticStrength)
+        HapticStrength.drivesMotor(hapticSystem) && vibrator.vibrate(if (tick) hapticStrength / 2 else hapticStrength)
 
     // --- Âm phím riêng (chỉ đụng trên main, trừ nạp WAV trên worker) ---
     private var soundEnabled = false
