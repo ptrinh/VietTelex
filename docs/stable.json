@@ -76,8 +76,8 @@
     "notes": "Đặt con trỏ ngay sau một từ rồi gõ a, e, o để thêm dấu mũ (to + o ra tô) khi kết quả vẫn là tiếng Việt."
   },
   "android": {
-    "version": "1.6.34",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.34/VietTelex-android-1.6.34.apk",
+    "version": "1.6.35",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.35/VietTelex-android-1.6.35.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
