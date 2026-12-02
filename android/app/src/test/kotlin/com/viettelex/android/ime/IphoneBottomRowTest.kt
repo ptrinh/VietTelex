@@ -58,6 +58,20 @@ class IphoneBottomRowTest {
         }
     }
 
+    /** Ô địa chỉ: bỏ "/" (chỉ còn "." như iPhone) ⇒ phím cách rộng lại; ô email giữ "@"; tắt ⇒ y như cũ. */
+    @Test fun urlFieldDropsSlashBesideSpace() {
+        val off = bottom(cfg(Plane.LETTERS, on = false, kind = InputKind.URL))
+        val on = bottom(cfg(Plane.LETTERS, on = true, kind = InputKind.URL))
+        assertEquals(listOf("/", "."), off.filter { it.kind == KeyKind.PUNCT }.map { it.label })
+        assertEquals(listOf("."), on.filter { it.kind == KeyKind.PUNCT }.map { it.label })
+        val space = on.first { it.kind == KeyKind.SPACE }
+        assertTrue((space.right - space.left) / (411f * 2.625f) > 0.33f)
+        // "/" vẫn gõ được ở bàn 123.
+        assertTrue("/" in KeyLayout.build(cfg(Plane.NUMBERS, on = true, kind = InputKind.URL)).map { it.label })
+        assertEquals(listOf("@", "."),
+            bottom(cfg(Plane.LETTERS, on = true, kind = InputKind.EMAIL)).filter { it.kind == KeyKind.PUNCT }.map { it.label })
+    }
+
     @Test fun narrowPhonesStillFit() {
         for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) for (w in listOf(320f, 360f)) {
             val row = bottom(cfg(plane, on = true, side = SpaceSideKey.BOTH, wDp = w, d = 2f))

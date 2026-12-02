@@ -467,7 +467,10 @@ object KeyLayout {
         val iphone = iphoneBottomActive(c)
         val symbolic = c.plane == Plane.NUMBERS || c.plane == Plane.SYMBOLS
         val barePuncts = iphone && symbolic
-        if (!commaRight && !barePuncts) slots += Slot(KeyKind.PUNCT, left, left, 0.10f)
+        // Ô địa chỉ + kiểu iPhone: không phím "/" (iPhone chỉ có "." cạnh phím cách; "/" ở bàn 123) —
+        // Enter 25 % cộng "/" làm phím cách còn ~27 % bề ngang (thư góp ý 02/12/2026).
+        val bareUrl = iphone && letters && c.kind == InputKind.URL
+        if (!commaRight && !barePuncts && !bareUrl) slots += Slot(KeyKind.PUNCT, left, left, 0.10f)
         if (c.needsGlobe) slots += Slot(KeyKind.GLOBE, "", "", 0.10f)
         if (clearInsteadOfEmoji) slots += Slot(KeyKind.CLEAR, "", "", 0.10f)
         else if (!(letters && c.emojiInStrip)) slots += Slot(KeyKind.EMOJI, "", "", 0.10f)   // Thanh trên ⇒ 😊 ở strip
