@@ -1374,6 +1374,10 @@ bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
         bool r = handleBackspace(ic);
         if (!r) ackPop();  // the app's own BackSpace removes one character
         lastWasBoundaryChar_ = false;
+        // #186: ⌫ with nothing in the engine may leave the caret right after a word on screen
+        // ("mới" ␣ b ⌫ ⌫, then x → "mỗi"): the next tone / a / e / o key may re-edit it, as after
+        // an arrow key. A word ⌫ re-opened is already back in the engine (not empty).
+        if (vt_is_empty(e_)) caretMoved_ = true;
         return r;
     }
 

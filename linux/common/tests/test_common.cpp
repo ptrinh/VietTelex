@@ -486,6 +486,19 @@ void testReEditAfterCaretMove() {
             type(s, m, c.keys);
             CHECK_EQ(m.screen(), std::string(c.want));
         }
+        // #186: ⌫ back to the end of a word (no arrow key, no click) counts as a caret move:
+        // "mới" ␣ b ⌫ ⌫ then x → "mỗi"; a → the circumflex; a plain letter stays a letter.
+        struct { const char *keys, *want; } bs[] = {
+            {"mowis b<<x ", "mỗi "}, {"mowis b<<f ", "mời "}, {"to b<<o ", "tô "},
+            {"to <o ", "tô "}, {"ban b<<o ", "bano "}, {"mowis b<<n ", "mớin "},
+        };
+        for (const auto &c : bs) {
+            Session s2;
+            Mock m2;
+            s2.setDisplayMode(mode, m2);
+            type(s2, m2, c.keys);
+            CHECK_EQ(m2.screen(), std::string(c.want));
+        }
         // Setting off: never.
         Session s;
         Mock m;
