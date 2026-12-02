@@ -1,3 +1,13 @@
+viettelex (1.0.37) UNRELEASED; urgency=medium
+
+  * Sửa từ sau khi xoá: dùng Backspace đưa con trỏ về sát một từ rồi gõ phím
+    dấu hoặc a, e, o thì từ đó được sửa, như sau khi bấm mũi tên hay bấm chuột.
+  * ---
+  * Re-edit after deleting: Backspace back to the end of a word, then a tone
+    key or a, e, o edits that word, as after an arrow key or a click.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Wed, 02 Dec 2026 12:00:00 +0700
+
 viettelex (1.0.36) UNRELEASED; urgency=medium
 
   * Sửa nhanh dấu mũ cho từ đã gõ: đặt con trỏ ngay sau một từ rồi gõ a, e, o
