@@ -497,6 +497,7 @@ void testReEditAfterCaretMove() {
             Mock m2;
             s2.setDisplayMode(mode, m2);
             type(s2, m2, c.keys);
+            if (m2.screen() != c.want) std::fprintf(stderr, "  keys \"%s\": got \"%s\"\n", c.keys, m2.screen().c_str());
             CHECK_EQ(m2.screen(), std::string(c.want));
         }
         // Setting off: never.
@@ -2378,8 +2379,12 @@ void testIssue163DirectKeystreamReopen() {
     CHECK_EQ(runDirect("thays>  <a"), std::string("tháy a"));
     // Blind Direct ends up exactly where Surrounding (which verifies the screen) does.
     for (const char *keys : {"thays <a", "toan <<s", "hoc <j", "dduwowc <j", "vieet, <j", "thays,<a", "tien <s",
-                             "thays x<a", "thays .<<a", "thays\n<a", "toan <s<<f", "a <b <c"})
+                             "thays x<a", "toan <s<<f", "a <b <c"})
         CHECK_EQ(runDirect(keys), run(keys, DisplayMode::Surrounding));
+    // #186: where the screen can be read, ⌫ back to the end of a word lets a / e / o re-edit it;
+    // blind Direct cannot prove the word and keeps the plain letter (asserted above).
+    CHECK_EQ(run("thays .<<a", DisplayMode::Surrounding), std::string("thấy"));
+    CHECK_EQ(run("thays\n<a", DisplayMode::Surrounding), std::string("thấy"));
     {
         Session s;
         BlindTerminal u;
