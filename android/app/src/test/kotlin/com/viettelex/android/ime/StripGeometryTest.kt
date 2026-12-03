@@ -237,4 +237,18 @@ class StripGeometryTest {
         assertEquals(StripGeometry.EMOJI_TOOL_NONE, StripGeometry.emojiPlaneTool(w / 2, w))
         assertEquals(StripGeometry.EMOJI_TOOL_NONE, StripGeometry.emojiPlaneTool(KeyLayout.STRIP_ZONE_W, w))
     }
+
+    /** #190: "↩︎ Khôi phục" sau vuốt ⌫ bị cắt còn "↩︎ K…" — icon con trỏ/🎤/📋 không nhường chỗ cho pill đè bar. */
+    @Test fun overlayPillPushesToolIconsAway() {
+        fun pillRoom(overlay: Boolean): Float {
+            val shown = StripGeometry.toolsShown(StripGeometry.overlayShown(false, false, overlay), editOpen = false, clipOpen = false)
+            val right = StripGeometry.rightExtraW(StripGeometry.rightToolsW(clip = true, voice = true), true, shown, emojiButton = true)
+            return 360f - 2 * StripGeometry.pillSideW(KeyLayout.STRIP_ZONE_W, StripGeometry.TOOL_W, shown, right)
+        }
+        assertTrue("bar trống: icon còn nguyên, pill gần hết chỗ", pillRoom(false) < 60f)
+        assertTrue("có pill: đủ chỗ cho cả nhãn", pillRoom(true) >= 170f)
+        assertTrue(StripGeometry.overlayShown(true, false, false))
+        assertTrue(StripGeometry.overlayShown(false, true, false))
+        assertFalse(StripGeometry.overlayShown(false, false, false))
+    }
 }

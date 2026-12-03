@@ -329,9 +329,13 @@ internal fun GuideLinkSection(p: FeaturePage) {
 
 @Composable
 fun TinhNangTab(openRequest: FeaturePage? = null, onOpened: () -> Unit = {}, onOpenPlus: () -> Unit = {}) {
-    var open by rememberSaveable { mutableStateOf<String?>(null) }
+    var open by rememberSaveable { mutableStateOf(NavMemory.pending?.feature) }
     /** Trang con "Phản hồi khi chạm" (trong Phím & cử chỉ) đang mở. */
-    var feedbackOpen by rememberSaveable { mutableStateOf(false) }
+    var feedbackOpen by rememberSaveable { mutableStateOf(NavMemory.pending?.feedback == true) }
+    // #190: nhớ trang con cho lần mở lại.
+    androidx.compose.runtime.SideEffect {
+        NavMemory.current = NavMemory.current.copy(feature = open, feedback = feedbackOpen)
+    }
     // Màn Plus chạm một quyền lợi ⇒ mở thẳng trang chứa cài đặt của nó.
     androidx.compose.runtime.LaunchedEffect(openRequest) { if (openRequest != null) { open = openRequest.name; onOpened() } }
     val page = open?.let { n -> FeaturePage.entries.firstOrNull { it.name == n } }

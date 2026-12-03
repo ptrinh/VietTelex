@@ -75,7 +75,18 @@ fun RootScreen(
     }
     val density = LocalDensity.current
     val focus = LocalFocusManager.current
-    var tab by rememberSaveable { mutableStateOf(AppTab.KieuGo) }
+    var tab by rememberSaveable {
+        mutableStateOf(NavMemory.pending?.tab?.let { n -> AppTab.entries.firstOrNull { it.name == n } } ?: AppTab.KieuGo)
+    }
+    // #190: nhớ chỗ đang đứng cho lần mở lại (NavMemory ghi lúc rời app).
+    val kieuGoPage = KieuGoNav.page.value
+    androidx.compose.runtime.SideEffect {
+        val cur = NavMemory.current
+        // Trang con Tính Năng mất khi đổi tab (TinhNangTab rời composition) ⇒ không nhớ theo.
+        NavMemory.current = if (tab == AppTab.TinhNang) cur.copy(tab = tab.name, kieuGo = kieuGoPage?.name)
+            else cur.copy(tab = tab.name, kieuGo = kieuGoPage?.name, feature = null, feedback = false)
+    }
+    LaunchedEffect(Unit) { NavMemory.pending = null }   // chỉ lần dựng màn đầu dùng chỗ cũ
     // Màn VietTelex Plus (mở từ tab Giới Thiệu) — thay nội dung tab, ◁ để quay lại.
     var showPlus by rememberSaveable { mutableStateOf(false) }
     /** Màn Plus vừa chạm một quyền lợi ⇒ tab Tính Năng mở trang đó. */
