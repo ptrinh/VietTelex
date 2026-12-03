@@ -60,6 +60,7 @@
     "numberRow" : true,
     "numberRowFullHeight" : false,
     "pasteButton" : true,
+    "phraseSuggestions" : false,
     "prideFlag" : "trans",
     "quickTelex" : false,
     "reEditWords" : false,
