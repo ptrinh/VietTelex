@@ -1,0 +1,42 @@
+# phrase-parity v1 — PhraseSuggest.build(typed, pool, null, 3, lọc nhạy cảm bật). Sinh bởi android PhraseSuggestTests.parityFixture (VT_WRITE_FIXTURE=1); iOS PhraseSuggestTests khớp từng dòng.
+cong	công ty|cổng thông tin|công nghệ
+ho	hôm nay|hoàn toàn|hoạt động
+hồ	hồ chí minh|hồ sơ|hồi giáo
+vie	việt nam|viện kiểm sát|viết tắt
+việt	việt nam
+xin	xin lỗi|xin chào|xinh đẹp
+cam	cảm ơn|cám ơn|cảm thấy
+toi	tồi tệ|tối nay|tối đa
+kho	khó khăn|khoa học|khốn kiếp
+la	lái xe|lần nữa|lắng nghe
+co	cô ấy|cố gắng|cô gái
+di	điện thoại|điên rồ|điều tra
+nguo	ngược lại|ngưỡng mộ|nguồn gốc
+thanh	thành phố|thành viên|thanh tra
+dien	điện thoại|điên rồ|diện tích
+ngh	nghiên cứu|nghỉ ngơi|nghi ngờ
+ban	bạn bè|bằng tiếng|bận rộn
+chu	chúng ta|chưa bao giờ|chú thích
+tru	trường hợp|trung tâm|trực tiếp
+ha	hạnh phúc|hầu hết|hà nội
+sai	sai lầm|sai sót|sải cánh
+da	đặc biệt|đầu tiên|đàn ông
+chuc	chúc mừng|chúc ngủ ngon|chức năng
+tie	tiếp tục|tiết kiệm|tiêu chuẩn
+mo	mơ thấy|mọi thứ|món quà
+nh	như vậy|nhanh chóng|nhìn thấy
+vi	ví dụ|vị trí|việt nam
+an	ảnh hưởng|ánh sáng|an toàn
+ca	cảm ơn|cảm thấy|câu lạc bộ
+ng	ngay bây giờ|nghỉ ngơi|ngay cả
+tr	trả lời|trở thành|trường hợp
+th	thế nào|thời gian|thế giới
+kh	khó khăn|khả năng|khác nhau
+du	đừng lo lắng|đứa trẻ|duy nhất
+bi	bí mật|bình tĩnh|bí ẩn
+lo	lo lắng|lợi ích|lỗi chú thích
+cho	chờ đợi|chống lại|chọn lựa
+bu	bữa tiệc|buổi sáng|bữa tối
+Cong	công ty|cổng thông tin|công nghệ
+hoo	hoóc môn
+em	êm ái|êm dịu|êm ấm

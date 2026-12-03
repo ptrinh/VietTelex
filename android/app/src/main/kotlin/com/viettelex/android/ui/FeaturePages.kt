@@ -134,6 +134,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Tự sửa từ gõ sai", "autocorrect sửa lỗi chạm trượt thử nghiệm experimental", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Thanh gợi ý", "suggestion học từ", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Nút ẩn bàn phím", "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", FeaturePage.SuaLoi), // l10n-key
+            FeatureSearchEntry("Gợi ý cả cụm từ", "cụm từ gợi ý cả cụm phrase predict công ty", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý số tiền", "chip số tiền đọc số number money currency", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Hiện kết quả phép tính", "tính toán máy tính bằng math calculator", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Thêm dấu", "chip thêm dấu cả câu không dấu add tones plus", FeaturePage.SuaLoi), // l10n-key
@@ -513,6 +514,8 @@ private fun SuaLoiPage(onBack: () -> Unit) {
                 SettingDeps.SuggestionRow.InNoSuggestFields ->
                     BoolToggle(Keys.SUGGEST_IN_NO_SUGGEST_FIELDS, Prefs.D.suggestInNoSuggestFields, tr("Gợi ý cả khi ứng dụng tắt gợi ý"),
                         tr(SettingCaption.suggestInNoSuggestFields))
+                SettingDeps.SuggestionRow.Phrases ->
+                    BoolToggle(Keys.PHRASE_SUGGESTIONS, Prefs.D.phraseSuggestions, tr("Gợi ý cả cụm từ"), tr(SettingCaption.phraseSuggestions))
                 SettingDeps.SuggestionRow.NumberChips ->
                     BoolToggle(Keys.NUMBER_CHIPS, Prefs.D.numberChips, tr("Gợi ý số tiền"), tr(SettingCaption.numberChips))
                 SettingDeps.SuggestionRow.MathResults ->
