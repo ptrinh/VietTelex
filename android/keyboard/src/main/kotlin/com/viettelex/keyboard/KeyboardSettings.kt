@@ -23,6 +23,8 @@ data class KeyboardSettings(
     var showSuggestions: Boolean = true,
     /** Chip "Thêm dấu" tự hiện khi chữ trước con trỏ không dấu — mặc định TẮT (hiệu năng thắng). */
     var addTonesChip: Boolean = false,
+    /** "Gợi ý cả cụm từ" ([PhraseSuggest]) — mặc định TẮT (tắt ⇒ 0 việc thêm mỗi phím). */
+    var phraseSuggestions: Boolean = false,
     /** Chip số trên thanh gợi ý — mặc định BẬT (chỉ đọc context ngay sau chữ số/phép tính). */
     var numberChips: Boolean = true,
     /** "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động (3 ô), 1…5. */
@@ -209,6 +211,7 @@ data class KeyboardSettings(
             s.filterSensitive = b(Keys.FILTER_SENSITIVE, s.filterSensitive)
             s.addTonesChip = b(Keys.ADD_TONES_CHIP, s.addTonesChip)
             s.numberChips = b(Keys.NUMBER_CHIPS, s.numberChips)
+            s.phraseSuggestions = b(Keys.PHRASE_SUGGESTIONS, s.phraseSuggestions)
             s.suggestionCount = SuggestionCount.parse(get(Keys.SUGGESTION_COUNT))
             s.keyboardDismissButton = b(Keys.KEYBOARD_DISMISS_BUTTON, s.keyboardDismissButton)
             s.mathResults = b(Keys.MATH_RESULTS, s.mathResults)

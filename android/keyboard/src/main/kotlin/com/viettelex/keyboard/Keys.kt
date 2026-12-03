@@ -92,6 +92,11 @@ object Keys {
      * tắt ⇒ không đọc chữ trước con trỏ / không chạy AddTones ở mỗi dấu cách.
      */
     const val ADD_TONES_CHIP = "addTonesChip"
+    /**
+     * "Gợi ý cả cụm từ" (#191, Bool, mặc định TẮT): đang gõ dở thêm một ô cụm hay đi liền ("cong" →
+     * "Công ty", [PhraseSuggest]). Tắt ⇒ không tra thêm gì. Cùng khoá iOS.
+     */
+    const val PHRASE_SUGGESTIONS = "phraseSuggestions"
     /** Chip số (đọc số thành chữ / tiền / máy tính nhanh) — mặc định BẬT; tắt ⇒ không đọc context sau chữ số. */
     const val NUMBER_CHIPS = "numberChips"
     /** Int 0…5 — "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động (3 ô). Tên như iOS App Group. */

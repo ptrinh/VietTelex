@@ -278,6 +278,7 @@ targets:
       - Keyboard/KeyGeometry.swift
       - Keyboard/TouchLog.swift
       - Keyboard/SuggestionSupport.swift
+      - Keyboard/PhraseSuggest.swift
       - Keyboard/SuggestionSlots.swift
       - Keyboard/NumberChips.swift
       - Keyboard/LunarDate.swift

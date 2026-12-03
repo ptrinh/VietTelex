@@ -506,6 +506,7 @@ final class KeyboardViewController: UIInputViewController {
         if !swipeSetting { swipe = nil }              // tắt ⇒ bỏ template (RAM)
         addTonesSetting = settings.addTonesChip && PlusGate.isUnlocked(.sentenceDiacritics)
         numberChipsSetting = settings.numberChips
+        phraseSetting = settings.phraseSuggestions
         mathResultsSetting = settings.mathResults
         mathArmed = false; mathChip = nil
         emojiSuggestSetting = settings.emojiSuggest
@@ -1626,6 +1627,8 @@ final class KeyboardViewController: UIInputViewController {
     /// Công tắc phụ của thanh gợi ý (KeyboardSettings) — đọc mỗi lần hiện.
     private var addTonesSetting = false
     private var numberChipsSetting = true
+    /// "Gợi ý cả cụm từ" (KeyboardSettings.phraseSuggestions) — tắt ⇒ lượt nền không tra cụm.
+    private var phraseSetting = false
     /// "Hiện kết quả phép tính" (KeyboardSettings.mathResults).
     private var mathResultsSetting = true
     private var emojiSuggestSetting = true
@@ -2039,6 +2042,23 @@ final class KeyboardViewController: UIInputViewController {
         lowercaseSuggestions ? w.lowercased() : properCase(w, after: prev)
     }
 
+    /// Ứng viên đơn [words] + cụm (PhraseSuggest.merge) vào word / word2 / moreWords, hoa/thường như
+    /// mọi gợi ý (cụm: PhraseSuggest.properCase; ô địa chỉ / tìm kiếm ⇒ chữ thường). = Android.
+    private func placeWithPhrases(_ set: inout KeyboardView.SuggestionSet, words: [String],
+                                  phrases: [PhraseSuggest.Phrase], composed: String) {
+        let lm = langModel
+        let shownPhrases = phrases.map { p in
+            caseForContext(lowercaseSuggestions ? p.text
+                           : PhraseSuggest.properCase(p.parts, after: lastWord) { DisplayCase.resolve($0, after: $1, learned: { lm.learnedCase($0) }) },
+                           typed: composed)
+        }
+        let shown = PhraseSuggest.merge(words.prefix(max(slotWant, 2)).map { caseForContext(displayCase($0, after: lastWord), typed: composed) },
+                                        phrases: shownPhrases)
+        set.word = shown.first
+        set.word2 = shown.dropFirst().first
+        if slotWant > 3 { set.moreWords = Array(shown.dropFirst(2).prefix(slotWant - 3)) }
+    }
+
     /// Dạng tên riêng của ứng viên: học được > DisplayCase; từ đã có chữ hoa (thêm tay) giữ nguyên.
     private func properCase(_ w: String, after prev: String? = nil) -> String {
         let lm = langModel
@@ -2176,6 +2196,9 @@ final class KeyboardViewController: UIInputViewController {
             let prev = lastWord, prev2 = lastWord2, english = b.englishMode
             // Tô nền gợi ý sửa (§8): từ không khớp gì ⇒ tính luôn phần thuần của tự sửa ở nền.
             let wantPlan = correctionHintActive && wordTouchesOk && !english
+            // Gợi ý cả cụm từ: số cụm theo số ô; tắt / tiếng Anh ⇒ 0 (không tra gì)
+            let phraseLimit = phraseSetting && !english ? PhraseSuggest.limit(forSlots: slotWant) : 0
+            let fs = filterSensitive
             Self.suggestQueue.async { [weak self] in
                 // Chế độ Tiếng Anh: hoàn thành từ enlexicon, không sửa chạm trượt / bigram Việt.
                 let pool = english ? SwipeEnglish.completions(composed, limit: 24)
@@ -2196,6 +2219,9 @@ final class KeyboardViewController: UIInputViewController {
                                        frequency: { VNSuggest.frequency(of: $0) },
                                        hasCompletion: { !VNSuggest.matches($0, poolLimit: 1).isEmpty })
                     : nil
+                let phrases = phraseLimit == 0 ? [] : PhraseSuggest.build(
+                    composed, pool: pool, prev: prev, limit: phraseLimit, prev2: prev2,
+                    allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
                 DispatchQueue.main.async {
                     guard let self, req == self.suggestReq, gen == self.suggestionGen,
                           self.bridge === b, b.composedWord == composed,
@@ -2203,7 +2229,7 @@ final class KeyboardViewController: UIInputViewController {
                     else { return }
                     self.showComposingSuggestions(composed: composed, raw: raw, predicted: predicted,
                                                   pool: pool, pmi: pmi, fix: fix, slip: slip, english: en,
-                                                  plan: plan)
+                                                  plan: plan, phrases: phrases)
                 }
             }
             return
@@ -2316,7 +2342,8 @@ final class KeyboardViewController: UIInputViewController {
     private func showComposingSuggestions(composed: String, raw: String, predicted: String,
                                           pool: [VNSuggest.Match], pmi: [Float]?, fix: String?,
                                           slip: String? = nil, english: EnglishAssist.Result? = nil,
-                                          plan: AutoCorrect.Plan? = nil) {
+                                          plan: AutoCorrect.Plan? = nil,
+                                          phrases: [PhraseSuggest.Phrase] = []) {
         var set = KeyboardView.SuggestionSet()
         // Slot "nguyên văn" = phương án mà boundary SẼ KHÔNG cho ra —
         // lối thoát cho cả hai chiều collision (user chốt 2026-07-24):
@@ -2359,23 +2386,24 @@ final class KeyboardViewController: UIInputViewController {
                                        count: { lm.count(of: $0) }, ctx: ctxCache),
                 after: lastWord, prev2: lastWord2, enabled: filterSensitive)
             let words = EnglishAssist.merge(vietnamese: ranked, english: englishWords(english))
-            set.word = words.first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
-            set.word2 = words.dropFirst().first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
-            // "Số từ gợi ý" 4–5: ứng viên hạng 3… (ô 1 = nguyên văn, ô 2–3 = word/word2)
-            if slotWant > 3 {
-                set.moreWords = words.dropFirst(2).prefix(slotWant - 3)
-                    .map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
+            if phrases.isEmpty {
+                set.word = words.first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
+                set.word2 = words.dropFirst().first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
+                // "Số từ gợi ý" 4–5: ứng viên hạng 3… (ô 1 = nguyên văn, ô 2–3 = word/word2)
+                if slotWant > 3 {
+                    set.moreWords = words.dropFirst(2).prefix(slotWant - 3)
+                        .map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
+                }
+            } else {
+                // Cụm (PhraseSuggest): ứng viên chính giữ ô, cụm chiếm ô kế, ứng viên đơn còn lại dời phải
+                placeWithPhrases(&set, words: words, phrases: phrases, composed: composed)
             }
-        } else if fix != nil || english != nil {
+        } else if fix != nil || english != nil || !phrases.isEmpty {
             // Thử nghiệm: không từ nào khớp → nghi chạm trượt phím kề; đưa bản sửa
             // lên slot chính (tap để thay, không tự thay). Từ tiếng Anh (EnglishAssist) sau nó.
+            // Gõ đủ một âm tiết ("việt") vẫn có thể có cụm ("Việt Nam") — sau ứng viên chính / nguyên văn.
             let words = EnglishAssist.merge(vietnamese: fix.map { [$0] } ?? [], english: englishWords(english))
-            set.word = words.first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
-            set.word2 = words.dropFirst().first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
-            if slotWant > 3 {
-                set.moreWords = words.dropFirst(2).prefix(slotWant - 3)
-                    .map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
-            }
+            placeWithPhrases(&set, words: words, phrases: phrases, composed: composed)
         }
         // Trượt vào phím thanh mà vẫn ra từ ("casn" → cán, ý là cân): bản sửa vào slot 3.
         let slip = slip.map { caseForContext($0, typed: composed) }

@@ -188,9 +188,33 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
   `PMI + 10·freq/255` (PMI thuần nghiêng cặp hiếm), qua lọc nhạy cảm + DisplayCase + viết hoa
   đầu câu như mọi gợi ý; cuối cùng mới đệm topWords. Seed đứng sau trigram vì đo cho thấy
   seed/bigram cá nhân đoán kém trigram tĩnh kể cả với người dùng đã học dần (xem Đo).
-- **Cụm nhiều âm tiết trong một ô** ("Việt" → "Việt Nam", "thành phố" → "Hồ Chí Minh"): đã
-  đo (android `SuggestTrigramTests.tuneDev`), KHÔNG làm — tốt nhất +0,07 điểm phím tiết kiệm
-  (ngang nhiễu) mà mất 0,5–3 điểm từ kế tiếp top-3 (ô đơn bị thay).
+- **Cụm nhiều âm tiết trong một ô ở TỪ KẾ TIẾP** ("thành phố" → "Hồ Chí Minh"): đã đo (android
+  `SuggestTrigramTests.tuneDev`), KHÔNG làm — tốt nhất +0,07 điểm phím tiết kiệm (ngang nhiễu) mà
+  mất 0,5–3 điểm từ kế tiếp top-3 (ô đơn bị thay).
+- **"Gợi ý cả cụm từ" khi ĐANG GÕ DỞ** (#191, 12/2026, công tắc `phraseSuggestions`, mặc định TẮT):
+  `PhraseSuggest` (Swift ≡ Kotlin, fixture `phrase-parity.txt`). Gõ "cong" → `[cong][công][công ty]`,
+  "vie" → "Việt Nam", "hồ" → "Hồ Chí Minh", "xin" → "xin lỗi". Khác thử nghiệm trên: không thay ô từ
+  kế tiếp; ô nguyên văn + ứng viên chính giữ nguyên, cụm chiếm ô **word2** (5 ô ⇒ 2 cụm, ô 3–4), ứng
+  viên đơn còn lại dời phải (`merge`, bỏ cụm trùng ứng viên đơn). Ô cuối đang là emoji ⇒ 3 ô không có
+  chỗ cho cụm (emoji giữ ưu tiên cũ).
+  - **Luật**: đầu cụm = chữ đang gõ (nếu là âm tiết — "việt", "xin") + 16 ứng viên đầu pool (tần
+    suất tĩnh). Âm tiết kế = 3 đầu của `topNext(đầu)` (bigram; KHÔNG theo từ trước — trigram (từ
+    trước, đầu) thưa, ra "phố hỏi cửa"), giữ khi **PMI ≥ 4** (P(kế|đầu) ≥ ~55× bình thường: loại
+    "tôi sẽ" 2,8, "có thể" 3,7, "công việc" 3,2 — ghép tự do, không phải cụm cố định; giữ "công ty"
+    5,4, "cảm ơn" 6,1, "sài gòn" 6,1) và **s = PMI + 10·freq/255 ≥ 10,5**. Điểm cụm =
+    10·freq(đầu)/255 + s ≈ ln P(đầu, kế); **< 15,5 ⇒ bỏ** (đầu hiếm "xình xịch" 14,5). Âm tiết thứ ba
+    chỉ khi dòng trigram (đầu, kế) có hạng 1 PMI ≥ 5, s ≥ 12, hơn hạng 2 ≥ 3 ("hồ chí" → minh 14,1 vs
+    4,4), +1 điểm; không nối nếu trùng đầu cụm ("viện trưởng viện") hay dừng giữa tên riêng
+    (DisplayCase.chains: "phố hồ chí"). Chữ < 2 ký tự ⇒ không.
+  - **Lọc / hoa-thường**: từng âm tiết qua SensitiveWords theo âm tiết trước (cặp/bộ ba); âm tiết thứ
+    ba bị lọc ⇒ bỏ cả cụm. Có mắt xích chuỗi tên riêng ⇒ Hoa Đầu Mọi Âm Tiết ("Việt Nam"), không thì
+    DisplayCase từng âm tiết; rồi SuggestionCase theo chữ đã gõ ("Cong" → "Công ty").
+  - **Chạm**: chèn "công ty " như mọi ứng viên; học từng âm tiết (commitAndLearn tách cụm như gõ tắt).
+  - **Hiệu năng**: tắt ⇒ một phép so Bool, không tra gì. Bật ⇒ chạy trong cùng lượt nền
+    (`suggestQueue` / `SuggestJob.compute`), không chạm đường phím. Mắt xích mỗi đầu cụm không phụ
+    thuộc ngữ cảnh ⇒ cache theo id (≤ 1024). Đo JVM desktop (`PhraseSuggestTests.latency`, gõ từng
+    chữ 300 câu heldout, 5.028 phím): ~20 µs/phím có cache, ~60 µs lạnh, so với `VNSuggest.matches`
+    ~3,5 µs. RAM: cache ≤ 1024 mục nhỏ (vài chục KB).
 - **Hiệu năng**: PMI cho pool tính ở `suggestQueue` (nền, cùng generation token); từ kế tiếp
   tra trên main ~µs. Bảng mmap `.alwaysMapped`, đọc tại chỗ: RAM bẩn ≈ 0 (test đo
   phys_footprint sau khi duyệt toàn bảng). Map + hash kiểm lexicon chạy nền ở `viewDidLoad`.
@@ -361,6 +385,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 | `filterSensitive` | true | Lọc từ tục khỏi gợi ý |
 | `suggestionCount` | 0 | "Số từ gợi ý": 0 = Tự động (3 ô), 1…5 — xem "Số từ gợi ý" ở trên |
 | `suggestionBarHeight` | "medium" | "Chiều cao thanh gợi ý": low / medium / high — xem "Chiều cao thanh gợi ý" |
+| `phraseSuggestions` | false | "Gợi ý cả cụm từ" (#191) — xem tầng 7 |
 | `suggestInNoSuggestFields` | true | "Gợi ý cả khi ứng dụng tắt gợi ý" (#113) — xem dưới |
 | nút **Xóa từ đã học** | — | Xóa `userlm.bin` (+ `userlm.plist` cũ nếu còn); lần mở sau seed lại |
 
@@ -404,6 +429,7 @@ Bảng quyết định THUẦN — iOS `StripMode.of/learns` (`FieldPolicy.swift
 | `ios/Keyboard/SensitiveWords.swift` | Bộ lọc từ nhạy cảm |
 | `ios/Keyboard/SyllableLM.swift` | LM âm tiết tĩnh vnlm.bin (mmap): trigram gõ vuốt + bigram PMI thanh gợi ý / Thêm dấu |
 | `ios/Keyboard/SuggestionSupport.swift` | `SuggestRank` (xếp hạng inline + lấp từ kế tiếp), `SuggestionFill` |
+| `ios/Keyboard/PhraseSuggest.swift` | "Gợi ý cả cụm từ" khi đang gõ dở (thuần, ≡ android `PhraseSuggest.kt`) |
 | `ios/Keyboard/NumberChips.swift` | Chip số: đọc chữ / định dạng tiền / máy tính (thuần) |
 | `ios/Keyboard/ClipDetect.swift`, `ClipboardFeature.swift` | Chip tách số clipboard, lịch sử, ẩn danh |
 | `ios/Keyboard/AddTones.swift` | Thêm dấu cả câu (Viterbi, thuần) |
@@ -420,6 +446,9 @@ trước/sau làm ngưỡng hồi quy, cá nhân thắng, độ trễ, RAM bẩn
 `ios/KeyboardTests/SuggestTrigramTests.swift` (≡ android `SuggestTrigramTests.kt`) — trigram: duyệt
 dòng ≡ `score`, bộ ba đã học đứng trước, fixture parity `suggest-trigram-parity.txt` (Kotlin sinh),
 heldout trước/sau (từ kế tiếp top-1/3, slot, phím tiết kiệm, học dần), độ trễ cả lượt ≤ +20 %.
+`ios/KeyboardTests/PhraseSuggestTests.swift` (≡ android `PhraseSuggestTests.kt`) — ví dụ cụm, liên kết
+yếu, lọc nhạy cảm, hoa/thường, ghép không trùng, fixture `phrase-parity.txt` (Kotlin sinh); android
+thêm ca qua session (công tắc, chạm cụm) và đo độ trễ (bộ chậm).
 `ios/KeyboardTests/NumberChipsTests.swift` + android `NumberChipsTests.kt` — cùng
 fixture `number-chips.txt` (đọc số, viết tắt k/tr/tỷ, biểu thức, chip theo context).
 `ios/KeyboardTests/SuggestionSlotsTests.swift` + android `SuggestionSlotsTests.kt` — cùng bảng
