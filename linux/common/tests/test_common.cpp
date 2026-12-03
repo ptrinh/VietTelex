@@ -2610,6 +2610,12 @@ void testDirectPolicyTable() {
     CHECK(!resolveAppPolicy("gedit", s, true, plain).allowSurroundingEdits);
     plain.host = ClientHost::IBusGtk4;
     CHECK(resolveAppPolicy("gedit", s, true, plain).mode == DisplayMode::Preedit);  // unordered: no
+    // #186: Electron drops forwarded non-ASCII keys ("coong" → "cng") — a Direct pin keeps the preedit
+    s.appModes["teams-for-linux"] = "direct";
+    plain.host = ClientHost::FcitxOrdered;
+    CHECK(resolveAppPolicy("teams-for-linux", s, false, plain).mode == DisplayMode::Preedit);
+    s.appModes["sublime_text"] = "direct";  // a non-Chromium app keeps its Direct pin
+    CHECK(resolveAppPolicy("sublime_text", s, false, plain).mode == DisplayMode::Direct);
     s.appModes["default"] = "direct";  // a generic id covers many apps: ignored
     plain.host = ClientHost::IBusGtk;
     CHECK(resolveAppPolicy("default", s, true, plain).mode != DisplayMode::Direct);
