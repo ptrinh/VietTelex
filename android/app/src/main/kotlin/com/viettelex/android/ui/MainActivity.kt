@@ -57,6 +57,11 @@ class MainActivity : ComponentActivity() {
             scope = lifecycleScope,
             onboarding = PlusPrefs.onboarding(this),
         )
+        // #190: mở lại sau khi tự finish ⇒ về tab + trang con lúc rời (trong NavMemory.TTL_MS).
+        if (savedInstanceState == null) {
+            NavMemory.pending = NavMemory.load(this, AppTab.entries.map { it.name }.toSet())
+            NavMemory.pending?.kieuGo?.let { n -> KieuGoNav.page.value = KieuGoPage.entries.firstOrNull { it.name == n } }
+        }
         handleDeepLink(intent)
         setContent {
             VTTheme {
@@ -167,6 +172,7 @@ class MainActivity : ComponentActivity() {
         // Rời app: đẩy thay đổi vừa sửa lên Drive (tắt / đang chạy ⇒ không làm gì).
         if (!isChangingConfigurations) com.viettelex.android.sync.DriveSync.syncInBackground(this)
         // context ỨNG DỤNG: PowerManager lấy từ activity giữ activity trong WeakHashMap tĩnh (rò)
+        if (!isChangingConfigurations) NavMemory.persist(applicationContext)
         val interactive = applicationContext.getSystemService(android.os.PowerManager::class.java)?.isInteractive ?: true
         if (SettingsExit.shouldFinish(isChangingConfigurations, launchedChild, interactive, isFinishing)) finish()
     }

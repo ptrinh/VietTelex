@@ -44,6 +44,16 @@ object StripGeometry {
         !hasContent || editOpen || clipOpen
 
     /**
+     * #190: pill đè bar (trạng thái, xem trước vuốt ⌫, "↩︎ Khôi phục") cũng là nội dung ⇒ icon con trỏ / 🎤 / 📋
+     * nhường chỗ; không thì pill chỉ còn phần giữa hai cụm icon và chữ bị cắt thành "↩︎ K…".
+     */
+    fun overlayShown(status: Boolean, swipePreview: Boolean, restore: Boolean): Boolean = status || swipePreview || restore
+
+    /** Lề mỗi bên của pill căn giữa (dp): zone ☰ + phần lớn hơn giữa ô icon con trỏ (trái) và cụm nút phải. */
+    fun pillSideW(zoneW: Float, toolW: Float, toolsShown: Boolean, rightExtra: Float): Float =
+        zoneW + maxOf(if (toolsShown) toolW else 0f, rightExtra)
+
+    /**
      * Bar có nội dung đẩy icon đi: chữ/emoji, chip số/email/Dán, thẻ Dán, pill hoàn tác.
      * [idle] (ô trống, chưa có từ trước — SuggestionSet.idle): chữ đệm phổ biến KHÔNG tính.
      */

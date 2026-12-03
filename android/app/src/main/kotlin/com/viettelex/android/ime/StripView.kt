@@ -148,7 +148,16 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var hasContent = false
 
     /** Icon con trỏ + 📋 có hiện không — chỉ đổi khi nội dung rỗng↔có (StripGeometry.toolsShown). */
-    private fun tools(): Boolean = StripGeometry.toolsShown(hasContent, plane == Plane.EDIT, clipOpen)
+    private fun tools(): Boolean = StripGeometry.toolsShown(
+        hasContent || StripGeometry.overlayShown(statusText != null, swipePreview != null, restoreOffer), plane == Plane.EDIT, clipOpen)
+
+    /** Đổi pill đè bar ([change]) — icon con trỏ/🎤/📋 ẩn↔hiện theo thì dàn lại ô (#190). */
+    private inline fun overlayChange(change: () -> Unit) {
+        val before = tools()
+        change()
+        if (tools() != before) { lastSet?.let { layoutSlots(it) }; layoutPaste() }
+        invalidate()
+    }
 
     /** Chữ ô gợi ý ("Màu chữ gợi ý", mặc định Xám) — giải lúc configure, không mỗi lần vẽ. */
     private var wordInk = theme.suggestionInk(com.viettelex.keyboard.SuggestionInk.DEFAULT)
@@ -227,7 +236,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** Gọi khi [buddySlotShown] có thể đổi (plane, cấu hình). */
     var onBuddySlot: (() -> Unit)? = null
     /** Lề mỗi bên cho pill căn giữa: zone ☰ + phần lớn hơn giữa icon con trỏ (trái) và 😊/📋/nhân vật (phải). */
-    private fun sideW(): Float = theme.dp(KeyLayout.STRIP_ZONE_W) + maxOf(if (tools()) theme.dp(STRIP_TOOL_W) else 0f, extraW())
+    private fun sideW(): Float = theme.dp(StripGeometry.pillSideW(KeyLayout.STRIP_ZONE_W, STRIP_TOOL_W, tools(),
+        StripGeometry.rightExtraW(rightToolsW(), rightTools(), tools(), emojiButton, buddyDp, StripGeometry.dismissW(dismissShown()))))
 
     /** Nút 📋 (lịch sử bật) + chỉ báo ẩn danh; [open] = bảng lịch sử đang mở (tô đậm). */
     fun setExtras(clipButton: Boolean, open: Boolean = clipOpen) {
@@ -303,24 +313,20 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** Vuốt ⌫: đoạn sẽ xoá (null = gỡ). */
     fun showSwipePreview(text: String?) {
         if (text == swipePreview) return
-        swipePreview = text
-        invalidate()
+        overlayChange { swipePreview = text }
     }
 
     /** Trạng thái tạm (không chạm được) đè lên thanh gợi ý; null = gỡ. */
     fun showStatus(text: String?) {
         if (text == statusText) return
-        statusText = text
-        invalidate()
+        overlayChange { statusText = text }
     }
 
     /** Ô "↩︎ Khôi phục" một lượt sau vuốt ⌫ xoá; [label] khác (vd "Hoàn tác" công cụ văn bản). */
     fun showRestore(on: Boolean, label: String? = null) {
         val text = label?.let { "↩\uFE0E $it" } ?: restoreDefault
         if (on == restoreOffer && text == restoreText) return
-        restoreOffer = on
-        restoreText = text
-        invalidate()
+        overlayChange { restoreOffer = on; restoreText = text }
     }
 
     /** Có phím chữ ⇒ ẩn thẻ Dán NGAY (không đợi gợi ý nền). */
