@@ -76,8 +76,8 @@
     "notes": "Backspace về sát một từ rồi gõ phím dấu hoặc a, e, o thì từ đó được sửa."
   },
   "android": {
-    "version": "1.6.35",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.35/VietTelex-android-1.6.35.apk",
+    "version": "1.6.36",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.36/VietTelex-android-1.6.36.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
