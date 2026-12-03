@@ -76,8 +76,8 @@
     "notes": "App Electron/Chromium đặt \"Gõ thẳng\" nay giữ kiểu gạch chân thay vì mất chữ có dấu."
   },
   "android": {
-    "version": "1.6.36",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.36/VietTelex-android-1.6.36.apk",
+    "version": "1.6.37",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.37/VietTelex-android-1.6.37.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
