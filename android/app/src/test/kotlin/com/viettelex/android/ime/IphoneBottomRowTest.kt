@@ -72,6 +72,23 @@ class IphoneBottomRowTest {
             bottom(cfg(Plane.LETTERS, on = true, kind = InputKind.EMAIL)).filter { it.kind == KeyKind.PUNCT }.map { it.label })
     }
 
+    /** Thư góp ý 03/12/2026: ô địa chỉ, phím cách lệch trái ⇒ ngón cái phải bấm nhầm ".". Phím cách phải nằm giữa hàng. */
+    @Test fun urlFieldSpaceIsCentred() {
+        val w = 411f * 2.625f
+        val on = bottom(cfg(Plane.LETTERS, on = true, kind = InputKind.URL))
+        val space = on.first { it.kind == KeyKind.SPACE }
+        assertEquals(0.5f, (space.left + space.right) / 2 / w, 0.01f)
+        assertTrue((space.right - space.left) / w > 0.42f)
+        assertEquals(listOf("."), on.filter { it.kind == KeyKind.PUNCT }.map { it.label })
+        // Enter không hẹp hơn mặc định, không rộng hơn kiểu iPhone.
+        assertEquals(0.15f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f + 0.10f), 0.001f)   // ?123 + 😊 + "."
+        assertEquals(0.25f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f + 0.10f + 0.10f), 0.001f)   // thêm 🌐
+        assertEquals(0.15f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f), 0.001f)   // 😊 ở thanh trên
+        // Ô thường không đổi: Enter vẫn 25 %.
+        val ret = bottom(cfg(Plane.LETTERS, on = true)).first { it.kind == KeyKind.RETURN }
+        assertEquals(KeyLayout.IPHONE_RETURN, (ret.right - ret.left) / w, 0.001f)
+    }
+
     @Test fun narrowPhonesStillFit() {
         for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) for (w in listOf(320f, 360f)) {
             val row = bottom(cfg(plane, on = true, side = SpaceSideKey.BOTH, wDp = w, d = 2f))

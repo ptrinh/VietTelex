@@ -481,7 +481,14 @@ object KeyLayout {
         slots += Slot(KeyKind.SPACE, "", " ", -1f)
         side?.right?.let { slots += Slot(KeyKind.PUNCT, it, it, PHONE_LETTERS_COMMA) }
         if (hasPeriodKey(c) && !barePuncts) slots += Slot(KeyKind.PUNCT, ".", ".", 0.10f)
-        slots += Slot(KeyKind.RETURN, c.returnLabel, "\n", if (iphone) IPHONE_RETURN else 0.15f)
+        // Ô địa chỉ kiểu iPhone: bỏ "/" làm bên trái hẹp hơn bên phải ⇒ phím cách lệch trái, ngón cái
+        // phải bấm nhầm "." (thư góp ý 03/12/2026). Enter co lại vừa đủ để phím cách nằm GIỮA hàng.
+        val returnW = when {
+            bareUrl -> iphoneUrlReturn(slots.sumOf { if (it.mult > 0) it.mult.toDouble() else 0.0 }.toFloat())
+            iphone -> IPHONE_RETURN
+            else -> 0.15f
+        }
+        slots += Slot(KeyKind.RETURN, c.returnLabel, "\n", returnW)
         if (c.tablet) slots += Slot(KeyKind.DISMISS, "", "", 0.07f)
         var fixed = 0f
         for (s in slots) if (s.mult > 0) fixed += s.mult * W
@@ -506,6 +513,12 @@ object KeyLayout {
 
     /** Enter kiểu iPhone: 25 % bề ngang hàng (mặc định 15 %). */
     const val IPHONE_RETURN = 0.25f
+    /**
+     * Enter ở ô địa chỉ kiểu iPhone: [leftAndPeriod] = tổng bề rộng các phím bên trái phím cách + "."
+     * (tỉ lệ hàng). Enter = phần còn thiếu để hai bên phím cách bằng nhau, trong khoảng 15–25 %.
+     */
+    fun iphoneUrlReturn(leftAndPeriod: Float): Float = (leftAndPeriod - 2 * 0.10f).coerceIn(0.15f, IPHONE_RETURN)
+
     /** "Hàng đáy kiểu iPhone" có hiệu lực: công tắc bật + không phải tablet. */
     fun iphoneBottomActive(c: LayoutConfig): Boolean = c.iphoneBottomRow && !c.tablet
 
