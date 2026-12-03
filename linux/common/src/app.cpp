@@ -255,6 +255,10 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
     // in order. A "preedit" pin keeps the preedit. Direct never reads text back.
     bool wantDirect = pinDirect || (terminal && s.terminalDirect && !pinPreedit &&
                                     (field.terminal || mode == DisplayMode::Preedit));
+    // #186 (teams-for-linux, X11): a Chromium / Electron app honours the forwarded BackSpace but
+    // drops a forwarded key that carries a non-ASCII letter ("coong" → "cng"), so Direct loses
+    // text there. A "direct" pin on such an app keeps the preedit instead.
+    if (wantDirect && isChromiumApp(id)) wantDirect = false;
     if (wantDirect && hostSupportsDirect(field.host) && !field.urlOrEmail) {
         mode = DisplayMode::Direct;
         p.allowSurroundingEdits = false;
