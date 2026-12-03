@@ -383,6 +383,8 @@ struct SuaLoiPage: View {
     @AppStorage("filterSensitive", store: featureDefaults) private var filterSensitive = true
     @AppStorage("emojiSuggest", store: featureDefaults) private var emojiSuggest = true
     @AppStorage("numberChips", store: featureDefaults) private var numberChips = true
+    /// "Gợi ý cả cụm từ" (#191) — mặc định TẮT (KeyboardSettings.phraseSuggestions).
+    @AppStorage("phraseSuggestions", store: featureDefaults) private var phraseSuggestions = false
     @AppStorage("mathResults", store: featureDefaults) private var mathResults = true
     @AppStorage("suggestInNoSuggestFields", store: featureDefaults) private var suggestInNoSuggestFields = true
     /// "Nút ẩn bàn phím" (⌄ góc phải thanh gợi ý) — mặc định TẮT (KeyboardDismissButton).
@@ -433,6 +435,7 @@ struct SuaLoiPage: View {
                     settingToggle(L("Nút ẩn bàn phím"), L(SettingCaption.keyboardDismissButton), isOn: $keyboardDismissButton)
                     settingToggle(L("Gợi ý cả khi ứng dụng tắt gợi ý"), L(SettingCaption.suggestInNoSuggestFields), isOn: $suggestInNoSuggestFields)
                     settingToggle(L("Gợi ý emoji"), L(SettingCaption.emojiSuggest), isOn: $emojiSuggest)
+                    settingToggle(L("Gợi ý cả cụm từ"), L(SettingCaption.phraseSuggestions), isOn: $phraseSuggestions)
                     settingToggle(L(SettingLabel.numberChips), L(SettingCaption.numberChips), isOn: $numberChips)
                     settingToggle(L("Hiện kết quả phép tính"), L(SettingCaption.mathResults), isOn: $mathResults)
                     settingToggle(L("Nút Dán"), L(SettingCaption.pasteButton), isOn: $pasteButton)

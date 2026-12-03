@@ -98,6 +98,8 @@ struct KeyboardSettings {
     /// Chip số (đọc số thành chữ / định dạng tiền / máy tính) — mặc định BẬT; tắt ⇒ không
     /// đọc context sau chữ số.
     var numberChips = true
+    /// "Gợi ý cả cụm từ" (#191, PhraseSuggest) — mặc định TẮT; tắt ⇒ không tra thêm gì mỗi phím.
+    var phraseSuggestions = false
     /// "Hiện kết quả phép tính": gõ "12*3=" → chip "36" ở slot đầu — mặc định BẬT; chỉ đọc
     /// context ngay sau phím "=", tắt ⇒ không làm gì.
     var mathResults = true
@@ -186,6 +188,7 @@ struct KeyboardSettings {
         }
         let flags: [(String, WritableKeyPath<KeyboardSettings, Bool>)] = [
             ("addTonesChip", \.addTonesChip), ("numberChips", \.numberChips),
+            ("phraseSuggestions", \.phraseSuggestions),
             ("mathResults", \.mathResults), ("textToolsEnabled", \.textToolsEnabled),
             (PlusFeature.aiProofreadKey, \.aiProofread),
             ("suggestInNoSuggestFields", \.suggestInNoSuggestFields),

@@ -139,6 +139,7 @@ enum SettingsIndex {
             E(viTitle: LK("Thanh gợi ý"), keywords: "suggestion học từ", location: .page(.suaLoi), key: "showSuggestions"),
             E(viTitle: LK("Nút ẩn bàn phím"), keywords: "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", location: .page(.suaLoi), key: KeyboardDismissButton.key),
             E(viTitle: LK("Gợi ý emoji"), keywords: "emoji biểu tượng", location: .page(.suaLoi), key: "emojiSuggest"),
+            E(viTitle: LK("Gợi ý cả cụm từ"), keywords: "cụm từ gợi ý cả cụm phrase predict công ty", location: .page(.suaLoi), key: "phraseSuggestions"),
             E(viTitle: SettingLabel.numberChips, keywords: "chip số tiền đọc số number money", location: .page(.suaLoi), key: "numberChips"),
             E(viTitle: LK("Hiện kết quả phép tính"), keywords: "tính toán máy tính bằng math calculator", location: .page(.suaLoi), key: "mathResults"),
             E(viTitle: LK("Nút Dán"), keywords: "paste dán clipboard", location: .page(.suaLoi), key: "pasteButton"),
@@ -269,6 +270,7 @@ enum SettingCaption {
     static let keyboardDismissButton = LK("Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím.")
     static let suggestInNoSuggestFields = LK("Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó.")
     static let emojiSuggest = LK("Emoji hợp với từ đang gõ (yêu → ❤️).")
+    static let phraseSuggestions = LK("Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.")
     static let numberChips = LK("Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫).")
     static let mathResults = LK("Gõ phép tính (12*3) → “= 36” hiện trên thanh gợi ý, chạm để chèn.")
     static let pasteButton = LK("Vừa copy xong thì hiện nút Dán (cần Toàn quyền).")
@@ -353,7 +355,7 @@ enum SettingCaption {
         teencode, autoCircumflex, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoFixAdjacent,
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields,
-        emojiSuggest, numberChips, mathResults, pasteButton, addTones, aiProofread,
+        emojiSuggest, phraseSuggestions, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, systemTextReplacement, templates, textTools, translate, numberRow,
         numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,
