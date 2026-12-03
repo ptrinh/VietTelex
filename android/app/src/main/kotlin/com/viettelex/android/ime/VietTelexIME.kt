@@ -139,12 +139,18 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     /** Khung bọc view gốc — dải trong suốt cho ô phóng to khi thanh gợi ý tắt ([ImeHeadroomHost]). */
     private var rootHost: ImeHeadroomHost? = null
 
-    /** View gốc luôn nằm trong MỘT khung bọc (dựng lại bàn phím chỉ thay con của khung). */
+    /**
+     * View gốc luôn nằm trong MỘT khung bọc (dựng lại bàn phím chỉ thay con của khung).
+     * LUÔN gắn lại khung vào cửa sổ: máy đổi cấu hình (xoay, sáng/tối, cỡ chữ…) ⇒ hệ thống dựng cửa sổ
+     * IME mới (initViews) rồi gọi lại hàm này; khung còn nằm trong cửa sổ CŨ mà bỏ qua thì cửa sổ mới
+     * rỗng — bàn phím "hiện" nhưng không có phím cho tới khi đổi bàn phím khác (#192).
+     */
     override fun setInputView(view: View?) {
         if (view !is ImeRootView) { super.setInputView(view); return }
         val host = rootHost ?: ImeHeadroomHost(this, resources.displayMetrics.density).also { rootHost = it }
         host.setRoot(view)
-        if (host.parent == null) super.setInputView(host)
+        (host.parent as? android.view.ViewGroup)?.removeView(host)
+        super.setInputView(host)
     }
     private var keyboard: KeyboardView? = null
     private var strip: StripView? = null
