@@ -64,14 +64,14 @@ class KeyMenusTests {
         assertEquals(SpaceSideKey.COMMA, SpaceSideKey.of(3))
         assertEquals(SpaceSideKey.PERIOD, SpaceSideKey.of("period"))
         assertEquals(SpaceSideKey.OFF, SpaceSideKey.of("off"))
-        assertEquals(setOf("comma", "period", "both", "off"), SpaceSideKey.IDS)
+        assertEquals(setOf("comma", "period", "both", "at", "off"), SpaceSideKey.IDS)
         assertEquals(SpaceSideKey.BOTH, SpaceSideKey.of("both"))
         assertEquals(SpaceSideKey.BOTH, KeyboardSettings.load { if (it == Keys.SPACE_SIDE_KEY) "both" else null }.spaceSideKey)
         assertEquals(SpaceSideKey.PERIOD, KeyboardSettings.load { if (it == Keys.SPACE_SIDE_KEY) "period" else null }.spaceSideKey)
         assertEquals(SpaceSideKey.COMMA, KeyboardSettings.load { null }.spaceSideKey)
         // Sao lưu: có trong Spec, mặc định "comma", giá trị lạ bỏ qua.
         val spec = BackupSettings.all.first { it.key == Keys.SPACE_SIDE_KEY }
-        assertEquals(SettingKind.Choice("comma", setOf("comma", "period", "both", "off")), spec.kind)
+        assertEquals(SettingKind.Choice("comma", setOf("comma", "period", "both", "at", "off")), spec.kind)
     }
 
     /** "," cạnh phải space (điện thoại 390 dp: tâm ≈ 0.73 W) ⇒ hàng loe sang trái, ô "," gần ngón. */

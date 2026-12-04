@@ -530,27 +530,31 @@ enum BalloonGeometry {
 ///  • `.period`: "." cùng chỗ cùng cỡ — giữ ra ",".
 ///  • `.both` (16/10/2026, "Cả hai"): "," TRÁI space + "." PHẢI space, mỗi phím cùng cỡ phím hẹp
 ///    cũ, space co lại. "," giữ ra "." như mặc định; "." không có giữ phím (như iPad).
+///  • `.at` ("@", #193 04/12/2026): "@" TRÁI space + "." PHẢI space — cho người hay nhập email ở ô
+///    không khai báo là ô email. "." giữ ra "," như `.period`.
 ///  • `.off`: không phím; space rộng thêm. Chạm space hai lần vẫn ra ". ".
 /// iPad, ô email / URL / thanh địa chỉ, plane số / ký hiệu / mẫu câu không đổi. Đọc lúc
 /// dựng hàng đáy (applyAppearance) — 0 chi phí mỗi phím.
 enum SpaceSideKey: String, CaseIterable {
-    case comma, period, both, off
+    case comma, period, both, at, off
     static let key = "spaceSideKey"
     static let defaultValue: SpaceSideKey = .comma
 
     /// Ký tự của phím CÓ GIỮ PHÍM (nil = không có phím): `.both` ⇒ "," (bên trái space).
     var char: String? {
-        switch self { case .comma, .both: return ","; case .period: return "."; case .off: return nil }
+        switch self { case .comma, .both: return ","; case .period, .at: return "."; case .off: return nil }
     }
     /// Ký tự giữ phím [char] ra (phím còn lại của cặp , / .).
     var holdAlt: String? {
-        switch self { case .comma, .both: return "."; case .period: return ","; case .off: return nil }
+        switch self { case .comma, .both: return "."; case .period, .at: return ","; case .off: return nil }
     }
-    /// Phím hẹp BÊN TRÁI space (chỉ `.both`).
-    var left: String? { self == .both ? "," : nil }
+    /// Phím hẹp BÊN TRÁI space (`.both`: ","; `.at`: "@").
+    var left: String? {
+        switch self { case .both: return ","; case .at: return "@"; default: return nil }
+    }
     /// Phím hẹp BÊN PHẢI space.
     var right: String? {
-        switch self { case .comma: return ","; case .period, .both: return "."; case .off: return nil }
+        switch self { case .comma: return ","; case .period, .both, .at: return "."; case .off: return nil }
     }
     /// Giá trị lạ / thiếu ⇒ mặc định.
     static func parse(_ raw: Any?) -> SpaceSideKey {
@@ -596,6 +600,26 @@ enum KeyboardDismissButton {
     }
     /// Phần chừa ở mép phải cho ⌄ — 0 khi không hiện ⇒ mọi khung bên phải y như chưa có nút.
     static func rightInset(shown: Bool) -> CGFloat { shown ? zoneWidth : 0 }
+}
+
+/// "Vuốt xuống để ẩn bàn phím" (#193, 04/12/2026; Tính năng → Phím & cử chỉ; khoá App Group
+/// `swipeDownDismiss`, cùng chuỗi và cùng ngưỡng Android SwipeDownDismiss; mặc định TẮT): ngón chạm
+/// xuống TRONG thanh gợi ý rồi kéo xuống đủ xa và đủ thẳng ⇒ `dismissKeyboard()`. Tắt ⇒ không tạo
+/// bộ nhận cử chỉ nào (0 chi phí). Đọc lúc hiện.
+enum SwipeDownDismiss {
+    static let key = "swipeDownDismiss"
+    static let defaultValue = false
+    static func load(_ d: UserDefaults?) -> Bool { d?.bool(forKey: key) ?? defaultValue }
+    /// Quãng kéo xuống tối thiểu (pt).
+    static let minDY: CGFloat = 24
+    /// Kéo xuống phải dài ít nhất chừng này lần độ lệch ngang.
+    static let slope: CGFloat = 1.5
+    /// Cú chạm bắt đầu trong thanh gợi ý (dải cao `strip` ở đỉnh bàn phím; 0 ⇒ không có dải).
+    static func starts(enabled: Bool, y: CGFloat, strip: CGFloat) -> Bool { enabled && strip > 0 && y >= 0 && y < strip }
+    /// `dx`, `dy` = độ dời từ lúc chạm (dy > 0 = xuống).
+    static func fires(enabled: Bool, dx: CGFloat, dy: CGFloat) -> Bool {
+        enabled && dy >= minDY && dy >= slope * abs(dx)
+    }
 }
 
 /// "Phím to" (Tính năng → Phím & cử chỉ; khoá App Group `largeKeys`, mặc định TẮT ⇒ bố cục y

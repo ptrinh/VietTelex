@@ -138,6 +138,7 @@ enum SettingsIndex {
             E(viTitle: LK("Gợi ý sửa lỗi chạm trượt"), keywords: "chạm trượt phím bên cạnh adjacent typo gợi ý", location: .page(.suaLoi), key: "autoFixAdjacent"),
             E(viTitle: LK("Thanh gợi ý"), keywords: "suggestion học từ", location: .page(.suaLoi), key: "showSuggestions"),
             E(viTitle: LK("Nút ẩn bàn phím"), keywords: "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", location: .page(.suaLoi), key: KeyboardDismissButton.key),
+            E(viTitle: LK("Vuốt xuống để ẩn bàn phím"), keywords: "vuốt xuống ẩn đóng bàn phím swipe down hide dismiss close", location: .page(.phim), key: SwipeDownDismiss.key),
             E(viTitle: LK("Gợi ý emoji"), keywords: "emoji biểu tượng", location: .page(.suaLoi), key: "emojiSuggest"),
             E(viTitle: LK("Gợi ý cả cụm từ"), keywords: "cụm từ gợi ý cả cụm phrase predict công ty", location: .page(.suaLoi), key: "phraseSuggestions"),
             E(viTitle: SettingLabel.numberChips, keywords: "chip số tiền đọc số number money", location: .page(.suaLoi), key: "numberChips"),
@@ -268,6 +269,7 @@ enum SettingCaption {
     static let showSuggestions = LK("Gợi ý từ + emoji, tự học từ bạn hay dùng (chỉ trên máy).")
     static let suggestionCount = LK("Tự động: 3 từ. Máy hẹp có thể hiện ít hơn để ô đủ rộng cho dễ chạm.")
     static let keyboardDismissButton = LK("Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím.")
+    static let swipeDownDismiss = LK("Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý).")
     static let suggestInNoSuggestFields = LK("Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó.")
     static let emojiSuggest = LK("Emoji hợp với từ đang gõ (yêu → ❤️).")
     static let phraseSuggestions = LK("Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.")
@@ -293,7 +295,7 @@ enum SettingCaption {
     // Phím & cử chỉ
     static let numberRow = LK("Thêm hàng 1 … 0 trên hàng chữ (bàn phím cao thêm gần một hàng).")
     static let numberRowFullHeight = LK("Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng).")
-    static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải.")
+    static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải.")
     static let largeKeys = LK("Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.")
     static let emojiKeyPlacement = LK("Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn.")
     static let customSymbols = LK("Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji.")
@@ -354,7 +356,7 @@ enum SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, autoCircumflex, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
         emojiSuggest, phraseSuggestions, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, systemTextReplacement, templates, textTools, translate, numberRow,

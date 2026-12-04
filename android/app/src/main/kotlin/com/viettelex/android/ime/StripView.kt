@@ -133,6 +133,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private fun rightToolsW() = StripGeometry.rightToolsW(clipButton, voiceButton)
     /** Nút 😊 sát mép phải ("Nút emoji" = Thanh trên) — luôn hiện (cả khi có gợi ý), StripGeometry.EMOJI_W. */
     var emojiButton = false; private set
+    /** "Vuốt xuống để ẩn bàn phím" (mặc định TẮT; #193): vuốt xuống bắt đầu từ dải = ẩn bàn phím. Tắt ⇒ chạm y như cũ. */
+    var swipeDownDismiss = false
     /** Công tắc "Nút ẩn bàn phím" (mặc định TẮT) — ⌄ hiện thật theo [dismissShown]. */
     var dismissButton = false; private set
     /** ⌄ ẩn bàn phím đang hiện (bật + dải giữ chỗ + không ở bàn emoji). Hiện cả khi dải TRỐNG (ô mật khẩu). */
@@ -648,7 +650,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 emojiHoldOpen = false
                 removeCallbacks(emojiLongRun)
                 if (target == T_EMOJI_BTN) postDelayed(emojiLongRun, LONG_MS)
-                return target != T_NONE
+                // Vuốt xuống ẩn bàn phím: nhận cả cú chạm vào chỗ trống của dải (để còn thấy lúc nhấc).
+                return target != T_NONE || swipeDownDismiss
             }
             MotionEvent.ACTION_MOVE -> if (emojiHoldOpen) listener?.onEmojiButtonHoldMove(e.x, e.y)
             MotionEvent.ACTION_UP -> {
@@ -656,6 +659,14 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 if (emojiHoldOpen) { emojiHoldOpen = false; target = T_NONE; listener?.onEmojiButtonHoldEnd(false); return true }
                 val t = if (longFired) T_NONE else target; target = T_NONE
                 if (pressed != T_NONE) { pressed = T_NONE; invalidate() }
+                if (swipeDownDismiss) {
+                    val d = theme.dp(1f)
+                    if (com.viettelex.keyboard.SwipeDownDismiss.fires(true, (e.x - downX) / d, (e.y - downY) / d)) {
+                        tap.cancel()
+                        feedback.click(Feedback.MODIFIER, this); listener?.onDismissKeyboard()
+                        return true
+                    }
+                }
                 if (abs(e.x - downX) > theme.dp(40f) || abs(e.y - downY) > theme.dp(40f)) return true
                 fire(t)
             }

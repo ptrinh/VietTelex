@@ -73,6 +73,7 @@
     "smartTouch" : true,
     "spaceSwipeLanguage" : false,
     "suggestInNoSuggestFields" : false,
+    "swipeDownDismiss" : false,
     "swipeEnglish" : true,
     "swipeKeyCommands" : false,
     "swipeTyping" : true,

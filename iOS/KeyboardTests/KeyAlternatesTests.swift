@@ -773,6 +773,34 @@ final class KeyAlternatesTests: XCTestCase {
         withExtendedLifetime((host0, host, hostOff)) {}
     }
 
+    /// "Vuốt xuống để ẩn bàn phím" (#193): mặc định tắt, cùng khoá Android; chỉ cú kéo xuống đủ xa, đủ thẳng,
+    /// bắt đầu trong thanh gợi ý; "@" cạnh phím cách (SpaceSideKey.at).
+    func testSwipeDownDismissAndAtSideKey() {
+        XCTAssertFalse(SwipeDownDismiss.defaultValue)
+        XCTAssertEqual(SwipeDownDismiss.key, "swipeDownDismiss")
+        XCTAssertFalse(SwipeDownDismiss.load(nil))
+        XCTAssertTrue(SwipeDownDismiss.fires(enabled: true, dx: 0, dy: 40))
+        XCTAssertTrue(SwipeDownDismiss.fires(enabled: true, dx: 15, dy: 30))
+        XCTAssertFalse(SwipeDownDismiss.fires(enabled: false, dx: 0, dy: 200))
+        XCTAssertFalse(SwipeDownDismiss.fires(enabled: true, dx: 2, dy: 10))
+        XCTAssertFalse(SwipeDownDismiss.fires(enabled: true, dx: 40, dy: 30))
+        XCTAssertFalse(SwipeDownDismiss.fires(enabled: true, dx: 0, dy: -60))
+        XCTAssertTrue(SwipeDownDismiss.starts(enabled: true, y: 10, strip: 36))
+        XCTAssertFalse(SwipeDownDismiss.starts(enabled: true, y: 40, strip: 36), "bắt đầu trên phím ⇒ không")
+        XCTAssertFalse(SwipeDownDismiss.starts(enabled: true, y: 10, strip: 0), "không có thanh gợi ý ⇒ không")
+        XCTAssertFalse(SwipeDownDismiss.starts(enabled: false, y: 10, strip: 36))
+        let spec = BackupSettings.all.first { $0.key == SwipeDownDismiss.key }
+        if case .bool(let def)? = spec?.kind { XCTAssertFalse(def) } else { XCTFail("swipeDownDismiss phải là .bool trong sao lưu") }
+        // "@": "@" trái + "." phải; "." giữ ra ",".
+        XCTAssertEqual(SpaceSideKey.parse("at"), .at)
+        XCTAssertEqual(SpaceSideKey.at.left, "@")
+        XCTAssertEqual(SpaceSideKey.at.right, ".")
+        XCTAssertEqual(SpaceSideKey.at.char, ".")
+        XCTAssertEqual(SpaceSideKey.at.holdAlt, ",")
+        let sides = KeyLayout.phoneLettersSides(.at)
+        XCTAssertEqual(sides.left, ["@"]); XCTAssertEqual(sides.right, ["."])
+    }
+
     /// "Nút ẩn bàn phím" (⌄ góc phải thanh gợi ý, mặc định TẮT — email người dùng 11/2026): phần thuần.
     func testKeyboardDismissButtonPure() {
         XCTAssertFalse(KeyboardDismissButton.defaultValue, "mặc định tắt")

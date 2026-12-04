@@ -1038,7 +1038,7 @@ class KeyboardView(
         }
         fitLetterLabels()
         if (plane == Plane.EDIT) fitEditLabels()
-        periodSideKey = KeyLayout.sideKey(cfg) == SpaceSideKey.PERIOD
+        periodSideKey = KeyLayout.sideKey(cfg)?.periodHasPopup == true
         punctSideKeys = KeyLayout.sideKey(cfg) != null
         railSpan = if (OneHand.appliesTo(plane)) OneHand.rail(width.toFloat(), oneHandNow) else null
         a11y.invalidateRoot()             // TalkBack tắt ⇒ trả về ngay (manager không bật)

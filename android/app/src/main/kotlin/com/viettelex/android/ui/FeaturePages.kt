@@ -707,7 +707,7 @@ internal fun ChoiceRow(key: String, default: String, title: String, caption: Str
 private fun SpaceSideKeyRow() = ChoiceRow(Keys.SPACE_SIDE_KEY, Prefs.D.spaceSideKey.id, tr("Phím cạnh dấu cách"),
     tr(SettingCaption.spaceSideKey),
     listOf(SpaceSideKey.COMMA.id to tr("Phẩy"), SpaceSideKey.PERIOD.id to tr("Chấm"),
-        SpaceSideKey.BOTH.id to tr("Cả hai"), SpaceSideKey.OFF.id to tr("Tắt"))) { SpaceSideKey.of(it).id }
+        SpaceSideKey.BOTH.id to tr("Cả hai"), SpaceSideKey.AT.id to "@", SpaceSideKey.OFF.id to tr("Tắt"))) { SpaceSideKey.of(it).id }
 
 /**
  * "Về bàn chữ sau ký hiệu": Tự động / Luôn / Tắt (mặc định) — [SymbolReturn]. Cùng khoá + giá trị iOS.
@@ -819,6 +819,9 @@ private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen:
         RowDivider()
         BoolToggle(Keys.FLICK_DOWN_ALTERNATES, Prefs.D.flickDownAlternates, tr("Vuốt phím xuống để gõ số và ký hiệu"),
             tr(SettingCaption.flickDownAlternates))
+        RowDivider()
+        BoolToggle(Keys.SWIPE_DOWN_DISMISS, Prefs.D.swipeDownDismiss, tr("Vuốt xuống để ẩn bàn phím"),
+            tr(SettingCaption.swipeDownDismiss))
         RowDivider()
         BoolToggle(Keys.AUTO_SPACE_AFTER_PUNCT, Prefs.D.autoSpaceAfterPunct, tr("Tự thêm dấu cách sau dấu câu"),
             tr(SettingCaption.autoSpaceAfterPunct))

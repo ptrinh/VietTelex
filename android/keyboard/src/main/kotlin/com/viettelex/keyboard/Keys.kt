@@ -106,6 +106,11 @@ object Keys {
      * Chỉ hiện khi dải gợi ý có chỗ (Thanh gợi ý bật). Tên như iOS App Group.
      */
     const val KEYBOARD_DISMISS_BUTTON = "keyboardDismissButton"
+    /**
+     * "Vuốt xuống để ẩn bàn phím" (Bool, mặc định TẮT; #193 04/12/2026): vuốt xuống BẮT ĐẦU từ thanh
+     * gợi ý = ẩn bàn phím. Tên như iOS App Group. Tắt ⇒ thanh gợi ý xử lý chạm y như cũ.
+     */
+    const val SWIPE_DOWN_DISMISS = "swipeDownDismiss"
     /** "Hiện kết quả phép tính" (Bool, mặc định BẬT) — chỉ đọc context ngay sau phím "=". */
     const val MATH_RESULTS = "mathResults"
     /**

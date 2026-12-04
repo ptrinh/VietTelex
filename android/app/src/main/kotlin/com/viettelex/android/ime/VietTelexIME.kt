@@ -908,6 +908,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             suggestionInk = settings.suggestionInk,
             // "Nút ẩn bàn phím" (mặc định tắt): ⌄ góc phải dải → onDismissKeyboard (requestHideSelf).
             dismissButton = settings.keyboardDismissButton)
+        st.swipeDownDismiss = settings.swipeDownDismiss && barOn   // "Vuốt xuống để ẩn bàn phím" (#193)
         applyFloating(settings.floatingKeyboard, settings)
         kb.setEditHasSelection(info.initialSelStart >= 0 && info.initialSelStart != info.initialSelEnd)
         st.setExtras(clipButton = settings.clipboardHistory, open = false)

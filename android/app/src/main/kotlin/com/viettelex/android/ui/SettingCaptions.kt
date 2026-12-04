@@ -37,6 +37,7 @@ internal object SettingCaption {
     const val showSuggestions = "Gợi ý từ + emoji, tự học từ bạn hay dùng (chỉ trên máy)." // l10n-key
     const val suggestionCount = "Tự động: 3 từ. Máy hẹp có thể hiện ít hơn để ô đủ rộng cho dễ chạm." // l10n-key
     const val keyboardDismissButton = "Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím." // l10n-key
+    const val swipeDownDismiss = "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý)." // l10n-key
     const val suggestInNoSuggestFields = "Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó." // l10n-key
     const val phraseSuggestions = "Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam." // l10n-key
     const val numberChips = "Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫)." // l10n-key
@@ -56,7 +57,7 @@ internal object SettingCaption {
     // Phím & cử chỉ
     const val numberRow = "Thêm hàng 1 … 0 trên hàng chữ (bàn phím cao thêm gần một hàng)." // l10n-key
     const val numberRowFullHeight = "Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng)." // l10n-key
-    const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải." // l10n-key
+    const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải." // l10n-key
     const val iphoneBottomRow = "Bàn 123 bỏ dấu phẩy, dấu chấm cạnh phím cách; phím Enter rộng hơn." // l10n-key
     const val hapticSystem = "Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key
@@ -124,7 +125,7 @@ internal object SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, suggestInNoSuggestFields, phraseSuggestions, numberChips,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
         spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,

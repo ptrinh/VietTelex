@@ -92,6 +92,7 @@ object BackupSettings {
         // "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động, 1…5 — cùng khoá iOS.
         Spec(Keys.SUGGESTION_COUNT, SettingKind.IntRange(SuggestionCount.AUTO, SuggestionCount.RANGE)),
         Spec(Keys.KEYBOARD_DISMISS_BUTTON, SettingKind.Bool(false)),   // "Nút ẩn bàn phím" — cùng khoá iOS
+        Spec(Keys.SWIPE_DOWN_DISMISS, SettingKind.Bool(false)),   // "Vuốt xuống để ẩn bàn phím" — cùng khoá iOS
         Spec(Keys.MATH_RESULTS, SettingKind.Bool(true)),
         Spec(Keys.TEXT_TOOLS_ENABLED, SettingKind.Bool(true)),
         Spec(Keys.SUGGEST_IN_NO_SUGGEST_FIELDS, SettingKind.Bool(true)),

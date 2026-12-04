@@ -9,17 +9,22 @@ package com.viettelex.keyboard
  *  - [PERIOD]: "." cùng chỗ, cùng cỡ — giữ ra "," (chọn sẵn) và dấu câu khác.
  *  - [BOTH] ("Cả hai", 16/10/2026): "," bên TRÁI + "." bên phải space, mỗi phím hẹp như trên,
  *    space co lại. "," giữ popup dấu câu; "." không popup (như "." tablet).
+ *  - [AT] ("@", #193 04/12/2026): "@" bên TRÁI + "." bên phải space — cho người hay nhập email ở ô
+ *    không khai báo là ô email. "." giữ ra "," (chọn sẵn) như [PERIOD].
  *  - [OFF]: không phím; space rộng thêm. Space đôi vẫn ra ". ".
  * Ô URL / email, plane số / ký hiệu không đổi; iOS iPad không theo tuỳ chọn. Đọc lúc dựng layout — 0 chi phí mỗi phím.
  */
 enum class SpaceSideKey(val id: String) {
-    COMMA("comma"), PERIOD("period"), BOTH("both"), OFF("off");
+    COMMA("comma"), PERIOD("period"), BOTH("both"), AT("at"), OFF("off");
 
     /** Phím hẹp bên PHẢI space (null = không có). */
-    val right: String? get() = when (this) { COMMA -> ","; PERIOD, BOTH -> "."; OFF -> null }
+    val right: String? get() = when (this) { COMMA -> ","; PERIOD, BOTH, AT -> "."; OFF -> null }
 
-    /** Phím hẹp bên TRÁI space (chỉ [BOTH]). */
-    val left: String? get() = if (this == BOTH) "," else null
+    /** Phím hẹp bên TRÁI space ([BOTH]: ","; [AT]: "@"). */
+    val left: String? get() = when (this) { BOTH -> ","; AT -> "@"; else -> null }
+
+    /** Phím "." cạnh space có popup dấu câu ("," chọn sẵn) — khi hàng đáy KHÔNG có phím "," riêng. */
+    val periodHasPopup: Boolean get() = this == PERIOD || this == AT
 
     /** Dòng cài đặt "Cỡ phím chấm và phẩy" chỉ hiện khi có phím cạnh dấu cách (OFF ⇒ ẩn; giá trị giữ nguyên). */
     val showsLargeKeysSetting: Boolean get() = this != OFF

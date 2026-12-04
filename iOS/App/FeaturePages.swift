@@ -644,6 +644,8 @@ struct PhimPage: View {
     /// Giữ ⇧ + phím chữ ra ký tự phụ (ShiftHold) — mặc định BẬT.
     @AppStorage("holdShiftSymbols", store: featureDefaults) private var holdShiftSymbols = true
     @AppStorage("flickDownAlternates", store: featureDefaults) private var flickDownAlternates = false
+    /// "Vuốt xuống để ẩn bàn phím" (vuốt từ thanh gợi ý) — mặc định TẮT (SwipeDownDismiss).
+    @AppStorage(SwipeDownDismiss.key, store: featureDefaults) private var swipeDownDismiss = SwipeDownDismiss.defaultValue
     // "Vuốt phím cách đổi Tiếng Việt / Tiếng Anh" chuyển sang nhóm "Gõ lẫn tiếng Anh" (tab Kiểu Gõ).
     /// Vuốt phím C / X / V lên ra lệnh sao chép / cắt / dán — mặc định TẮT (KeyCommandGesture).
     @AppStorage("swipeKeyCommands", store: featureDefaults) private var swipeKeyCommands = false
@@ -653,7 +655,7 @@ struct PhimPage: View {
     @AppStorage("autoSpaceAfterPunct", store: featureDefaults) private var autoSpaceAfterPunct = false
     /// "off" | "left" | "right" — bàn phím đọc lúc hiện (OneHand.resolve).
     @AppStorage("oneHandMode", store: featureDefaults) private var oneHandMode = "off"
-    /// "Phím cạnh dấu cách": "comma" (mặc định) | "period" | "both" | "off" — bàn phím đọc lúc hiện (SpaceSideKey).
+    /// "Phím cạnh dấu cách": "comma" (mặc định) | "period" | "both" | "at" | "off" — bàn phím đọc lúc hiện (SpaceSideKey).
     @AppStorage(SpaceSideKey.key, store: featureDefaults) private var spaceSideKey = SpaceSideKey.defaultValue.rawValue
     /// "Về bàn chữ sau ký hiệu": "auto" (mặc định) | "always" | "off" — bàn phím đọc lúc hiện (SymbolReturn).
     @AppStorage(SymbolReturn.key, store: featureDefaults) private var symbolReturn = SymbolReturn.defaultValue.rawValue
@@ -685,6 +687,7 @@ struct PhimPage: View {
                             Text(L("Phẩy")).tag(SpaceSideKey.comma.rawValue)
                             Text(L("Chấm")).tag(SpaceSideKey.period.rawValue)
                             Text(L("Cả hai")).tag(SpaceSideKey.both.rawValue)
+                            Text("@").tag(SpaceSideKey.at.rawValue)
                             Text(L("Tắt")).tag(SpaceSideKey.off.rawValue)
                         }
                         .pickerStyle(.segmented)
@@ -713,6 +716,7 @@ struct PhimPage: View {
                     if UIDevice.current.userInterfaceIdiom != .pad {
                         settingToggle(L("Vuốt phím xuống để gõ số và ký hiệu"), L(SettingCaption.flickDownAlternates), isOn: $flickDownAlternates)
                     }
+                    settingToggle(L("Vuốt xuống để ẩn bàn phím"), L(SettingCaption.swipeDownDismiss), isOn: $swipeDownDismiss)
                 }
                 settingToggle(L("Tự thêm dấu cách sau dấu câu"), L(SettingCaption.autoSpaceAfterPunct), isOn: $autoSpaceAfterPunct)
                 VStack(alignment: .leading, spacing: 6) {

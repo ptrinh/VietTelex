@@ -488,6 +488,45 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     // 11/2026: ⌄ trở lại ở góc phải nhưng để ẨN BÀN PHÍM, chỉ khi bật "Nút ẩn bàn phím"
     // (KeyboardDismissButton, mặc định TẮT ⇒ bố cục y như trên) — xem dismissZone.
 
+    /// "Vuốt xuống để ẩn bàn phím" (#193; đọc lúc hiện — applyAppearance). Tắt ⇒ không có bộ nhận cử chỉ.
+    var swipeDownDismissEnabled = SwipeDownDismiss.defaultValue {
+        didSet {
+            guard swipeDownDismissEnabled != oldValue else { return }
+            if swipeDownDismissEnabled {
+                let g = UIPanGestureRecognizer(target: self, action: #selector(swipeDismissPan(_:)))
+                g.maximumNumberOfTouches = 1
+                let gate = SwipeDismissGate()
+                gate.startsInStrip = { [weak self] y in
+                    guard let self else { return false }
+                    return SwipeDownDismiss.starts(enabled: self.swipeDownDismissEnabled, y: y,
+                                                   strip: self.stripReserved ? self.rowsContainer.frame.minY : 0)
+                }
+                swipeDismissGate = gate
+                g.delegate = gate
+                addGestureRecognizer(g)
+                swipeDismissPanGR = g
+            } else if let g = swipeDismissPanGR {
+                removeGestureRecognizer(g)
+                swipeDismissPanGR = nil
+                swipeDismissGate = nil
+            }
+        }
+    }
+    private var swipeDismissPanGR: UIPanGestureRecognizer?
+    private var swipeDismissGate: SwipeDismissGate?
+    @objc private func swipeDismissPan(_ g: UIPanGestureRecognizer) {
+        guard g.state == .ended else { return }
+        let t = g.translation(in: self)
+        if SwipeDownDismiss.fires(enabled: swipeDownDismissEnabled, dx: t.x, dy: t.y) {
+            Self.clickModifier()
+            inputController?.dismissKeyboard()
+        }
+    }
+    #if DEBUG
+    /// Test hook: bộ nhận cử chỉ vuốt xuống ẩn bàn phím (nil = tắt).
+    var debugSwipeDismissRecognizer: UIPanGestureRecognizer? { swipeDismissPanGR }
+    #endif
+
     /// "Nút ẩn bàn phím" (đọc lúc hiện — applyAppearance). Tắt ⇒ không tạo nút, không chừa chỗ.
     var dismissButtonEnabled = KeyboardDismissButton.defaultValue {
         didSet { if dismissButtonEnabled != oldValue { stripZonesKey = nil; setNeedsLayout() } }
@@ -2708,6 +2747,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         largeKeys = LargeKeys.load(UserDefaultsProvider.shared)
         emojiKeyPlacement = EmojiKeyPlacement.load(UserDefaultsProvider.shared)
         dismissButtonEnabled = KeyboardDismissButton.load(UserDefaultsProvider.shared)   // "Nút ẩn bàn phím"
+        swipeDownDismissEnabled = SwipeDownDismiss.load(UserDefaultsProvider.shared)   // "Vuốt xuống để ẩn bàn phím"
         suggestionBar.setting = SuggestionCount.load(UserDefaultsProvider.shared)   // "Số từ gợi ý"
         barHeight = SuggestionBarHeight.load(UserDefaultsProvider.shared)   // "Chiều cao thanh gợi ý" — rebuild() cuối hàm áp
         // Bàn phím tách đôi (mặc định TẮT) — rebuild() cuối hàm áp nếu đổi.
@@ -9178,3 +9218,19 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 }
 
 
+
+// MARK: "Vuốt xuống để ẩn bàn phím" (#193) — chỉ cú vuốt BẮT ĐẦU trong thanh gợi ý và đi xuống.
+/// Delegate riêng (không đụng `gestureRecognizerShouldBegin` của UIView): `startsInStrip` lọc chạm,
+/// hướng lúc bắt đầu phải là xuống (không cướp cú kéo ngang trên thanh).
+final class SwipeDismissGate: NSObject, UIGestureRecognizerDelegate {
+    var startsInStrip: (CGFloat) -> Bool = { _ in false }
+    func gestureRecognizerShouldBegin(_ g: UIGestureRecognizer) -> Bool {
+        guard let pan = g as? UIPanGestureRecognizer, let v = g.view else { return false }
+        let vel = pan.velocity(in: v)
+        return vel.y > 0 && vel.y >= SwipeDownDismiss.slope * abs(vel.x)
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let v = g.view else { return false }
+        return startsInStrip(touch.location(in: v).y)
+    }
+}
