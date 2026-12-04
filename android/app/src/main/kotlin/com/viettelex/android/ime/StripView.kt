@@ -184,6 +184,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private val pasteSub = theme.text(13f, color = theme.withAlpha(theme.barInk, 0.7f), align = Paint.Align.LEFT)
     private val pasteTitleText = tr("Dán")
     private val pasteSubText = tr("Nội dung vừa copy")
+    private val pasteSubImageText = tr("Ảnh vừa copy")
+    /** Thẻ Dán đang mời dán ẢNH (#193): icon ảnh + "Ảnh vừa copy", chạm gửi PASTE_IMAGE_TOKEN. */
+    private var pasteImage = false
+    private val pasteSubCur get() = if (pasteImage) pasteSubImageText else pasteSubText
     private var pasteIconCx = 0f; private var pasteTextX = 0f; private var pasteSubX = 0f
     private var pasteL = 0f; private var pasteR = 0f; private var pasteT = 0f; private var pasteB = 0f
     private var pasteShowSub = true
@@ -388,7 +392,11 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         primary = SuggestionSlots.primaryIndex(slotCount, set.nextWords.isNotEmpty() && !led, bestInMiddle = true)
         when (l) {
             is BarLayout.Pill -> { actionPill = l.chip; return }
-            BarLayout.PasteCard -> { paste = true; return }
+            BarLayout.PasteCard -> {
+                paste = true
+                if (pasteImage != set.pasteIsImage) { pasteImage = set.pasteIsImage; layoutPaste() }
+                return
+            }
             is BarLayout.Chips -> {
                 // Chip tách số thay thẻ Dán: [Dán OTP 482913][Dán] — chia đều bar, nền pill.
                 chipCount = l.chips.size
@@ -440,7 +448,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val cy = theme.dp(barCyDp())
         val h = theme.dp(StripGeometry.PILL_H)
         val icon = theme.dp(18f); val gap = theme.dp(6f); val padH = theme.dp(12f)
-        val tW = pasteTitle.measureText(pasteTitleText); val sW = pasteSub.measureText(pasteSubText)
+        val tW = pasteTitle.measureText(pasteTitleText); val sW = pasteSub.measureText(pasteSubCur)
         val maxW = maxOf(0f, width - 2 * sideW())
         var total = padH + icon + gap + tW + gap + sW + padH
         pasteShowSub = total <= maxW
@@ -615,12 +623,12 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         c.drawRoundRect(pasteL, pasteT, pasteR, pasteB, r, r, chipPaint)
         setChipOpacity(255)
         iconPaint.color = theme.withAlpha(theme.chipInk, alpha / 255f)
-        ImeIcons.draw(c, ImeIcons.CLIPBOARD, pasteIconCx, pasteIconCy, theme.dp(18f), iconPaint)
+        ImeIcons.draw(c, if (pasteImage) ImeIcons.IMAGE else ImeIcons.CLIPBOARD, pasteIconCx, pasteIconCy, theme.dp(18f), iconPaint)
         pasteTitle.color = theme.chipInk; pasteTitle.alpha = alpha
         c.drawText(pasteTitleText, pasteTextX, pasteTitleBase, pasteTitle)
         if (pasteShowSub) {
             pasteSub.color = theme.withAlpha(theme.chipInk, 0.7f * alpha / 255f)
-            c.drawText(pasteSubText, pasteSubX, pasteSubBase, pasteSub)
+            c.drawText(pasteSubCur, pasteSubX, pasteSubBase, pasteSub)
         }
     }
 
@@ -718,7 +726,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             T_DISMISS -> { feedback.click(Feedback.MODIFIER, this); listener?.onDismissKeyboard() }
             T_BACK -> { feedback.click(Feedback.MODIFIER, this); listener?.onBackToLetters() }
             T_PASTE_BTN -> { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(SuggestionSet.PASTE_TOKEN) }
-            T_PASTE -> { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(SuggestionSet.PASTE_TOKEN) }
+            T_PASTE -> { feedback.click(Feedback.MODIFIER, this)
+                listener?.onSuggestion(if (pasteImage) SuggestionSet.PASTE_IMAGE_TOKEN else SuggestionSet.PASTE_TOKEN) }
             T_RESTORE -> { feedback.click(Feedback.MODIFIER, this); listener?.onRestoreDeleted() }
             T_PILL -> tap.up()?.let { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(it) }
             T_SLOT, T_EMOJI -> tap.up()?.let { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(it) }

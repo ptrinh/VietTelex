@@ -2,12 +2,14 @@ package com.viettelex.android.ime
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.drawable.GradientDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.view.ViewGroup
 import android.widget.BaseAdapter
@@ -19,7 +21,8 @@ import com.viettelex.keyboard.tr
 /**
  * Bảng lịch sử clipboard — phủ đúng vùng phím (ImeRootView overlay), mở bằng nút 📋 trên
  * strip. ListView tái dùng dòng (lịch sử tới 100 mục — chỉ dựng các dòng đang thấy). Chạm dòng = dán; 📌 ghim/bỏ
- * ghim; ✕ xoá; "Xoá hết" giữ mục ghim; "ABC" về bàn phím chữ.
+ * ghim; ✕ xoá; "Xoá hết" giữ mục ghim; "ABC" về bàn phím chữ. Mục ảnh (#193): ảnh thu nhỏ do [thumbLoader]
+ * giải mã trên worker, cache nhỏ trong bảng tới khi đóng ([dropThumbs]).
  */
 @SuppressLint("ViewConstructor")
 class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout(context) {
@@ -33,6 +36,27 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     }
 
     var listener: Listener? = null
+    /** (tên file, rộng px, cao px, xong) — IME giải mã trên worker, gọi xong trên main. null = không ảnh. */
+    var thumbLoader: ((String, Int, Int, (Bitmap?) -> Unit) -> Unit)? = null
+    /** Ảnh thu nhỏ đã giải mã (≤ ClipImages.MAX_IMAGES mục) + tên đang chờ. */
+    private val thumbs = HashMap<String, Bitmap>()
+    private val thumbsLoading = HashSet<String>()
+    /** Test: số ảnh thu nhỏ đang giữ. */
+    internal val thumbCount: Int get() = thumbs.size
+
+    /** Đóng bảng: thả ảnh thu nhỏ (RAM) — lần mở sau giải mã lại. */
+    fun dropThumbs() {
+        thumbs.clear(); thumbsLoading.clear()
+    }
+
+    private fun requestThumb(name: String, w: Int, h: Int) {
+        if (name in thumbs || !thumbsLoading.add(name)) return
+        val loader = thumbLoader ?: run { thumbsLoading.remove(name); return }
+        loader(name, w, h) { b ->
+            if (!thumbsLoading.remove(name)) return@loader      // đã dropThumbs
+            if (b != null) { thumbs[name] = b; adapter.notifyDataSetChanged() }
+        }
+    }
     private sealed class Row {
         data class Note(val text: String, val sp: Float, val alpha: Float, val center: Boolean) : Row()
         data class Clip(val item: ClipboardHistory.Item) : Row()
@@ -128,6 +152,12 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         private val pin = iconButton({ pinId }, { pinAlpha }) { item?.let { listener?.onClipTogglePin(it.text) } }
         private val del = iconButton({ ImeIcons.DELETE_X }, { 0.6f }, size = 22f) { item?.let { listener?.onClipRemove(it.text) } }
             .apply { contentDescription = tr("Xoá mục") }
+        /** Ảnh thu nhỏ (mục ảnh) — ẩn ở mục chữ. */
+        private val thumb = ImageView(context).apply {
+            scaleType = ImageView.ScaleType.FIT_START
+            visibility = View.GONE
+            setPadding(0, dp(4f), dp(8f), dp(4f))
+        }
 
         init {
             val r = LinearLayout(context).apply {
@@ -138,6 +168,7 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
                 minimumHeight = dp(44f)
                 setOnClickListener { item?.let { listener?.onClipPick(it.text) } }
             }
+            r.addView(thumb, LinearLayout.LayoutParams(dp(THUMB_W), dp(THUMB_H)))
             r.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(pin); r.addView(del)
             addView(r, LayoutParams(-1, -2).apply { setMargins(dp(8f), dp(3f), dp(8f), dp(3f)) })
@@ -145,13 +176,30 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
 
         fun bind(it: ClipboardHistory.Item) {
             item = it
-            text.text = it.text.replace('\n', ' ').take(300)
-            text.contentDescription = tr("Dán: %s", it.text.take(80))
+            val img = it.image
+            if (img != null) {
+                thumb.visibility = View.VISIBLE
+                val b = thumbs[img]
+                thumb.setImageBitmap(b)
+                if (b == null) requestThumb(img, dp(THUMB_W), dp(THUMB_H))
+                text.text = tr("Ảnh")
+                text.contentDescription = tr("Dán ảnh")
+            } else {
+                if (thumb.visibility != View.GONE) { thumb.setImageDrawable(null); thumb.visibility = View.GONE }
+                text.text = it.text.replace('\n', ' ').take(300)
+                text.contentDescription = tr("Dán: %s", it.text.take(80))
+            }
             pinId = if (it.pinned) ImeIcons.PIN_FILL else ImeIcons.PIN
             pinAlpha = if (it.pinned) 1f else 0.6f
             pin.contentDescription = if (it.pinned) tr("Bỏ ghim") else tr("Ghim")
             pin.invalidate()
         }
+    }
+
+    private companion object {
+        /** Khung ảnh thu nhỏ trong dòng (dp). */
+        const val THUMB_W = 96f
+        const val THUMB_H = 56f
     }
 
     private fun label(s: String, sp: Float, bold: Boolean = false, alpha: Float = 1f) = TextView(context).apply {

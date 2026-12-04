@@ -31,8 +31,13 @@ class ClipboardHistory(
     var ttlMs: Long = ClipboardTTL.DEFAULT.ms,
     val sensitiveTtlMs: Long = 120_000,
     val maxTotalChars: Int = MAX_TOTAL_CHARS,
+    val maxImages: Int = ClipImages.MAX_IMAGES,
 ) {
-    data class Item(val text: String, val at: Long, val pinned: Boolean, val sensitive: Boolean)
+    /** [text] của mục ảnh = [ClipImages.key] (tên file) — [image] khác null. */
+    data class Item(val text: String, val at: Long, val pinned: Boolean, val sensitive: Boolean) {
+        /** Tên file ảnh (thư mục [ClipImages.DIR]); null = mục chữ. */
+        val image: String? get() = ClipImages.nameOf(text)
+    }
 
     /** Mới nhất ở đầu. */
     private val list = ArrayList<Item>()
@@ -42,14 +47,25 @@ class ClipboardHistory(
     /** Thêm/đưa lên đầu. Trả false nếu bỏ qua (rỗng, quá dài). */
     fun add(text: String, now: Long, sensitive: Boolean = ClipSensitivity.looksSecret(text)): Boolean {
         if (text.isBlank() || text.length > MAX_TEXT) return false
+        val isImage = ClipImages.isImageKey(text)
+        if (isImage && ClipImages.nameOf(text) == null) return false
         val i = list.indexOfFirst { it.text == text }
         val pinned = i >= 0 && list[i].pinned
         if (i >= 0) list.removeAt(i)
-        list.add(0, Item(text, now, pinned, sensitive))
+        // Khoá ảnh không bao giờ "trông như bí mật" (là tên file, không phải nội dung).
+        list.add(0, Item(text, now, pinned, sensitive && !isImage))
         while (list.size > maxItems) {
             val k = list.indexOfLast { !it.pinned }
             if (k < 0) break
             list.removeAt(k)
+        }
+        // Trần số ảnh: bỏ ảnh không ghim cũ nhất, trừ mục vừa thêm. File do IME dọn ([imageNames]).
+        if (isImage) {
+            while (list.count { it.image != null } > maxImages) {
+                val k = list.indexOfLast { !it.pinned && it.image != null }
+                if (k <= 0) break
+                list.removeAt(k)
+            }
         }
         // Trần tổng ký tự: bỏ dần mục không ghim cũ nhất, trừ mục vừa thêm (vị trí 0).
         var total = totalChars()
@@ -74,6 +90,11 @@ class ClipboardHistory(
     }
 
     fun contains(text: String) = list.any { it.text == text }
+
+    /** Tên file ảnh đang được tham chiếu (cả mục ghim) — IME xoá file còn lại trong thư mục ảnh. */
+    fun imageNames(): Set<String> = list.mapNotNullTo(HashSet()) { it.image }
+
+    fun imageCount(): Int = list.count { it.image != null }
 
     /**
      * Ghim/bỏ ghim. [limit] = số mục ghim tối đa (null = không giới hạn — Plus
@@ -138,6 +159,7 @@ class ClipboardHistory(
                 val at = p[0].toLongOrNull() ?: continue
                 val text = unescape(p[3])
                 if (text.isEmpty()) continue
+                if (ClipImages.isImageKey(text) && ClipImages.nameOf(text) == null) continue
                 h.list += Item(text, at, p[1] == "1", p[2] == "1")
             }
             while (h.list.size > maxItems) h.list.removeAt(h.list.size - 1)

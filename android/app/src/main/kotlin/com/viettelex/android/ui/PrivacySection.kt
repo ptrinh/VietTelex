@@ -19,7 +19,11 @@ fun PrivacySection() {
             tr(SettingCaption.clipboardHistory), history) {
             history = it
             // Tắt ⇒ xoá luôn dữ liệu đã lưu (IME cùng process cũng bỏ bản trong RAM).
-            if (!it) java.io.File(ctx.filesDir, Keys.CLIPBOARD_FILE).delete()
+            // Ảnh trong lịch sử (#193) cũng xoá: thư mục ClipImages.DIR (vài file ≤ 2 MB).
+            if (!it) {
+                java.io.File(ctx.filesDir, Keys.CLIPBOARD_FILE).delete()
+                java.io.File(ctx.filesDir, com.viettelex.keyboard.ClipImages.DIR).deleteRecursively()
+            }
         }
         // "Giữ lịch sử clipboard" — IME đọc khi hiện / khi pref đổi (PrefSync), áp ở lần prune kế tiếp.
         if (history) ChoiceRow(Keys.CLIPBOARD_TTL, Prefs.D.clipboardTtl.id, tr("Giữ lịch sử clipboard"),
