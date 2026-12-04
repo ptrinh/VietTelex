@@ -126,9 +126,11 @@ class AndroidClipboard(context: Context) : ClipboardSource {
     private val facts = ClipFactsCache {
         try {
             cm.primaryClipDescription?.let { d ->
-                ClipFacts(text = d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || d.hasMimeType("text/*"),
+                val text = d.hasMimeType(ClipDescription.MIMETYPE_TEXT_PLAIN) || d.hasMimeType("text/*")
+                ClipFacts(text = text,
                     timestamp = d.timestamp,
-                    sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true)
+                    sensitive = d.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true,
+                    image = if (text) null else d.filterMimeTypes("image/*")?.firstOrNull())
             }
         } catch (_: Exception) { null }
     }
@@ -147,6 +149,26 @@ class AndroidClipboard(context: Context) : ClipboardSource {
         val now = if (ts > 1_000_000_000_000L) System.currentTimeMillis() else SystemClock.elapsedRealtime()
         return now - ts < 180_000
     }
+
+    override fun imageMime(): String? = facts.get(count)?.image
+
+    override fun hasImage(): Boolean = facts.get(count)?.let { it.image != null && isRecent(it.timestamp) } ?: false
+
+    /**
+     * URI + mime của ảnh trong clip hiện tại (đọc ClipData — hệ thống cấp quyền đọc URI tạm cho
+     * bàn phím ở lần đọc này). Chỉ gọi khi [imageMime] khác null: lúc ghi lịch sử / lúc chạm Dán ảnh.
+     */
+    fun primaryImage(): Pair<android.net.Uri, String>? = try {
+        val mime = imageMime()
+        val uri = cm.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.uri
+        if (mime != null && uri != null) uri to mime else null
+    } catch (_: Exception) { null }
+
+    /** Đặt clip ảnh của chính app (dán ảnh lịch sử vào ô không nhận commitContent). */
+    fun setImageClip(uri: android.net.Uri, mime: String): Boolean = try {
+        cm.setPrimaryClip(android.content.ClipData(ClipDescription("", arrayOf(mime)), android.content.ClipData.Item(uri)))
+        true
+    } catch (_: Exception) { false }
 
     /** Android 13+: app nguồn đánh dấu EXTRA_IS_SENSITIVE (mật khẩu, OTP từ trình quản lý mật khẩu). */
     override fun isSensitive(): Boolean = facts.get(count)?.sensitive == true

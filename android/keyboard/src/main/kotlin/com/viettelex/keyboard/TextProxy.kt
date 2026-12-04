@@ -90,6 +90,14 @@ interface ClipboardSource {
      * khởi động lại process) — [PasteOfferOnce]. Mặc định: [changeCount] (test).
      */
     fun clipId(): Long = changeCount.toLong()
+    /**
+     * Clip hiện tại là ẢNH (ClipDescription có mime ảnh "image/…", không có chữ): trả mime ảnh; null nếu
+     * không. Chỉ đọc ClipDescription, không hạn tuổi. Clip ảnh thì [readText] chỉ ra chuỗi URI ⇒
+     * không dán / không ghi lịch sử như chữ.
+     */
+    fun imageMime(): String? = null
+    /** [imageMime] khác null VÀ clip còn mới (cùng hạn 180 s với [hasText]) — mời "Dán ảnh". */
+    fun hasImage(): Boolean = false
 }
 
 internal object Cp {

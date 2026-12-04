@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Chỉ thư mục xuất tạm (Luyện vuốt → Xuất JSON); kho nét vuốt nằm ở noBackupFilesDir, không chia sẻ trực tiếp. -->
+<!-- Thư mục xuất tạm (Luyện vuốt → Xuất JSON); kho nét vuốt nằm ở noBackupFilesDir, không chia sẻ trực tiếp.
+     Ảnh clipboard (#193): ảnh trong lịch sử (filesDir/clip-images) + bản chép tạm khi lịch sử tắt
+     (cacheDir/clip-paste) — chỉ chia sẻ cho ô đang gõ qua commitContent (quyền đọc từng URI). Tên thư mục
+     = ClipImages.DIR / PASTE_DIR. -->
 <paths>
     <cache-path name="export" path="export/" />
+    <files-path name="clip" path="clip-images/" />
+    <cache-path name="clip_paste" path="clip-paste/" />
 </paths>

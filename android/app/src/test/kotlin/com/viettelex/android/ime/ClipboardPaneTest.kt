@@ -48,4 +48,26 @@ class ClipboardPaneTest {
         layout(p)
         assertEquals(1, p.builtRowCount)
     }
+
+    /** Mục ảnh (#193): ảnh thu nhỏ xin một lần qua loader (worker ở IME), cache tới khi đóng bảng. */
+    @Test fun imageRowLoadsThumbOnceAndDropsOnClose() {
+        val p = pane()
+        val asked = ArrayList<String>()
+        val pending = ArrayList<(android.graphics.Bitmap?) -> Unit>()
+        p.thumbLoader = { name, w, h, done -> assertTrue(w > 0 && h > 0); asked += name; pending += done }
+        val name = "0123456789abcdef0123456789abcdef.png"
+        val items = listOf(
+            ClipboardHistory.Item(com.viettelex.keyboard.ClipImages.key(name), 2, pinned = false, sensitive = false),
+            ClipboardHistory.Item("chữ", 1, pinned = false, sensitive = false))
+        p.show(items, enabled = true, incognito = false)
+        layout(p)
+        assertEquals(listOf(name), asked)
+        pending.single()(android.graphics.Bitmap.createBitmap(4, 4, android.graphics.Bitmap.Config.ARGB_8888))
+        assertEquals(1, p.thumbCount)
+        p.show(items, enabled = true, incognito = false)
+        layout(p)
+        assertEquals("đã cache ⇒ không xin lại", 1, asked.size)
+        p.dropThumbs()
+        assertEquals(0, p.thumbCount)
+    }
 }

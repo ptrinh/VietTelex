@@ -31,6 +31,7 @@ import com.viettelex.keyboard.Cancellable
 import com.viettelex.keyboard.EmojiData
 import com.viettelex.keyboard.ClipboardHistory
 import com.viettelex.keyboard.ClipboardTTL
+import com.viettelex.keyboard.ClipImages
 import com.viettelex.keyboard.EmojiRecents
 import com.viettelex.keyboard.FieldTraits
 import com.viettelex.keyboard.FutoSwipe
@@ -876,6 +877,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         clipboard.invalidateFacts()
         // Copy lúc process IME chưa sống (listener không thấy) → bù khi hiện, không làm mới mục cũ.
         if (session.recordClip(field.isSecure, onlyIfNew = true)) saveClipHistory()
+        recordClipImage(field.isSecure, onlyIfNew = true)
         closeClipboardPane()
         swipeSetting = settings.swipeTyping
         futoSetting = settings.swipeFuto
@@ -1913,6 +1915,11 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     override fun onSuggestion(item: String) {
         // Bàn số: "Dán" trên thanh = dán số đã lọc như phím 📋 cũ (1.456.464 VND → 1456464).
         if (item == com.viettelex.keyboard.SuggestionSet.PASTE_TOKEN && field.isNumberPad) { onPadPaste(); return }
+        // Ảnh (#193): thẻ "Dán ảnh", hoặc nút 📋 (bàn emoji) khi clip là ảnh — không dán chuỗi URI.
+        if (item == com.viettelex.keyboard.SuggestionSet.PASTE_IMAGE_TOKEN ||
+            (item == com.viettelex.keyboard.SuggestionSet.PASTE_TOKEN && session.clipIsImage())) {
+            pasteClipboardImage(); refreshBar(); return
+        }
         clearSwipeUndo()
         if (!proxy.begin()) return
         syncShift()
@@ -1942,7 +1949,11 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private fun syncClipHistory(enabled: Boolean, ttl: ClipboardTTL) {
         if (!enabled) {
             clipLoadGen++   // lượt đọc nền còn chờ: bỏ
-            if (session.clipHistory != null || clipFile.exists()) { session.clipHistory = null; clipFile.delete() }
+            if (session.clipHistory != null || clipFile.exists()) {
+                session.clipHistory = null; clipFile.delete()
+                val store = clipImageStore
+                worker().post { if (store.dir.exists()) store.deleteAll() }   // ảnh lịch sử (#193)
+            }
             strip?.setExtras(clipButton = false, open = false)
             keyboard?.clipAvailable = false
             closeClipboardPane()
@@ -1950,6 +1961,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         }
         session.clipHistory?.let { h ->
             if (h.ttlMs != ttl.ms) { h.ttlMs = ttl.ms; if (h.prune(System.currentTimeMillis())) saveClipHistory(h) }
+            // Có ảnh: mục hết hạn bỏ ngay lúc hiện ⇒ file ảnh được dọn (không chờ lần ghi kế).
+            else if (h.imageCount() > 0 && h.prune(System.currentTimeMillis())) saveClipHistory(h)
             return
         }
         // Đọc + giải file trên worker (onCreate không chờ IO). Cùng HandlerThread với
@@ -1989,16 +2002,143 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private fun saveClipHistory(h: ClipboardHistory? = session.clipHistory) {
         val data = h?.serialize() ?: return
         val f = clipFile
+        val images = h.imageNames()
+        val store = clipImageStore
         worker().post {
             try {
                 val tmp = File(f.parentFile, f.name + ".tmp")
                 tmp.writeText(data)
                 if (!tmp.renameTo(f)) { f.writeText(data); tmp.delete() }
             } catch (e: Exception) { Log.w(TAG, "clip save: $e") }
+            // Ảnh (#193): xoá file không còn mục nào trỏ tới (xoá / Xoá hết / hết hạn / vượt trần).
+            if (images.isNotEmpty() || store.dir.exists()) store.sweep(images)
         }
     }
 
+    // MARK: ảnh clipboard (#193)
+
+    /** Ảnh của lịch sử: filesDir/[ClipImages.DIR]. Chỉ là object — không I/O tới khi dùng. */
+    private val clipImageStore by lazy { ClipImageStore(this, File(filesDir, ClipImages.DIR)) }
+    /** Bản chép tạm để dán ảnh khi không được lưu (lịch sử tắt / ẩn danh / ô mật khẩu) — giữ một file. */
+    private val clipPasteStore by lazy { ClipImageStore(this, File(cacheDir, ClipImages.PASTE_DIR)) }
+    /** clipId của mục ảnh đã chép (hoặc đang chép) — mỗi mục clip chỉ chép một lần. */
+    private var imageClipSeen = Long.MIN_VALUE
+    /** (clipId, tên file) của ảnh clipboard đã có trong [clipImageStore] — chạm "Dán ảnh" dùng lại. */
+    private var lastImageClip: Pair<Long, String>? = null
+    /** Bàn phím vừa tự đặt clipboard (dán ảnh lịch sử qua lệnh Dán) ⇒ lần đổi kế không ghi / không mời. */
+    private var selfClipPending = false
+
+    /**
+     * Clip ảnh + được lưu ([KeyboardSession.imageToRecord]: lịch sử bật, không ẩn danh, không ô mật
+     * khẩu, không nhạy cảm) ⇒ chép byte trên worker (không bao giờ trên main), rồi thêm mục.
+     * Lịch sử tắt ⇒ trả ngay. [onlyIfNew] (lúc hiện): chỉ clip còn mới, không làm mới mục cũ.
+     */
+    private fun recordClipImage(fieldSecure: Boolean, onlyIfNew: Boolean) {
+        session.imageToRecord(fieldSecure) ?: return
+        val id = clipboard.clipId()
+        if (id == imageClipSeen) return
+        if (onlyIfNew && !clipboard.hasImage()) return
+        val img = clipboard.primaryImage() ?: return
+        imageClipSeen = id
+        val store = clipImageStore
+        worker().post {
+            val name = store.import(img.first, img.second) ?: return@post
+            handler.post {
+                lastImageClip = id to name
+                if (session.addImageClip(name, onlyIfNew)) {
+                    saveClipHistory()
+                    if (clipPane?.visibility == View.VISIBLE) refreshClipboardPane()
+                }
+            }
+        }
+    }
+
+    private fun contentMimes(ei: EditorInfo?): Array<String>? =
+        ei?.let { androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(it) }
+
+    private fun showClipStatus(msg: String) = showTranslateStatus(tr(msg), 2500)
+
+    /**
+     * Chạm "Dán ảnh" (clip hiện tại là ảnh): ô nhận ảnh ⇒ chép sang bộ nhớ app (worker) rồi
+     * commitContent bằng URI FileProvider của mình; không nhận ⇒ lệnh Dán của chính ô (app tự đọc
+     * clipboard); không cách nào ⇒ báo trên dải.
+     */
+    private fun pasteClipboardImage() {
+        session.markClipUsed()
+        val img = clipboard.primaryImage() ?: run { showClipStatus("Không đọc được ảnh"); return }
+        val (uri, mime) = img
+        val ei = currentInputEditorInfo
+        when (ClipImages.route(contentMimes(ei), mime, currentInputConnection != null)) {
+            ClipImages.Route.NONE -> showClipStatus("Ô này không nhận ảnh")
+            ClipImages.Route.PASTE_MENU -> pasteMenu()
+            ClipImages.Route.COMMIT -> {
+                val id = clipboard.clipId()
+                val known = lastImageClip?.takeIf { it.first == id }?.second
+                if (known != null && commitImage(clipImageStore, known)) return
+                // Lưu được ⇒ chép vào thư mục lịch sử (cùng tên hash, mục thêm qua recordClipImage);
+                // không ⇒ bản tạm trong cache (một file), không vào lịch sử.
+                val keep = session.imageToRecord(field.isSecure) != null
+                val store = if (keep) clipImageStore else clipPasteStore
+                worker().post {
+                    val name = store.import(uri, mime, transient = !keep)
+                    handler.post {
+                        if (currentInputEditorInfo !== ei) return@post          // ô đã đổi
+                        if (name == null || !commitImage(store, name)) pasteMenu()
+                    }
+                }
+            }
+        }
+    }
+
+    /** commitContent ảnh [name] của [store] (quyền đọc một URI cho app đích). */
+    private fun commitImage(store: ClipImageStore, name: String): Boolean {
+        val ic = currentInputConnection ?: return false
+        val ei = currentInputEditorInfo ?: return false
+        val uri = store.uriFor(name) ?: return false
+        val mime = ClipImages.mimeFor(name)
+        if (!ClipImages.accepts(contentMimes(ei), mime)) return false
+        val info = androidx.core.view.inputmethod.InputContentInfoCompat(uri,
+            android.content.ClipDescription(tr("Ảnh"), arrayOf(mime)), null)
+        val ok = try {
+            androidx.core.view.inputmethod.InputConnectionCompat.commitContent(ic, ei, info,
+                androidx.core.view.inputmethod.InputConnectionCompat.INPUT_CONTENT_GRANT_READ_URI_PERMISSION, null)
+        } catch (e: Exception) { Log.w(TAG, "commitContent: ${e.javaClass.simpleName}"); false }
+        if (TouchLog.enabled) TouchLog.write("clipImage commit=${if (ok) 1 else 0} mime=$mime")
+        return ok
+    }
+
+    /** Lệnh Dán của chính ô (clipboard đang giữ ảnh); ô không làm ⇒ báo. */
+    private fun pasteMenu() {
+        val ok = currentInputConnection?.performContextMenuAction(android.R.id.paste) == true
+        if (!ok) showClipStatus("Ô này không nhận ảnh")
+    }
+
+    /**
+     * Chạm ảnh trong bảng lịch sử: commitContent nếu ô nhận; không ⇒ đặt ảnh (URI của app) lên
+     * clipboard rồi lệnh Dán của ô; không cách nào ⇒ báo.
+     */
+    private fun insertHistoryImage(name: String) {
+        val mime = ClipImages.mimeFor(name)
+        when (ClipImages.route(contentMimes(currentInputEditorInfo), mime, currentInputConnection != null)) {
+            ClipImages.Route.NONE -> { showClipStatus("Ô này không nhận ảnh"); return }
+            ClipImages.Route.COMMIT -> if (commitImage(clipImageStore, name)) return
+            ClipImages.Route.PASTE_MENU -> Unit
+        }
+        val uri = clipImageStore.uriFor(name) ?: run { showClipStatus("Không đọc được ảnh"); return }
+        selfClipPending = true
+        if (!clipboard.setImageClip(uri, mime)) { selfClipPending = false; showClipStatus("Không đọc được ảnh"); return }
+        pasteMenu()
+    }
+
     private fun onClipChanged() {
+        // Clip do chính bàn phím vừa đặt (dán ảnh lịch sử): đã có trong lịch sử, không mời dán lại.
+        if (selfClipPending) {
+            selfClipPending = false
+            session.markClipUsed()
+            if (inputShown) { session.invalidatePasteCache(); refreshBar() }
+            return
+        }
+        recordClipImage(inputShown && field.isSecure, onlyIfNew = false)
         // Ô mật khẩu chỉ tính khi bàn phím đang hiện ở ô đó; ẩn ⇒ copy ở app khác.
         if (session.recordClip(inputShown && field.isSecure)) {
             saveClipHistory()
@@ -2012,7 +2152,14 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val th = theme ?: return
         val r = root ?: return
         if (keyboard?.plane == Plane.TEMPLATES) keyboard?.toggleTemplates()
-        val pane = clipPane ?: ClipboardPane(this, th).also { it.listener = this; clipPane = it; r.overlay = it }
+        val pane = clipPane ?: ClipboardPane(this, th).also {
+            it.listener = this; clipPane = it; r.overlay = it
+            // Ảnh thu nhỏ giải mã trên worker (#193); bảng giữ cache nhỏ tới khi đóng.
+            it.thumbLoader = { name, w, h, done ->
+                val store = clipImageStore
+                worker().post { val b = store.thumbnail(name, w, h); handler.post { done(b) } }
+            }
+        }
         pane.visibility = View.VISIBLE
         refreshClipboardPane()
         pane.scrollTop()
@@ -2021,6 +2168,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     private fun refreshClipboardPane() {
         val h = session.clipHistory
+        // Mục hết hạn bỏ ở đây thì ghi lại luôn ⇒ file ảnh của mục đó được dọn.
+        if (h != null && h.imageCount() > 0 && h.prune(System.currentTimeMillis())) saveClipHistory(h)
         clipPane?.show(h?.items(System.currentTimeMillis()) ?: emptyList(), h != null, session.incognito)
     }
 
@@ -2028,12 +2177,14 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val p = clipPane ?: return
         if (p.visibility != View.VISIBLE) return
         p.visibility = View.GONE
+        p.dropThumbs()
         strip?.setExtras(clipButton = session.clipHistory != null, open = false)
         keyboard?.clipAvailable = session.clipHistory != null
     }
 
     override fun onClipPick(text: String) {
         closeClipboardPane()
+        ClipImages.nameOf(text)?.let { insertHistoryImage(it); return }
         clearSwipeUndo()
         if (!proxy.begin()) return
         try { session.insertClip(text, proxy) } finally { proxy.end() }

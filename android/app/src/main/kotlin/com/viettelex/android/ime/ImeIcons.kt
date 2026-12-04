@@ -60,7 +60,9 @@ object ImeIcons {
     /** Ghim mục clipboard: viền (chưa ghim) / tô đầy (đã ghim) — như SF Symbol pin / pin.fill của iOS. */
     const val PIN = 36
     const val PIN_FILL = 37
-    private const val COUNT = 38
+    /** Ảnh (khung + núi + mặt trời) — thẻ "Dán ảnh" trên thanh gợi ý (#193). */
+    const val IMAGE = 38
+    private const val COUNT = 39
 
     /** Thứ tự icon category của plane emoji (clock → flag). */
     val CATEGORY = intArrayOf(CLOCK, FACE, HARE, FORK_KNIFE, SOCCER, CAR, BULB, HEART, FLAG)
@@ -266,6 +268,11 @@ object ImeIcons {
         }
         p(PIN, 1.5f) { pin(); moveTo(12f, 14.5f); lineTo(12f, 21f) }
         p(PIN_FILL, 0f) { pin(); addRect(11.3f, 14f, 12.7f, 21f, Path.Direction.CW) }
+        p(IMAGE, 1.5f) {
+            addRoundRect(RectF(3.5f, 4.5f, 20.5f, 19.5f), 2.5f, 2.5f, Path.Direction.CW)
+            addCircle(15.5f, 9.2f, 1.6f, Path.Direction.CW)
+            moveTo(3.8f, 17f); lineTo(9f, 11.5f); lineTo(13.5f, 16f); lineTo(16f, 13.5f); lineTo(20.2f, 17.5f)
+        }
         p(DOCK, 1.8f) {
             moveTo(12f, 3.5f); lineTo(12f, 15f)
             moveTo(7.5f, 10.5f); lineTo(12f, 15f); lineTo(16.5f, 10.5f)

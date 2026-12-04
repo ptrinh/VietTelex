@@ -184,6 +184,7 @@ data class SuggestionSet(
     val nextWords: List<String> = emptyList(),
     /** Thẻ Dán thay cả bar. */
     val paste: Boolean = false,
+    /** Thẻ Dán là ẢNH (clip "image/…") — chạm gửi [PASTE_IMAGE_TOKEN], IME chèn ảnh. */
     val pasteIsImage: Boolean = false,
     /** Chip số (NumberChips) — luôn ở slot GIỮA; chạm gửi [NUMBER_TOKEN]. */
     val number: String? = null,
@@ -212,7 +213,7 @@ data class SuggestionSet(
         nextWords.isEmpty() && number == null && math == null
     /** So để bỏ vẽ lại khi không đổi. */
     fun signature(): String = listOf(literal, word, word2, emojis.joinToString("\u0002"),
-        nextWords.joinToString("\u0002"), paste.toString(), number, math,
+        nextWords.joinToString("\u0002"), paste.toString() + (if (pasteIsImage) "i" else ""), number, math,
         clipChips.joinToString("\u0002") { it.label + "\u0003" + it.value }, action, actionLabel, idle.toString(),
         moreWords.joinToString("\u0002"), correction.toString()).joinToString("\u0001")
 
@@ -1416,8 +1417,8 @@ class KeyboardSession(
         val number = refreshNumberChip(proxy, idle = true)
         val math = refreshMathChip(proxy)
         val paste = pasteOffer(proxy)
-        // Chip tách STK/SĐT/OTP = Clipboard nâng cao (Plus; paywall tắt ⇒ mở cho mọi người).
-        val chips = if (paste && !incognito && PlusGate.isUnlocked(PlusFeature.ADVANCED_CLIPBOARD)) clipChips() else emptyList()
+        // Chip tách STK/SĐT/OTP = Clipboard nâng cao (Plus; paywall tắt ⇒ mở cho mọi người). Clip ảnh: không chip.
+        val chips = if (paste && !pasteImage && !incognito && PlusGate.isUnlocked(PlusFeature.ADVANCED_CLIPBOARD)) clipChips() else emptyList()
         // "Hoàn tác" thêm dấu (vừa bấm) thắng thẻ Dán; "Thêm dấu" nhường thẻ Dán (StripView/SuggestionSlots).
         typedUndo?.let { u ->
             return SuggestionPlan.Ready(SuggestionSet(nextWords = next, number = number, math = math,
@@ -1439,7 +1440,7 @@ class KeyboardSession(
             number = number, math = math, actionLabel = UNDO_TONES_LABEL, action = SuggestionSet.UNDO_TONES_TOKEN))
         val offer = literal == null && !bridge.englishMode && addTonesPlan(proxy) != null
         return SuggestionPlan.Ready(SuggestionSet(literal = literal, nextWords = next, paste = paste,
-            number = number, math = math, clipChips = chips,
+            pasteIsImage = paste && pasteImage, number = number, math = math, clipChips = chips,
             actionLabel = if (offer) ADD_TONES_LABEL else null, action = if (offer) SuggestionSet.ADD_TONES_TOKEN else null,
             idle = prev == null && literal == null && number == null && math == null && !offer))
     }
@@ -1450,8 +1451,8 @@ class KeyboardSession(
      */
     private fun toolsOnlySet(proxy: TextProxy): SuggestionSet {
         val paste = pasteOffer(proxy)
-        val chips = if (paste && !incognito && PlusGate.isUnlocked(PlusFeature.ADVANCED_CLIPBOARD)) clipChips() else emptyList()
-        return SuggestionSet(paste = paste, clipChips = chips, idle = true)
+        val chips = if (paste && !pasteImage && !incognito && PlusGate.isUnlocked(PlusFeature.ADVANCED_CLIPBOARD)) clipChips() else emptyList()
+        return SuggestionSet(paste = paste, pasteIsImage = paste && pasteImage, clipChips = chips, idle = true)
     }
 
     /**
@@ -1624,6 +1625,8 @@ class KeyboardSession(
     private var pasteUsedChange = -1
     private var pasteCheckedAt = Long.MIN_VALUE / 2
     private var pasteCached = false
+    /** [pasteCached] là lời mời dán ẢNH ([ClipboardSource.hasImage]). */
+    private var pasteImage = false
     /** Id ([ClipboardSource.clipId]) của mục mà [pasteCached] tính cho. */
     private var pasteId = Long.MIN_VALUE
 
@@ -1648,7 +1651,10 @@ class KeyboardSession(
         pasteCheckedAt = now
         val cc = cb.changeCount
         if (cc != pasteSeenChange) { pasteSeenChange = cc; pasteSeenAt = now }
-        val has = cb.hasText()
+        // Ảnh (#193): ô bàn số không mời dán ảnh.
+        val text = cb.hasText()
+        pasteImage = !text && !numericPad && cb.hasImage()
+        val has = text || pasteImage
         pasteCached = cc != pasteUsedChange && has && now - pasteSeenAt < 180_000
         if (pasteCached) { pasteId = cb.clipId(); pasteCached = pasteOnce.canOffer(pasteId) }
         // Chỉ khi trạng thái đổi (kiểm 2 s/lần mỗi lần refresh bar ⇒ dòng y hệt trừ tuổi là rác).
@@ -1724,12 +1730,51 @@ class KeyboardSession(
         val h = clipHistory ?: return false
         val cb = clipboard ?: return false
         if (incognito || fieldSecure || cb.isSensitive()) return false
+        // Clip ảnh: chữ chỉ là URI ⇒ không ghi như chữ (IME chép ảnh qua [imageToRecord]).
+        if (cb.imageMime() != null) return false
         val text = cb.readText() ?: return false
         if (onlyIfNew && h.contains(text)) return false
         val now = clock()
         // Thêm mục ⇒ prune luôn (hạn "Giữ lịch sử" vừa rút ngắn áp ngay, không đợi mở bảng).
         return h.add(text, now).also { if (it) h.prune(now) }
     }
+
+    /**
+     * Clip hiện tại là ảnh và được phép vào lịch sử (cùng luật [recordClip]: lịch sử bật, không ẩn
+     * danh, ô không phải mật khẩu, clip không nhạy cảm) ⇒ mime ảnh; IME chép byte trên worker rồi
+     * gọi [addImageClip]. Lịch sử tắt ⇒ null ngay (0 chi phí).
+     */
+    fun imageToRecord(fieldSecure: Boolean): String? {
+        if (clipHistory == null) return null
+        val cb = clipboard ?: return null
+        if (incognito || fieldSecure) return null
+        val mime = cb.imageMime() ?: return null
+        return if (cb.isSensitive()) null else mime
+    }
+
+    /** Ảnh đã chép xong (tên file [name]) ⇒ thêm vào lịch sử. Trả true nếu lịch sử đổi (IME ghi file). */
+    fun addImageClip(name: String, onlyIfNew: Boolean = false): Boolean {
+        val h = clipHistory ?: return false
+        if (incognito) return false
+        val key = ClipImages.key(name)
+        if (onlyIfNew && h.contains(key)) return false
+        val now = clock()
+        return h.add(key, now, sensitive = false).also { if (it) h.prune(now) }
+    }
+
+    /**
+     * Clip vừa đổi là do CHÍNH bàn phím đặt (dán ảnh lịch sử qua lệnh Dán): không mời dán lại.
+     * IME gọi trong listener của lần đổi đó.
+     */
+    fun markClipUsed() {
+        val cb = clipboard ?: return
+        pasteUsedChange = cb.changeCount
+        pasteOnce.used(cb.clipId())
+        pasteCached = false
+    }
+
+    /** Clip hiện tại là ảnh (không có chữ) — nút 📋 / Dán phải đi đường chèn ảnh, không dán chuỗi URI. */
+    fun clipIsImage(): Boolean = clipboard?.imageMime() != null
 
     /** Chạm một mục trong bảng lịch sử: chèn nguyên văn, không học, không space. */
     fun insertClip(text: String, proxy: TextProxy) {
@@ -1746,7 +1791,8 @@ class KeyboardSession(
     fun pasteFiltered(proxy: TextProxy, filter: (String) -> String): String {
         clearSwipe(); clearUndo()
         val cb = clipboard
-        val s = cb?.readText()?.let(filter).orEmpty()
+        // Clip ảnh: chuỗi URI lọc ra số rác ("…/media/1234" → 1234) ⇒ không chèn.
+        val s = (if (cb?.imageMime() != null) null else cb?.readText())?.let(filter).orEmpty()
         if (s.isNotEmpty()) proxy.insertText(s)
         pasteUsedChange = cb?.changeCount ?: -1
         pasteOnce.used(pasteId)
@@ -1802,7 +1848,7 @@ class KeyboardSession(
         }
         if (item == SuggestionSet.PASTE_TOKEN) {
             val cb = clipboard
-            val s = cb?.readText()
+            val s = if (cb?.imageMime() != null) null else cb?.readText()
             if (!s.isNullOrEmpty()) proxy.insertText(s)
             pasteUsedChange = cb?.changeCount ?: -1
             pasteOnce.used(pasteId)

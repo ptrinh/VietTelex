@@ -1,7 +1,10 @@
 package com.viettelex.android.ime
 
-/** Sự kiện của ClipDescription (KHÔNG nội dung): là chữ, timestamp hệ thống, cờ nhạy cảm. */
-data class ClipFacts(val text: Boolean, val timestamp: Long, val sensitive: Boolean)
+/**
+ * Sự kiện của ClipDescription (KHÔNG nội dung): là chữ, timestamp hệ thống, cờ nhạy cảm, mime ảnh
+ * (chỉ khi clip là ảnh mà không có chữ — #193).
+ */
+data class ClipFacts(val text: Boolean, val timestamp: Long, val sensitive: Boolean, val image: String? = null)
 
 /**
  * Nhớ [ClipFacts] của clip hiện tại theo changeCount (listener primary-clip-changed tăng số) ⇒ mỗi mục
