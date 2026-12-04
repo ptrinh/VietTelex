@@ -18,6 +18,18 @@ class SwipeDeleteTest {
     private fun steps(s: String, max: Int = 64): List<String> =
         WordBoundary.stops(s, max).map { s.substring(s.length - it) }
 
+    /** #190: ⌫ lúc chạm đã xoá "y" trước khi thành vuốt ⇒ Khôi phục phải trả cả "y". */
+    @Test fun leadIsWhatTheFirstTapDeleted() {
+        assertEquals("y", SwipeDelete.lead("gõ tại đây", "Thử gõ tại đâ"))
+        assertEquals("y", SwipeDelete.lead("đây", "đâ"))
+        assertEquals(" ", SwipeDelete.lead("xin chào ", "xin chào"))
+        assertEquals("\uD83D\uDE00", SwipeDelete.lead("ok \uD83D\uDE00", "ok "))            // emoji: không cắt đôi
+        assertEquals(null, SwipeDelete.lead(null, "abc"))                                   // không biết chữ trước
+        assertEquals(null, SwipeDelete.lead("tiếng", "tieng"))                              // engine đổi chữ ⇒ không đoán
+        assertEquals(null, SwipeDelete.lead("abc", "abc"))                                  // ⌫ không xoá gì
+        assertEquals(null, SwipeDelete.lead("y", ""))                                       // không còn gì để đối chiếu
+    }
+
     @Test fun wordStepsIncludeSeparatorBefore() {
         assertEquals(listOf("bạn", "chào bạn", "xin chào bạn"), steps("xin chào bạn"))
         assertEquals(listOf("chào, ", "xin chào, "), steps("xin chào, "))

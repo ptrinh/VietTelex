@@ -108,6 +108,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private val swipe by lazy { SwipeDeleteController(proxy) }
     /** Đoạn vừa vuốt ⌫ xoá — ô "Khôi phục" một lượt; phím khác bất kỳ gỡ. */
     private var swipeUndo: String? = null
+    /** Đuôi chữ trước con trỏ ngay trước ⌫ gần nhất / phần ⌫ đó đã xoá ([SwipeDelete.lead], #190). */
+    private var bsTail: String? = null
+    private var swipeLead: String? = null
     /** Công cụ văn bản vừa áp ⇒ ô "↩︎ Hoàn tác" / ⌫ ngay sau (một lượt). */
     private var toolUndo: TextTools.Undo? = null
     /** Dịch trên máy (Plus): controller rẻ; client ML Kit chỉ tạo khi chạm "Dịch", đóng 30 s sau lượt cuối (MlKitBackend). */
@@ -1372,6 +1375,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         pendingTouch = null
         if (key == Key.Backspace && toolUndo != null) { undoTextTool(); return }   // ⌫ ngay sau = hoàn tác
         clearSwipeUndo()
+        // ⌫ có thể là cú chạm mở đầu vuốt xoá: nhớ đuôi chữ (từ bộ nhớ, không IPC) để Khôi phục trả đủ.
+        bsTail = if (key == Key.Backspace) proxy.cachedTail(SwipeDelete.LEAD_TAIL) else null
         if (!proxy.begin()) return
         val fxBefore = composeBefore(key)
         val out = try { session.handle(key, proxy, touch) } finally { proxy.end() }
@@ -1590,7 +1595,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     override fun onSwipeDeleteStart(): Boolean {
         clearSwipeUndo()
+        val tail = bsTail; bsTail = null
         if (!swipe.start()) return false
+        swipeLead = swipe.context?.let { SwipeDelete.lead(tail, it) }
         // Từ đang soạn là "từ thứ nhất" trên màn hình (ranh giới tính từ chữ thật): quên nó trong engine.
         handler.removeCallbacks(suggestRun)
         session.externalSelectionChange()
@@ -1607,7 +1614,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         strip?.showSwipePreview(null)
         val deleted = if (proxy.begin()) try { swipe.finish(commit) } finally { proxy.end() } else { swipe.finish(false); null }
         resetIfEditFailed()
-        swipeUndo = deleted
+        swipeUndo = deleted?.let { it + (swipeLead ?: "") }
+        swipeLead = null
         strip?.showRestore(deleted != null)
         applyAutoShift()
         refreshBar()

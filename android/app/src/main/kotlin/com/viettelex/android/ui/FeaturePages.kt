@@ -336,6 +336,7 @@ fun TinhNangTab(openRequest: FeaturePage? = null, onOpened: () -> Unit = {}, onO
     // #190: nhớ trang con cho lần mở lại.
     androidx.compose.runtime.SideEffect {
         NavMemory.current = NavMemory.current.copy(feature = open, feedback = feedbackOpen)
+        PageScroll.feature.value = PageScroll.featureKey(open, feedbackOpen)   // mỗi trang con một vị trí cuộn
     }
     // Màn Plus chạm một quyền lợi ⇒ mở thẳng trang chứa cài đặt của nó.
     androidx.compose.runtime.LaunchedEffect(openRequest) { if (openRequest != null) { open = openRequest.name; onOpened() } }

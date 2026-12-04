@@ -201,6 +201,9 @@ class IcProxy(
         shadow.invalidate()
     }
 
+    /** Đuôi [n] ký tự của chữ trước con trỏ TỪ BỘ NHỚ (không IPC); null = không biết chắc. */
+    fun cachedTail(n: Int): String? = if (tracker.reliable) shadow.tail(n) else null
+
     override fun contextBeforeInput(): String? {
         if (tracker.reliable) shadow.text()?.let { return it }
         return readBefore()
@@ -537,6 +540,8 @@ class TextShadow(private val cap: Int) {
     fun invalidate() { version++; valid = false; sb.setLength(0) }
 
     fun text(): String? = if (valid) sb.toString() else null
+    /** Đuôi tối đa [n] ký tự (không dựng cả chuỗi). */
+    fun tail(n: Int): String? = if (valid) sb.substring(maxOf(0, sb.length - n)) else null
 
     fun inserted(s: String) {
         version++

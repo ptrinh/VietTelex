@@ -118,13 +118,17 @@ fun RootScreen(
 
     // Mỗi tab một vị trí cuộn riêng; bar thu gọn khi cuộn xuống > 40dp.
     // Trang con tab Kiểu Gõ mở từ đầu trang (không kế thừa vị trí cuộn của trang chính).
-    val scroll = remember(tab, showPlus, KieuGoNav.page.value) { ScrollState(0) }
+    // #190: quay lại trang nào thì về đúng chỗ đã cuộn ở trang đó ([PageScroll]); trang mới mở từ đầu.
+    val scrollKey = PageScroll.key(tab.name, showPlus, KieuGoNav.page.value?.name,
+        if (tab == AppTab.TinhNang) PageScroll.feature.value else null)
+    val scroll = remember(scrollKey) { ScrollState(PageScroll.get(scrollKey)) }
     var barCollapsed by remember { mutableStateOf(false) }
     LaunchedEffect(scroll) {
         var last = scroll.value
         val thresh = with(density) { 3.dp.toPx() }
         val top = with(density) { 40.dp.toPx() }
         snapshotFlow { scroll.value }.collect { v ->
+            PageScroll.set(scrollKey, v)
             if (kotlin.math.abs(v - last) > thresh) {
                 barCollapsed = v > last && v > top
                 last = v

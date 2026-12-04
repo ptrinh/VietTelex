@@ -102,6 +102,26 @@ object SwipeDelete {
         return 1 + ((dragLeftPx - activatePx) / stepPx).toInt()
     }
 
+    /** Số ký tự cuối của chữ trước con trỏ cần giữ lại lúc chạm ⌫ để tính [lead]. */
+    const val LEAD_TAIL = 16
+
+    /**
+     * Phần mà cú CHẠM ⌫ mở đầu cử chỉ đã xoá trước khi thành vuốt (#190: "tại đây" vuốt xoá rồi Khôi
+     * phục chỉ ra "tại đâ" — chữ "y" bị ⌫ lúc chạm xoá mất). [tailBefore] = đuôi chữ trước con trỏ NGAY
+     * TRƯỚC cú chạm, [after] = chữ trước con trỏ lúc bắt đầu vuốt. Chỉ nhận khi ⌫ đó xoá thuần ở cuối
+     * (phần còn lại của đuôi vẫn là đuôi của [after]); engine đổi chữ kiểu khác ⇒ null (không đoán).
+     */
+    fun lead(tailBefore: String?, after: String): String? {
+        val t = tailBefore ?: return null
+        for (k in 1 until t.length) {
+            val keep = t.length - k
+            if (Character.isLowSurrogate(t[keep])) continue          // không cắt đôi cặp surrogate
+            if (after.endsWith(t.substring(0, keep))) return t.substring(keep)
+            if (k >= 4) break                                         // một ⌫ không xoá nhiều hơn thế
+        }
+        return null
+    }
+
     /** Ngưỡng kích hoạt theo bề rộng phím: nửa phím, không dưới [minPx]. */
     fun activatePx(stepPx: Float, minPx: Float): Float = maxOf(minPx, stepPx * 0.5f)
 }
@@ -120,6 +140,8 @@ class SwipeDeleteController(private val proxy: IcProxy) {
     /** Số từ đang chọn (đã chặn theo số từ có thật). */
     var words = 0; private set
     val active: Boolean get() = before != null
+    /** Chữ trước con trỏ lúc bắt đầu vuốt (null = không trong lượt vuốt). */
+    val context: String? get() = before
     /** Đang bôi đen trong ô (không cần xem trước ở thanh gợi ý). */
     val selecting: Boolean get() = anchor >= 0
 

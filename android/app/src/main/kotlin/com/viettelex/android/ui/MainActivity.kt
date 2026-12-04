@@ -60,6 +60,7 @@ class MainActivity : ComponentActivity() {
         // #190: mở lại sau khi tự finish ⇒ về tab + trang con lúc rời (trong NavMemory.TTL_MS).
         if (savedInstanceState == null) {
             NavMemory.pending = NavMemory.load(this, AppTab.entries.map { it.name }.toSet())
+            if (NavMemory.pending == null) PageScroll.clear()   // mở mới hẳn ⇒ không giữ vị trí cuộn cũ
             NavMemory.pending?.kieuGo?.let { n -> KieuGoNav.page.value = KieuGoPage.entries.firstOrNull { it.name == n } }
         }
         handleDeepLink(intent)
