@@ -201,6 +201,7 @@ enum BackupSettings {
         Spec(key: "systemBackdropFootball", kind: .bool(false)),
         Spec(key: "systemBackdropAquarium", kind: .bool(false)),
         Spec(key: "systemBackdropCafe", kind: .bool(false)),
+        Spec(key: "systemBackdropIphone", kind: .bool(false)),
         // Ngôn ngữ giao diện app (L10n) — mặc định "vi", không theo máy.
         Spec(key: "uiLanguage", kind: .string("vi", ["vi", "en"])),
         // Dịch trên máy (Plus): ngôn ngữ đích — chỉ iOS dùng.

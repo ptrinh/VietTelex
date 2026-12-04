@@ -870,6 +870,7 @@ enum L10n {
         "Bóng đá": "Football",
         "Bể cá": "Aquarium",
         "Cà phê sữa đá": "Iced Coffee",
+        "Kiểu iPhone": "iPhone style",
         "Tương phản cao": "High Contrast",
         "Hồng đào": "Peach",
         "Bạc hà": "Mint",

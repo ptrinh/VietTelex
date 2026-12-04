@@ -733,6 +733,7 @@ object L10nTable {
         put("Bóng đá", "Football")
         put("Bể cá", "Aquarium")
         put("Cà phê sữa đá", "Iced Coffee")
+        put("Kiểu iPhone", "iPhone style")
         put("Thêm ảnh nền để đèn rọi lên ảnh của bạn.", "Add a background photo and the lights reveal it.")
         put("Dùng màu hình nền (Material You)", "Use wallpaper colours (Material You)")
         put("Tắt để bàn phím dùng màu xám trung tính, không đổi theo hình nền.", "Turn off to keep the keyboard neutral grey instead of matching your wallpaper.")

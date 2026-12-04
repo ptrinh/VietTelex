@@ -333,7 +333,11 @@ enum class KeyboardTheme(val id: String, val viTitle: String, val isPlus: Boolea
     AQUARIUM("aquarium", "Bể cá", true), // l10n-key
     // Cà phê sữa đá (11/2026, Plus, THÊM CUỐI) — id trùng iOS: gradient cà phê → sữa (cảnh "cafe"), phím như viên đá trong,
     // hiệu ứng "Đá lanh canh" ([CafeFx]), âm "clink".
-    CAFE("cafe", "Cà phê sữa đá", true); // l10n-key
+    CAFE("cafe", "Cà phê sữa đá", true), // l10n-key
+    // Kiểu iPhone (issue #193, 12/2026): miễn phí như Xám trung tính — cho người chuyển từ iPhone sang: nền xám nhạt, phím
+    // chữ trắng, phím chức năng xám, bo góc nhỏ, phông hệ thống; bản tối xám than. Chỉ màu + bo góc (không hình, không
+    // logo), 0 chi phí mỗi phím như theme màu phẳng. Theo sáng/tối hệ thống. Id trùng iOS; THÊM CUỐI.
+    IPHONE("iphone", "Kiểu iPhone", false); // l10n-key
 
     /** Bo góc mặc định (% như [KeyStyle.corner]) khi người dùng chưa chỉnh — null = bo stock. iOS cùng giá trị. */
     val defaultCorner: Int? get() = spec?.corner
@@ -916,7 +920,7 @@ object ThemePicker {
     fun ordered(all: List<KeyboardTheme> = KeyboardTheme.entries): List<KeyboardTheme> =
         groups(all).let { it.free + it.interactive + it.rest }
 
-    /** "Miễn phí" (Hệ thống, OLED, Tương phản cao, Xám trung tính) → "Tương tác" → "Plus" (còn lại). */
+    /** "Miễn phí" (Hệ thống, OLED, Tương phản cao, Xám trung tính, Kiểu iPhone) → "Tương tác" → "Plus" (còn lại). */
     val sections: List<Section> get() = groups().let { g ->
         listOf(Section("Miễn phí", g.free), Section("Tương tác", g.interactive), Section("Plus", g.rest))
             .filter { it.themes.isNotEmpty() }
