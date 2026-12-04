@@ -49,7 +49,7 @@ class ThemeSetTests {
         assertEquals(lines.first { it[0] == "interactive" }[1].split(','), KeyboardTheme.entries.filter { it.isInteractive }.map { it.id })
         assertEquals("thứ tự lưới phải trùng iOS", lines.first { it[0] == "picker" }[1].split(','), ThemePicker.ordered().map { it.id })
         val rows = lines.filter { it[0] !in setOf("order", "plus", "interactive", "picker") }
-        assertEquals(84, rows.size)   // 42 theme JSON × sáng / tối
+        assertEquals(86, rows.size)   // 43 theme JSON × sáng / tối
         for (r in rows) {
             val t = KeyboardTheme.entries.first { it.id == r[0] }
             val p = t.palette(r[1] == "1")!!
@@ -502,7 +502,7 @@ class ThemeSetTests {
     @Test fun pickerSectionsFreeThenInteractiveThenPlus() {
         val secs = ThemePicker.sections
         assertEquals(listOf("Miễn phí", "Tương tác", "Plus"), secs.map { it.title })
-        assertEquals(listOf(KeyboardTheme.SYSTEM, KeyboardTheme.OLED, KeyboardTheme.CONTRAST, KeyboardTheme.NEUTRAL), secs[0].themes)
+        assertEquals(listOf(KeyboardTheme.SYSTEM, KeyboardTheme.OLED, KeyboardTheme.CONTRAST, KeyboardTheme.NEUTRAL, KeyboardTheme.IPHONE), secs[0].themes)
         assertEquals(listOf("nightclub", "ai", "trippy", "sea", "mole", "piano", "space", "rgb", "tet", "tetMai", "guitar", "drift", "mo", "stainedGlass", "football", "aquarium", "cafe", "zodiac", "pride", "gym"), secs[1].themes.map { it.id })
         assertEquals(ThemePicker.ordered(), secs.flatMap { it.themes })
         assertEquals(KeyboardTheme.entries.toSet(), secs.flatMap { it.themes }.toSet())

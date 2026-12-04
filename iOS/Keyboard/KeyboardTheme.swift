@@ -327,6 +327,9 @@ enum KeyboardTheme: String, CaseIterable {
     // Cà phê sữa đá (11/2026, Plus, THÊM CUỐI): gradient cà phê → sữa (cảnh "cafe"), phím như viên đá trong, hiệu ứng
     // "Đá lanh canh" (CafeFx.swift — đá lắc, giọt đọng, phin nhỏ giọt, sữa xoáy), âm "clink".
     case cafe
+    // Kiểu iPhone (issue #193, 12/2026): miễn phí như Xám trung tính — cho người chuyển từ iPhone sang Android (bảng theme
+    // là JSON chung nên iOS có theo). Chỉ màu + bo góc, phông hệ thống, theo sáng/tối hệ thống. Id trùng Android; THÊM CUỐI.
+    case iphone
     // "Trắng hồng" (pureWhite, 1.5.12) đã bỏ 10/2026: chỉ là Hệ thống + màu nhấn hồng ⇒ chuyển sang
     // Hệ thống + Màu nhấn D6336C (KeyStyleStore.migrate). Id lạ / đã bỏ luôn về Hệ thống.
 
@@ -376,6 +379,7 @@ enum KeyboardTheme: String, CaseIterable {
         case .football: return L("Bóng đá")
         case .aquarium: return L("Bể cá")
         case .cafe: return L("Cà phê sữa đá")
+        case .iphone: return L("Kiểu iPhone")
         }
     }
 
@@ -400,7 +404,7 @@ enum KeyboardTheme: String, CaseIterable {
     /// Theme cao cấp thuộc gói Plus. Tương phản cao là trợ năng → luôn miễn phí.
     var isPlus: Bool {
         switch self {
-        case .system, .oled, .contrast, .neutral: return false
+        case .system, .oled, .contrast, .neutral, .iphone: return false
         case .peach, .mint, .sky, .lavender, .glass,
              .blackHeart, .greenFloral, .sage, .neon, .pink,
              .tet, .tetMai, .xmas, .xmasSnow, .piano,
@@ -999,7 +1003,7 @@ enum ThemePicker {
         return g.free + g.interactive + g.rest
     }
 
-    /// "Miễn phí" (Hệ thống, OLED, Tương phản cao, Xám trung tính) → "Tương tác" → "Plus" (còn lại).
+    /// "Miễn phí" (Hệ thống, OLED, Tương phản cao, Xám trung tính, Kiểu iPhone) → "Tương tác" → "Plus" (còn lại).
     static var sections: [Section] {
         let g = groups(KeyboardTheme.allCases)
         return [Section(title: LK("Miễn phí"), themes: g.free),

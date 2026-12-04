@@ -912,7 +912,7 @@ final class ThemeSetTests: XCTestCase {
         XCTAssertEqual(KeyboardTheme.allCases.filter(\.isPlus).map(\.rawValue), f.plus)
         XCTAssertEqual(KeyboardTheme.allCases.filter(\.isInteractive).map(\.rawValue), f.interactive)
         XCTAssertEqual(ThemePicker.ordered().map(\.rawValue), f.picker, "thứ tự lưới phải trùng Android")
-        XCTAssertEqual(f.rows.count, 84)   // 42 theme JSON × sáng / tối
+        XCTAssertEqual(f.rows.count, 86)   // 43 theme JSON × sáng / tối
         for r in f.rows {
             let t = try XCTUnwrap(KeyboardTheme(rawValue: r.theme), r.theme)
             let p = t.palette(systemDark: r.dark)
@@ -1636,7 +1636,7 @@ final class ThemeSetTests: XCTestCase {
     func testPickerSectionsFreeThenInteractiveThenPlus() {
         let secs = ThemePicker.sections
         XCTAssertEqual(secs.map(\.title), ["Miễn phí", "Tương tác", "Plus"])
-        XCTAssertEqual(secs[0].themes, [.system, .oled, .contrast, .neutral])
+        XCTAssertEqual(secs[0].themes, [.system, .oled, .contrast, .neutral, .iphone])
         XCTAssertEqual(secs[1].themes, [.nightclub, .ai, .trippy, .sea, .mole, .piano, .space, .rgb, .tet, .tetMai, .guitar, .drift, .mo, .stainedGlass, .football, .aquarium, .cafe, .zodiac, .pride, .gym])
         XCTAssertEqual(secs.flatMap(\.themes), ThemePicker.ordered())
         XCTAssertEqual(Set(secs.flatMap(\.themes)), Set(KeyboardTheme.allCases))
@@ -1748,6 +1748,34 @@ final class ThemeSetTests: XCTestCase {
         XCTAssertEqual(t.systemBackdropKey, "systemBackdropNeutral")
         XCTAssertNotNil(BackupSettings.byKey["systemBackdropNeutral"])
         // Không bị khoá Plus kể cả khi chưa mua.
+        let saved = PlusGate.paywallEnabled
+        defer { PlusGate.paywallEnabled = saved }
+        PlusGate.paywallEnabled = true
+        XCTAssertTrue(ThemeGate.allows(t))
+        XCTAssertEqual(ThemeSettings(theme: t).effectiveTheme, t)
+    }
+
+    /// Issue #193 (12/2026): "Kiểu iPhone" miễn phí, thêm cuối, chỉ màu + bo góc, theo sáng/tối hệ thống — ≡ Android
+    /// IphoneThemeTests (palette chung qua theme-palettes.tsv).
+    func testIphoneThemeFreeFollowsSystem() throws {
+        let t = KeyboardTheme.iphone
+        XCTAssertEqual(t.rawValue, "iphone")
+        XCTAssertEqual(KeyboardTheme.allCases[KeyboardTheme.allCases.firstIndex(of: t)! - 1], .cafe,
+                       "thêm cuối (sau Cà phê sữa đá) — rawValue lưu không đổi thứ tự")
+        XCTAssertFalse(t.isPlus)
+        XCTAssertFalse(t.isInteractive)
+        XCTAssertEqual(L10n.en["Kiểu iPhone"], "iPhone style")
+        XCTAssertEqual(t.spec?.nameEn, "iPhone style")
+        XCTAssertEqual(t.defaultCorner, 30)
+        let l = t.palette(systemDark: false), d = t.palette(systemDark: true)
+        XCTAssertEqual([l.background, l.keyFill, l.specialFill, l.ink, l.accent, l.accentInk].map(Self.hex),
+                       ["FFD1D4DB", "FFFFFFFF", "FFABB1BA", "FF000000", "FF007AFF", "FFFFFFFF"])
+        XCTAssertEqual([d.background, d.keyFill, d.specialFill, d.ink, d.accent, d.accentInk].map(Self.hex),
+                       ["FF2B2B2D", "FF6B6B6E", "FF464648", "FFFFFFFF", "FF007AFF", "FFFFFFFF"])
+        XCTAssertFalse(l.isDark); XCTAssertTrue(d.isDark)
+        XCTAssertNil(l.keyBorder); XCTAssertNil(l.decoration); XCTAssertNil(d.keyBorder); XCTAssertNil(d.decoration)
+        XCTAssertEqual(t.systemBackdropKey, "systemBackdropIphone")
+        XCTAssertNotNil(BackupSettings.byKey["systemBackdropIphone"])
         let saved = PlusGate.paywallEnabled
         defer { PlusGate.paywallEnabled = saved }
         PlusGate.paywallEnabled = true

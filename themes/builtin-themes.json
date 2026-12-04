@@ -305,6 +305,11 @@
       "dark": {"bg": "#2A1A12", "key": "#33FFFFFF", "special": "#26FFFFFF", "ink": "#F6E7CF", "accent": "#6F4E37",
                "fn": "#26FFFFFF", "fnInk": "#F6E7CF", "border": "#4DFFFFFF", "balloon": "#4A3424",
                "deco": {"motif": "cafe", "color": "#26FFFFFF"}}
+    },
+    {
+      "v": 1, "id": "iphone", "name": {"vi": "Kiểu iPhone", "en": "iPhone style"}, "corner": 30,
+      "light": {"bg": "#D1D4DB", "key": "#FFFFFF", "special": "#ABB1BA", "ink": "#000000", "accent": "#007AFF"},
+      "dark": {"bg": "#2B2B2D", "key": "#6B6B6E", "special": "#464648", "ink": "#FFFFFF", "accent": "#007AFF"}
     }
   ]
 }

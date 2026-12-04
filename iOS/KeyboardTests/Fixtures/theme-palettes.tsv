@@ -6,10 +6,10 @@
 # nền tảng (backdrop) nên không có ở đây.
 # interactive = theme có nhãn "interactive" (thứ tự khai báo); picker = thứ tự lưới "Chọn giao diện" (ThemePicker.ordered:
 # miễn phí → tương tác theo ThemePicker.interactiveOrder → còn lại).
-order	system,oled,contrast,peach,mint,sky,lavender,glass,blackHeart,greenFloral,sage,neon,pink,tet,tetMai,xmas,xmasSnow,piano,sen,typewriter,rgb,space,trungthu,valentine,halloween,guitar,mole,neutral,pixel,sea,timeOfDay,ai,nightclub,trippy,drift,mo,stainedGlass,rainyNight,gym,zodiac,pride,football,aquarium,cafe
+order	system,oled,contrast,peach,mint,sky,lavender,glass,blackHeart,greenFloral,sage,neon,pink,tet,tetMai,xmas,xmasSnow,piano,sen,typewriter,rgb,space,trungthu,valentine,halloween,guitar,mole,neutral,pixel,sea,timeOfDay,ai,nightclub,trippy,drift,mo,stainedGlass,rainyNight,gym,zodiac,pride,football,aquarium,cafe,iphone
 plus	peach,mint,sky,lavender,glass,blackHeart,greenFloral,sage,neon,pink,tet,tetMai,xmas,xmasSnow,piano,sen,typewriter,rgb,space,trungthu,valentine,halloween,guitar,mole,pixel,sea,timeOfDay,ai,nightclub,trippy,drift,mo,stainedGlass,rainyNight,gym,zodiac,pride,football,aquarium,cafe
 interactive	tet,tetMai,piano,rgb,space,guitar,mole,sea,ai,nightclub,trippy,drift,mo,stainedGlass,gym,zodiac,pride,football,aquarium,cafe
-picker	system,oled,contrast,neutral,nightclub,ai,trippy,sea,mole,piano,space,rgb,tet,tetMai,guitar,drift,mo,stainedGlass,football,aquarium,cafe,zodiac,pride,gym,peach,mint,sky,lavender,glass,blackHeart,greenFloral,sage,neon,pink,xmas,xmasSnow,sen,typewriter,trungthu,valentine,halloween,pixel,timeOfDay,rainyNight
+picker	system,oled,contrast,neutral,iphone,nightclub,ai,trippy,sea,mole,piano,space,rgb,tet,tetMai,guitar,drift,mo,stainedGlass,football,aquarium,cafe,zodiac,pride,gym,peach,mint,sky,lavender,glass,blackHeart,greenFloral,sage,neon,pink,xmas,xmasSnow,sen,typewriter,trungthu,valentine,halloween,pixel,timeOfDay,rainyNight
 #theme	dark	bg	key	special	ink	accent	accentInk	border	fn	fnInk	deco
 oled	0	FF000000	FF1C1C1E	FF3A3A3C	FFFFFFFF	FF0A84FF	FFFFFFFF	-	-	-	-
 oled	1	FF000000	FF1C1C1E	FF3A3A3C	FFFFFFFF	FF0A84FF	FFFFFFFF	-	-	-	-
@@ -95,3 +95,5 @@ aquarium	0	FF0B3D66	2BFFFFFF	59041E36	FFFFFFFF	FFFF9F1C	FF1A1000	4DFFFFFF	59041E
 aquarium	1	FF0B3D66	2BFFFFFF	59041E36	FFFFFFFF	FFFF9F1C	FF1A1000	4DFFFFFF	59041E36	FFBDF2FF	aquarium:12FFFFFF
 cafe	0	FFEAD7B8	D9FFFFFF	B3F3E6D6	FF3B2416	FF6F4E37	FFFFFFFF	99FFFFFF	B3F3E6D6	FF3B2416	cafe:40FFFFFF
 cafe	1	FF2A1A12	33FFFFFF	26FFFFFF	FFF6E7CF	FF6F4E37	FFFFFFFF	4DFFFFFF	26FFFFFF	FFF6E7CF	cafe:26FFFFFF
+iphone	0	FFD1D4DB	FFFFFFFF	FFABB1BA	FF000000	FF007AFF	FFFFFFFF	-	-	-	-
+iphone	1	FF2B2B2D	FF6B6B6E	FF464648	FFFFFFFF	FF007AFF	FFFFFFFF	-	-	-	-
