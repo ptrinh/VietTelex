@@ -130,9 +130,12 @@ final class LargeKeysTests: XCTestCase {
                 assertRowSound(on.spans, ph, gap: ph.gap, msg)
                 assertRowSound(off.spans, ph, gap: ph.gap, msg)
                 let emojiW = on.spans[on.emoji!].width
-                let capped = ph.globe && side == .both
-                for i in on.puncts {
-                    if capped {
+                // "@" (SpaceSideKey.at): phím "@" giữ cỡ hẹp như "@" ô email; "." nở như "Cả hai".
+                let capped = ph.globe && (side == .both || side == .at)
+                for (n, i) in on.puncts.enumerated() {
+                    if side == .at, n == 0 {
+                        XCTAssertEqual(on.spans[i].width, off.spans[i].width, accuracy: 0.001, msg)
+                    } else if capped {
                         XCTAssertGreaterThan(on.spans[i].width, off.spans[i].width, msg)
                         XCTAssertLessThan(on.spans[i].width, emojiW, msg)
                     } else {

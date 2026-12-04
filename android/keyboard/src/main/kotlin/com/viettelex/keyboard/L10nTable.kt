@@ -962,7 +962,7 @@ object L10nTable {
         put("Mạng neural chạy trên máy, chấm cùng bộ giải mã. Tốn thêm ~3 MB bộ nhớ.", "An on-device neural network scores swipes with the decoder. Uses ~3 MB more memory.")
         put("Gõ chữ tắt rồi dấu cách để bung: ko → không. ⌫ ngay sau để trả lại.", "Type a shortcut, then space to expand: ko → không. ⌫ right after undoes it.")
         put("Nút ☰ chèn câu soạn sẵn (tab Mẫu Câu). Tắt: ẩn tab Mẫu Câu.", "☰ inserts saved snippets (Snippets tab). Off: hides the Snippets tab.")
-        put("Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải.", "A narrow key next to space. Both: comma on the left, period on the right. @: the @ key on the left, period on the right.")
+        put("Phím hẹp cạnh phím cách. Cả hai: phẩy bên trái, chấm bên phải. @: phím @ thay cho phẩy.", "A narrow key next to space. Both: comma left, period right. @: the @ key replaces the comma.")
         put("Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.", "Wider comma and period by the space bar, so you hit space by mistake less.")
         put("Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn.", "Top bar: the emoji button moves to the suggestion bar; wider space bar.")
         put("Lớn: chữ trên phím to hơn ~20%. Plus: chỉnh chi tiết ở Giao diện.", "Large: key labels ~20% bigger. Plus: fine-tune it in Appearance.")

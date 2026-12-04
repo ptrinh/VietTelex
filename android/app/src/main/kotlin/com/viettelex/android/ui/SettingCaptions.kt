@@ -57,7 +57,7 @@ internal object SettingCaption {
     // Phím & cử chỉ
     const val numberRow = "Thêm hàng 1 … 0 trên hàng chữ (bàn phím cao thêm gần một hàng)." // l10n-key
     const val numberRowFullHeight = "Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng)." // l10n-key
-    const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải." // l10n-key
+    const val spaceSideKey = "Phím hẹp cạnh phím cách. Cả hai: phẩy bên trái, chấm bên phải. @: phím @ thay cho phẩy." // l10n-key
     const val iphoneBottomRow = "Bàn 123 bỏ dấu phẩy, dấu chấm cạnh phím cách; phím Enter rộng hơn." // l10n-key
     const val hapticSystem = "Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key

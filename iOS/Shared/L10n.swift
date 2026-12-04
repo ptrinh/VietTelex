@@ -1040,7 +1040,7 @@ enum L10n {
         "Bung cả mục Thay thế văn bản của iOS; trùng chữ tắt thì bảng VietTelex thắng.": "Also expands iOS Text Replacements; on a clash VietTelex’s own table wins.",
         "Nút ☰ chèn câu soạn sẵn (tab Mẫu Câu). Tắt: ẩn tab Mẫu Câu.": "☰ inserts saved snippets (Snippets tab). Off: hides the Snippets tab.",
         "Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng).": "Digit keys as big as letter keys (keyboard gets exactly one row taller).",
-        "Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải.": "A narrow key next to space. Both: comma on the left, period on the right. @: the @ key on the left, period on the right.",
+        "Phím hẹp cạnh phím cách. Cả hai: phẩy bên trái, chấm bên phải. @: phím @ thay cho phẩy.": "A narrow key next to space. Both: comma left, period right. @: the @ key replaces the comma.",
         "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.": "Wider comma and period by the space bar, so you hit space by mistake less.",
         "Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn.": "Top bar: the emoji button moves to the suggestion bar; wider space bar.",
         "Giữ a … l, z … m để gõ @ # $ _ & - + ( ) …": "Hold a … l, z … m for @ # $ _ & - + ( ) …",

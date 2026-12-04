@@ -295,7 +295,7 @@ enum SettingCaption {
     // Phím & cử chỉ
     static let numberRow = LK("Thêm hàng 1 … 0 trên hàng chữ (bàn phím cao thêm gần một hàng).")
     static let numberRowFullHeight = LK("Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng).")
-    static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: dấu phẩy bên trái, dấu chấm bên phải. @: phím @ bên trái, dấu chấm bên phải.")
+    static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: phẩy bên trái, chấm bên phải. @: phím @ thay cho phẩy.")
     static let largeKeys = LK("Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.")
     static let emojiKeyPlacement = LK("Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn.")
     static let customSymbols = LK("Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji.")
