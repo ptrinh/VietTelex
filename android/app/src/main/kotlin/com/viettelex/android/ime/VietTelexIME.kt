@@ -2064,7 +2064,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private fun contentMimes(ei: EditorInfo?): Array<String>? =
         ei?.let { androidx.core.view.inputmethod.EditorInfoCompat.getContentMimeTypes(it) }
 
-    private fun showClipStatus(msg: String) = showTranslateStatus(tr(msg), 2500)
+    private fun showClipStatus(msg: String) = showTranslateStatus(msg, 2500)
 
     /**
      * Chạm "Dán ảnh" (clip hiện tại là ảnh): ô nhận ảnh ⇒ chép sang bộ nhớ app (worker) rồi
@@ -2073,11 +2073,11 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
      */
     private fun pasteClipboardImage() {
         session.markClipUsed()
-        val img = clipboard.primaryImage() ?: run { showClipStatus("Không đọc được ảnh"); return }
+        val img = clipboard.primaryImage() ?: run { showClipStatus(tr("Không đọc được ảnh")); return }
         val (uri, mime) = img
         val ei = currentInputEditorInfo
         when (ClipImages.route(contentMimes(ei), mime, currentInputConnection != null)) {
-            ClipImages.Route.NONE -> showClipStatus("Ô này không nhận ảnh")
+            ClipImages.Route.NONE -> showClipStatus(tr("Ô này không nhận ảnh"))
             ClipImages.Route.PASTE_MENU -> pasteMenu()
             ClipImages.Route.COMMIT -> {
                 val id = clipboard.clipId()
@@ -2118,7 +2118,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     /** Lệnh Dán của chính ô (clipboard đang giữ ảnh); ô không làm ⇒ báo. */
     private fun pasteMenu() {
         val ok = currentInputConnection?.performContextMenuAction(android.R.id.paste) == true
-        if (!ok) showClipStatus("Ô này không nhận ảnh")
+        if (!ok) showClipStatus(tr("Ô này không nhận ảnh"))
     }
 
     /**
@@ -2128,13 +2128,13 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private fun insertHistoryImage(name: String) {
         val mime = ClipImages.mimeFor(name)
         when (ClipImages.route(contentMimes(currentInputEditorInfo), mime, currentInputConnection != null)) {
-            ClipImages.Route.NONE -> { showClipStatus("Ô này không nhận ảnh"); return }
+            ClipImages.Route.NONE -> { showClipStatus(tr("Ô này không nhận ảnh")); return }
             ClipImages.Route.COMMIT -> if (commitImage(clipImageStore, name)) return
             ClipImages.Route.PASTE_MENU -> Unit
         }
-        val uri = clipImageStore.uriFor(name) ?: run { showClipStatus("Không đọc được ảnh"); return }
+        val uri = clipImageStore.uriFor(name) ?: run { showClipStatus(tr("Không đọc được ảnh")); return }
         selfClipPending = true
-        if (!clipboard.setImageClip(uri, mime)) { selfClipPending = false; showClipStatus("Không đọc được ảnh"); return }
+        if (!clipboard.setImageClip(uri, mime)) { selfClipPending = false; showClipStatus(tr("Không đọc được ảnh")); return }
         pasteMenu()
     }
 
