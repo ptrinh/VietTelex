@@ -163,9 +163,15 @@ jobs:
           }
           # Retry ONLY when the failure is a dependency download (Gradle's own, or Robolectric
           # fetching its android-all jar inside a test); a genuinely failing test fails at once.
+          # Failing tests also go out as annotations (readable through the API when the raw log
+          # cannot be downloaded).
+          report() {
+            grep -E " FAILED$|AssertionError|ComparisonFailure|^e: " "$RUNNER_TEMP/gradle.log" | head -40 | cut -c1-900 |
+              while IFS= read -r line; do echo "::error::$line"; done
+          }
           for attempt in 1 2 3 4; do
             if run; then exit 0; fi
-            if ! grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429|HttpURLConnection\.java|MavenDependencyResolver" "$RUNNER_TEMP/gradle.log"; then exit 1; fi
+            if ! grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429|HttpURLConnection\.java|MavenDependencyResolver" "$RUNNER_TEMP/gradle.log"; then report; exit 1; fi
             echo "::warning::dependency download failed (attempt $attempt) — retrying in 90 s"
             sleep 90
           done
