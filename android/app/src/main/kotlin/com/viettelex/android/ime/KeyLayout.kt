@@ -531,7 +531,7 @@ object KeyLayout {
     const val LARGE_MIN_SPACE_DP = 80f
 
     /** Phím hàng đáy được nở khi bật. */
-    fun largeWidens(label: String) = label == "," || label == "."
+    fun largeWidens(label: String) = label == "," || label == "." || label == "@"   // "@" = phím cạnh dấu cách (#193)
 
     /**
      * Nở các slot "," / "." trong [slots] (mult × [scale] = bề rộng px) tới [target] px, lấy chỗ từ
