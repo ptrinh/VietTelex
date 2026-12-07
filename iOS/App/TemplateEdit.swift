@@ -95,3 +95,41 @@ extension TemplateEdit {
             }.joined(separator: "\n") + "\n"
     }
 }
+
+// Chế độ "Sửa" tab Mẫu Câu: chọn nhiều để xoá / đưa lên đầu, ↑ ↓ đổi thứ tự. Cùng hành vi với
+// Android `TemplateListEdit`. Thứ tự mảng = thứ tự lưu "userTemplates" = thứ tự trên bàn phím (☰),
+// sao lưu và export YAML. Chọn theo `id` (label + câu), không theo chỉ số: đổi chỗ xong vẫn đúng dòng.
+extension TemplateEdit {
+    /// Bỏ mọi mục có id trong `selected`; phần còn lại giữ thứ tự.
+    static func removing(_ items: [TemplateItem], selected: Set<String>) -> [TemplateItem] {
+        selected.isEmpty ? items : items.filter { !selected.contains($0.id) }
+    }
+
+    /// Chuyển dòng `from` tới vị trí `to` (chỉ số trong mảng KẾT QUẢ, kẹp vào biên).
+    /// `from` sai hoặc không đổi chỗ ⇒ trả nguyên mảng.
+    static func moved(_ items: [TemplateItem], from: Int, to: Int) -> [TemplateItem] {
+        guard items.indices.contains(from) else { return items }
+        let dest = min(max(to, 0), items.count - 1)
+        guard dest != from else { return items }
+        var out = items
+        out.insert(out.remove(at: from), at: dest)
+        return out
+    }
+
+    /// Các mục đã chọn lên đầu (giữ thứ tự tương đối), phần còn lại theo sau.
+    static func movedToTop(_ items: [TemplateItem], selected: Set<String>) -> [TemplateItem] {
+        guard !selected.isEmpty else { return items }
+        return items.filter { selected.contains($0.id) } + items.filter { !selected.contains($0.id) }
+    }
+
+    /// Chọn tất cả ⇄ bỏ chọn hết.
+    static func toggleAll(_ items: [TemplateItem], selected: Set<String>) -> Set<String> {
+        let all = Set(items.map(\.id))
+        return !items.isEmpty && all.isSubset(of: selected) ? [] : all
+    }
+
+    /// Bỏ khỏi lựa chọn những id không còn trong danh sách.
+    static func pruned(_ items: [TemplateItem], selected: Set<String>) -> Set<String> {
+        selected.intersection(items.map(\.id))
+    }
+}

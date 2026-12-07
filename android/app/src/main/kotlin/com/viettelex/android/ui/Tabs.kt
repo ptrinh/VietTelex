@@ -62,6 +62,7 @@ import com.viettelex.android.R
 import com.viettelex.keyboard.KeyAlternates
 import com.viettelex.keyboard.Keys
 import com.viettelex.keyboard.TemplateItem
+import com.viettelex.keyboard.TemplateListEdit
 import com.viettelex.keyboard.Templates
 import java.text.SimpleDateFormat
 import kotlinx.coroutines.launch
@@ -328,7 +329,14 @@ fun MauCauTab() {
     var editing by remember { mutableStateOf<Int?>(null) }
     var editLabel by remember { mutableStateOf("") }
     var editText by remember { mutableStateOf("") }
-    fun persist(list: List<TemplateItem>) { templates = list; TemplatesStore.save(ctx, list) }
+    /** Chế độ "Sửa": chọn nhiều (xoá / lên đầu) + ↑ ↓ đổi thứ tự ([TemplateEditToolbar]). */
+    var editMode by rememberSaveable { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(emptySet<TemplateItem>()) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    fun persist(list: List<TemplateItem>) {
+        templates = list; TemplatesStore.save(ctx, list)
+        selected = TemplateListEdit.pruned(list, selected)
+    }
     val scope = rememberCoroutineScope()
     /**
      * Vuốt xoá ⇒ thanh "Đã xoá mẫu câu · Hoàn tác" (báo lỗi 13/11/2026: vuốt nhầm là mất luôn).
@@ -360,54 +368,6 @@ fun MauCauTab() {
         if (shared != null) { SharedImport.pending.value = null; importText(shared) }
     }
 
-    VTSection(
-        header = tr("Mẫu câu (%s)", templates.size),
-        footer = tr("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."),
-    ) {
-        templates.forEachIndexed { i, t ->
-            key(t.label + "\u0001" + t.text) {
-                if (i > 0) RowDivider()
-                // Ngưỡng 40% bề ngang (mặc định 56 dp — lướt nhẹ cũng xoá) + Hoàn tác ngay sau đó.
-                val state = rememberSwipeToDismissBoxState(confirmValueChange = {
-                    if (it == SwipeToDismissBoxValue.EndToStart) { deleteWithUndo(t); true } else false
-                }, positionalThreshold = { total -> total * 0.4f })
-                SwipeToDismissBox(
-                    state, enableDismissFromStartToEnd = false,
-                    backgroundContent = {
-                        Box(Modifier.fillMaxWidth().height(44.dp).background(c.red).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                            GlyphIcon(Glyph.Trash, Color.White, 20.dp)
-                        }
-                    },
-                ) {
-                    if (editing == i) {
-                        val canSave = editText.trim().isNotEmpty()
-                        VTRow(modifier = Modifier.background(c.card)) {
-                            VTTextField(editLabel, { editLabel = it }, "👋", center = true, modifier = Modifier.width(44.dp))
-                            Box(Modifier.padding(horizontal = 10.dp).width(0.5.dp).height(28.dp).background(c.separator))
-                            VTTextField(editText, { editText = it }, tr("Mẫu câu"), maxLines = 4, modifier = Modifier.weight(1f))
-                            Box(
-                                Modifier.padding(start = 8.dp).size(28.dp).clickable(enabled = canSave) {
-                                    val r = Templates.edit(templates, i, editLabel, editText)
-                                    if (r != null) { persist(r); editing = null } else addNotice = tr("Không lưu được: mẫu câu này trùng một dòng khác.")
-                                },
-                                contentAlignment = Alignment.Center,
-                            ) { GlyphIcon(Glyph.Check, if (canSave) c.accent else c.tertiary, 24.dp) }
-                            Text("✕", color = c.secondary, modifier = Modifier.padding(start = 8.dp).clickable { editing = null })
-                        }
-                    } else {
-                        VTRow(modifier = Modifier.background(c.card).clickable {
-                            editLabel = t.label; editText = t.text; editing = i
-                        }) {
-                            Text(t.label.ifEmpty { "💬" }, style = VTType.body, modifier = Modifier.widthIn(min = 30.dp))
-                            Text(t.text, style = VTType.body, color = c.label, modifier = Modifier.padding(start = 8.dp))
-                        }
-                    }
-                }
-            }
-        }
-        if (templates.isEmpty()) VTRow { Text(tr("Chưa có mẫu câu nào."), style = VTType.body, color = c.secondary) }
-    }
-
     VTSection(header = tr("Thêm mới"), footer = tr("Ô nhỏ bên trái là label (không bắt buộc).")) {
         val trimmed = newText.trim()
         val canAdd = trimmed.isNotEmpty()
@@ -436,12 +396,6 @@ fun MauCauTab() {
         }
     }
 
-    VTSection(
-        header = tr("Mẫu câu động (https://)"),
-        footer = tr("Mẫu có nội dung bắt đầu bằng https:// sẽ fetch dữ liệu NGAY LÚC BẤM và chèn kết quả (tối đa 1000 bytes) — ví dụ 🌐 IP chèn địa chỉ IP hiện tại. Không có mạng thì bấm sẽ chèn chính URL."),
-        plain = true,
-    ) {}
-
     val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri == null) return@rememberLauncherForActivityResult
         val text = runCatching { ctx.contentResolver.openInputStream(uri)?.use { it.bufferedReader().readText() } }.getOrNull()
@@ -464,6 +418,79 @@ fun MauCauTab() {
             VTRow { Text(it, style = VTType.footnote, color = c.secondary) }
         }
     }
+
+    VTSection(
+        header = tr("Mẫu câu (%s)", templates.size),
+        footer = if (editMode) tr("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.")
+            else tr("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."),
+    ) {
+        if (templates.isNotEmpty()) {
+            if (editMode) TemplateEditToolbar(
+                templates, selected, confirmDelete,
+                onSelect = { selected = it }, onConfirmDelete = { confirmDelete = it },
+                onApply = { persist(it); if (it.isEmpty()) editMode = false },
+                onDone = { editMode = false; selected = emptySet(); confirmDelete = false },
+            ) else TemplateEditEntryRow { editing = null; selected = emptySet(); confirmDelete = false; editMode = true }
+            RowDivider()
+        }
+        templates.forEachIndexed { i, t ->
+            key(t.label + "\u0001" + t.text) {
+                if (i > 0) RowDivider()
+                if (editMode) {
+                    val on = t in selected
+                    // Chỉ số đọc LÚC bấm (lambda có thể từ lần dựng trước).
+                    fun move(by: Int) { val at = templates.indexOf(t); if (at >= 0) persist(TemplateListEdit.moved(templates, at, at + by)) }
+                    TemplateEditRow(t, on, canUp = i > 0, canDown = i < templates.lastIndex,
+                        onToggle = { selected = if (on) selected - t else selected + t; confirmDelete = false },
+                        onUp = { move(-1) }, onDown = { move(1) })
+                } else {
+                    // Ngưỡng 40% bề ngang (mặc định 56 dp — lướt nhẹ cũng xoá) + Hoàn tác ngay sau đó.
+                    val state = rememberSwipeToDismissBoxState(confirmValueChange = {
+                        if (it == SwipeToDismissBoxValue.EndToStart) { deleteWithUndo(t); true } else false
+                    }, positionalThreshold = { total -> total * 0.4f })
+                    SwipeToDismissBox(
+                        state, enableDismissFromStartToEnd = false,
+                        backgroundContent = {
+                            Box(Modifier.fillMaxWidth().height(44.dp).background(c.red).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                                GlyphIcon(Glyph.Trash, Color.White, 20.dp)
+                            }
+                        },
+                    ) {
+                        if (editing == i) {
+                            val canSave = editText.trim().isNotEmpty()
+                            VTRow(modifier = Modifier.background(c.card)) {
+                                VTTextField(editLabel, { editLabel = it }, "👋", center = true, modifier = Modifier.width(44.dp))
+                                Box(Modifier.padding(horizontal = 10.dp).width(0.5.dp).height(28.dp).background(c.separator))
+                                VTTextField(editText, { editText = it }, tr("Mẫu câu"), maxLines = 4, modifier = Modifier.weight(1f))
+                                Box(
+                                    Modifier.padding(start = 8.dp).size(28.dp).clickable(enabled = canSave) {
+                                        val r = Templates.edit(templates, i, editLabel, editText)
+                                        if (r != null) { persist(r); editing = null } else addNotice = tr("Không lưu được: mẫu câu này trùng một dòng khác.")
+                                    },
+                                    contentAlignment = Alignment.Center,
+                                ) { GlyphIcon(Glyph.Check, if (canSave) c.accent else c.tertiary, 24.dp) }
+                                Text("✕", color = c.secondary, modifier = Modifier.padding(start = 8.dp).clickable { editing = null })
+                            }
+                        } else {
+                            VTRow(modifier = Modifier.background(c.card).clickable {
+                                editLabel = t.label; editText = t.text; editing = i
+                            }) {
+                                Text(t.label.ifEmpty { "💬" }, style = VTType.body, modifier = Modifier.widthIn(min = 30.dp))
+                                Text(t.text, style = VTType.body, color = c.label, modifier = Modifier.padding(start = 8.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (templates.isEmpty()) VTRow { Text(tr("Chưa có mẫu câu nào."), style = VTType.body, color = c.secondary) }
+    }
+
+    VTSection(
+        header = tr("Mẫu câu động (https://)"),
+        footer = tr("Mẫu có nội dung bắt đầu bằng https:// sẽ fetch dữ liệu NGAY LÚC BẤM và chèn kết quả (tối đa 1000 bytes) — ví dụ 🌐 IP chèn địa chỉ IP hiện tại. Không có mạng thì bấm sẽ chèn chính URL."),
+        plain = true,
+    ) {}
 }
 
 @Composable

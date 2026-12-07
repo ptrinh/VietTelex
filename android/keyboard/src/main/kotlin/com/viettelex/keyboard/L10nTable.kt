@@ -483,7 +483,7 @@ object L10nTable {
         put("“%s” đã có.", "“%s” already exists.")
         put("Xoá", "Delete")
         put("Huỷ", "Cancel")
-        put("Chưa có gõ tắt nào. Thêm bên dưới, hoặc bấm “Thêm bộ gợi ý”.", "No shortcuts yet. Add one below, or tap “Add suggested set”.")
+        put("Chưa có gõ tắt nào. Thêm ở trên, hoặc bấm “Thêm bộ gợi ý”.", "No shortcuts yet. Add one above, or tap “Add suggested set”.")
         put("Không tìm thấy.", "Nothing found.")
         put("Thêm mới", "Add new")
         put("Bung khi gõ dấu cách, Enter hoặc dấu câu ngay sau chữ tắt. Viết chữ tắt thường để tự theo hoa/thường khi gõ. Chữ tắt có ký hiệu hoặc số (->, k2) bung khi gõ dấu cách. Không bung khi dính liền sau số hoặc / # @ (5h, /h3), trong ô mật khẩu, email, địa chỉ web.", "Expands on space, Enter or punctuation right after the shortcut. Write shortcuts in lowercase to follow the case you type. Shortcuts with symbols or digits (->, k2) expand on space. Doesn't expand right after a digit or / # @ (5h, /h3), or in password, email and web address fields.")
@@ -996,5 +996,15 @@ object L10nTable {
         put("Dữ liệu gõ vuốt: Wikipedia, Wikisource… tiếng Việt (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR)", "Swipe data: Vietnamese Wikipedia, Wikisource… (CC BY-SA 4.0) and Tatoeba (CC BY 2.0 FR)")
         put("VietTelex chạy trên máy, không gửi gì đi; mạng chỉ dùng cho Mẫu câu động (https://).", "VietTelex runs on device and sends nothing; network is only for dynamic snippets (https://).")
         put("Bấm biểu tượng bàn phím ở thanh điều hướng, chọn VietTelex, rồi gõ thử: vieejt → việt.", "Tap the keyboard icon in the navigation bar, pick VietTelex, then try: vieejt → việt.")
+        // Tab Mẫu Câu — chế độ Sửa (chọn nhiều, xoá, đổi thứ tự).
+        put("Chọn nhiều để xoá hoặc đổi thứ tự", "Select several to delete or reorder")
+        put("Chọn tất cả", "Select all")
+        put("Bỏ chọn hết", "Deselect all")
+        put("Lên đầu", "Move to top")
+        put("Xoá %s mục", "Delete %s items")
+        put("Xoá %s mẫu câu đã chọn?", "Delete %s selected snippets?")
+        put("Lên một dòng", "Move up")
+        put("Xuống một dòng", "Move down")
+        put("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.", "Tap rows to select; ↑ ↓ reorder. This is also the order on the keyboard.")
     }
 }
