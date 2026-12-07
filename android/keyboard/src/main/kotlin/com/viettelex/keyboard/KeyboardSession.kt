@@ -266,6 +266,8 @@ class SuggestJob internal constructor(
     private val phraseLimit: Int = 0,
     /** Lọc từ nhạy cảm (cho cụm). */
     private val filterSensitive: Boolean = true,
+    /** "Gợi ý tên riêng" ([ProperNames]) bật — tắt ⇒ không tra, dữ liệu tên không nạp. */
+    private val properNames: Boolean = false,
 ) {
     class Result(val pool: List<VNSuggest.Match>, val fix: String?, val pmi: FloatArray? = null,
                  /** Trượt vào phím thanh mà vẫn ra từ ("casn" → cân) — slot 3. */
@@ -275,7 +277,9 @@ class SuggestJob internal constructor(
                  /** Phần thuần của tự sửa ([AutoCorrect.plan]) — chỉ khi từ không khớp gì. */
                  val plan: AutoCorrect.Plan? = null,
                  /** Cụm "Gợi ý cả cụm từ" (chữ thường, điểm giảm dần). */
-                 val phrases: List<PhraseSuggest.Phrase> = emptyList())
+                 val phrases: List<PhraseSuggest.Phrase> = emptyList(),
+                 /** Tên riêng khớp ([ProperNames]): mạnh trước, yếu sau. */
+                 val names: List<ProperNames.Match> = emptyList())
     fun compute(): Result {
         // Chế độ Tiếng Anh: hoàn thành từ enlexicon, không sửa chạm trượt / bigram Việt.
         if (bridge.englishMode) return Result(SwipeEnglish.completions(composed, 24), null)
@@ -295,7 +299,9 @@ class SuggestJob internal constructor(
         val phrases = if (phraseLimit > 0) PhraseSuggest.build(composed, pool, prev, phraseLimit, prev2,
             allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() })
             else emptyList()
-        return Result(pool, fix, SuggestRank.inlinePmi(pool, prev, prev2 = prev2), slip, english, plan, phrases)
+        // Gợi ý tên riêng: cùng lượt nền; tắt ⇒ không chạm ProperNames (không nạp dữ liệu)
+        val names = if (properNames) ProperNames.lookup(composed, prev, prev2) else emptyList()
+        return Result(pool, fix, SuggestRank.inlinePmi(pool, prev, prev2 = prev2), slip, english, plan, phrases, names)
     }
 }
 
@@ -400,6 +406,13 @@ class KeyboardSession(
     private var addTonesChip = false
     /** "Gợi ý cả cụm từ" ([KeyboardSettings.phraseSuggestions]) — tắt ⇒ SuggestJob không tra cụm. */
     private var phrasesOn = false
+    /** "Gợi ý tên riêng" ([KeyboardSettings.properNameSuggestions]) — tắt ⇒ SuggestJob không tra tên. */
+    private var properNamesOn = false
+    /**
+     * Tên riêng đang hiện trên thanh mà có từ đã chốt thuộc tên (chữ thường dạng hiện → khớp): chạm ⇒
+     * thay cả đuôi "từ đã chốt + chữ đang gõ" ([acceptProperName]).
+     */
+    private var shownNames: Map<String, ProperNames.Match> = emptyMap()
     /** Công tắc chip số ([KeyboardSettings.numberChips]) — tắt ⇒ không đọc context sau chữ số. */
     private var numberChipsOn = true
     /**
@@ -559,6 +572,7 @@ class KeyboardSession(
         addTonesChip = settings.addTonesChip
         numberChipsOn = settings.numberChips
         phrasesOn = settings.phraseSuggestions
+        properNamesOn = settings.properNameSuggestions
         slotWant = SuggestionCount.resolved(settings.suggestionCount)
         mathOn = settings.mathResults && !field.isSecure && !field.passthrough && !field.urlField
         mathArmed = false; mathChip = null
@@ -1390,7 +1404,8 @@ class KeyboardSession(
             return SuggestionPlan.Background(SuggestJob(suggestReq, generation, b, composed,
                 b.rawWord, b.predictedCommit, b.autoFixAdjacent, lastWord, refreshNumberChip(proxy), refreshMathChip(proxy),
                 lastWord2, wantPlan = correctionHintOn && wordTouchesOk,
-                phraseLimit = if (phrasesOn) PhraseSuggest.limitFor(slotWant) else 0, filterSensitive = filterSensitive))
+                phraseLimit = if (phrasesOn) PhraseSuggest.limitFor(slotWant) else 0, filterSensitive = filterSensitive,
+                properNames = properNamesOn))
         }
         val prev = lastWord
         val next: List<String> = if (bridge.englishMode) {
@@ -1505,7 +1520,7 @@ class KeyboardSession(
         if (job.req != suggestReq || job.gen != generation || bridge !== job.bridge ||
             job.bridge.composedWord != job.composed || !suggestionsActive || barCollapsed) return null
         val set = composingSuggestions(job.composed, job.raw, job.predicted, result.pool, result.fix, result.pmi, result.slip,
-            result.english, result.phrases)
+            result.english, result.phrases, result.names)
             .copy(number = job.number, math = job.math)
         return withCorrectionHint(set, job.raw, result.plan, proxy)
     }
@@ -1535,7 +1550,14 @@ class KeyboardSession(
                                      pool: List<VNSuggest.Match>, fix: String?,
                                      pmi: FloatArray? = null, slip: String? = null,
                                      english: EnglishAssist.Result? = null,
-                                     phrases: List<PhraseSuggest.Phrase> = emptyList()): SuggestionSet {
+                                     phrases: List<PhraseSuggest.Phrase> = emptyList(),
+                                     names: List<ProperNames.Match> = emptyList()): SuggestionSet {
+        shownNames = emptyMap()
+        // Tên riêng ([ProperNames]): viết hoa chuẩn, chỉ Shift / chữ đã gõ áp sau (không qua DisplayCase)
+        val strongNames = names.filter { it.strong }.map { caseForContext(it.name, composed) }
+        val weakNames = names.filter { !it.strong }.map { caseForContext(it.name, composed) }
+        if (names.any { it.context.isNotEmpty() })
+            shownNames = names.filter { it.context.isNotEmpty() }.associateBy { caseForContext(it.name, composed).lowercase() }
         val literal = if (predicted == composed) raw else composed
         var word: String? = null
         var word2: String? = null
@@ -1565,24 +1587,25 @@ class KeyboardSession(
                 SuggestRank.rankInline(pool, pmi, Cp.count(composed), langModel::count, ctx), filterSensitive, after = lastWord,
                 prev2 = lastWord2)
             val words = EnglishAssist.merge(ranked, EnglishAssist.filtered(english, lastWord, lastWord2, filterSensitive))
-            if (phrases.isEmpty()) {
+            if (phrases.isEmpty() && names.isEmpty()) {
                 word = words.firstOrNull()?.let { caseForContext(displayCase(it, lastWord), composed) }
                 word2 = words.getOrNull(1)?.let { caseForContext(displayCase(it, lastWord), composed) }
                 // "Số từ gợi ý" 4–5: ứng viên hạng 3… (ô 1 = nguyên văn, ô 2–3 = word/word2)
                 if (slotWant > 3) more = words.drop(2).take(slotWant - 3).map { caseForContext(displayCase(it, lastWord), composed) }
             } else {
-                // Cụm ([PhraseSuggest]): ứng viên chính giữ ô, cụm chiếm ô kế, ứng viên đơn còn lại dời phải
-                val shown = PhraseSuggest.merge(words.take(slotWant).map { caseForContext(displayCase(it, lastWord), composed) },
-                    phrases.map { caseForContext(phraseCase(it), composed) })
+                // Cụm ([PhraseSuggest]) / tên MẠNH: ứng viên chính giữ ô, chúng chiếm ô kế, ứng viên đơn còn
+                // lại dời phải; tên YẾU cuối cùng ([ProperNames.place])
+                val shown = ProperNames.place(words.take(slotWant).map { caseForContext(displayCase(it, lastWord), composed) },
+                    strongNames + phrases.map { caseForContext(phraseCase(it), composed) }, weakNames)
                 word = shown.firstOrNull(); word2 = shown.getOrNull(1)
                 if (slotWant > 3) more = shown.drop(2).take(slotWant - 3)
             }
-        } else if (fix != null || english != null || phrases.isNotEmpty()) {
+        } else if (fix != null || english != null || phrases.isNotEmpty() || names.isNotEmpty()) {
             // Không âm tiết Việt nào khớp: bản sửa chạm trượt (nếu có) rồi từ tiếng Anh ([EnglishAssist]).
             // Gõ đủ một âm tiết ("việt") vẫn có thể có cụm ("Việt Nam") — sau ứng viên chính / nguyên văn.
             val words = EnglishAssist.merge(listOfNotNull(fix), EnglishAssist.filtered(english, lastWord, lastWord2, filterSensitive))
-            val shown = PhraseSuggest.merge(words.take(maxOf(slotWant, 2)).map { caseForContext(displayCase(it, lastWord), composed) },
-                phrases.map { caseForContext(phraseCase(it), composed) })
+            val shown = ProperNames.place(words.take(maxOf(slotWant, 2)).map { caseForContext(displayCase(it, lastWord), composed) },
+                strongNames + phrases.map { caseForContext(phraseCase(it), composed) }, weakNames)
             word = shown.firstOrNull()
             word2 = shown.getOrNull(1)
             if (slotWant > 3) more = shown.drop(2).take(slotWant - 3)
@@ -1897,6 +1920,13 @@ class KeyboardSession(
         clearUndo()
         val isFragment = item.contains('.') || item.contains('@')
         val isWord = !isFragment && item.isNotEmpty() && Character.isLetter(item.codePointAt(0))
+        // Tên riêng có từ đã chốt ("hồ" + đang gõ "chí" → Hồ Chí Minh): thay cả đuôi; đuôi lệch ⇒ chỉ chèn
+        // phần từ chữ đang gõ trở đi ("Chí Minh") thay chữ đang gõ — không bao giờ xoá mù.
+        shownNames[item.lowercase()]?.let { m ->
+            shownNames = emptyMap()
+            if (isWord && acceptProperName(item, m, proxy)) return
+            if (isWord) { acceptSuggestion(item.split(' ').drop(m.context.size).joinToString(" "), proxy); return }
+        }
         val n = Cp.count(bridge.composedWord)
         // Fail-safe: từ đang soạn không còn trước con trỏ ⇒ chèn, không xoá mù.
         if (n > 0 && proxy.confirmTail(bridge.composedWord)) proxy.deleteCodePoints(n)
@@ -1907,6 +1937,28 @@ class KeyboardSession(
         if (isWord) commitAndLearn(item, accepted = true) else { lastWord = null; lastWord2 = null }
         // Như gõ một chữ: Shift một-lần nhả (IME hạ phím Shift), Caps Lock giữ.
         keyboardShift = keyboardShift?.let { SuggestionCase.afterCommit(it) }
+    }
+
+    /**
+     * Chạm tên riêng [item] (dạng đang hiện) có từ đã chốt [Match.context]: chữ trước con trỏ phải đúng
+     * "từ đã chốt ␠ chữ đang gõ" (không phân biệt hoa/thường) ⇒ xoá đuôi đó, chèn "[item] ", học các âm
+     * tiết từ chữ đang gõ trở đi (từ đã chốt đã học lúc chốt). Lệch ⇒ false, không đụng gì.
+     */
+    private fun acceptProperName(item: String, m: ProperNames.Match, proxy: TextProxy): Boolean {
+        val composed = bridge.composedWord
+        if (composed.isEmpty()) return false
+        val want = (m.context + composed).joinToString(" ")
+        val before = proxy.contextBeforeInput() ?: return false
+        if (before.length < want.length) return false
+        val tail = before.substring(before.length - want.length)
+        if (!tail.equals(want, ignoreCase = true) || !proxy.confirmTail(tail)) return false
+        proxy.deleteCodePoints(Cp.count(tail))
+        proxy.insertText("$item ")
+        suggestionSnap = "$item "
+        bridge.reset()
+        for (p in item.split(' ').drop(m.context.size)) commitAndLearn(p, accepted = true)
+        keyboardShift = keyboardShift?.let { SuggestionCase.afterCommit(it) }
+        return true
     }
 
     /**

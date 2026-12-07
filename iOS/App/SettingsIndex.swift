@@ -141,6 +141,7 @@ enum SettingsIndex {
             E(viTitle: LK("Vuốt xuống để ẩn bàn phím"), keywords: "vuốt xuống ẩn đóng bàn phím swipe down hide dismiss close", location: .page(.phim), key: SwipeDownDismiss.key),
             E(viTitle: LK("Gợi ý emoji"), keywords: "emoji biểu tượng", location: .page(.suaLoi), key: "emojiSuggest"),
             E(viTitle: LK("Gợi ý cả cụm từ"), keywords: "cụm từ gợi ý cả cụm phrase predict công ty", location: .page(.suaLoi), key: "phraseSuggestions"),
+            E(viTitle: LK("Gợi ý tên riêng"), keywords: "tên riêng địa danh tỉnh thành phố đường phố quận huyện nhân vật viết hoa proper name place capital", location: .page(.suaLoi), key: "properNameSuggestions"),
             E(viTitle: SettingLabel.numberChips, keywords: "chip số tiền đọc số number money", location: .page(.suaLoi), key: "numberChips"),
             E(viTitle: LK("Hiện kết quả phép tính"), keywords: "tính toán máy tính bằng math calculator", location: .page(.suaLoi), key: "mathResults"),
             E(viTitle: LK("Nút Dán"), keywords: "paste dán clipboard", location: .page(.suaLoi), key: "pasteButton"),
@@ -273,6 +274,7 @@ enum SettingCaption {
     static let suggestInNoSuggestFields = LK("Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó.")
     static let emojiSuggest = LK("Emoji hợp với từ đang gõ (yêu → ❤️).")
     static let phraseSuggestions = LK("Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.")
+    static let properNameSuggestions = LK("Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh.")
     static let numberChips = LK("Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫).")
     static let mathResults = LK("Gõ phép tính (12*3) → “= 36” hiện trên thanh gợi ý, chạm để chèn.")
     static let pasteButton = LK("Vừa copy xong thì hiện nút Dán (cần Toàn quyền).")
@@ -357,7 +359,7 @@ enum SettingCaption {
         teencode, autoCircumflex, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoFixAdjacent,
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
-        emojiSuggest, phraseSuggestions, numberChips, mathResults, pasteButton, addTones, aiProofread,
+        emojiSuggest, phraseSuggestions, properNameSuggestions, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, systemTextReplacement, templates, textTools, translate, numberRow,
         numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,

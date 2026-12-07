@@ -40,6 +40,7 @@ internal object SettingCaption {
     const val swipeDownDismiss = "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý)." // l10n-key
     const val suggestInNoSuggestFields = "Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó." // l10n-key
     const val phraseSuggestions = "Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam." // l10n-key
+    const val properNameSuggestions = "Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh." // l10n-key
     const val numberChips = "Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫)." // l10n-key
     const val mathResults = "Gõ phép tính (12*3) → “= 36” hiện trên thanh gợi ý, chạm để chèn." // l10n-key
     const val addTones = "Gõ không dấu cả câu rồi chạm chip “Thêm dấu”: hom nay troi dep → hôm nay trời đẹp." // l10n-key
@@ -125,7 +126,7 @@ internal object SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, numberChips,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, properNameSuggestions, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
         spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,

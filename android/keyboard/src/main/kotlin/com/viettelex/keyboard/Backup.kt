@@ -89,6 +89,7 @@ object BackupSettings {
         Spec(Keys.ADD_TONES_CHIP, SettingKind.Bool(false)),
         Spec(Keys.NUMBER_CHIPS, SettingKind.Bool(true)),
         Spec(Keys.PHRASE_SUGGESTIONS, SettingKind.Bool(false)),   // "Gợi ý cả cụm từ" — cùng khoá iOS
+        Spec(Keys.PROPER_NAME_SUGGESTIONS, SettingKind.Bool(true)),   // "Gợi ý tên riêng" — cùng khoá iOS
         // "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động, 1…5 — cùng khoá iOS.
         Spec(Keys.SUGGESTION_COUNT, SettingKind.IntRange(SuggestionCount.AUTO, SuggestionCount.RANGE)),
         Spec(Keys.KEYBOARD_DISMISS_BUTTON, SettingKind.Bool(false)),   // "Nút ẩn bàn phím" — cùng khoá iOS

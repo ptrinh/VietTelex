@@ -279,6 +279,8 @@ targets:
       - Keyboard/TouchLog.swift
       - Keyboard/SuggestionSupport.swift
       - Keyboard/PhraseSuggest.swift
+      - Keyboard/ProperNames.swift
+      - Keyboard/ProperNamesData.swift
       - Keyboard/SuggestionSlots.swift
       - Keyboard/NumberChips.swift
       - Keyboard/LunarDate.swift

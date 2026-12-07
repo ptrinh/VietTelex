@@ -216,7 +216,7 @@ enum TouchLogFormat {
             "suggest: on=\(b(s.showSuggestions)) count=\(s.suggestionCount) filter=\(b(s.filterSensitive))"
                 + " noSuggestFields=\(b(s.suggestInNoSuggestFields)) emoji=\(b(s.emojiSuggest)) paste=\(b(s.pasteButton))"
                 + " numbers=\(b(s.numberChips)) math=\(b(s.mathResults)) addTones=\(b(s.addTonesChip))"
-                + " phrases=\(b(s.phraseSuggestions))"
+                + " phrases=\(b(s.phraseSuggestions)) names=\(b(s.properNameSuggestions))"
                 + " tools=\(b(s.textToolsEnabled)) ai=\(b(s.aiProofread))",
             "input: swipe=\(b(s.swipeTyping)) swipeEn=\(b(s.swipeEnglish)) futo=\(b(s.swipeFuto))"
                 + " smartTouch=\(b(s.smartTouch)) spaceLang=\(b(s.spaceSwipeLanguage)) keyCmds=\(b(s.swipeKeyCommands))"
