@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.widget.BaseAdapter
 import android.widget.ListView
 import android.widget.TextView
+import com.viettelex.keyboard.ClipTime
 import com.viettelex.keyboard.ClipboardHistory
 import com.viettelex.keyboard.tr
 
@@ -22,7 +23,8 @@ import com.viettelex.keyboard.tr
  * Bảng lịch sử clipboard — phủ đúng vùng phím (ImeRootView overlay), mở bằng nút 📋 trên
  * strip. ListView tái dùng dòng (lịch sử tới 100 mục — chỉ dựng các dòng đang thấy). Chạm dòng = dán; 📌 ghim/bỏ
  * ghim; ✕ xoá; "Xoá hết" giữ mục ghim; "ABC" về bàn phím chữ. Mục ảnh (#193): ảnh thu nhỏ do [thumbLoader]
- * giải mã trên worker, cache nhỏ trong bảng tới khi đóng ([dropThumbs]).
+ * giải mã trên worker, cache nhỏ trong bảng tới khi đóng ([dropThumbs]). Dòng phụ nhỏ dưới mỗi mục: copy
+ * lúc nào ([ClipTime.label], tính lúc dựng dòng — không trên đường gõ).
  */
 @SuppressLint("ViewConstructor")
 class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout(context) {
@@ -62,6 +64,8 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         data class Clip(val item: ClipboardHistory.Item) : Row()
     }
     private var rows: List<Row> = emptyList()
+    /** Mốc "bây giờ" của lần [show] — mọi dòng cùng một mốc (cuộn không làm nhãn nhảy). */
+    private var shownAt = 0L
     private val adapter = object : BaseAdapter() {
         override fun getCount() = rows.size
         override fun getItem(position: Int): Any = rows[position]
@@ -106,7 +110,8 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     }
 
     /** Nạp lại danh sách (ghim trên, mới nhất trước). */
-    fun show(items: List<ClipboardHistory.Item>, enabled: Boolean, incognito: Boolean) {
+    fun show(items: List<ClipboardHistory.Item>, enabled: Boolean, incognito: Boolean, now: Long = System.currentTimeMillis()) {
+        shownAt = now
         rows = if (items.isEmpty()) {
             val msg = when {
                 !enabled -> tr("Lịch sử clipboard đang tắt — bật trong app VietTelex › Tính Năng › Riêng tư & sao lưu.")
@@ -144,7 +149,13 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         private var item: ClipboardHistory.Item? = null
         private val text = label("", 15f).apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
-            setPadding(0, dp(6f), dp(4f), dp(6f))
+            setPadding(0, dp(6f), dp(4f), 0)
+        }
+        /** Copy lúc nào — chữ nhỏ, mờ; nằm trong cùng vùng chạm "dán" của dòng. */
+        private val time = label("", 11f, alpha = 0.55f).apply {
+            maxLines = 1
+            setPadding(0, dp(1f), dp(4f), dp(5f))
+            importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
         }
         private var pinId = ImeIcons.PIN
         private var pinAlpha = 0.6f
@@ -169,7 +180,10 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
                 setOnClickListener { item?.let { listener?.onClipPick(it.text) } }
             }
             r.addView(thumb, LinearLayout.LayoutParams(dp(THUMB_W), dp(THUMB_H)))
-            r.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+            val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            body.addView(text, LinearLayout.LayoutParams(-1, -2))
+            body.addView(time, LinearLayout.LayoutParams(-1, -2))
+            r.addView(body, LinearLayout.LayoutParams(0, -2, 1f))
             r.addView(pin); r.addView(del)
             addView(r, LayoutParams(-1, -2).apply { setMargins(dp(8f), dp(3f), dp(8f), dp(3f)) })
         }
@@ -189,6 +203,7 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
                 text.text = it.text.replace('\n', ' ').take(300)
                 text.contentDescription = tr("Dán: %s", it.text.take(80))
             }
+            time.text = ClipTime.label(it.at, shownAt)
             pinId = if (it.pinned) ImeIcons.PIN_FILL else ImeIcons.PIN
             pinAlpha = if (it.pinned) 1f else 0.6f
             pin.contentDescription = if (it.pinned) tr("Bỏ ghim") else tr("Ghim")

@@ -1014,5 +1014,12 @@ object L10nTable {
         put("Lên một dòng", "Move up")
         put("Xuống một dòng", "Move down")
         put("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.", "Tap rows to select; ↑ ↓ reorder. This is also the order on the keyboard.")
+        put("Chọn chữ hoặc copy trước để thêm mẫu câu", "Select or copy text first to add a snippet")
+        put("Đã thêm mẫu câu", "Snippet added")
+        put("Mẫu câu đã có (dòng %d)", "Snippet already exists (row %d)")
+        put("Vừa xong", "Just now")
+        put("%d phút trước", "%d min ago")
+        put("%d giờ trước", "%d h ago")
+        put("Hôm qua %s", "Yesterday %s")
     }
 }

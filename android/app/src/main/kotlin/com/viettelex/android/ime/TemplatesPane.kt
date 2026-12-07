@@ -15,7 +15,8 @@ import kotlin.math.abs
  * tester 11/2026: chip rộng hẹp lộn xộn, hàng không thẳng), cuộn dọc, vẽ trên Canvas của
  * [KeyboardView]. Có label ⇒ chỉ hiện label, không thì text; dài quá ô thì cắt "…".
  * Đầu bảng (khi cả Mẫu câu lẫn Công cụ bật): thanh chọn [Mẫu câu | Công cụ] + ⚙️ bên phải,
- * đứng yên khi cuộn. Không thanh chọn ⇒ ⚙️ là ô cuối lưới mẫu câu. Hàng đáy do KeyboardView vẽ.
+ * đứng yên khi cuộn. Không thanh chọn ⇒ ⚙️ là ô cuối lưới mẫu câu. Ô "+" sau mẫu cuối: thêm mẫu từ
+ * chữ đang chọn / clipboard ngay trên bàn phím. Hàng đáy do KeyboardView vẽ.
  */
 class TemplatesPane(
     private val host: KeyboardView,
@@ -140,7 +141,9 @@ class TemplatesPane(
         val list = ArrayList<Chip>(extras.size + items.size + 1)
         val tools = extras.isNotEmpty()
         val gearCell = !hasHeader && showGear && !tools
-        val n = if (tools) extras.size else items.size + if (gearCell) 1 else 0
+        // Thẻ Mẫu câu: … mẫu, "+" (thêm từ vùng chọn / clipboard), ⚙️ (khi không có đầu bảng).
+        val addCell = !tools && showGear
+        val n = if (tools) extras.size else TemplatesMenu.snippetCellCount(items.size, addCell, gearCell)
         val wDp = w / d
         val cols = if (tools) TemplatesMenu.toolCols(wDp) else TemplatesMenu.snippetCols(wDp, listMode)
         val cells = TemplatesMenu.grid(n, cols, left, right, headerH + 8 * d, chipH, gap, stretchLast = tools)
@@ -151,6 +154,7 @@ class TemplatesPane(
                 i < items.size -> items[i].let {
                     Chip(it, fit(TemplatesMenu.cellText(it.label, it.text, listMode), maxText - if (listMode) 8 * d else 0f))
                 }
+                addCell && i == items.size -> Chip(null, "+", TemplatesMenu.ADD_TEMPLATE)
                 else -> Chip(null, "⚙️")
             }
             chip.l = c.l; chip.t = c.t; chip.r = c.r; chip.b = c.b

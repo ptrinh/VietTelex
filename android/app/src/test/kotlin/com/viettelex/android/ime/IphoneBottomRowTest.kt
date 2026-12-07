@@ -8,7 +8,8 @@ import org.junit.Test
 
 /**
  * "Hàng đáy kiểu iPhone" (thư góp ý 01/12/2026, người dùng song song iPhone + Android): bàn 123 /
- * #+= bỏ "," "." cạnh phím cách (hàng 3 đã có), Enter rộng 25 %. Mặc định TẮT ⇒ bố cục y như cũ.
+ * #+= bỏ "," "." cạnh phím cách (hàng 3 đã có), Enter rộng 20 % (trước 25 % — bấm nhầm, 12/2026).
+ * Mặc định TẮT ⇒ bố cục y như cũ.
  */
 class IphoneBottomRowTest {
     private fun cfg(plane: Plane, on: Boolean, tablet: Boolean = false, kind: InputKind = InputKind.NORMAL,
@@ -82,11 +83,34 @@ class IphoneBottomRowTest {
         assertEquals(listOf("."), on.filter { it.kind == KeyKind.PUNCT }.map { it.label })
         // Enter không hẹp hơn mặc định, không rộng hơn kiểu iPhone.
         assertEquals(0.15f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f + 0.10f), 0.001f)   // ?123 + 😊 + "."
-        assertEquals(0.25f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f + 0.10f + 0.10f), 0.001f)   // thêm 🌐
+        // Thêm 🌐: Enter 25 % (trần riêng ô địa chỉ, rộng hơn IPHONE_RETURN) để phím cách vẫn nằm giữa.
+        assertEquals(0.25f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f + 0.10f + 0.10f), 0.001f)
+        val globe = bottom(cfg(Plane.LETTERS, on = true, kind = InputKind.URL).copy(needsGlobe = true))
+        val gs = globe.first { it.kind == KeyKind.SPACE }
+        assertEquals(0.5f, (gs.left + gs.right) / 2 / w, 0.01f)
         assertEquals(0.15f, KeyLayout.iphoneUrlReturn(0.15f + 0.10f), 0.001f)   // 😊 ở thanh trên
-        // Ô thường không đổi: Enter vẫn 25 %.
+        // Ô thường không đổi: Enter vẫn IPHONE_RETURN.
         val ret = bottom(cfg(Plane.LETTERS, on = true)).first { it.kind == KeyKind.RETURN }
         assertEquals(KeyLayout.IPHONE_RETURN, (ret.right - ret.left) / w, 0.001f)
+    }
+
+    /** Thư góp ý 12/2026: Enter 25 % hay bị bấm nhầm ⇒ 20 %, phần dư cộng hết vào phím cách. */
+    @Test fun enterNarrowedSpaceWider() {
+        val w = 411f * 2.625f
+        assertEquals(0.20f, KeyLayout.IPHONE_RETURN, 0.0001f)
+        for (side in SpaceSideKey.entries) for (plane in listOf(Plane.LETTERS, Plane.NUMBERS, Plane.SYMBOLS)) {
+            val on = bottom(cfg(plane, on = true, side = side))
+            val ret = on.first { it.kind == KeyKind.RETURN }
+            assertEquals("$plane $side", 0.20f, (ret.right - ret.left) / w, 0.001f)
+            // Bàn chữ: phím cách chỉ hẹp hơn lúc TẮT đúng phần Enter rộng thêm — 5 % hàng (Enter 25 % cũ: 10 %).
+            if (plane == Plane.LETTERS) {
+                val sw = on.first { it.kind == KeyKind.SPACE }.let { it.right - it.left }
+                val off = bottom(cfg(plane, on = false, side = side)).first { it.kind == KeyKind.SPACE }.let { it.right - it.left }
+                assertEquals("$side", 0.05f, (off - sw) / w, 0.001f)
+            }
+            // Vẫn rộng hơn Enter mặc định.
+            assertTrue("$plane $side", (ret.right - ret.left) / w > 0.15f)
+        }
     }
 
     @Test fun narrowPhonesStillFit() {

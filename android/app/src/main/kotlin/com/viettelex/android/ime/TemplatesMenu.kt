@@ -34,6 +34,16 @@ object TemplatesMenu {
     /** Ô "Thêm dấu" (AddTones, PlusGate SENTENCE_DIACRITICS) — đi cùng nhóm công cụ văn bản. */
     const val TOOLS_ADD_TONES = "addTones"
 
+    /** Ô "+" cuối lưới mẫu câu: thêm mẫu từ vùng chọn / clipboard ngay trên bàn phím. */
+    const val ADD_TEMPLATE = "addTemplate"
+
+    /**
+     * Số ô lưới thẻ Mẫu câu: các mẫu + ô "+" (khi quản lý được mẫu câu — [gear]) + ⚙️ cuối khi không có
+     * đầu bảng ([gearCell]). Thẻ Công cụ không có "+".
+     */
+    fun snippetCellCount(items: Int, gear: Boolean, gearCell: Boolean): Int =
+        items + (if (gear) 1 else 0) + (if (gearCell) 1 else 0)
+
     enum class Tab { TEMPLATES, TOOLS }
 
     /** id nút nhanh đầu bảng ☰ (#175): lịch sử clipboard, gõ giọng nói. */

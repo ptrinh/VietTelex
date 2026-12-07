@@ -20,6 +20,8 @@ final class ClipboardPanel: UIView {
     private let clearButton = UIButton(type: .system)
     private let closeButton = UIButton(type: .system)
     private var dark = false
+    /// Mốc "bây giờ" của lần reload — mọi ô cùng một mốc (nhãn thời gian không nhảy khi cuộn).
+    private var shownAt: TimeInterval = 0
 
     /// Ghi chú giới hạn iOS (hiện cuối danh sách / khi trống).
     static var limitNote: String { L("iOS chỉ cho bàn phím đọc clipboard khi bàn phím đang hiện, có Toàn quyền truy cập và đã chọn \"Cho phép dán\". Mục copy lúc bàn phím ẩn được ghi khi bạn mở lại bàn phím (hoặc khi chạm Dán). Lưu chỉ trên máy; mục không ghim tự xoá theo cài đặt Giữ lịch sử clipboard (mặc định 1 giờ).") }
@@ -75,8 +77,10 @@ final class ClipboardPanel: UIView {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func reload(items: [ClipItem], dark: Bool, incognito: Bool, notice: String? = nil) {
+    func reload(items: [ClipItem], dark: Bool, incognito: Bool, notice: String? = nil,
+                now: TimeInterval = Date().timeIntervalSince1970) {
         self.dark = dark
+        shownAt = now
         let ink: UIColor = dark ? .white : .black
         backgroundColor = dark ? UIColor(white: 0.17, alpha: 1) : UIColor(red: 0.82, green: 0.83, blue: 0.86, alpha: 1)
         titleLabel.textColor = ink
@@ -118,7 +122,7 @@ extension ClipboardPanel: UITableViewDataSource {
             return c
         case let .clip(item):
             let c = tableView.dequeueReusableCell(withIdentifier: ClipCell.id, for: indexPath) as! ClipCell
-            c.configure(item, ink: ink, dark: dark)
+            c.configure(item, ink: ink, dark: dark, now: shownAt)
             c.onPaste = { [weak self] in self?.onPaste?(item.text) }
             c.onTogglePin = { [weak self] in self?.onTogglePin?(item.text) }
             c.onDelete = { [weak self] in self?.onDelete?(item.text) }
@@ -151,7 +155,8 @@ final class NoteCell: UITableViewCell {
     required init?(coder: NSCoder) { fatalError() }
 }
 
-/// Một mục clipboard: thẻ bo góc, chạm = dán, nút ghim + xoá. View dựng một lần, tái dùng khi cuộn.
+/// Một mục clipboard: thẻ bo góc, chạm = dán, nút ghim + xoá; dòng phụ nhỏ "copy lúc nào" ([ClipTime])
+/// nằm TRONG nút dán (chạm vào vẫn dán). View dựng một lần, tái dùng khi cuộn.
 final class ClipCell: UITableViewCell {
     static let id = "clip"
     var onPaste: (() -> Void)?
@@ -162,6 +167,7 @@ final class ClipCell: UITableViewCell {
     private let body = UIButton(type: .custom)
     private let pin = UIButton(type: .system)
     private let del = UIButton(type: .system)
+    private let time = UILabel()
     private static let symbol = UIImage.SymbolConfiguration(pointSize: 14, weight: .regular)
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -175,6 +181,18 @@ final class ClipCell: UITableViewCell {
         body.titleLabel?.lineBreakMode = .byTruncatingTail
         body.titleLabel?.font = .systemFont(ofSize: 15)
         body.addAction(UIAction { [weak self] _ in self?.onPaste?() }, for: .touchUpInside)
+        // Chừa 16pt dưới tiêu đề cho dòng thời gian (con của nút ⇒ chạm vẫn là dán).
+        body.contentEdgeInsets = UIEdgeInsets(top: 2, left: 0, bottom: 16, right: 0)
+        time.font = .systemFont(ofSize: 11)
+        time.isUserInteractionEnabled = false
+        time.isAccessibilityElement = false
+        time.translatesAutoresizingMaskIntoConstraints = false
+        body.addSubview(time)
+        NSLayoutConstraint.activate([
+            time.leftAnchor.constraint(equalTo: body.leftAnchor),
+            time.rightAnchor.constraint(lessThanOrEqualTo: body.rightAnchor),
+            time.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -2),
+        ])
         pin.addAction(UIAction { [weak self] _ in self?.onTogglePin?() }, for: .touchUpInside)
         del.setImage(UIImage(systemName: "xmark", withConfiguration: Self.symbol), for: .normal)
         del.accessibilityLabel = L("Xoá mục")
@@ -209,13 +227,15 @@ final class ClipCell: UITableViewCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(_ item: ClipItem, ink: UIColor, dark: Bool) {
+    func configure(_ item: ClipItem, ink: UIColor, dark: Bool, now: TimeInterval = Date().timeIntervalSince1970) {
         card.backgroundColor = dark ? UIColor(white: 0.42, alpha: 1) : .white
         // Hiện tối đa 2 dòng ⇒ chỉ cần phần đầu (mục dài tới ClipboardHistory.maxTextLength).
         let shown = String(item.text.prefix(300)).replacingOccurrences(of: "\n", with: " ⏎ ")
         body.setTitle(item.sensitive ? String(repeating: "•", count: min(item.text.count, 12)) : shown, for: .normal)
         body.setTitleColor(ink, for: .normal)
         body.accessibilityLabel = item.sensitive ? L("Mục ẩn, chạm để dán") : L("Dán: %@", item.text.prefix(80))
+        time.text = ClipTime.label(at: item.at, now: now)
+        time.textColor = ink.withAlphaComponent(0.55)
         pin.setImage(UIImage(systemName: item.pinned ? "pin.fill" : "pin", withConfiguration: Self.symbol), for: .normal)
         pin.accessibilityLabel = item.pinned ? L("Bỏ ghim") : "Ghim"
         pin.tintColor = ink.withAlphaComponent(0.7)
@@ -224,6 +244,7 @@ final class ClipCell: UITableViewCell {
 
     #if DEBUG
     var debugTitle: String? { body.title(for: .normal) }
+    var debugTime: String? { time.text }
     func debugTapPaste() { onPaste?() }
     #endif
 }
