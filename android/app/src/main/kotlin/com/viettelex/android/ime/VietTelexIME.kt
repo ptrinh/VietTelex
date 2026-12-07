@@ -1907,6 +1907,30 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         }
     }
 
+    /**
+     * Ô "+" bảng ☰: thêm mẫu câu không cần mở app — chữ đang chọn, không thì mục clipboard mới nhất
+     * ([Templates.quickSource]; bỏ ô mật khẩu và mục "trông như bí mật"). Chỉ chạy khi chạm, không đụng
+     * đường gõ. Đọc lại prefs từ đĩa trước (app có thể vừa sửa danh sách) rồi ghi — PrefSync báo app.
+     */
+    override fun onAddTemplate() {
+        if (!settings().templatesEnabled) return
+        val secure = field.isSecure
+        val selection = if (secure) null else proxy.selectedText()
+        val src = Templates.quickSource(selection) {
+            val now = System.currentTimeMillis()
+            session.clipHistory?.items(now)?.filter { !it.sensitive }?.maxByOrNull { it.at }?.text
+                ?: if (secure || clipboard.isSensitive()) null else clipboard.readText()
+        }
+        val p = PrefSync.reload(this)
+        val (list, msg) = Templates.quickAdd(VTPrefs.templates(this, p), src)
+        if (list != null) {
+            p.edit().putString(Keys.USER_TEMPLATES, Templates.toJson(list)).apply()
+            templatesCache = list
+            keyboard?.templatesChanged()
+        }
+        showTranslateStatus(msg, 2500)
+    }
+
     // MARK: strip
 
     override fun onSuggestion(item: String) {
@@ -2020,7 +2044,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     private fun refreshClipboardPane() {
         val h = session.clipHistory
-        clipPane?.show(h?.items(System.currentTimeMillis()) ?: emptyList(), h != null, session.incognito)
+        val now = System.currentTimeMillis()
+        clipPane?.show(h?.items(now) ?: emptyList(), h != null, session.incognito, now)
     }
 
     private fun closeClipboardPane() {

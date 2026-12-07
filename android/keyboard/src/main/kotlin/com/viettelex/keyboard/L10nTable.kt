@@ -996,5 +996,12 @@ object L10nTable {
         put("Dữ liệu gõ vuốt: Wikipedia, Wikisource… tiếng Việt (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR)", "Swipe data: Vietnamese Wikipedia, Wikisource… (CC BY-SA 4.0) and Tatoeba (CC BY 2.0 FR)")
         put("VietTelex chạy trên máy, không gửi gì đi; mạng chỉ dùng cho Mẫu câu động (https://).", "VietTelex runs on device and sends nothing; network is only for dynamic snippets (https://).")
         put("Bấm biểu tượng bàn phím ở thanh điều hướng, chọn VietTelex, rồi gõ thử: vieejt → việt.", "Tap the keyboard icon in the navigation bar, pick VietTelex, then try: vieejt → việt.")
+        put("Chọn chữ hoặc copy trước để thêm mẫu câu", "Select or copy text first to add a snippet")
+        put("Đã thêm mẫu câu", "Snippet added")
+        put("Mẫu câu đã có (dòng %d)", "Snippet already exists (row %d)")
+        put("Vừa xong", "Just now")
+        put("%d phút trước", "%d min ago")
+        put("%d giờ trước", "%d h ago")
+        put("Hôm qua %s", "Yesterday %s")
     }
 }

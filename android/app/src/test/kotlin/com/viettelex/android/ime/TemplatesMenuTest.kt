@@ -127,4 +127,13 @@ class TemplatesMenuTest {
         assertEquals("Xin chào", TemplatesMenu.cellText("Xin chào", "Xin chào", list = true))
         assertEquals("📍  Số 1 Phố A", TemplatesMenu.cellText("📍", "Số 1\nPhố A", list = true))
     }
+
+    /** Ô "+" (thêm mẫu ngay trên bàn phím) sau mẫu cuối, trước ⚙️; thẻ Công cụ / Mẫu câu tắt ⇒ không có. */
+    @Test fun addCellInSnippetGrid() {
+        assertEquals(4, TemplatesMenu.snippetCellCount(3, gear = true, gearCell = false))   // có đầu bảng: ⚙️ ở đầu
+        assertEquals(5, TemplatesMenu.snippetCellCount(3, gear = true, gearCell = true))    // + và ⚙️ cuối lưới
+        assertEquals(1, TemplatesMenu.snippetCellCount(0, gear = true, gearCell = false))   // chưa có mẫu: vẫn có "+"
+        assertEquals(3, TemplatesMenu.snippetCellCount(3, gear = false, gearCell = false))
+        assertFalse(TemplatesMenu.ADD_TEMPLATE in TemplatesMenu.toolItems(textTools = true, translate = true).map { it.second })
+    }
 }

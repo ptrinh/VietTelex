@@ -35,6 +35,26 @@ struct ClipItem: Codable, Equatable {
     var sensitive: Bool
 }
 
+/// Dòng phụ "copy lúc nào" dưới mỗi mục bảng clipboard — THUẦN (`now`, `tz` truyền vào để test), chỉ gọi
+/// lúc bảng dựng ô, không trên đường gõ. Song sinh Android `ClipTime.label`.
+/// < 1 phút "Vừa xong"; < 1 giờ "5 phút trước"; cùng ngày "2 giờ trước"; hôm qua "Hôm qua 14:05";
+/// cũ hơn "07/12 14:05". Đồng hồ lùi (at > now) ⇒ "Vừa xong".
+enum ClipTime {
+    static func label(at: TimeInterval, now: TimeInterval, tz: TimeZone = .current) -> String {
+        let ago = now - at
+        if ago < 60 { return L("Vừa xong") }
+        if ago < 3600 { return L("%@ phút trước", Int(ago / 60)) }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = tz
+        let d = Date(timeIntervalSince1970: at), n = Date(timeIntervalSince1970: now)
+        let c = cal.dateComponents([.month, .day, .hour, .minute], from: d)
+        let hm = String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+        if cal.isDate(d, inSameDayAs: n) { return L("%@ giờ trước", Int(ago / 3600)) }
+        if let y = cal.date(byAdding: .day, value: -1, to: n), cal.isDate(d, inSameDayAs: y) { return L("Hôm qua %@", hm) }
+        return String(format: "%02d/%02d ", c.day ?? 0, c.month ?? 0) + hm
+    }
+}
+
 final class ClipboardHistory {
     let maxItems: Int
     /// Hạn mục thường — đổi được lúc chạy (ClipboardFeature.load đọc `clipboardTTL`);

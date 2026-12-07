@@ -212,6 +212,34 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(p.debugRowCount, 2, "trống: dòng \"chưa có mục nào\" + ghi chú")
     }
 
+    /// Dòng phụ thời gian dưới mỗi mục (song sinh Android ClipTimeTests) — cả hai ngôn ngữ.
+    func testClipTimeLabel() {
+        defer { L10n.apply("vi") }
+        L10n.apply("vi")
+        var cal = Calendar(identifier: .gregorian)
+        let tz = TimeZone(identifier: "Asia/Ho_Chi_Minh")!
+        cal.timeZone = tz
+        func at(_ y: Int, _ mo: Int, _ d: Int, _ h: Int, _ mi: Int) -> TimeInterval {
+            cal.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi))!.timeIntervalSince1970
+        }
+        let now = at(2026, 12, 8, 15, 30)
+        func label(_ t: TimeInterval) -> String { ClipTime.label(at: t, now: now, tz: tz) }
+        XCTAssertEqual(label(now - 59), "Vừa xong")
+        XCTAssertEqual(label(now + 5), "Vừa xong")
+        XCTAssertEqual(label(now - 60), "1 phút trước")
+        XCTAssertEqual(label(at(2026, 12, 8, 15, 25)), "5 phút trước")
+        XCTAssertEqual(label(at(2026, 12, 8, 13, 10)), "2 giờ trước")
+        XCTAssertEqual(label(at(2026, 12, 7, 8, 5)), "Hôm qua 08:05")
+        XCTAssertEqual(label(at(2026, 12, 6, 23, 59)), "06/12 23:59")
+        XCTAssertEqual(ClipTime.label(at: at(2026, 12, 31, 23, 50), now: at(2027, 1, 1, 0, 10), tz: tz), "20 phút trước")
+        XCTAssertEqual(ClipTime.label(at: at(2026, 12, 31, 22, 0), now: at(2027, 1, 1, 0, 10), tz: tz), "Hôm qua 22:00")
+        L10n.apply("en")
+        XCTAssertEqual(label(now - 1), "Just now")
+        XCTAssertEqual(label(now - 300), "5 min ago")
+        XCTAssertEqual(label(at(2026, 12, 8, 13, 10)), "2 h ago")
+        XCTAssertEqual(label(at(2026, 12, 7, 8, 5)), "Yesterday 08:05")
+    }
+
     func testRejectsEmptyAndHuge() {
         let h = ClipboardHistory(fileURL: nil)
         XCTAssertFalse(h.add("   \n", now: 0))

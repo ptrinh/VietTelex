@@ -511,13 +511,21 @@ object KeyLayout {
     // bàn tách đôi: "," "." = phím 😊 nửa trái (keyWidth). Hàng Z không đổi: ⇧ / ⌫ Android vốn sát
     // z / m đúng một khe phím (không có khe rộng như iPhone).
 
-    /** Enter kiểu iPhone: 25 % bề ngang hàng (mặc định 15 %). */
-    const val IPHONE_RETURN = 0.25f
+    /**
+     * Enter kiểu iPhone: 20 % bề ngang hàng (mặc định 15 %). Trước 25 % — người dùng bấm nhầm Enter
+     * khi gõ dấu cách (thư góp ý 12/2026); 20 % vẫn rộng hơn mặc định, phần dư trả cho phím cách.
+     */
+    const val IPHONE_RETURN = 0.20f
+    /**
+     * Trần Enter ở ô địa chỉ kiểu iPhone — giữ 25 % (không theo [IPHONE_RETURN]): máy có 🌐 bên trái
+     * cần Enter 25 % thì phím cách mới nằm giữa hàng (thư góp ý 03/12/2026), ưu tiên hơn Enter hẹp.
+     */
+    const val IPHONE_URL_RETURN_MAX = 0.25f
     /**
      * Enter ở ô địa chỉ kiểu iPhone: [leftAndPeriod] = tổng bề rộng các phím bên trái phím cách + "."
      * (tỉ lệ hàng). Enter = phần còn thiếu để hai bên phím cách bằng nhau, trong khoảng 15–25 %.
      */
-    fun iphoneUrlReturn(leftAndPeriod: Float): Float = (leftAndPeriod - 2 * 0.10f).coerceIn(0.15f, IPHONE_RETURN)
+    fun iphoneUrlReturn(leftAndPeriod: Float): Float = (leftAndPeriod - 2 * 0.10f).coerceIn(0.15f, IPHONE_URL_RETURN_MAX)
 
     /** "Hàng đáy kiểu iPhone" có hiệu lực: công tắc bật + không phải tablet. */
     fun iphoneBottomActive(c: LayoutConfig): Boolean = c.iphoneBottomRow && !c.tablet

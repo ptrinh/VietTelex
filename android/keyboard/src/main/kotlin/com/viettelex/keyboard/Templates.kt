@@ -104,6 +104,29 @@ object Templates {
         is AddResult.Duplicate -> tr("Mẫu câu này đã có (dòng %d) — không thêm lại.", r.index + 1)
     }
 
+    /**
+     * Nút "+" bảng ☰ (thêm mẫu câu ngay trên bàn phím, không mở app): nguồn theo thứ tự — chữ đang
+     * chọn trong ô, rồi mục clipboard mới nhất. [clip] gọi LƯỜI (đọc clipboard tốn một binder) — chỉ
+     * khi không có vùng chọn dùng được. Rỗng / quá [IMPORT_MAX_CHARS] ⇒ bỏ qua nguồn đó.
+     */
+    fun quickSource(selection: String?, clip: () -> String?): String? {
+        fun ok(s: String?) = s?.trim()?.takeIf { it.isNotEmpty() && it.length <= IMPORT_MAX_CHARS }
+        return ok(selection) ?: ok(clip())
+    }
+
+    /**
+     * Thêm [source] ([quickSource]) vào cuối danh sách, không label. Trả (danh sách mới — null = không
+     * ghi, câu báo ngắn cho thanh gợi ý). Trùng / rỗng theo [tryAdd].
+     */
+    fun quickAdd(current: List<TemplateItem>, source: String?): Pair<List<TemplateItem>?, String> {
+        if (source == null) return null to tr("Chọn chữ hoặc copy trước để thêm mẫu câu")
+        return when (val r = tryAdd(current, "", source)) {
+            is AddResult.Added -> r.list to tr("Đã thêm mẫu câu")
+            AddResult.EmptyText -> null to tr("Chọn chữ hoặc copy trước để thêm mẫu câu")
+            is AddResult.Duplicate -> null to tr("Mẫu câu đã có (dòng %d)", r.index + 1)
+        }
+    }
+
     /** Mẫu động: fetch lúc chạm. */
     fun isDynamic(text: String) = text.startsWith("https://")
     const val FETCH_TIMEOUT_MS = 4000

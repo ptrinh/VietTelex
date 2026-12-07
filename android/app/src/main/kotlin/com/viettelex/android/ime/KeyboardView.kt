@@ -117,6 +117,8 @@ class KeyboardView(
         fun onPadPaste() {}
         fun onTemplate(item: TemplateItem)
         fun onOpenTemplates()
+        /** Ô "+" bảng ☰: thêm mẫu câu từ vùng chọn / clipboard (IME đọc nguồn, lưu, báo trên thanh gợi ý). */
+        fun onAddTemplate() {}
         /** Chạm một thao tác công cụ văn bản (Plus) trong lưới mẫu câu. */
         fun onTextTool(tool: TextTool)
         /** Chạm "Dịch" (dịch trên máy, Plus) — lưới công cụ hoặc hàng công cụ bảng sửa. */
@@ -292,6 +294,9 @@ class KeyboardView(
     private fun closeEmptyToolsOnly() {
         if (plane == Plane.TEMPLATES && leftZone == TemplatesMenu.LeftZone.NONE) setPlane(Plane.LETTERS)
     }
+
+    /** Danh sách mẫu câu vừa đổi (IME vừa thêm từ ô "+"): nạp lại lúc bảng hiện / ngay nếu đang mở. */
+    fun templatesChanged() = refreshTemplatesPane()
 
     private fun refreshTemplatesPane() {
         templatesPaneStale = true
@@ -2813,6 +2818,7 @@ class KeyboardView(
                 refreshTemplatesPane()
             }
             TemplatesMenu.QUICK_CLIPBOARD -> listener?.onToggleClipboard()
+            TemplatesMenu.ADD_TEMPLATE -> listener?.onAddTemplate()
             TemplatesMenu.QUICK_VOICE -> {
                 setPlane(Plane.LETTERS)
                 listener?.onVoiceInput()

@@ -1074,6 +1074,10 @@ enum L10n {
         "File gồm cài đặt, gõ tắt, mẫu câu; mở được trên iPhone, iPad, Android. Nhập sẽ gộp thêm.": "Holds settings, shortcuts and snippets; opens on iPhone, iPad, Android. Import merges in.",
         "Ghi thời điểm chạm, độ trễ, số phím — KHÔNG ghi chữ bạn gõ. Cần Toàn quyền.": "Logs tap times, latency and key counts — NOT what you type. Needs Full Access.",
         "Dữ liệu gõ vuốt: Wikipedia, Wikisource… tiếng Việt (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR)": "Swipe data: Vietnamese Wikipedia, Wikisource… (CC BY-SA 4.0) and Tatoeba (CC BY 2.0 FR)",
+        "Vừa xong": "Just now",
+        "%@ phút trước": "%@ min ago",
+        "%@ giờ trước": "%@ h ago",
+        "Hôm qua %@": "Yesterday %@",
     ]
     // swiftlint:enable line_length
 }

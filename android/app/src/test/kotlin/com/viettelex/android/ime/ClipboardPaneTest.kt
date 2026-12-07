@@ -48,4 +48,27 @@ class ClipboardPaneTest {
         layout(p)
         assertEquals(1, p.builtRowCount)
     }
+
+    private fun texts(v: View): List<String> = when (v) {
+        is android.widget.TextView -> listOf(v.text.toString())
+        is android.view.ViewGroup -> (0 until v.childCount).flatMap { texts(v.getChildAt(it)) }
+        else -> emptyList()
+    }
+
+    /** Dòng phụ thời gian dưới mỗi mục (cùng mốc "bây giờ" của lần show); dòng vẫn cao ≥ 44 dp. */
+    @Test fun rowShowsCopyTime() {
+        val p = pane()
+        val now = 10_000_000_000L
+        val items = listOf(
+            ClipboardHistory.Item("mới", now - 5 * 60_000, pinned = false, sensitive = false),
+            ClipboardHistory.Item("vừa", now - 1_000, pinned = false, sensitive = false))
+        p.show(items, enabled = true, incognito = false, now = now)
+        layout(p)
+        val shown = texts(p)
+        assertTrue(shown.toString(), "5 phút trước" in shown)
+        assertTrue(shown.toString(), "Vừa xong" in shown)
+        val list = (p.getChildAt(0) as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
+        val minH = (44 * ctx.resources.displayMetrics.density).toInt()
+        for (k in 0 until list.childCount) assertTrue("dòng $k", list.getChildAt(k).height >= minH)
+    }
 }
