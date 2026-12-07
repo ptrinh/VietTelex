@@ -62,6 +62,7 @@
     "pasteButton" : true,
     "phraseSuggestions" : false,
     "prideFlag" : "trans",
+    "properNameSuggestions" : true,
     "quickTelex" : false,
     "reEditWords" : false,
     "retroactiveEnglish" : false,

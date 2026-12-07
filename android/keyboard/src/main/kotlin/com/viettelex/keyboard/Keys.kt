@@ -97,6 +97,12 @@ object Keys {
      * "Công ty", [PhraseSuggest]). Tắt ⇒ không tra thêm gì. Cùng khoá iOS.
      */
     const val PHRASE_SUGGESTIONS = "phraseSuggestions"
+    /**
+     * "Gợi ý tên riêng" (#191, Bool, mặc định BẬT): chữ đang gõ là đầu một tên riêng ⇒ gợi ý tên viết
+     * hoa chuẩn ("cầu" → "Cầu Giấy", "hồ chí" → "Hồ Chí Minh", [ProperNames]). Tắt ⇒ không nạp dữ liệu
+     * tên, không tra. Cùng khoá iOS.
+     */
+    const val PROPER_NAME_SUGGESTIONS = "properNameSuggestions"
     /** Chip số (đọc số thành chữ / tiền / máy tính nhanh) — mặc định BẬT; tắt ⇒ không đọc context sau chữ số. */
     const val NUMBER_CHIPS = "numberChips"
     /** Int 0…5 — "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động (3 ô). Tên như iOS App Group. */

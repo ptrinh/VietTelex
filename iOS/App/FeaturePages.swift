@@ -385,6 +385,8 @@ struct SuaLoiPage: View {
     @AppStorage("numberChips", store: featureDefaults) private var numberChips = true
     /// "Gợi ý cả cụm từ" (#191) — mặc định TẮT (KeyboardSettings.phraseSuggestions).
     @AppStorage("phraseSuggestions", store: featureDefaults) private var phraseSuggestions = false
+    /// "Gợi ý tên riêng" (#191) — mặc định BẬT (KeyboardSettings.properNameSuggestions).
+    @AppStorage("properNameSuggestions", store: featureDefaults) private var properNameSuggestions = true
     @AppStorage("mathResults", store: featureDefaults) private var mathResults = true
     @AppStorage("suggestInNoSuggestFields", store: featureDefaults) private var suggestInNoSuggestFields = true
     /// "Nút ẩn bàn phím" (⌄ góc phải thanh gợi ý) — mặc định TẮT (KeyboardDismissButton).
@@ -436,6 +438,7 @@ struct SuaLoiPage: View {
                     settingToggle(L("Gợi ý cả khi ứng dụng tắt gợi ý"), L(SettingCaption.suggestInNoSuggestFields), isOn: $suggestInNoSuggestFields)
                     settingToggle(L("Gợi ý emoji"), L(SettingCaption.emojiSuggest), isOn: $emojiSuggest)
                     settingToggle(L("Gợi ý cả cụm từ"), L(SettingCaption.phraseSuggestions), isOn: $phraseSuggestions)
+                    settingToggle(L("Gợi ý tên riêng"), L(SettingCaption.properNameSuggestions), isOn: $properNameSuggestions)
                     settingToggle(L(SettingLabel.numberChips), L(SettingCaption.numberChips), isOn: $numberChips)
                     settingToggle(L("Hiện kết quả phép tính"), L(SettingCaption.mathResults), isOn: $mathResults)
                     settingToggle(L("Nút Dán"), L(SettingCaption.pasteButton), isOn: $pasteButton)

@@ -215,6 +215,27 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
     thuộc ngữ cảnh ⇒ cache theo id (≤ 1024). Đo JVM desktop (`PhraseSuggestTests.latency`, gõ từng
     chữ 300 câu heldout, 5.028 phím): ~20 µs/phím có cache, ~60 µs lạnh, so với `VNSuggest.matches`
     ~3,5 µs. RAM: cache ≤ 1024 mục nhỏ (vài chục KB).
+- **7b. "Gợi ý tên riêng"** (#191, 12/2026, công tắc `properNameSuggestions`, mặc định BẬT): `ProperNames`
+  (Swift ≡ Kotlin). Dữ liệu riêng (LM không biết hoa/thường): MỘT nguồn `Scripts/proper-names.txt`
+  (479 tên, ≥ 2 âm tiết, viết hoa chuẩn — tỉnh/thành, địa danh, nhân vật lịch sử/văn hoá đã mất, phố
+  lớn) → `Scripts/gen-proper-names.py` nhúng nguyên văn vào `ProperNamesData.swift` / `.kt`. Bỏ tên
+  trùng cụm thường gặp (giải phóng, thanh niên, cộng hòa…) để không viết hoa nhầm.
+  - **Khớp**: từng âm tiết, không phân biệt hoa/thường và vị trí dấu ("hoà" ≡ "Hòa"); âm tiết gõ có dấu
+    ⇒ so cả dấu, không dấu ⇒ so dạng bỏ dấu ("ho chi" → Hồ Chí Minh) — trừ âm tiết đầu đứng một mình
+    phải đúng cả dấu ("cau", "la", "ha" không kéo tên; "an" → An Giang).
+  - **Hạng**: MẠNH (≥ 2 âm tiết trọn khớp: từ đã chốt + chữ đang gõ "hồ" + "chí"; hoặc 2 từ đã chốt +
+    chữ đang gõ dở "nguyễn thị" + "mi") ⇒ ngay sau ứng viên chính, trước cụm, tối đa 2. YẾU (một âm
+    tiết trọn "cầu", hoặc 1 từ đã chốt + chữ gõ dở "hồ" + "ch") ⇒ CUỐI danh sách, chỉ hiện khi còn ô
+    (`ProperNames.place`), tối đa 1 — không đẩy ứng viên thường nào. Cùng tiền tố: thứ tự trong file.
+  - **Hoa/thường**: dạng chuẩn, KHÔNG qua DisplayCase; chỉ `SuggestionCase` theo Shift / chữ đã gõ
+    ("CHÍ" → "HỒ CHÍ MINH"); ô địa chỉ / tìm kiếm ⇒ chữ thường như mọi gợi ý.
+  - **Chạm**: tên có từ đã chốt ⇒ thay cả đuôi "hồ chí" (so không phân biệt hoa/thường với chữ trước con
+    trỏ, kiểm lại trước khi xoá) → "Hồ Chí Minh "; đuôi lệch ⇒ chỉ thay chữ đang gõ bằng phần còn lại
+    ("Chí Minh"). Học các âm tiết từ chữ đang gõ trở đi.
+  - **Hiệu năng**: tắt ⇒ không gọi, dữ liệu không đọc (test `isLoaded`). Bật ⇒ chỉ mục dựng lười lần tra
+    đầu ở luồng nền (JVM ~2 ms gồm nạp lớp, một lần); mỗi phím ≤ 3 lần tra bảng băm + so chuỗi tính sẵn,
+    cùng lượt nền với VNSuggest — JVM 1,7 µs/phím (`ProperNamesTests.latency`, 7.319 phím heldout),
+    macOS Swift -O ~3,4 µs/lần tra. RAM: vài trăm tên (~vài chục KB).
 - **Hiệu năng**: PMI cho pool tính ở `suggestQueue` (nền, cùng generation token); từ kế tiếp
   tra trên main ~µs. Bảng mmap `.alwaysMapped`, đọc tại chỗ: RAM bẩn ≈ 0 (test đo
   phys_footprint sau khi duyệt toàn bảng). Map + hash kiểm lexicon chạy nền ở `viewDidLoad`.
@@ -386,6 +407,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 | `suggestionCount` | 0 | "Số từ gợi ý": 0 = Tự động (3 ô), 1…5 — xem "Số từ gợi ý" ở trên |
 | `suggestionBarHeight` | "medium" | "Chiều cao thanh gợi ý": low / medium / high — xem "Chiều cao thanh gợi ý" |
 | `phraseSuggestions` | false | "Gợi ý cả cụm từ" (#191) — xem tầng 7 |
+| `properNameSuggestions` | true | "Gợi ý tên riêng" (#191) — xem tầng 7b |
 | `suggestInNoSuggestFields` | true | "Gợi ý cả khi ứng dụng tắt gợi ý" (#113) — xem dưới |
 | nút **Xóa từ đã học** | — | Xóa `userlm.bin` (+ `userlm.plist` cũ nếu còn); lần mở sau seed lại |
 
@@ -430,6 +452,7 @@ Bảng quyết định THUẦN — iOS `StripMode.of/learns` (`FieldPolicy.swift
 | `ios/Keyboard/SyllableLM.swift` | LM âm tiết tĩnh vnlm.bin (mmap): trigram gõ vuốt + bigram PMI thanh gợi ý / Thêm dấu |
 | `ios/Keyboard/SuggestionSupport.swift` | `SuggestRank` (xếp hạng inline + lấp từ kế tiếp), `SuggestionFill` |
 | `ios/Keyboard/PhraseSuggest.swift` | "Gợi ý cả cụm từ" khi đang gõ dở (thuần, ≡ android `PhraseSuggest.kt`) |
+| `ios/Keyboard/ProperNames.swift`, `ProperNamesData.swift` | "Gợi ý tên riêng" (thuần, ≡ android `ProperNames.kt`; dữ liệu sinh từ `Scripts/proper-names.txt`) |
 | `ios/Keyboard/NumberChips.swift` | Chip số: đọc chữ / định dạng tiền / máy tính (thuần) |
 | `ios/Keyboard/ClipDetect.swift`, `ClipboardFeature.swift` | Chip tách số clipboard, lịch sử, ẩn danh |
 | `ios/Keyboard/AddTones.swift` | Thêm dấu cả câu (Viterbi, thuần) |
@@ -449,6 +472,9 @@ heldout trước/sau (từ kế tiếp top-1/3, slot, phím tiết kiệm, học
 `ios/KeyboardTests/PhraseSuggestTests.swift` (≡ android `PhraseSuggestTests.kt`) — ví dụ cụm, liên kết
 yếu, lọc nhạy cảm, hoa/thường, ghép không trùng, fixture `phrase-parity.txt` (Kotlin sinh); android
 thêm ca qua session (công tắc, chạm cụm) và đo độ trễ (bộ chậm).
+`ios/KeyboardTests/ProperNamesTests.swift` (≡ android `ProperNamesTests.kt`) — ví dụ, khớp sai, xếp chỗ,
+tách dấu, dữ liệu (= file nguồn, không trùng, ≥ 2 âm tiết, viết hoa), luồng thật (tắt ⇒ không nạp; chạm
+"Hồ Chí Minh" thay cả "hồ chí"); android thêm đuôi lệch và đo độ trễ (bộ chậm).
 `ios/KeyboardTests/NumberChipsTests.swift` + android `NumberChipsTests.kt` — cùng
 fixture `number-chips.txt` (đọc số, viết tắt k/tr/tỷ, biểu thức, chip theo context).
 `ios/KeyboardTests/SuggestionSlotsTests.swift` + android `SuggestionSlotsTests.kt` — cùng bảng
