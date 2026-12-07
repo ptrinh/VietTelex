@@ -65,3 +65,50 @@ final class TemplateEditTests: XCTestCase {
         XCTAssertEqual(TemplateEdit.update(base, at: 0, label: "", text: " "), .rejected(.emptyText))
     }
 }
+
+
+/// Chế độ "Sửa" tab Mẫu Câu (App/TemplateEdit.swift): xoá nhiều, đưa lên đầu, ↑ ↓ đổi thứ tự.
+/// Cùng ca với Android `TemplateListEditTests`.
+final class TemplateListEditTests: XCTestCase {
+    private let a = TemplateItem(label: "👋", text: "Chào buổi sáng")
+    private let b = TemplateItem(label: "", text: "Cảm ơn nhiều nhé!")
+    private let c = TemplateItem(label: "📞", text: "Em gọi lại sau")
+    private let d = TemplateItem(label: "✅", text: "Đã nhận")
+    private var all: [TemplateItem] { [a, b, c, d] }
+
+    func testRemovesSelectedKeepsOrder() {
+        XCTAssertEqual(TemplateEdit.removing(all, selected: [c.id, b.id]), [a, d])
+        XCTAssertEqual(TemplateEdit.removing(all, selected: Set(all.map(\.id))), [])
+        XCTAssertEqual(TemplateEdit.removing(all, selected: []), all)
+        XCTAssertEqual(TemplateEdit.removing(all, selected: [d.id, "lạ"]), [a, b, c])
+    }
+
+    func testMoveUpDownAndClamp() {
+        XCTAssertEqual(TemplateEdit.moved(all, from: 1, to: 0), [b, a, c, d])
+        XCTAssertEqual(TemplateEdit.moved(all, from: 1, to: 2), [a, c, b, d])
+        XCTAssertEqual(TemplateEdit.moved(all, from: 0, to: 99), [b, c, d, a])
+        XCTAssertEqual(TemplateEdit.moved(all, from: 0, to: -1), all)
+        XCTAssertEqual(TemplateEdit.moved(all, from: 3, to: 4), all)
+        XCTAssertEqual(TemplateEdit.moved(all, from: 7, to: 0), all)
+        XCTAssertEqual(TemplateEdit.moved([], from: 0, to: 0), [])
+    }
+
+    func testSelectedToTopKeepsRelativeOrder() {
+        XCTAssertEqual(TemplateEdit.movedToTop(all, selected: [d.id, b.id]), [b, d, a, c])
+        XCTAssertEqual(TemplateEdit.movedToTop(all, selected: []), all)
+    }
+
+    /// Thứ tự mới giữ qua export/import YAML (bàn phím, sao lưu đọc cùng mảng đã lưu).
+    func testOrderSurvivesExport() {
+        let reordered = TemplateEdit.movedToTop(TemplateEdit.moved(all, from: 0, to: 3), selected: [c.id])
+        XCTAssertEqual(reordered, [c, b, d, a])
+        XCTAssertEqual(TemplateEdit.parseYAML(TemplateEdit.exportYAML(reordered)), reordered)
+    }
+
+    func testToggleAllAndPrune() {
+        XCTAssertEqual(TemplateEdit.toggleAll(all, selected: [a.id]), Set(all.map(\.id)))
+        XCTAssertEqual(TemplateEdit.toggleAll(all, selected: Set(all.map(\.id))), [])
+        XCTAssertEqual(TemplateEdit.toggleAll([], selected: []), [])
+        XCTAssertEqual(TemplateEdit.pruned([a, c], selected: [a.id, b.id]), [a.id])
+    }
+}

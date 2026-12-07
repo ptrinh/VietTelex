@@ -136,55 +136,7 @@ struct ShortcutsView: View {
     var body: some View {
         ScrollViewReader { proxy in
         List {
-            Section {
-                TextField(L("Tìm chữ tắt hoặc nội dung…"), text: $query)
-                    .textInputAutocapitalization(.never)
-                ForEach(rows, id: \.key) { row in
-                    if editingKey == row.key {
-                        VStack(alignment: .leading, spacing: 6) {
-                            TextField(L("Chữ tắt"), text: $editKey)
-                                .textInputAutocapitalization(.never)
-                            TextField(L("Nội dung"), text: $editValue, axis: .vertical)
-                                .lineLimit(1...6)
-                            HStack {
-                                Button(L("Lưu")) { commitEdit() }
-                                    .buttonStyle(.borderless)
-                                Spacer()
-                                Button(L("Huỷ")) { editingKey = nil }
-                                    .buttonStyle(.borderless).foregroundStyle(.secondary)
-                            }
-                        }
-                    } else {
-                        Button {
-                            editKey = row.key; editValue = row.value; editingKey = row.key
-                        } label: {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(row.key).font(.body.monospaced()).foregroundStyle(.primary)
-                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
-                                Text(row.value).foregroundStyle(.primary).lineLimit(3)
-                                Spacer(minLength: 0)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        .listRowBackground(highlight == row.key ? Color.accentColor.opacity(0.18) : nil)
-                    }
-                }
-                .onDelete { offsets in
-                    let current = rows
-                    for i in offsets { table.removeValue(forKey: current[i].key) }
-                    persist()
-                }
-                if table.isEmpty {
-                    Text(L("Chưa có gõ tắt nào. Thêm bên dưới, hoặc bấm “Thêm bộ gợi ý”."))
-                        .foregroundStyle(.secondary)
-                } else if rows.isEmpty {
-                    Text(L("Không tìm thấy.")).foregroundStyle(.secondary)
-                }
-            } header: { Text(L("Bảng gõ tắt (%@)", table.count)) } footer: {
-                Text(L("Mới thêm hoặc vừa sửa ở đầu danh sách. Chạm một dòng để sửa, vuốt trái để xoá."))
-            }
-
+            // Thêm mới + Nhập/Xuất ở ĐẦU (user 12/2026): bảng dài không phải cuộn xuống cuối.
             Section {
                 TextField(L("Chữ tắt (vd: ko, cty, ->)"), text: $newKey)
                     .textInputAutocapitalization(.never)
@@ -239,6 +191,55 @@ struct ShortcutsView: View {
                 }
             } footer: {
                 Text(L("Bộ gợi ý: %@. File YAML “chữ tắt: nội dung” dùng chung với VietTelex trên Mac và Android; nhập sẽ gộp (mục trùng lấy theo file).", ShortcutFile.suggested.keys.sorted().joined(separator: ", ")))
+            }
+
+            Section {
+                TextField(L("Tìm chữ tắt hoặc nội dung…"), text: $query)
+                    .textInputAutocapitalization(.never)
+                ForEach(rows, id: \.key) { row in
+                    if editingKey == row.key {
+                        VStack(alignment: .leading, spacing: 6) {
+                            TextField(L("Chữ tắt"), text: $editKey)
+                                .textInputAutocapitalization(.never)
+                            TextField(L("Nội dung"), text: $editValue, axis: .vertical)
+                                .lineLimit(1...6)
+                            HStack {
+                                Button(L("Lưu")) { commitEdit() }
+                                    .buttonStyle(.borderless)
+                                Spacer()
+                                Button(L("Huỷ")) { editingKey = nil }
+                                    .buttonStyle(.borderless).foregroundStyle(.secondary)
+                            }
+                        }
+                    } else {
+                        Button {
+                            editKey = row.key; editValue = row.value; editingKey = row.key
+                        } label: {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(row.key).font(.body.monospaced()).foregroundStyle(.primary)
+                                Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
+                                Text(row.value).foregroundStyle(.primary).lineLimit(3)
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        .listRowBackground(highlight == row.key ? Color.accentColor.opacity(0.18) : nil)
+                    }
+                }
+                .onDelete { offsets in
+                    let current = rows
+                    for i in offsets { table.removeValue(forKey: current[i].key) }
+                    persist()
+                }
+                if table.isEmpty {
+                    Text(L("Chưa có gõ tắt nào. Thêm ở trên, hoặc bấm “Thêm bộ gợi ý”."))
+                        .foregroundStyle(.secondary)
+                } else if rows.isEmpty {
+                    Text(L("Không tìm thấy.")).foregroundStyle(.secondary)
+                }
+            } header: { Text(L("Bảng gõ tắt (%@)", table.count)) } footer: {
+                Text(L("Mới thêm hoặc vừa sửa ở đầu danh sách. Chạm một dòng để sửa, vuốt trái để xoá."))
             }
         }
         .navigationTitle(L("Gõ tắt"))

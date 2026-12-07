@@ -596,6 +596,10 @@ struct MauCauSections: View {
     @State private var editingIndex: Int?
     @State private var editLabel = ""
     @State private var editText = ""
+    /// Chế độ "Sửa": chọn nhiều (xoá / lên đầu) + ↑ ↓ đổi thứ tự. Chọn theo id (label + câu).
+    @State private var selecting = false
+    @State private var selected: Set<String> = []
+    @State private var confirmDelete = false
 
     /// Báo lý do ở ngay dưới hàng đang thao tác (thêm mới / sửa).
     @State private var addNotice: String?
@@ -641,10 +645,123 @@ struct MauCauSections: View {
                         forKey: "userTemplates")
     }
 
+    // Thứ tự section (user 12/2026): Thêm mới + Import/Export Ở ĐẦU — danh sách 100 mục
+    // thì không phải cuộn xuống cuối mới thêm được.
     var body: some View {
+        addSection
+        importExportSection
+        listSection
         Section {
+            FullAccessNotice(reason: L("Mẫu câu động"))
+        } header: { Text(L("Mẫu câu động (https://)")) } footer: {
+            Text(L("Mẫu có nội dung bắt đầu bằng https:// sẽ fetch dữ liệu NGAY LÚC BẤM và chèn kết quả (tối đa 1000 bytes) — ví dụ 🌐 IP chèn địa chỉ IP hiện tại. Chưa cấp Toàn quyền thì bàn phím không có mạng, bấm sẽ chèn chính URL."))
+        }
+    }
+
+    private func apply(_ items: [TemplateItem]) {
+        templates = items
+        selected = TemplateEdit.pruned(items, selected: selected)
+        if items.isEmpty { selecting = false }
+        persist()
+    }
+
+    /// Dòng đầu danh sách: nút "Sửa", hoặc thanh công cụ chế độ sửa (Chọn tất cả / Xong,
+    /// Lên đầu / Xoá N mục, xác nhận xoá) — ở đầu để không phải cuộn xuống cuối.
+    @ViewBuilder private var editToolbar: some View {
+        if !selecting {
+            Button {
+                editingIndex = nil; selected = []; confirmDelete = false; selecting = true
+            } label: {
+                HStack {
+                    Text(L("Chọn nhiều để xoá hoặc đổi thứ tự")).font(.footnote).foregroundStyle(.secondary)
+                    Spacer()
+                    Text(L("Sửa"))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+        } else {
+            let n = selected.count
+            let allSelected = !templates.isEmpty && Set(templates.map(\.id)).isSubset(of: selected)
+            HStack {
+                Button(allSelected ? L("Bỏ chọn hết") : L("Chọn tất cả")) {
+                    selected = TemplateEdit.toggleAll(templates, selected: selected); confirmDelete = false
+                }
+                .buttonStyle(.borderless)
+                Spacer()
+                Button(L("Xong")) { selecting = false; selected = []; confirmDelete = false }
+                    .buttonStyle(.borderless).fontWeight(.semibold)
+            }
+            HStack {
+                Button(L("Lên đầu")) {
+                    apply(TemplateEdit.movedToTop(templates, selected: selected)); confirmDelete = false
+                }
+                .buttonStyle(.borderless).disabled(n == 0)
+                Spacer()
+                Button(L("Xoá %@ mục", n), role: .destructive) { confirmDelete = true }
+                    .buttonStyle(.borderless).disabled(n == 0)
+            }
+            // Xác nhận ngay trong danh sách (alert/sheet trong List hay không hiện — xem dòng sửa).
+            if confirmDelete && n > 0 {
+                HStack {
+                    Text(L("Xoá %@ mẫu câu đã chọn?", n))
+                    Spacer()
+                    Button(L("Xoá"), role: .destructive) {
+                        apply(TemplateEdit.removing(templates, selected: selected))
+                        selected = []; confirmDelete = false
+                    }
+                    .buttonStyle(.borderless)
+                    Button(L("Huỷ")) { confirmDelete = false }
+                        .buttonStyle(.borderless).foregroundStyle(.secondary)
+                }
+                .listRowBackground(Color.red.opacity(0.08))
+            }
+        }
+    }
+
+    /// Một dòng ở chế độ sửa: ô chọn (chạm cả dòng) + ↑ ↓ (nút thay vì kéo-thả: chạy được trong
+    /// List chung của tab mà không cần bật EditMode cho cả List).
+    private func selectRow(_ t: TemplateItem, at i: Int) -> some View {
+        let on = selected.contains(t.id)
+        return HStack(spacing: 10) {
+            Button {
+                if on { selected.remove(t.id) } else { selected.insert(t.id) }
+                confirmDelete = false
+            } label: {
+                HStack {
+                    Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(on ? Color.accentColor : Color.secondary)
+                    Text(t.label.isEmpty ? "💬" : t.label).frame(minWidth: 30)
+                    Text(t.text).foregroundStyle(.primary).lineLimit(2)
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityAddTraits(on ? .isSelected : [])
+            Button { move(t, by: -1) } label: { Image(systemName: "arrow.up") }
+                .buttonStyle(.borderless).disabled(i == 0)
+                .accessibilityLabel(L("Lên một dòng"))
+            Button { move(t, by: 1) } label: { Image(systemName: "arrow.down") }
+                .buttonStyle(.borderless).disabled(i == templates.count - 1)
+                .accessibilityLabel(L("Xuống một dòng"))
+        }
+    }
+
+    /// Chỉ số đọc LÚC bấm (theo id), không tin chỉ số lúc dựng dòng.
+    private func move(_ t: TemplateItem, by delta: Int) {
+        guard let at = templates.firstIndex(where: { $0.id == t.id }) else { return }
+        apply(TemplateEdit.moved(templates, from: at, to: at + delta))
+    }
+
+    private var listSection: some View {
+        Section {
+            if !templates.isEmpty { editToolbar }
             ForEach(Array(templates.enumerated()), id: \.element.id) { i, t in
-                if editingIndex == i {
+                if selecting {
+                    selectRow(t, at: i)
+                } else if editingIndex == i {
                     // Sửa tại chỗ (không dùng sheet/alert — trong List chúng không hiện).
                     VStack(alignment: .leading, spacing: 4) {
                     HStack {
@@ -686,13 +803,20 @@ struct MauCauSections: View {
                 templates.remove(atOffsets: offsets)
                 persist()
             }
+            .deleteDisabled(selecting)
             if templates.isEmpty {
                 Text(L("Chưa có mẫu câu nào.")).foregroundStyle(.secondary)
             }
         } header: { Text(L("Mẫu câu (%@)", templates.count)) } footer: {
-            Text(L("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."))
+            if selecting {
+                Text(L("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím."))
+            } else {
+                Text(L("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."))
+            }
         }
+    }
 
+    private var addSection: some View {
         Section {
             HStack {
                 TextField("👋", text: $newLabel)
@@ -714,13 +838,9 @@ struct MauCauSections: View {
                 Text(L("Ô nhỏ bên trái là label (không bắt buộc)."))
             }
         }
+    }
 
-        Section {
-            FullAccessNotice(reason: L("Mẫu câu động"))
-        } header: { Text(L("Mẫu câu động (https://)")) } footer: {
-            Text(L("Mẫu có nội dung bắt đầu bằng https:// sẽ fetch dữ liệu NGAY LÚC BẤM và chèn kết quả (tối đa 1000 bytes) — ví dụ 🌐 IP chèn địa chỉ IP hiện tại. Chưa cấp Toàn quyền thì bàn phím không có mạng, bấm sẽ chèn chính URL."))
-        }
-
+    private var importExportSection: some View {
         Section {
             Button {
                 showImporter = true

@@ -568,7 +568,7 @@ enum L10n {
         "Nội dung": "Text",
         "Lưu": "Save",
         "Huỷ": "Cancel",
-        "Chưa có gõ tắt nào. Thêm bên dưới, hoặc bấm “Thêm bộ gợi ý”.": "No shortcuts yet. Add one below, or tap “Add suggested set”.",
+        "Chưa có gõ tắt nào. Thêm ở trên, hoặc bấm “Thêm bộ gợi ý”.": "No shortcuts yet. Add one above, or tap “Add suggested set”.",
         "Không tìm thấy.": "Nothing found.",
         "Bảng gõ tắt (%@)": "Shortcut table (%@)",
         "Mới thêm hoặc vừa sửa ở đầu danh sách. Chạm một dòng để sửa, vuốt trái để xoá.": "Newest and recently edited first. Tap a row to edit, swipe left to delete.",
@@ -1077,6 +1077,16 @@ enum L10n {
         "File gồm cài đặt, gõ tắt, mẫu câu; mở được trên iPhone, iPad, Android. Nhập sẽ gộp thêm.": "Holds settings, shortcuts and snippets; opens on iPhone, iPad, Android. Import merges in.",
         "Ghi thời điểm chạm, độ trễ, số phím — KHÔNG ghi chữ bạn gõ. Cần Toàn quyền.": "Logs tap times, latency and key counts — NOT what you type. Needs Full Access.",
         "Dữ liệu gõ vuốt: Wikipedia, Wikisource… tiếng Việt (CC BY-SA 4.0), Tatoeba (CC BY 2.0 FR)": "Swipe data: Vietnamese Wikipedia, Wikisource… (CC BY-SA 4.0) and Tatoeba (CC BY 2.0 FR)",
+        // Tab Mẫu Câu — chế độ Sửa (chọn nhiều, xoá, đổi thứ tự).
+        "Chọn nhiều để xoá hoặc đổi thứ tự": "Select several to delete or reorder",
+        "Chọn tất cả": "Select all",
+        "Bỏ chọn hết": "Deselect all",
+        "Lên đầu": "Move to top",
+        "Xoá %@ mục": "Delete %@ items",
+        "Xoá %@ mẫu câu đã chọn?": "Delete %@ selected snippets?",
+        "Lên một dòng": "Move up",
+        "Xuống một dòng": "Move down",
+        "Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.": "Tap rows to select; ↑ ↓ reorder. This is also the order on the keyboard.",
     ]
     // swiftlint:enable line_length
 }

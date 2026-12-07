@@ -92,60 +92,6 @@ fun ShortcutsPage(onBack: () -> Unit) {
 
     VTRow(onClick = onBack) { Text(tr("‹ Tính Năng"), style = VTType.body, color = c.accent) }
 
-    val q = query.trim().lowercase()
-    val rows = ShortcutOrder.sorted(table.keys, times).filter { q.isEmpty() || it.lowercase().contains(q) || table.getValue(it).lowercase().contains(q) }
-    VTSection(header = tr("Bảng gõ tắt (%s)", table.size), footer = tr("Mới thêm hoặc vừa sửa ở đầu danh sách. Chạm một dòng để sửa hoặc xoá.")) {
-        VTRow { VTTextField(query, { query = it }, tr("Tìm chữ tắt hoặc nội dung…"), capitalization = KeyboardCapitalization.None) }
-        rows.forEach { k ->
-            key(k) {
-                RowDivider()
-                if (editing == k) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        VTTextField(editKey, { editKey = it }, tr("Chữ tắt"), capitalization = KeyboardCapitalization.None)
-                        VTTextField(editValue, { editValue = it }, tr("Nội dung"), maxLines = 6)
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(tr("Lưu"), style = VTType.body, color = c.accent, modifier = Modifier.clickable {
-                                val nk = editKey.trim(); val nv = editValue.trim()
-                                when {
-                                    !ShortcutTable.isValidKey(nk) -> notice = tr("Chữ tắt không được chứa khoảng trắng.")
-                                    nv.isEmpty() -> {}
-                                    nk != k && table.containsKey(nk) -> notice = tr("“%s” đã có.", nk)
-                                    else -> { persist(table - k + (nk to nv)); editing = null; notice = null; highlight = nk }
-                                }
-                            })
-                            Text(tr("Xoá"), style = VTType.body, color = c.red, modifier = Modifier.padding(start = 24.dp).clickable {
-                                persist(table - k); editing = null
-                            })
-                            Box(Modifier.weight(1f))
-                            Text(tr("Huỷ"), style = VTType.body, color = c.secondary, modifier = Modifier.clickable { editing = null })
-                        }
-                    }
-                } else {
-                    val req = remember { BringIntoViewRequester() }
-                    if (highlight == k) LaunchedEffect(k) {
-                        req.bringIntoView()
-                        kotlinx.coroutines.delay(1600)
-                        if (highlight == k) highlight = null
-                    }
-                    VTRow(onClick = { editKey = k; editValue = table.getValue(k); editing = k },
-                        modifier = Modifier.bringIntoViewRequester(req)
-                            .then(if (highlight == k) Modifier.background(c.accent.copy(alpha = 0.18f)) else Modifier)) {
-                        Text(k, style = VTType.body.copy(fontFamily = FontFamily.Monospace), color = c.label)
-                        Text("→", style = VTType.footnote, color = c.secondary, modifier = Modifier.padding(horizontal = 8.dp))
-                        Text(table.getValue(k), style = VTType.body, color = c.label, maxLines = 3, modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        }
-        if (table.isEmpty()) {
-            RowDivider()
-            VTRow { Text(tr("Chưa có gõ tắt nào. Thêm bên dưới, hoặc bấm “Thêm bộ gợi ý”."), style = VTType.body, color = c.secondary) }
-        } else if (rows.isEmpty()) {
-            RowDivider()
-            VTRow { Text(tr("Không tìm thấy."), style = VTType.body, color = c.secondary) }
-        }
-    }
-
     VTSection(header = tr("Thêm mới"),
         footer = tr("Bung khi gõ dấu cách, Enter hoặc dấu câu ngay sau chữ tắt. Viết chữ tắt thường để tự theo hoa/thường khi gõ. Chữ tắt có ký hiệu hoặc số (->, k2) bung khi gõ dấu cách. Không bung khi dính liền sau số hoặc / # @ (5h, /h3), trong ô mật khẩu, email, địa chỉ web.")) {
         VTRow { VTTextField(newKey, { newKey = it }, tr("Chữ tắt (vd: ko, cty, ->)"), capitalization = KeyboardCapitalization.None) }
@@ -206,6 +152,60 @@ fun ShortcutsPage(onBack: () -> Unit) {
             GlyphIcon(Glyph.Export, if (table.isEmpty()) c.tertiary else c.accent, 20.dp)
             Text(tr("Xuất ra YAML…"), style = VTType.body, color = if (table.isEmpty()) c.tertiary else c.accent,
                 modifier = Modifier.padding(start = 16.dp))
+        }
+    }
+
+    val q = query.trim().lowercase()
+    val rows = ShortcutOrder.sorted(table.keys, times).filter { q.isEmpty() || it.lowercase().contains(q) || table.getValue(it).lowercase().contains(q) }
+    VTSection(header = tr("Bảng gõ tắt (%s)", table.size), footer = tr("Mới thêm hoặc vừa sửa ở đầu danh sách. Chạm một dòng để sửa hoặc xoá.")) {
+        VTRow { VTTextField(query, { query = it }, tr("Tìm chữ tắt hoặc nội dung…"), capitalization = KeyboardCapitalization.None) }
+        rows.forEach { k ->
+            key(k) {
+                RowDivider()
+                if (editing == k) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        VTTextField(editKey, { editKey = it }, tr("Chữ tắt"), capitalization = KeyboardCapitalization.None)
+                        VTTextField(editValue, { editValue = it }, tr("Nội dung"), maxLines = 6)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(tr("Lưu"), style = VTType.body, color = c.accent, modifier = Modifier.clickable {
+                                val nk = editKey.trim(); val nv = editValue.trim()
+                                when {
+                                    !ShortcutTable.isValidKey(nk) -> notice = tr("Chữ tắt không được chứa khoảng trắng.")
+                                    nv.isEmpty() -> {}
+                                    nk != k && table.containsKey(nk) -> notice = tr("“%s” đã có.", nk)
+                                    else -> { persist(table - k + (nk to nv)); editing = null; notice = null; highlight = nk }
+                                }
+                            })
+                            Text(tr("Xoá"), style = VTType.body, color = c.red, modifier = Modifier.padding(start = 24.dp).clickable {
+                                persist(table - k); editing = null
+                            })
+                            Box(Modifier.weight(1f))
+                            Text(tr("Huỷ"), style = VTType.body, color = c.secondary, modifier = Modifier.clickable { editing = null })
+                        }
+                    }
+                } else {
+                    val req = remember { BringIntoViewRequester() }
+                    if (highlight == k) LaunchedEffect(k) {
+                        req.bringIntoView()
+                        kotlinx.coroutines.delay(1600)
+                        if (highlight == k) highlight = null
+                    }
+                    VTRow(onClick = { editKey = k; editValue = table.getValue(k); editing = k },
+                        modifier = Modifier.bringIntoViewRequester(req)
+                            .then(if (highlight == k) Modifier.background(c.accent.copy(alpha = 0.18f)) else Modifier)) {
+                        Text(k, style = VTType.body.copy(fontFamily = FontFamily.Monospace), color = c.label)
+                        Text("→", style = VTType.footnote, color = c.secondary, modifier = Modifier.padding(horizontal = 8.dp))
+                        Text(table.getValue(k), style = VTType.body, color = c.label, maxLines = 3, modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        if (table.isEmpty()) {
+            RowDivider()
+            VTRow { Text(tr("Chưa có gõ tắt nào. Thêm ở trên, hoặc bấm “Thêm bộ gợi ý”."), style = VTType.body, color = c.secondary) }
+        } else if (rows.isEmpty()) {
+            RowDivider()
+            VTRow { Text(tr("Không tìm thấy."), style = VTType.body, color = c.secondary) }
         }
     }
 }
