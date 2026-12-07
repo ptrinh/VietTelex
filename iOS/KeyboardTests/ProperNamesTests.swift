@@ -91,7 +91,7 @@ final class ProperNamesTests: XCTestCase {
         d.set(5, forKey: SuggestionCount.key)
         UserDefaultsProvider.shared = d
         let rig = KeyboardBenchTests.Rig()
-        for c in keys { rig.vc.debugHandle(c == " " ? .space : .text(String(c))) }
+        for c in keys { rig.vc.debugHandle(c == " " ? .space : .letter(c)) }
         KeyboardBenchTests.spin(0.15)
         return rig
     }
