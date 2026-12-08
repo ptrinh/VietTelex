@@ -1092,7 +1092,7 @@ enum L10n {
         "Xoá %@ mẫu câu đã chọn?": "Delete %@ selected snippets?",
         "Lên một dòng": "Move up",
         "Xuống một dòng": "Move down",
-        "Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.": "Tap rows to select; ↑ ↓ reorder. This is also the order on the keyboard.",
+        "Chạm dòng để chọn; kéo ≡ hoặc ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.": "Tap rows to select; drag ≡ or use ↑ ↓ to reorder. This is also the order on the keyboard.",
         "Vừa xong": "Just now",
         "%@ phút trước": "%@ min ago",
         "%@ giờ trước": "%@ h ago",

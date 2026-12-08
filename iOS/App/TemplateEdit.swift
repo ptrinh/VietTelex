@@ -96,7 +96,7 @@ extension TemplateEdit {
     }
 }
 
-// Chế độ "Sửa" tab Mẫu Câu: chọn nhiều để xoá / đưa lên đầu, ↑ ↓ đổi thứ tự. Cùng hành vi với
+// Chế độ "Sửa" tab Mẫu Câu: chọn nhiều để xoá / đưa lên đầu, ↑ ↓ hoặc kéo ≡ đổi thứ tự. Cùng hành vi với
 // Android `TemplateListEdit`. Thứ tự mảng = thứ tự lưu "userTemplates" = thứ tự trên bàn phím (☰),
 // sao lưu và export YAML. Chọn theo `id` (label + câu), không theo chỉ số: đổi chỗ xong vẫn đúng dòng.
 extension TemplateEdit {
@@ -114,6 +114,19 @@ extension TemplateEdit {
         var out = items
         out.insert(out.remove(at: from), at: dest)
         return out
+    }
+
+    /// Kéo-thả (`.onMove` của List): chuyển các dòng `fromOffsets` tới trước vị trí `toOffset`
+    /// tính theo mảng TRƯỚC khi chuyển (quy ước của SwiftUI — kéo xuống cuối là `count`).
+    /// Viết thuần (không dùng `Array.move` của SwiftUI) để test được; chỉ số sai bị bỏ qua.
+    static func moved(_ items: [TemplateItem], fromOffsets: IndexSet, toOffset: Int) -> [TemplateItem] {
+        let moving = fromOffsets.filter { items.indices.contains($0) }
+        guard !moving.isEmpty else { return items }
+        let dest = min(max(toOffset, 0), items.count)
+        let before = moving.filter { $0 < dest }.count
+        var rest = items.indices.filter { !fromOffsets.contains($0) }.map { items[$0] }
+        rest.insert(contentsOf: moving.map { items[$0] }, at: dest - before)
+        return rest
     }
 
     /// Các mục đã chọn lên đầu (giữ thứ tự tương đối), phần còn lại theo sau.

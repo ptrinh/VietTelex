@@ -122,6 +122,10 @@ struct RootView: View {
         return .kieuGo
     }
     @State private var barCollapsed = false
+    /// Tab Mẫu Câu đang ở chế độ "Sửa" ⇒ bật EditMode cho List của tab (hiện tay nắm ≡ kéo-thả
+    /// ở các dòng mẫu câu). Chỉ dòng có `.onMove` mới hiện tay nắm; xoá đã tắt (`.deleteDisabled`)
+    /// nên các section khác không đổi gì.
+    @State private var templatesReordering = false
     /// Onboarding người dùng mới (ONBOARDING-SPEC §2) — màn đang hiện, nil = không.
     @State private var onboarding: OnboardingFlow.Screen?
     /// Thẻ một lần cho người dùng cũ (§5).
@@ -192,11 +196,14 @@ struct RootView: View {
                     switch tab {
                     case .kieuGo: kieuGoTab
                     case .tinhNang: TinhNangSections()
-                    case .mauCau: MauCauSections()
+                    case .mauCau: MauCauSections(selecting: $templatesReordering)
                     case .gioiThieu: gioiThieuTab
                     }
                 }
                 .navigationTitle(tab == .kieuGo ? "VietTelex" : tab.title)
+                // EditMode đặt ở CẤP List — nơi List chắc chắn đọc (đặt trên một section thì không
+                // chắc bật được tay nắm). Chỉ bật khi tab Mẫu Câu đang Sửa.
+                .environment(\.editMode, .constant(tab == .mauCau && templatesReordering ? .active : .inactive))
                 .bottomBarScrollMargin()
                 .collapseBarOnScroll($barCollapsed)
                 // Ô "Thử gõ": cuộn là đóng bàn phím. KHÔNG gắn TapGesture lên List —
@@ -281,6 +288,8 @@ struct RootView: View {
         .fullScreenCover(isPresented: Binding(get: { onboarding != nil }, set: { if !$0 { onboarding = nil } })) {
             OnboardingView(start: onboarding ?? .choose, keyboardEnabled: keyboardEnabled) { onboarding = nil }
         }
+        // Rời tab Mẫu Câu ⇒ thoát chế độ Sửa (quay lại thấy danh sách thường như trước).
+        .onChange(of: tab) { t in if t != .mauCau { templatesReordering = false } }
         .onChange(of: templatesEnabled) { on in
             if !on && tab == .mauCau { tab = .tinhNang }
         }
@@ -596,8 +605,11 @@ struct MauCauSections: View {
     @State private var editingIndex: Int?
     @State private var editLabel = ""
     @State private var editText = ""
-    /// Chế độ "Sửa": chọn nhiều (xoá / lên đầu) + ↑ ↓ đổi thứ tự. Chọn theo id (label + câu).
-    @State private var selecting = false
+    /// Chế độ "Sửa": chọn nhiều (xoá / lên đầu) + ↑ ↓ / kéo ≡ đổi thứ tự. Chọn theo id (label + câu).
+    /// Do RootView giữ: chế độ này bật EditMode cho cả List của tab (tay nắm kéo của `.onMove`).
+    @Binding private var selecting: Bool
+
+    init(selecting: Binding<Bool>) { _selecting = selecting }
     @State private var selected: Set<String> = []
     @State private var confirmDelete = false
 
@@ -719,8 +731,8 @@ struct MauCauSections: View {
         }
     }
 
-    /// Một dòng ở chế độ sửa: ô chọn (chạm cả dòng) + ↑ ↓ (nút thay vì kéo-thả: chạy được trong
-    /// List chung của tab mà không cần bật EditMode cho cả List).
+    /// Một dòng ở chế độ sửa: ô chọn (chạm cả dòng) + ↑ ↓; tay nắm kéo ≡ do List tự vẽ (`.onMove`
+    /// + EditMode của tab). Giữ ↑ ↓ cho VoiceOver và để chỉnh chính xác từng bước.
     private func selectRow(_ t: TemplateItem, at i: Int) -> some View {
         let on = selected.contains(t.id)
         return HStack(spacing: 10) {
@@ -803,13 +815,18 @@ struct MauCauSections: View {
                 templates.remove(atOffsets: offsets)
                 persist()
             }
+            // Kéo-thả chỉ ở chế độ Sửa; thả tay lưu qua cùng apply() với ↑ ↓ (chọn theo id ⇒ vẫn đúng dòng).
+            // Đặt trước .deleteDisabled (chỉ DynamicViewContent mới có .onMove).
+            .onMove(perform: selecting ? { from, to in
+                apply(TemplateEdit.moved(templates, fromOffsets: from, toOffset: to))
+            } : nil)
             .deleteDisabled(selecting)
             if templates.isEmpty {
                 Text(L("Chưa có mẫu câu nào.")).foregroundStyle(.secondary)
             }
         } header: { Text(L("Mẫu câu (%@)", templates.count)) } footer: {
             if selecting {
-                Text(L("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím."))
+                Text(L("Chạm dòng để chọn; kéo ≡ hoặc ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím."))
             } else {
                 Text(L("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."))
             }
