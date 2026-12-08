@@ -661,7 +661,14 @@ struct MauCauSections: View {
     // thì không phải cuộn xuống cuối mới thêm được.
     var body: some View {
         addSection
-        importExportSection
+            // Bàn phím vừa thêm mẫu câu bằng ô "+" lúc app nằm nền ⇒ đọc lại, không thì lần sửa kế
+            // tiếp ở đây ghi đè danh sách cũ lên và làm mất mẫu vừa thêm.
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.willEnterForegroundNotification)) { _ in
+                let fresh = Self.load()
+                if fresh != templates { templates = fresh }
+            }
+        // Đang "Sửa": List ở EditMode ⇒ nút kiểu mặc định không nhận chạm — làm mờ cho rõ là tạm khoá.
+        importExportSection.disabled(selecting)
         listSection
         Section {
             FullAccessNotice(reason: L("Mẫu câu động"))

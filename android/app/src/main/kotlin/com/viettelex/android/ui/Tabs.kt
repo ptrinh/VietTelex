@@ -337,6 +337,18 @@ fun MauCauTab() {
         templates = list; TemplatesStore.save(ctx, list)
         selected = TemplateListEdit.pruned(list, selected)
     }
+    // Bàn phím (process khác) vừa thêm mẫu câu bằng ô "+" ⇒ đọc lại, không thì lần sửa kế tiếp ở đây
+    // ghi đè danh sách cũ lên và làm mất mẫu vừa thêm.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        val l: (Set<String>?) -> Unit = { keys ->
+            if (keys == null || com.viettelex.keyboard.Keys.USER_TEMPLATES in keys) {
+                val fresh = TemplatesStore.load(ctx)
+                if (fresh != templates) { templates = fresh; selected = TemplateListEdit.pruned(fresh, selected) }
+            }
+        }
+        PrefRefresh.add(l)
+        onDispose { PrefRefresh.remove(l) }
+    }
     val scope = rememberCoroutineScope()
     /**
      * Vuốt xoá ⇒ thanh "Đã xoá mẫu câu · Hoàn tác" (báo lỗi 13/11/2026: vuốt nhầm là mất luôn).
