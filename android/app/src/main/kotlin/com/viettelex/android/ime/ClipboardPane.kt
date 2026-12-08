@@ -8,6 +8,7 @@ import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -17,12 +18,14 @@ import android.widget.ListView
 import android.widget.TextView
 import com.viettelex.keyboard.ClipTime
 import com.viettelex.keyboard.ClipboardHistory
+import com.viettelex.keyboard.Templates
 import com.viettelex.keyboard.tr
 
 /**
  * Bảng lịch sử clipboard — phủ đúng vùng phím (ImeRootView overlay), mở bằng nút 📋 trên
  * strip. ListView tái dùng dòng (lịch sử tới 100 mục — chỉ dựng các dòng đang thấy). Chạm dòng = dán; 📌 ghim/bỏ
- * ghim; ✕ xoá; "Xoá hết" giữ mục ghim; "ABC" về bàn phím chữ. Mục ảnh (#193): ảnh thu nhỏ do [thumbLoader]
+ * ghim; ✕ xoá; giữ lâu dòng chữ = "Lưu thành mẫu câu" ([canSaveTemplate]; không cho mục ảnh / mục bí mật);
+ * "Xoá hết" giữ mục ghim; "ABC" về bàn phím chữ. Mục ảnh (#193): ảnh thu nhỏ do [thumbLoader]
  * giải mã trên worker, cache nhỏ trong bảng tới khi đóng ([dropThumbs]). Dòng phụ nhỏ dưới mỗi mục: copy
  * lúc nào ([ClipTime.label], tính lúc dựng dòng — không trên đường gõ).
  */
@@ -35,7 +38,12 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         fun onClipRemove(text: String)
         fun onClipClearAll()
         fun onClipClose()
+        /** Giữ lâu một dòng chữ: lưu thành mẫu câu (cùng đường với ô "+" bảng ☰). */
+        fun onClipSaveTemplate(text: String) {}
     }
+
+    /** Mẫu câu bật ⇒ dòng chữ nhận giữ lâu (IME đặt mỗi lần mở bảng). */
+    var saveTemplateEnabled = false
 
     var listener: Listener? = null
     /** (tên file, rộng px, cao px, xong) — IME giải mã trên worker, gọi xong trên main. null = không ảnh. */
@@ -90,6 +98,8 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     /** Test: số dòng của danh sách / số dòng view đang được dựng. */
     internal val rowCount: Int get() = rows.size
     internal val builtRowCount: Int get() = scroll.childCount
+    /** Test: khung dòng mục clipboard thứ [i] trong các dòng đang dựng (null = không phải dòng mục). */
+    internal fun builtClipRow(i: Int): View? = (scroll.getChildAt(i) as? ClipRow)?.row
     private fun dp(v: Float) = theme.dp(v).toInt()
 
     init {
@@ -147,6 +157,8 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     /** Một dòng mục clipboard — view dựng một lần, [bind] khi tái dùng. Lề ngoài nằm ở khung bọc (ListView bỏ margin). */
     private inner class ClipRow : FrameLayout(context) {
         private var item: ClipboardHistory.Item? = null
+        /** Khung bo góc nhận chạm (dán) / giữ lâu (lưu mẫu câu). */
+        lateinit var row: LinearLayout
         private val text = label("", 15f).apply {
             maxLines = 2; ellipsize = TextUtils.TruncateAt.END
             setPadding(0, dp(6f), dp(4f), 0)
@@ -178,7 +190,27 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
                 setPadding(dp(12f), dp(2f), dp(2f), dp(2f))
                 minimumHeight = dp(44f)
                 setOnClickListener { item?.let { listener?.onClipPick(it.text) } }
+                // Giữ lâu = lưu thành mẫu câu. Trả true ⇒ View tự rung LONG_PRESS và nhả tay KHÔNG dán;
+                // dòng không lưu được (ảnh / bí mật / Mẫu câu tắt) trả false — không chặn gì.
+                setOnLongClickListener {
+                    val c = item ?: return@setOnLongClickListener false
+                    if (!saveTemplateEnabled || Templates.clipSource(c) == null) return@setOnLongClickListener false
+                    listener?.onClipSaveTemplate(c.text)
+                    true
+                }
+                // TalkBack: đặt tên cho thao tác giữ lâu (chỉ ở dòng lưu được).
+                accessibilityDelegate = object : View.AccessibilityDelegate() {
+                    override fun onInitializeAccessibilityNodeInfo(host: View, info: AccessibilityNodeInfo) {
+                        super.onInitializeAccessibilityNodeInfo(host, info)
+                        val c = item
+                        if (c != null && saveTemplateEnabled && Templates.clipSource(c) != null) {
+                            info.addAction(AccessibilityNodeInfo.AccessibilityAction(
+                                AccessibilityNodeInfo.ACTION_LONG_CLICK, tr("Lưu thành mẫu câu")))
+                        }
+                    }
+                }
             }
+            row = r
             r.addView(thumb, LinearLayout.LayoutParams(dp(THUMB_W), dp(THUMB_H)))
             val body = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             body.addView(text, LinearLayout.LayoutParams(-1, -2))

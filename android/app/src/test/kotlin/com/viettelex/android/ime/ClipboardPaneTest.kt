@@ -4,6 +4,7 @@ import android.view.View
 import androidx.test.core.app.ApplicationProvider
 import com.viettelex.keyboard.ClipboardHistory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -92,5 +93,42 @@ class ClipboardPaneTest {
         val list = (p.getChildAt(0) as android.view.ViewGroup).getChildAt(1) as android.view.ViewGroup
         val minH = (44 * ctx.resources.displayMetrics.density).toInt()
         for (k in 0 until list.childCount) assertTrue("dòng $k", list.getChildAt(k).height >= minH)
+    }
+
+    /**
+     * Giữ lâu dòng chữ = "Lưu thành mẫu câu" (listener + View tự rung). Mục ảnh / bí mật / Mẫu câu tắt:
+     * giữ không làm gì. Chạm vẫn dán.
+     */
+    @Test fun longPressSavesTextRowOnly() {
+        val p = pane()
+        val saved = ArrayList<String>()
+        val picked = ArrayList<String>()
+        p.listener = object : ClipboardPane.Listener {
+            override fun onClipPick(text: String) { picked += text }
+            override fun onClipTogglePin(text: String) {}
+            override fun onClipRemove(text: String) {}
+            override fun onClipClearAll() {}
+            override fun onClipClose() {}
+            override fun onClipSaveTemplate(text: String) { saved += text }
+        }
+        p.saveTemplateEnabled = true
+        val img = com.viettelex.keyboard.ClipImages.key("0123456789abcdef0123456789abcdef.png")
+        val items = listOf(
+            ClipboardHistory.Item("Em gọi lại sau", 3, pinned = false, sensitive = false),
+            ClipboardHistory.Item(img, 2, pinned = false, sensitive = false),
+            ClipboardHistory.Item("hunter2", 1, pinned = false, sensitive = true))
+        p.show(items, enabled = true, incognito = false)
+        layout(p)
+        assertTrue(p.builtClipRow(0)!!.performLongClick())
+        assertFalse("mục ảnh", p.builtClipRow(1)!!.performLongClick())
+        assertFalse("mục bí mật", p.builtClipRow(2)!!.performLongClick())
+        assertEquals(listOf("Em gọi lại sau"), saved)
+        assertTrue("giữ không dán", picked.isEmpty())
+        p.builtClipRow(0)!!.performClick()
+        assertEquals(listOf("Em gọi lại sau"), picked)
+        // Mẫu câu tắt ⇒ không dòng nào nhận giữ.
+        p.saveTemplateEnabled = false
+        assertFalse(p.builtClipRow(0)!!.performLongClick())
+        assertEquals(1, saved.size)
     }
 }

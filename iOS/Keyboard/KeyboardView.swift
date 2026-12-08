@@ -1593,6 +1593,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         else { return false }
         return chips.debugSelect(index)
     }
+    /// Test hook: lưới mẫu câu đang hiện có ô "+" / số mẫu đang hiện.
+    var debugTemplateHasAdd: Bool {
+        rowsContainer.arrangedSubviews.lazy.compactMap { $0 as? TemplateChipsView }.first?.debugHasAdd ?? false
+    }
+    var debugTemplateItemCount: Int {
+        rowsContainer.arrangedSubviews.lazy.compactMap { $0 as? TemplateChipsView }.first?.debugItemCount ?? 0
+    }
     /// Test hook: nhãn các ô công cụ (tab Công cụ; rỗng ở tab Mẫu câu).
     var debugTemplateExtras: [String] {
         rowsContainer.arrangedSubviews.lazy.compactMap { $0 as? TemplateChipsView }.first?.debugExtras ?? []
@@ -1614,6 +1621,21 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var onTemplate: ((String) -> Void)?
     /// Bubble ⚙️ cuối lưới → controller mở tab Mẫu Câu của app.
     var onOpenTemplates: (() -> Void)?
+    /// Ô "+" sau mẫu cuối: thêm mẫu từ chữ đang chọn / mục clipboard mới nhất, không mở app.
+    /// Controller bật khi có Toàn quyền (ghi App Group cần quyền đó) — tắt ⇒ không có ô "+".
+    var templateAddEnabled = false {
+        didSet { if oldValue != templateAddEnabled, templatesActive { rebuildUncachedPlane() } }
+    }
+    var onAddTemplate: (() -> Void)?
+
+    /// Danh sách mẫu câu vừa đổi ngay trên bàn phím (ô "+", giữ dòng clipboard): bỏ cache,
+    /// đang mở ☰ thì dựng lại để thấy mẫu mới.
+    func templatesChanged() {
+        userTemplatesCache = nil
+        if templatesActive { rebuildUncachedPlane() }
+    }
+    /// Mặc định đang hiện khi người dùng chưa tự chỉnh — controller thêm mẫu vào đó.
+    static var defaultTemplates: [(label: String, text: String)] { templates }
 
     // MARK: công cụ văn bản (Plus) — lối vào: thanh chọn [Mẫu câu | Công cụ] đầu bảng ☰:
     // "Công cụ" → lưới danh sách thao tác (áp lên phần đang chọn /
@@ -3517,7 +3539,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let chips = TemplateChipsView(items: tools || toolsOnly ? [] : userTemplates, extras: extras,
                                       segments: segmented ? [L("Mẫu câu"), L("Công cụ")] : nil,
                                       selectedSegment: tools ? 1 : 0,
-                                      showGear: templatesEnabled, list: templatesAsList, dark: dark,
+                                      showGear: templatesEnabled, showAdd: templatesEnabled && templateAddEnabled,
+                                      list: templatesAsList, dark: dark,
                                       plainFill: plainFill,
                                       ink: palette.barInk.ui,
                                       onSegment: { [weak self] i in
@@ -3550,6 +3573,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }, onGear: { [weak self] in
             Self.clickModifier()
             self?.onOpenTemplates?()   // mở tab Mẫu Câu trong app
+        }, onAdd: { [weak self] in
+            Self.clickModifier()
+            self?.onAddTemplate?()     // giữ nguyên bảng ☰ — mẫu mới hiện ở cuối lưới
         })
         chips.setContentHuggingPriority(.defaultLow, for: .vertical)
         chips.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
@@ -3585,6 +3611,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if !list || l == t { return l }
         return l + "  " + t
     }
+    /// Số ô lưới thẻ Mẫu câu: các mẫu + ô "+" (`add`) + ⚙️ cuối khi không có đầu bảng (`gearCell`).
+    /// Song sinh Android TemplatesMenu.snippetCellCount.
+    static func snippetCellCount(items: Int, add: Bool, gearCell: Bool) -> Int {
+        items + (add ? 1 : 0) + (gearCell ? 1 : 0)
+    }
     /// Số cột lưới công cụ: điện thoại 3, iPad / ngang 4.
     static func toolCols(width: CGFloat) -> Int { width >= 560 ? 4 : 3 }
 
@@ -3615,6 +3646,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private let extras: [(display: String, id: String)]
         /// ⚙️ là ô cuối lưới (không có thanh chọn); có thanh chọn thì ⚙️ nằm bên phải thanh.
         private let gearCell: Bool
+        /// Ô "+" ngay sau mẫu cuối (trước ⚙️) — chỉ ở thẻ Mẫu câu.
+        private let addCell: Bool
         private let list: Bool
         private let onExtra: (String) -> Void
         private let dark: Bool
@@ -3622,6 +3655,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private let ink: UIColor
         private let onTap: (String) -> Void
         private let onGear: () -> Void
+        private let onAdd: () -> Void
         private let onSegment: (Int) -> Void
         private var segment: UISegmentedControl?
         static let cellH: CGFloat = 34
@@ -3630,14 +3664,17 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         init(items: [(label: String, text: String)],
              extras: [(display: String, id: String)] = [],
              segments: [String]? = nil, selectedSegment: Int = 0,
-             showGear: Bool = true, list: Bool = false,
+             showGear: Bool = true, showAdd: Bool = false, list: Bool = false,
              dark: Bool, plainFill: UIColor, ink: UIColor,
              onSegment: @escaping (Int) -> Void = { _ in },
              onExtra: @escaping (String) -> Void = { _ in },
-             onTap: @escaping (String) -> Void, onGear: @escaping () -> Void) {
+             onTap: @escaping (String) -> Void, onGear: @escaping () -> Void,
+             onAdd: @escaping () -> Void = {}) {
             self.items = items
             self.extras = extras
             self.gearCell = showGear && segments == nil && extras.isEmpty
+            self.addCell = showAdd && extras.isEmpty
+            self.onAdd = onAdd
             self.list = list
             self.onExtra = onExtra
             self.dark = dark
@@ -3753,7 +3790,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
 
         func collectionView(_ cv: UICollectionView, numberOfItemsInSection s: Int) -> Int {
-            extras.isEmpty ? items.count + (gearCell ? 1 : 0) : extras.count
+            extras.isEmpty ? KeyboardView.snippetCellCount(items: items.count, add: addCell, gearCell: gearCell)
+                : extras.count
         }
 
         func collectionView(_ cv: UICollectionView, cellForItemAt ip: IndexPath) -> UICollectionViewCell {
@@ -3761,7 +3799,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if !extras.isEmpty {
                 cell.set(display: extras[ip.item].display, fill: fill, ink: ink, dark: dark)
                 cell.accessibilityLabel = nil
-            } else if ip.item == items.count {
+            } else if addCell, ip.item == items.count {
+                cell.set(display: "+", fill: fill, ink: ink, dark: dark)
+                cell.accessibilityLabel = L("Thêm mẫu câu")
+            } else if ip.item >= items.count {
                 cell.set(display: "⚙️", fill: fill, ink: ink, dark: dark)
                 cell.accessibilityLabel = L("Quản lý mẫu câu")
             } else {
@@ -3775,6 +3816,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
         #if DEBUG
         var debugExtras: [String] { extras.map(\.display) }
+        var debugHasAdd: Bool { addCell }
+        var debugItemCount: Int { items.count }
         var debugSegmented: Bool { segment != nil }
         func debugSelectSegment(_ i: Int) {
             segment?.selectedSegmentIndex = i
@@ -3790,7 +3833,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
         func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
             if !extras.isEmpty { onExtra(extras[ip.item].id) }
-            else if ip.item == items.count { onGear() } else { onTap(items[ip.item].text) }
+            else if addCell, ip.item == items.count { onAdd() }
+            else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].text) }
         }
 
         private final class ChipCell: UICollectionViewCell {

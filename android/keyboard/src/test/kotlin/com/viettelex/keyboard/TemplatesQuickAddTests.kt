@@ -52,4 +52,12 @@ class TemplatesQuickAddTests {
         assertEquals("Snippet already exists (row 1)", Templates.quickAdd(listOf(a), a.text).second)
         assertEquals("Select or copy text first to add a snippet", Templates.quickAdd(emptyList(), null).second)
     }
+
+    /** Giữ dòng bảng clipboard: mục ảnh / mục bí mật không lưu được thành mẫu. */
+    @Test fun clipSourceSkipsImagesAndSensitive() {
+        assertEquals("Em gọi lại sau", Templates.clipSource(ClipboardHistory.Item(" Em gọi lại sau\n", 1, pinned = false, sensitive = false)))
+        assertNull(Templates.clipSource(ClipboardHistory.Item("hunter2", 1, pinned = false, sensitive = true)))
+        assertNull(Templates.clipSource(ClipboardHistory.Item(ClipImages.key("0123456789abcdef0123456789abcdef.png"), 1, pinned = true, sensitive = false)))
+        assertNull(Templates.clipSource(ClipboardHistory.Item("  ", 1, pinned = false, sensitive = false)))
+    }
 }

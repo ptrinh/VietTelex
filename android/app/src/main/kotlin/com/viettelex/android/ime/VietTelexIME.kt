@@ -1932,6 +1932,14 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             session.clipHistory?.items(now)?.filter { !it.sensitive && it.image == null }?.maxByOrNull { it.at }?.text
                 ?: if (secure || clipboard.isSensitive() || clipboard.imageMime() != null) null else clipboard.readText()
         }
+        saveQuickTemplate(src)
+    }
+
+    /**
+     * Ghi mẫu [src] ([Templates.quickAdd]) + báo ngắn trên thanh gợi ý — chung cho ô "+" bảng ☰ và giữ
+     * dòng bảng clipboard. Đọc lại prefs từ đĩa trước (app có thể vừa sửa danh sách) rồi ghi — PrefSync báo app.
+     */
+    private fun saveQuickTemplate(src: String?) {
         val p = PrefSync.reload(this)
         val (list, msg) = Templates.quickAdd(VTPrefs.templates(this, p), src)
         if (list != null) {
@@ -2203,6 +2211,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val now = System.currentTimeMillis()
         // Mục hết hạn bỏ ở đây thì ghi lại luôn ⇒ file ảnh của mục đó được dọn.
         if (h != null && h.imageCount() > 0 && h.prune(now)) saveClipHistory(h)
+        clipPane?.saveTemplateEnabled = settings().templatesEnabled
         clipPane?.show(h?.items(now) ?: emptyList(), h != null, session.incognito, now)
     }
 
@@ -2245,6 +2254,13 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     }
 
     override fun onClipClose() = closeClipboardPane()
+
+    /** Giữ lâu dòng chữ bảng clipboard: lưu thành mẫu câu (bảng giữ nguyên — có thể lưu tiếp). */
+    override fun onClipSaveTemplate(text: String) {
+        if (!settings().templatesEnabled) return
+        val item = session.clipHistory?.items(System.currentTimeMillis())?.firstOrNull { it.text == text } ?: return
+        saveQuickTemplate(Templates.clipSource(item))
+    }
 
     // MARK: bảng sửa văn bản + một tay
 

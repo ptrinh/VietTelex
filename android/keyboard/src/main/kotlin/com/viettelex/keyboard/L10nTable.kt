@@ -1019,6 +1019,7 @@ object L10nTable {
         put("Chọn chữ hoặc copy trước để thêm mẫu câu", "Select or copy text first to add a snippet")
         put("Đã thêm mẫu câu", "Snippet added")
         put("Mẫu câu đã có (dòng %d)", "Snippet already exists (row %d)")
+        put("Lưu thành mẫu câu", "Save as snippet")
         put("Vừa xong", "Just now")
         put("%d phút trước", "%d min ago")
         put("%d giờ trước", "%d h ago")

@@ -215,6 +215,7 @@ final class KeyboardViewController: UIInputViewController {
         #endif
         keyboard.onTemplate = { [weak self] in self?.insertTemplate($0) }
         keyboard.onOpenTemplates = { [weak self] in self?.openTemplatesInApp() }
+        keyboard.onAddTemplate = { [weak self] in self?.addTemplateFromKeyboard() }
         keyboard.onTextTool = { [weak self] in self?.applyTextTool($0) }
         keyboard.onTranslate = { [weak self] in self?.applyTranslate() }
         keyboard.onTranslateTo = { [weak self] lang in self?.applyTranslate(to: lang) }
@@ -308,6 +309,10 @@ final class KeyboardViewController: UIInputViewController {
     var debugClipTexts: [String] { clip.items(now: Date().timeIntervalSince1970).map(\.text) }
     func debugToggleClipboardPanel() { toggleClipboardPanel() }
     var debugClipboardPanelOpen: Bool { clipPanel != nil }
+    var debugClipPanel: ClipboardPanel? { clipPanel }
+    /// Test: chạm ô "+" bảng ☰ (đường thật) / câu báo đang hiện trên thanh gợi ý.
+    func debugAddTemplate() { addTemplateFromKeyboard() }
+    var debugBarNotice: String? { translateNotice?.text }
     /// Test: "Sửa lỗi bằng Apple Intelligence" đang có AIAssist (tắt ⇒ nil, 0 chi phí).
     var debugAIActive: Bool { ai != nil }
     /// Test: tính lại thanh gợi ý (đường thật của mỗi phím).
@@ -471,6 +476,7 @@ final class KeyboardViewController: UIInputViewController {
         appliedFullAccess = hasFullAccess
         keyboard.setClipboardButton(visible: clip.historyEnabled && appliedFullAccess)
         keyboard.keypadPasteEnabled = appliedFullAccess
+        keyboard.templateAddEnabled = appliedFullAccess   // ghi App Group "userTemplates" cần Toàn quyền
         filterSensitive = settings.filterSensitive
         SwipeVocab.filterSensitive = settings.filterSensitive   // gõ vuốt theo cùng công tắc
         SwipeVocab.teencode = settings.teencode && !settings.vniMode   // er → ẻ (nét Telex)
@@ -1871,6 +1877,44 @@ final class KeyboardViewController: UIInputViewController {
                                     deleteBackward: { p.deleteBackward() })
     }
 
+    /// Mẫu câu bật (App Group "templatesEnabled", thiếu = bật) — đọc lúc chạm, không cache.
+    fileprivate var templatesSettingEnabled: Bool {
+        let d = UserDefaultsProvider.shared
+        return d?.object(forKey: "templatesEnabled") == nil || d?.bool(forKey: "templatesEnabled") == true
+    }
+
+    /// Ô "+" bảng ☰: thêm mẫu câu không cần mở app — chữ đang chọn (bỏ ô mật khẩu), không thì
+    /// mục clipboard mới nhất không "trông như bí mật" (QuickTemplate). KHÔNG đọc UIPasteboard
+    /// (tránh banner "đã dán từ…") — chỉ lịch sử bàn phím đã ghi. Chỉ chạy khi chạm.
+    private func addTemplateFromKeyboard() {
+        let p = textProxy
+        let secure = vtSafe(false) { (p as UITextInputTraits).isSecureTextEntry == true }
+        let selection: String? = secure ? nil : vtSafe(nil) { p.selectedText }
+        let src = QuickTemplate.source(selection: selection) {
+            guard !secure else { return nil }
+            return QuickTemplate.newestClip(self.clip.items(now: Date().timeIntervalSince1970)
+                .map { (text: $0.text, at: $0.at, sensitive: $0.sensitive) })
+        }
+        saveQuickTemplate(src)
+    }
+
+    /// Ghi mẫu `source` vào App Group "userTemplates" (đọc lại ngay trước khi ghi — app có thể
+    /// vừa sửa) + báo ngắn trên thanh gợi ý (chip thông báo, mất ở phím kế). Không Toàn quyền
+    /// thì iOS không cho ghi App Group ⇒ không làm gì (ô "+" / giữ dòng đã ẩn khi đó).
+    fileprivate func saveQuickTemplate(_ source: String?) {
+        guard hasFullAccess, let d = UserDefaultsProvider.shared else { return }
+        DynamicSnippets.migrateIfNeeded(d)
+        let stored = d.array(forKey: DynamicSnippets.storeKey) as? [[String: String]]
+        if d.object(forKey: DynamicSnippets.storeKey) != nil, stored == nil { return }   // dữ liệu lạ: không đè
+        let current = QuickTemplate.current(stored: stored, defaults: KeyboardView.defaultTemplates)
+        let r = QuickTemplate.add(current, source: source)
+        if let list = r.list {
+            d.set(list, forKey: DynamicSnippets.storeKey)
+            keyboard?.templatesChanged()
+        }
+        showTranslateNotice(r.message)
+    }
+
     /// Bubble ⚙️: mở tab Mẫu Câu trong app qua URL scheme viettelex://maucau.
     /// Keyboard extension không có UIApplication — đi responder chain tìm
     /// openURL: (pattern chuẩn của keyboard bên thứ ba).
@@ -2567,6 +2611,7 @@ final class KeyboardViewController: UIInputViewController {
         appliedFullAccess = fa
         keyboard?.setClipboardButton(visible: clip.historyEnabled && fa)
         keyboard?.keypadPasteEnabled = fa
+        keyboard?.templateAddEnabled = fa
         KeyboardView.hapticsEnabled = hapticSetting && fa
         if fa { reportStatusToApp() }
     }
@@ -2907,6 +2952,12 @@ extension KeyboardViewController {
             self.reloadClipboardPanel(notice: L("Tối đa %1$@ mục ghim — %2$@ Plus ghim không giới hạn.", limit, AppFlavor.displayName))
         }
         p.onDelete = { [weak self] t in self?.clip.remove(t); self?.reloadClipboardPanel() }
+        // Giữ dòng = lưu thành mẫu câu (cần Mẫu câu bật + Toàn quyền — bảng clipboard vốn cần Toàn quyền).
+        if templatesSettingEnabled, hasFullAccess {
+            p.onSaveTemplate = { [weak self] t in
+                self?.saveQuickTemplate(QuickTemplate.clipSource(text: t, sensitive: false))
+            }
+        }
         p.onClearAll = { [weak self] in self?.clip.clearUnpinned(); self?.reloadClipboardPanel() }
         p.onClose = { [weak self] in self?.closeClipboardPanel() }
         p.frame = keyboard.keyAreaFrame   // KeyboardView.layoutOverlayPanel bám vùng phím mỗi lượt layout

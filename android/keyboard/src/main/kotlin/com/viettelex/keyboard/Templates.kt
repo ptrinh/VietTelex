@@ -127,6 +127,13 @@ object Templates {
         }
     }
 
+    /**
+     * Giữ lâu một dòng bảng clipboard ("Lưu thành mẫu câu"): mục ảnh / mục "trông như bí mật" ⇒ null
+     * (không lưu, dòng không nhận giữ); còn lại như [quickSource] (rỗng / quá dài ⇒ null).
+     */
+    fun clipSource(item: ClipboardHistory.Item): String? =
+        if (item.image != null || item.sensitive) null else quickSource(item.text) { null }
+
     /** Mẫu động: fetch lúc chạm. */
     fun isDynamic(text: String) = text.startsWith("https://")
     const val FETCH_TIMEOUT_MS = 4000

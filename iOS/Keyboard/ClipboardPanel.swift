@@ -6,6 +6,8 @@ final class ClipboardPanel: UIView {
     var onPaste: ((String) -> Void)?
     var onTogglePin: ((String) -> Void)?
     var onDelete: ((String) -> Void)?
+    /// Giữ một dòng chữ (không phải mục bí mật) = "Lưu thành mẫu câu". nil ⇒ không gắn (Mẫu câu tắt).
+    var onSaveTemplate: ((String) -> Void)?
     var onClearAll: (() -> Void)?
     var onClose: (() -> Void)?
 
@@ -126,6 +128,9 @@ extension ClipboardPanel: UITableViewDataSource {
             c.onPaste = { [weak self] in self?.onPaste?(item.text) }
             c.onTogglePin = { [weak self] in self?.onTogglePin?(item.text) }
             c.onDelete = { [weak self] in self?.onDelete?(item.text) }
+            // Chỉ mục lưu được (QuickTemplate.clipSource) mới nhận giữ lâu.
+            c.onSaveTemplate = onSaveTemplate != nil && QuickTemplate.clipSource(text: item.text, sensitive: item.sensitive) != nil
+                ? { [weak self] in self?.onSaveTemplate?(item.text) } : nil
             return c
         }
     }
@@ -156,14 +161,27 @@ final class NoteCell: UITableViewCell {
 }
 
 /// Một mục clipboard: thẻ bo góc, chạm = dán, nút ghim + xoá; dòng phụ nhỏ "copy lúc nào" ([ClipTime])
-/// nằm TRONG nút dán (chạm vào vẫn dán). View dựng một lần, tái dùng khi cuộn.
+/// nằm TRONG nút dán (chạm vào vẫn dán). Giữ lâu phần chữ = lưu thành mẫu câu (`onSaveTemplate`;
+/// nil ⇒ giữ không làm gì — mục bí mật / Mẫu câu tắt). View dựng một lần, tái dùng khi cuộn.
 final class ClipCell: UITableViewCell {
     static let id = "clip"
     var onPaste: (() -> Void)?
     var onTogglePin: (() -> Void)?
     var onDelete: (() -> Void)?
+    var onSaveTemplate: (() -> Void)? {
+        didSet {
+            hold.isEnabled = onSaveTemplate != nil
+            body.accessibilityCustomActions = onSaveTemplate == nil ? nil : [
+                UIAccessibilityCustomAction(name: L("Lưu thành mẫu câu")) { [weak self] _ in
+                    self?.onSaveTemplate?(); return true
+                },
+            ]
+        }
+    }
 
     private let card = UIView()
+    /// Giữ lâu nút dán: nhận ⇒ UIButton huỷ touchUpInside (không dán) — như giữ ☰.
+    private lazy var hold = UILongPressGestureRecognizer(target: self, action: #selector(bodyHold(_:)))
     private let body = UIButton(type: .custom)
     private let pin = UIButton(type: .system)
     private let del = UIButton(type: .system)
@@ -183,6 +201,8 @@ final class ClipCell: UITableViewCell {
         body.addAction(UIAction { [weak self] _ in self?.onPaste?() }, for: .touchUpInside)
         // Chừa 16pt dưới tiêu đề cho dòng thời gian (con của nút ⇒ chạm vẫn là dán).
         body.contentEdgeInsets = UIEdgeInsets(top: 2, left: 0, bottom: 16, right: 0)
+        hold.isEnabled = false
+        body.addGestureRecognizer(hold)
         time.font = .systemFont(ofSize: 11)
         time.isUserInteractionEnabled = false
         time.isAccessibilityElement = false
@@ -227,6 +247,12 @@ final class ClipCell: UITableViewCell {
 
     required init?(coder: NSCoder) { fatalError() }
 
+    @objc private func bodyHold(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, let f = onSaveTemplate else { return }
+        KeyboardView.flickFeedback()
+        f()
+    }
+
     func configure(_ item: ClipItem, ink: UIColor, dark: Bool, now: TimeInterval = Date().timeIntervalSince1970) {
         card.backgroundColor = dark ? UIColor(white: 0.42, alpha: 1) : .white
         // Hiện tối đa 2 dòng ⇒ chỉ cần phần đầu (mục dài tới ClipboardHistory.maxTextLength).
@@ -246,5 +272,11 @@ final class ClipCell: UITableViewCell {
     var debugTitle: String? { body.title(for: .normal) }
     var debugTime: String? { time.text }
     func debugTapPaste() { onPaste?() }
+    /// Test: giữ lâu phần chữ — false = dòng không nhận giữ (mục bí mật / chưa gắn).
+    @discardableResult
+    func debugLongPress() -> Bool {
+        guard hold.isEnabled, let f = onSaveTemplate else { return false }
+        f(); return true
+    }
     #endif
 }
