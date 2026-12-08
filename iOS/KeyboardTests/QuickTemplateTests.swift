@@ -101,6 +101,7 @@ final class QuickTemplateTests: XCTestCase {
         let suite = "vt-quick-template-tests"
         let d = UserDefaults(suiteName: suite)!
         d.removePersistentDomain(forName: suite)
+        d.set(true, forKey: DynamicSnippets.migrationKey)   // không thì lần nạp đầu chèn thêm 4 mẫu động
         d.set([["label": "👋", "text": "Chào"]], forKey: "userTemplates")
         let saved = UserDefaultsProvider.shared
         UserDefaultsProvider.shared = d
