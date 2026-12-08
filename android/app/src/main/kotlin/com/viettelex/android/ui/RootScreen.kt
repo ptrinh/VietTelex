@@ -31,6 +31,9 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -122,6 +125,8 @@ fun RootScreen(
     val scrollKey = PageScroll.key(tab.name, showPlus, KieuGoNav.page.value?.name,
         if (tab == AppTab.TinhNang) PageScroll.feature.value else null)
     val scroll = remember(scrollKey) { ScrollState(PageScroll.get(scrollKey)) }
+    /** Cho kéo-thả mẫu câu tự cuộn trang khi ngón tay tới gần mép ([LocalPageViewport]). */
+    val viewport = remember(scroll) { PageViewport(scroll) }
     var barCollapsed by remember { mutableStateOf(false) }
     LaunchedEffect(scroll) {
         var last = scroll.value
@@ -167,6 +172,8 @@ fun RootScreen(
             Modifier.fillMaxSize()
                 .pointerInput(Unit) { detectTapGestures { if (TryTyping.dismissesKeyboard(tryTypingNow.value)) focus.clearFocus() } }
                 .nestedScroll(dismissOnScroll)
+                // Mép vùng nhìn thấy (trước verticalScroll ⇒ khung cố định, không phải nội dung).
+                .onGloballyPositioned { val b = it.boundsInWindow(); viewport.top = b.top; viewport.bottom = b.bottom }
                 .verticalScroll(scroll)
                 .statusBarsPadding(),
         ) {
@@ -179,7 +186,7 @@ fun RootScreen(
                 AppTab.TinhNang -> TinhNangTab(featureRequest, { featureRequest = null }) {
                     plusReturn = FeaturePage.GiaoDien; showPlus = true
                 }
-                AppTab.MauCau -> MauCauTab()
+                AppTab.MauCau -> CompositionLocalProvider(LocalPageViewport provides viewport) { MauCauTab() }
                 AppTab.GioiThieu -> GioiThieuTab(plus) { showPlus = true }
             }
             // Chừa lối cuộn cho bar nổi (contentMargins 72) + ô gõ thử.

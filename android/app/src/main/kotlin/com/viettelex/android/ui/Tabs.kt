@@ -421,7 +421,7 @@ fun MauCauTab() {
 
     VTSection(
         header = tr("Mẫu câu (%s)", templates.size),
-        footer = if (editMode) tr("Chạm dòng để chọn; ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.")
+        footer = if (editMode) tr("Chạm dòng để chọn; kéo ≡ hoặc ↑ ↓ đổi thứ tự. Thứ tự này cũng là thứ tự trên bàn phím.")
             else tr("Bấm ☰ trên bàn phím để chèn nhanh. Chạm một dòng để sửa, vuốt trái để xoá. Label (emoji/chữ ngắn) giúp bubble trên bàn phím gọn hơn."),
     ) {
         if (templates.isNotEmpty()) {
@@ -433,17 +433,24 @@ fun MauCauTab() {
             ) else TemplateEditEntryRow { editing = null; selected = emptySet(); confirmDelete = false; editMode = true }
             RowDivider()
         }
+        // Kéo ≡ để đổi chỗ: thả tay lưu qua cùng persist() với ↑ ↓ (chọn theo chính mục nên vẫn đúng dòng).
+        val drag = rememberTemplateDrag(templates) { persist(it); confirmDelete = false }
         templates.forEachIndexed { i, t ->
             key(t.label + "\u0001" + t.text) {
-                if (i > 0) RowDivider()
                 if (editMode) {
                     val on = t in selected
                     // Chỉ số đọc LÚC bấm (lambda có thể từ lần dựng trước).
                     fun move(by: Int) { val at = templates.indexOf(t); if (at >= 0) persist(TemplateListEdit.moved(templates, at, at + by)) }
-                    TemplateEditRow(t, on, canUp = i > 0, canDown = i < templates.lastIndex,
-                        onToggle = { selected = if (on) selected - t else selected + t; confirmDelete = false },
-                        onUp = { move(-1) }, onDown = { move(1) })
+                    // Đường kẻ nằm TRONG khung dòng: dịch cùng dòng khi kéo, chiều cao đo gồm cả nó.
+                    Column(Modifier.templateDragRow(drag, t)) {
+                        if (i > 0) RowDivider()
+                        TemplateEditRow(t, on, canUp = i > 0, canDown = i < templates.lastIndex,
+                            onToggle = { selected = if (on) selected - t else selected + t; confirmDelete = false },
+                            onUp = { move(-1) }, onDown = { move(1) },
+                            handle = { TemplateDragHandle(drag, t) })
+                    }
                 } else {
+                    if (i > 0) RowDivider()
                     // Ngưỡng 40% bề ngang (mặc định 56 dp — lướt nhẹ cũng xoá) + Hoàn tác ngay sau đó.
                     val state = rememberSwipeToDismissBoxState(confirmValueChange = {
                         if (it == SwipeToDismissBoxValue.EndToStart) { deleteWithUndo(t); true } else false

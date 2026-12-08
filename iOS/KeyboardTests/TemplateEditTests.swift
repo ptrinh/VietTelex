@@ -67,7 +67,7 @@ final class TemplateEditTests: XCTestCase {
 }
 
 
-/// Chế độ "Sửa" tab Mẫu Câu (App/TemplateEdit.swift): xoá nhiều, đưa lên đầu, ↑ ↓ đổi thứ tự.
+/// Chế độ "Sửa" tab Mẫu Câu (App/TemplateEdit.swift): xoá nhiều, đưa lên đầu, ↑ ↓ / kéo đổi thứ tự.
 /// Cùng ca với Android `TemplateListEditTests`.
 final class TemplateListEditTests: XCTestCase {
     private let a = TemplateItem(label: "👋", text: "Chào buổi sáng")
@@ -96,6 +96,30 @@ final class TemplateListEditTests: XCTestCase {
     func testSelectedToTopKeepsRelativeOrder() {
         XCTAssertEqual(TemplateEdit.movedToTop(all, selected: [d.id, b.id]), [b, d, a, c])
         XCTAssertEqual(TemplateEdit.movedToTop(all, selected: []), all)
+    }
+
+    /// Kéo-thả qua `.onMove`: `toOffset` tính theo mảng TRƯỚC khi chuyển (SwiftUI). Kết quả phải
+    /// giống `Array.move(fromOffsets:toOffset:)` và giống ↑ ↓ (`moved(from:to:)`).
+    func testOnMoveOffsets() {
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [0], toOffset: 2), [b, a, c, d])
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [0], toOffset: 4), [b, c, d, a])
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [3], toOffset: 0), [d, a, b, c])
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [2], toOffset: 1), [a, c, b, d])
+        // Thả tại chỗ (ngay trên hoặc ngay dưới chính nó) ⇒ không đổi.
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [1], toOffset: 1), all)
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [1], toOffset: 2), all)
+        // Kẹp hai đầu, chỉ số lạ bỏ qua.
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [1], toOffset: 99), [a, c, d, b])
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [2], toOffset: -5), [c, a, b, d])
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [9], toOffset: 0), all)
+        XCTAssertEqual(TemplateEdit.moved([], fromOffsets: [0], toOffset: 0), [])
+        // Nhiều dòng một lúc giữ thứ tự tương đối.
+        XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [0, 2], toOffset: 4), [b, d, a, c])
+        // Khớp ↑ ↓: kéo dòng i xuống 1 = toOffset i + 2.
+        for i in 0..<3 {
+            XCTAssertEqual(TemplateEdit.moved(all, fromOffsets: [i], toOffset: i + 2),
+                           TemplateEdit.moved(all, from: i, to: i + 1))
+        }
     }
 
     /// Thứ tự mới giữ qua export/import YAML (bàn phím, sao lưu đọc cùng mảng đã lưu).
