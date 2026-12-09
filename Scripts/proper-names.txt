@@ -508,3 +508,734 @@ Cô Giang
 Cô Bắc
 Ông Ích Khiêm
 Lê Văn Hiến
+
+@quan-huyen
+# Quận, huyện, thị xã, thành phố thuộc tỉnh (đơn vị cấp huyện trước 01/07/2025) chưa có ở trên. Bỏ tên
+# một âm tiết, tên có dấu nháy (M'Đrắk…), tên viết liền (Đakrông) và tên trùng cụm thường gặp (Bình Minh,
+# Thống Nhất, Vĩnh Cửu, Kế Sách, Duyên Hải, Bác Ái, Phú Quý, Đại Từ, Thanh Liêm, Tam Nông, Chợ Mới, Năm Căn…).
+# Hải Phòng
+Hồng Bàng
+Lê Chân
+Hải An
+Kiến An
+Dương Kinh
+An Dương
+An Lão
+Kiến Thụy
+Tiên Lãng
+Vĩnh Bảo
+Cát Hải
+Thủy Nguyên
+Bạch Long Vĩ
+# Cần Thơ
+Ninh Kiều
+Bình Thủy
+Cái Răng
+Ô Môn
+Thốt Nốt
+Phong Điền
+Thới Lai
+Vĩnh Thạnh
+# Hà Giang
+Đồng Văn
+Mèo Vạc
+Yên Minh
+Quản Bạ
+Bắc Mê
+Hoàng Su Phì
+Vị Xuyên
+Xín Mần
+Bắc Quang
+Quang Bình
+# Cao Bằng
+Bảo Lâm
+Bảo Lạc
+Hà Quảng
+Trùng Khánh
+Hạ Lang
+Quảng Hòa
+Hòa An
+Nguyên Bình
+Thạch An
+# Bắc Kạn
+Pác Nặm
+Ngân Sơn
+Bạch Thông
+Chợ Đồn
+Na Rì
+# Tuyên Quang
+Lâm Bình
+Na Hang
+Chiêm Hóa
+Hàm Yên
+Yên Sơn
+Sơn Dương
+# Lào Cai
+Bát Xát
+Mường Khương
+Si Ma Cai
+Bắc Hà
+Bảo Thắng
+Bảo Yên
+Văn Bàn
+# Điện Biên
+Mường Lay
+Mường Nhé
+Mường Chà
+Tủa Chùa
+Tuần Giáo
+Điện Biên Đông
+Mường Ảng
+Nậm Pồ
+# Lai Châu
+Tam Đường
+Mường Tè
+Sìn Hồ
+Phong Thổ
+Than Uyên
+Tân Uyên
+Nậm Nhùn
+# Sơn La
+Quỳnh Nhai
+Thuận Châu
+Mường La
+Bắc Yên
+Phù Yên
+Yên Châu
+Mai Sơn
+Sông Mã
+Sốp Cộp
+Vân Hồ
+# Yên Bái
+Nghĩa Lộ
+Lục Yên
+Văn Yên
+Mù Cang Chải
+Trấn Yên
+Trạm Tấu
+Văn Chấn
+Yên Bình
+# Hòa Bình
+Đà Bắc
+Lương Sơn
+Kim Bôi
+Cao Phong
+Tân Lạc
+Mai Châu
+Lạc Sơn
+Yên Thủy
+Lạc Thủy
+# Thái Nguyên
+Sông Công
+Phổ Yên
+Định Hóa
+Phú Lương
+Đồng Hỷ
+Võ Nhai
+Phú Bình
+# Lạng Sơn
+Tràng Định
+Bình Gia
+Văn Lãng
+Cao Lộc
+Văn Quan
+Bắc Sơn
+Hữu Lũng
+Chi Lăng
+Lộc Bình
+Đình Lập
+# Quảng Ninh
+Bình Liêu
+Tiên Yên
+Đầm Hà
+Hải Hà
+Ba Chẽ
+Vân Đồn
+Đông Triều
+Quảng Yên
+# Bắc Giang
+Yên Thế
+Tân Yên
+Lạng Giang
+Lục Nam
+Lục Ngạn
+Sơn Động
+Yên Dũng
+Việt Yên
+Hiệp Hòa
+# Phú Thọ
+Đoan Hùng
+Hạ Hòa
+Thanh Ba
+Phù Ninh
+Yên Lập
+Cẩm Khê
+Lâm Thao
+Thanh Sơn
+Thanh Thủy
+Tân Sơn
+# Vĩnh Phúc
+Vĩnh Yên
+Phúc Yên
+Lập Thạch
+Tam Dương
+Bình Xuyên
+Yên Lạc
+Vĩnh Tường
+Sông Lô
+# Bắc Ninh
+Từ Sơn
+Yên Phong
+Quế Võ
+Tiên Du
+Thuận Thành
+Gia Bình
+Lương Tài
+# Hải Dương
+Chí Linh
+Nam Sách
+Kinh Môn
+Kim Thành
+Thanh Hà
+Cẩm Giàng
+Bình Giang
+Gia Lộc
+Tứ Kỳ
+Ninh Giang
+Thanh Miện
+# Hưng Yên
+Văn Lâm
+Văn Giang
+Yên Mỹ
+Mỹ Hào
+Ân Thi
+Khoái Châu
+Kim Động
+Tiên Lữ
+Phù Cừ
+# Thái Bình
+Quỳnh Phụ
+Hưng Hà
+Đông Hưng
+Thái Thụy
+Tiền Hải
+Kiến Xương
+Vũ Thư
+# Hà Nam
+Phủ Lý
+Duy Tiên
+Kim Bảng
+Bình Lục
+Lý Nhân
+# Nam Định
+Mỹ Lộc
+Vụ Bản
+Ý Yên
+Nghĩa Hưng
+Nam Trực
+Trực Ninh
+Xuân Trường
+Giao Thủy
+Hải Hậu
+# Ninh Bình
+Tam Điệp
+Nho Quan
+Gia Viễn
+Hoa Lư
+Yên Khánh
+Kim Sơn
+Yên Mô
+# Thanh Hóa
+Bỉm Sơn
+Nghi Sơn
+Mường Lát
+Quan Hóa
+Bá Thước
+Quan Sơn
+Lang Chánh
+Ngọc Lặc
+Cẩm Thủy
+Thạch Thành
+Hà Trung
+Vĩnh Lộc
+Yên Định
+Thọ Xuân
+Thường Xuân
+Triệu Sơn
+Thiệu Hóa
+Hoằng Hóa
+Hậu Lộc
+Nga Sơn
+Nông Cống
+Đông Sơn
+Quảng Xương
+# Nghệ An
+Thái Hòa
+Quế Phong
+Quỳ Châu
+Kỳ Sơn
+Tương Dương
+Nghĩa Đàn
+Quỳ Hợp
+Quỳnh Lưu
+Con Cuông
+Tân Kỳ
+Diễn Châu
+Yên Thành
+Đô Lương
+Thanh Chương
+Nghi Lộc
+Nam Đàn
+Hưng Nguyên
+# Hà Tĩnh
+Hồng Lĩnh
+Kỳ Anh
+Hương Sơn
+Đức Thọ
+Vũ Quang
+Nghi Xuân
+Can Lộc
+Hương Khê
+Thạch Hà
+Cẩm Xuyên
+Lộc Hà
+# Quảng Bình
+Ba Đồn
+Minh Hóa
+Tuyên Hóa
+Quảng Trạch
+Bố Trạch
+Lệ Thủy
+# Quảng Trị
+Hướng Hóa
+Gio Linh
+Cam Lộ
+Triệu Phong
+Hải Lăng
+Cồn Cỏ
+Vĩnh Linh
+# Thừa Thiên Huế
+Quảng Điền
+Phú Vang
+Hương Thủy
+A Lưới
+Phú Lộc
+Nam Đông
+# Quảng Nam
+Tây Giang
+Đông Giang
+Điện Bàn
+Duy Xuyên
+Quế Sơn
+Nam Giang
+Phước Sơn
+Hiệp Đức
+Thăng Bình
+Tiên Phước
+Bắc Trà My
+Nam Trà My
+Núi Thành
+Phú Ninh
+Nông Sơn
+# Quảng Ngãi
+Bình Sơn
+Trà Bồng
+Sơn Tịnh
+Tư Nghĩa
+Minh Long
+Nghĩa Hành
+Mộ Đức
+Đức Phổ
+Ba Tơ
+# Bình Định
+Hoài Nhơn
+Hoài Ân
+Phù Mỹ
+Phù Cát
+An Nhơn
+Tuy Phước
+Vân Canh
+# Phú Yên
+Sông Cầu
+Đồng Xuân
+Tuy An
+Sơn Hòa
+Sông Hinh
+Tây Hòa
+Phú Hòa
+Đông Hòa
+# Khánh Hòa
+Cam Ranh
+Cam Lâm
+Vạn Ninh
+Ninh Hòa
+Khánh Vĩnh
+Diên Khánh
+Khánh Sơn
+# Ninh Thuận
+Tháp Chàm
+Ninh Sơn
+Ninh Hải
+Ninh Phước
+Thuận Bắc
+Thuận Nam
+# Bình Thuận
+La Gi
+Tuy Phong
+Bắc Bình
+Hàm Thuận Bắc
+Hàm Thuận Nam
+Tánh Linh
+Đức Linh
+Hàm Tân
+# Kon Tum
+Đắk Glei
+Ngọc Hồi
+Đắk Tô
+Kon Plông
+Kon Rẫy
+Đắk Hà
+Sa Thầy
+Tu Mơ Rông
+# Gia Lai
+An Khê
+Ayun Pa
+Đak Đoa
+Chư Păh
+Ia Grai
+Mang Yang
+Kông Chro
+Đức Cơ
+Chư Prông
+Chư Sê
+Đak Pơ
+Ia Pa
+Krông Pa
+Phú Thiện
+Chư Pưh
+# Đắk Lắk
+Buôn Hồ
+Ea Súp
+Krông Năng
+Krông Búk
+Buôn Đôn
+Ea Kar
+Krông Pắc
+Krông Bông
+Krông Ana
+Cư Kuin
+# Đắk Nông
+Gia Nghĩa
+Đắk Glong
+Cư Jút
+Đắk Mil
+Krông Nô
+Đắk Song
+Tuy Đức
+# Lâm Đồng
+Bảo Lộc
+Đam Rông
+Lạc Dương
+Lâm Hà
+Đơn Dương
+Đức Trọng
+Di Linh
+Đạ Huoai
+Đạ Tẻh
+Cát Tiên
+# Bình Phước
+Đồng Xoài
+Bình Long
+Phước Long
+Bù Gia Mập
+Lộc Ninh
+Bù Đốp
+Hớn Quản
+Đồng Phú
+Bù Đăng
+Chơn Thành
+# Tây Ninh
+Hòa Thành
+Trảng Bàng
+Tân Biên
+Tân Châu
+Dương Minh Châu
+Châu Thành
+Bến Cầu
+Gò Dầu
+# Bình Dương
+Thuận An
+Bến Cát
+Bàu Bàng
+Dầu Tiếng
+Phú Giáo
+Bắc Tân Uyên
+# Đồng Nai
+Long Khánh
+Định Quán
+Trảng Bom
+Cẩm Mỹ
+Long Thành
+Xuân Lộc
+Nhơn Trạch
+# Bà Rịa - Vũng Tàu
+Phú Mỹ
+Châu Đức
+Xuyên Mộc
+Long Điền
+# Long An
+Tân An
+Kiến Tường
+Tân Hưng
+Vĩnh Hưng
+Mộc Hóa
+Tân Thạnh
+Thạnh Hóa
+Đức Huệ
+Đức Hòa
+Bến Lức
+Thủ Thừa
+Tân Trụ
+Cần Đước
+Cần Giuộc
+# Tiền Giang
+Gò Công
+Cai Lậy
+Tân Phước
+Cái Bè
+Gò Công Tây
+Gò Công Đông
+Tân Phú Đông
+# Bến Tre
+Ba Tri
+Bình Đại
+Chợ Lách
+Giồng Trôm
+Mỏ Cày
+Mỏ Cày Bắc
+Mỏ Cày Nam
+Thạnh Phú
+# Trà Vinh
+Càng Long
+Cầu Kè
+Tiểu Cần
+Cầu Ngang
+Trà Cú
+# Vĩnh Long
+Long Hồ
+Mang Thít
+Vũng Liêm
+Tam Bình
+Trà Ôn
+# Đồng Tháp
+Hồng Ngự
+Tân Hồng
+Tháp Mười
+Lấp Vò
+Lai Vung
+# An Giang
+An Phú
+Phú Tân
+Châu Phú
+Tịnh Biên
+Tri Tôn
+Thoại Sơn
+# Kiên Giang
+Kiên Lương
+Hòn Đất
+Tân Hiệp
+Giồng Riềng
+Gò Quao
+An Biên
+An Minh
+Vĩnh Thuận
+Kiên Hải
+U Minh Thượng
+Giang Thành
+# Hậu Giang
+Vị Thanh
+Long Mỹ
+Phụng Hiệp
+Vị Thủy
+# Sóc Trăng
+Mỹ Tú
+Cù Lao Dung
+Long Phú
+Mỹ Xuyên
+Thạnh Trị
+Vĩnh Châu
+Trần Đề
+# Bạc Liêu
+Hồng Dân
+Vĩnh Lợi
+Giá Rai
+Đông Hải
+# Cà Mau
+U Minh
+Thới Bình
+Trần Văn Thời
+Cái Nước
+Đầm Dơi
+Ngọc Hiển
+
+@nghe-si
+# Ca sĩ, diễn viên, nghệ sĩ, nhạc sĩ, nhà văn, nhà thơ, hoạ sĩ nổi tiếng (tên thường gọi / nghệ danh).
+# Bỏ nghệ danh trùng cụm thường gặp (Công Lý, Quang Minh, Hồng Nhung, Tóc Tiên…).
+Mỹ Tâm
+Đàm Vĩnh Hưng
+Hồ Ngọc Hà
+Sơn Tùng
+Lệ Quyên
+Đen Vâu
+Hà Anh Tuấn
+Tùng Dương
+Thanh Lam
+Trần Thu Hà
+Mỹ Linh
+Phương Thanh
+Lam Trường
+Quang Dũng
+Bằng Kiều
+Tuấn Hưng
+Đan Trường
+Cẩm Ly
+Như Quỳnh
+Quang Lê
+Đông Nhi
+Văn Mai Hương
+Hoàng Thùy Linh
+Bích Phương
+Noo Phước Thịnh
+Soobin Hoàng Sơn
+Vũ Cát Tường
+Hòa Minzy
+Chi Pu
+Trúc Nhân
+Đức Phúc
+Phan Mạnh Quỳnh
+Khánh Ly
+Lệ Thu
+Thanh Thúy
+Thái Thanh
+Elvis Phương
+Tuấn Ngọc
+Ý Lan
+Hương Lan
+Phi Nhung
+Chế Linh
+Duy Khánh
+Quang Linh
+Ngọc Sơn
+Vân Quang Long
+Hoài Lâm
+Hoài Linh
+Trấn Thành
+Trường Giang
+Thu Trang
+Hari Won
+Việt Hương
+Chí Tài
+Xuân Bắc
+Tự Long
+Quang Thắng
+Vân Dung
+Chí Trung
+Ngô Thanh Vân
+Ninh Dương Lan Ngọc
+Thành Lộc
+Hữu Châu
+Lý Hải
+Lê Khanh
+Lan Hương
+Đặng Nhật Minh
+Trần Anh Hùng
+Victor Vũ
+Trần Tiến
+Phú Quang
+Thanh Tùng
+Dương Thụ
+Nguyễn Văn Tý
+Hoàng Việt
+Lưu Hữu Phước
+Phạm Tuyên
+Đỗ Nhuận
+Hoàng Vân
+Lam Phương
+Ngô Thụy Miên
+Từ Công Phụng
+Vũ Thành An
+Đức Huy
+Quốc Trung
+Huy Tuấn
+Lê Minh Sơn
+Phó Đức Phương
+Đặng Thái Sơn
+Nguyễn Nhật Ánh
+Bảo Ninh
+Nguyễn Huy Thiệp
+Ma Văn Kháng
+Nguyễn Minh Châu
+Kim Lân
+Nguyễn Khải
+Chế Lan Viên
+Tế Hanh
+Nguyễn Khoa Điềm
+Phạm Tiến Duật
+Lưu Quang Vũ
+Bằng Việt
+Hữu Thỉnh
+Nguyễn Duy
+Nguyễn Quang Sáng
+Sơn Nam
+Đoàn Giỏi
+Thế Lữ
+Hoàng Cầm
+Trần Đăng Khoa
+Nguyễn Ngọc Tư
+Nguyễn Gia Trí
+Nguyễn Tư Nghiêm
+Nguyễn Sáng
+Dương Bích Liên
+Lê Phổ
+Mai Trung Thứ
+Vũ Cao Đàm
+
+@nhan-vat-cong-chung
+# Người của công chúng: lãnh đạo, nhà khoa học, vận động viên, doanh nhân (tên hay xuất hiện trên báo).
+Tô Lâm
+Phạm Minh Chính
+Lương Cường
+Trần Thanh Mẫn
+Nguyễn Xuân Phúc
+Nguyễn Tấn Dũng
+Phan Văn Khải
+Nguyễn Minh Triết
+Trương Tấn Sang
+Nguyễn Thị Bình
+Nguyễn Thị Kim Ngân
+Đỗ Mười
+Lê Khả Phiêu
+Nông Đức Mạnh
+Trần Đức Lương
+Lê Đức Anh
+Võ Chí Công
+Ngô Bảo Châu
+Đặng Thùy Trâm
+Phạm Tuân
+Hoàng Xuân Vinh
+Lê Quang Liêm
+Lê Công Vinh
+Đặng Văn Lâm
+Nguyễn Quang Hải
+Nguyễn Công Phượng
+Công Phượng
+Quang Hải
+Đoàn Văn Hậu
+Bùi Tiến Dũng
+Lương Xuân Trường
+Huỳnh Như
+Nguyễn Thị Ánh Viên
+Ánh Viên
+Phạm Nhật Vượng
+Trương Gia Bình
+Nguyễn Thị Phương Thảo

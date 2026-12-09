@@ -391,7 +391,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val led = set.action == SuggestionSet.ADD_TONES_TOKEN || set.action == SuggestionSet.UNDO_REVISE_TOKEN ||
             set.action == SuggestionSet.UNDO_AUTOCORRECT_TOKEN || set.action == SuggestionSet.RETRO_OFFER_TOKEN ||
             set.action == SuggestionSet.UNDO_RETRO_TOKEN
-        primary = SuggestionSlots.primaryIndex(slotCount, set.nextWords.isNotEmpty() && !led, bestInMiddle = true)
+        primary = SuggestionSlots.primaryIndex(slotCount, set.nextWords.isNotEmpty() && !led, bestInMiddle = true,
+            firstSlotTaken = set.nextWords.isNotEmpty() || set.literal != null || led || set.math != null)
         when (l) {
             is BarLayout.Pill -> { actionPill = l.chip; return }
             BarLayout.PasteCard -> {

@@ -10,16 +10,20 @@
 // - âm tiết gõ KHÔNG dấu ("ho chi") ⇒ so dạng bỏ hết dấu — trừ khi chỉ có MỘT âm tiết (không từ đã chốt
 //   nào thuộc tên): khi đó phải đúng cả dấu ("an" → An Giang; "cau", "la", "ha" không kéo tên lên).
 // Hạng: MẠNH = ≥ 2 âm tiết trọn vẹn khớp (từ đã chốt + chữ đang gõ), hoặc 2 từ đã chốt + chữ đang gõ
-// dở — đứng ngay sau ứng viên chính, tối đa `strongLimit`. YẾU = một âm tiết trọn, hoặc 1 từ đã chốt +
-// chữ đang gõ dở — xếp CUỐI, chỉ hiện khi còn ô, tối đa 1. Chạm tên có từ đã chốt (`Match.context`) ⇒
+// dở, hoặc 1 từ đã chốt + chữ đang gõ dở mà đã đủ rõ (chỉ MỘT tên khớp tiền tố, đã gõ ≥ `minPrefix` chữ:
+// "hồ ch" → Hồ Chí Minh, "cầu giây" → Cầu Giấy) — đứng ngay sau ứng viên chính, tối đa `strongLimit`.
+// YẾU = một âm tiết trọn, hoặc 1 từ đã chốt + chữ đang gõ dở chưa đủ rõ ("hà n": Hà Nội / Hà Nam) — xếp
+// CUỐI, chỉ hiện khi còn ô, tối đa 1. Chạm tên có từ đã chốt (`Match.context`) ⇒
 // thay cả đuôi "từ đã chốt + chữ đang gõ" (kiểm lại trước khi xoá).
-// Hiệu năng: tắt ⇒ không gọi gì, ProperNamesData không đọc. Bật ⇒ lần tra đầu dựng chỉ mục (vài trăm
+// Hiệu năng: tắt ⇒ không gọi gì, ProperNamesData không đọc. Bật ⇒ lần tra đầu dựng chỉ mục (~1.100
 // tên, một lần, ở suggestQueue); mỗi phím = ≤ 3 lần tra Dictionary + so vài chuỗi đã tính sẵn.
 import Foundation
 
 enum ProperNames {
     /// Số tên MẠNH tối đa mỗi lượt.
     static let strongLimit = 2
+    /// Chữ đang gõ dở (dạng bỏ dấu) tối thiểu để một tên DUY NHẤT khớp tiền tố thành MẠNH.
+    static let minPrefix = 2
 
     /// Một tên khớp: `name` viết hoa chuẩn; `context` = các từ đã chốt trước con trỏ thuộc tên (sẽ bị thay).
     struct Match: Equatable {
@@ -166,15 +170,26 @@ enum ProperNames {
                 }
             }
         }
-        // 1 từ đã chốt + chữ đang gõ: trọn ⇒ mạnh, dở ⇒ yếu
+        // 1 từ đã chốt + chữ đang gõ: trọn ⇒ mạnh; dở ⇒ mạnh khi chỉ MỘT tên khớp và đã gõ ≥ minPrefix chữ, không thì yếu
         if let p1, let w1, let list = ix.byFirst[p1.fold] {
+            var partial: Int?
+            var partials = 0
             for i in list {
                 let e = ix.entries[i]
                 if !same(e.syls[0], p1) || has(e.name) { continue }
                 if same(e.syls[1], t) {
                     if strong.count < strongLimit { strong.append(Match(name: e.name, context: [w1], strong: true)) }
-                } else if weak == nil && prefix(e.syls[1], t) {
-                    weak = Match(name: e.name, context: [w1], strong: false)
+                } else if prefix(e.syls[1], t) {
+                    if partial == nil { partial = i }
+                    partials += 1
+                }
+            }
+            if let i = partial {
+                let name = ix.entries[i].name
+                if partials == 1 && t.fold.count >= minPrefix && strong.count < strongLimit {
+                    strong.append(Match(name: name, context: [w1], strong: true))
+                } else if weak == nil {
+                    weak = Match(name: name, context: [w1], strong: false)
                 }
             }
         }

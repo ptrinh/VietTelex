@@ -34,6 +34,19 @@ sealed class BarLayout {
 }
 
 object SuggestionSlots {
+    /**
+     * Ô nguyên văn (ô đầu) khi đang gõ — THUẦN, song sinh iOS SuggestionSlots.literalSlot. Dấu cách sẽ
+     * đổi chữ ([predicted] ≠ [composed]: khôi phục tiếng Anh "loss", giữ "ló"…) ⇒ ô hiện [composed] — lối
+     * thoát "giữ nguyên chữ đang thấy", LUÔN còn. Không thì ô hiện phím thô [raw] ("los", "vieetj") — chỉ khi
+     * "Gợi ý chữ gõ thô" bật ([rawKeys]); tắt ⇒ null, ứng viên dời trái lấp ô. (Ô ngoặc kép cạnh ô tô nền
+     * tự sửa do [CorrectionHint] đặt lại, không qua đây.)
+     */
+    fun literalSlot(composed: String, raw: String, predicted: String, rawKeys: Boolean): String? = when {
+        predicted != composed -> composed
+        rawKeys -> raw
+        else -> null
+    }
+
     /** Số emoji tối đa trong vùng emoji (ô cuối): 3 khi ≤ 3 ô; ô hẹp hơn (4–5 ô) ⇒ 2. */
     fun maxEmojis(count: Int): Int = if (count <= 3) 3 else 2
 
@@ -56,11 +69,13 @@ object SuggestionSlots {
 
     /**
      * Ô "chính" (tô đậm): từ kế tiếp + [bestInMiddle] ⇒ ô giữa; còn lại ô ngay sau nguyên văn /
-     * chip dẫn đầu (1); 1 ô ⇒ 0. 3 ô ⇒ luôn 1 như trước.
+     * chip dẫn đầu (1); 1 ô ⇒ 0. 3 ô ⇒ 1 như trước — trừ khi đang gõ mà ô 0 không có nguyên văn / chip
+     * dẫn đầu ([firstSlotTaken] false: "Gợi ý chữ gõ thô" tắt) ⇒ 0.
      */
-    fun primaryIndex(count: Int, nextWords: Boolean, bestInMiddle: Boolean): Int = when {
+    fun primaryIndex(count: Int, nextWords: Boolean, bestInMiddle: Boolean, firstSlotTaken: Boolean = true): Int = when {
         count <= 1 -> 0
         nextWords && bestInMiddle -> (count - 1) / 2
+        !nextWords && !firstSlotTaken -> 0
         else -> 1
     }
 
@@ -104,10 +119,12 @@ object SuggestionSlots {
             set.literal?.let {
                 slots[0] = if (set.correction) BarChip("\u201C$it\u201D", SuggestionSet.KEEP_TYPED_PREFIX + it) else BarChip(it, it)
             }
-            // ứng viên theo vị trí (word, word2, moreWords…) vào ô 1…; ô cuối nhường emoji
+            // ứng viên theo vị trí (word, word2, moreWords…) vào ô 1… (không ô nguyên văn — "Gợi ý chữ gõ
+            // thô" tắt ⇒ từ ô 0); ô cuối nhường emoji
+            val first = if (set.literal == null) 0 else 1
             val words = listOf(set.word, set.word2) + set.moreWords
-            val room = n - 1 - (if (emojis.isEmpty()) 0 else 1)
-            words.take(room).forEachIndexed { i, w -> slots[1 + i] = w?.let { BarChip(it, it, highlight = i == 0 && set.correction) } }
+            val room = n - first - (if (emojis.isEmpty()) 0 else 1)
+            words.take(room).forEachIndexed { i, w -> slots[first + i] = w?.let { BarChip(it, it, highlight = i == 0 && set.correction) } }
         }
         // 1 (slot) / 3. hoàn tác (iOS), "Thêm dấu", "↩︎ từ cũ" (vuốt vừa sửa từ trước) hoặc
         // "↩︎ chữ gốc" (vừa tự sửa) chiếm slot đầu, chữ dời phải theo thứ tự đọc.

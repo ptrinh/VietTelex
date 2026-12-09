@@ -408,6 +408,8 @@ class KeyboardSession(
     private var phrasesOn = false
     /** "Gợi ý tên riêng" ([KeyboardSettings.properNameSuggestions]) — tắt ⇒ SuggestJob không tra tên. */
     private var properNamesOn = false
+    /** "Gợi ý chữ gõ thô" ([KeyboardSettings.rawKeysSuggestion]) — tắt ⇒ không ô phím thô khi đang gõ. */
+    private var rawKeysOn = true
     /**
      * Tên riêng đang hiện trên thanh mà có từ đã chốt thuộc tên (chữ thường dạng hiện → khớp): chạm ⇒
      * thay cả đuôi "từ đã chốt + chữ đang gõ" ([acceptProperName]).
@@ -573,6 +575,7 @@ class KeyboardSession(
         numberChipsOn = settings.numberChips
         phrasesOn = settings.phraseSuggestions
         properNamesOn = settings.properNameSuggestions
+        rawKeysOn = settings.rawKeysSuggestion
         slotWant = SuggestionCount.resolved(settings.suggestionCount)
         mathOn = settings.mathResults && !field.isSecure && !field.passthrough && !field.urlField
         mathArmed = false; mathChip = null
@@ -900,6 +903,7 @@ class KeyboardSession(
                 val fresh = !bridge.isComposing
                 if (letterAfterSwipe) bridge.noteEditingFinishedWord()   // phím này sửa từ vuốt (#169)
                 bridge.letter(key.ch, proxy); clearUndo()
+                bridge.continued?.let { (before, word) -> resumeContext(before, word) }
                 if (wantsTouches) noteTouch(fresh, touch)
             }
             is Key.Text -> {
@@ -1285,6 +1289,17 @@ class KeyboardSession(
         } else { lastWord = null; lastWord2 = null }
     }
 
+    /**
+     * Phím chữ vừa nối vào mẩu từ [word] có sẵn trước con trỏ ([EngineBridge.continued] — ⌫ lùi vào chữ cũ rồi
+     * gõ lại): ⌫ đã xoá ngữ cảnh ⇒ đọc lại (từ trước, từ trước nữa) từ chữ [before] trên màn hình như lúc gõ
+     * liền ([ReEdit.contextBefore]) — gợi ý đang gõ + từ kế tiếp sau dấu cách đúng như không hề xoá (#191).
+     */
+    private fun resumeContext(before: String, word: String) {
+        val (p1, p2) = ReEdit.contextBefore(before, word)
+        lastWord = p1?.takeIf { UserLangModel.learnable(it) }
+        lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
+    }
+
     private fun commitAndLearn(word: String, accepted: Boolean = false) {
         lastCommit = null
         if (word.isEmpty()) return
@@ -1558,7 +1573,9 @@ class KeyboardSession(
         val weakNames = names.filter { !it.strong }.map { caseForContext(it.name, composed) }
         if (names.any { it.context.isNotEmpty() })
             shownNames = names.filter { it.context.isNotEmpty() }.associateBy { caseForContext(it.name, composed).lowercase() }
-        val literal = if (predicted == composed) raw else composed
+        val literal = SuggestionSlots.literalSlot(composed, raw, predicted, rawKeysOn)
+        // Số ô cho ứng viên: ô nguyên văn (nếu có) chiếm một ô
+        val wordSlots = if (literal == null) slotWant else slotWant - 1
         var word: String? = null
         var word2: String? = null
         var more: List<String> = emptyList()
@@ -1591,14 +1608,14 @@ class KeyboardSession(
                 word = words.firstOrNull()?.let { caseForContext(displayCase(it, lastWord), composed) }
                 word2 = words.getOrNull(1)?.let { caseForContext(displayCase(it, lastWord), composed) }
                 // "Số từ gợi ý" 4–5: ứng viên hạng 3… (ô 1 = nguyên văn, ô 2–3 = word/word2)
-                if (slotWant > 3) more = words.drop(2).take(slotWant - 3).map { caseForContext(displayCase(it, lastWord), composed) }
+                if (wordSlots > 2) more = words.drop(2).take(wordSlots - 2).map { caseForContext(displayCase(it, lastWord), composed) }
             } else {
                 // Cụm ([PhraseSuggest]) / tên MẠNH: ứng viên chính giữ ô, chúng chiếm ô kế, ứng viên đơn còn
                 // lại dời phải; tên YẾU cuối cùng ([ProperNames.place])
                 val shown = ProperNames.place(words.take(slotWant).map { caseForContext(displayCase(it, lastWord), composed) },
                     strongNames + phrases.map { caseForContext(phraseCase(it), composed) }, weakNames)
                 word = shown.firstOrNull(); word2 = shown.getOrNull(1)
-                if (slotWant > 3) more = shown.drop(2).take(slotWant - 3)
+                if (wordSlots > 2) more = shown.drop(2).take(wordSlots - 2)
             }
         } else if (fix != null || english != null || phrases.isNotEmpty() || names.isNotEmpty()) {
             // Không âm tiết Việt nào khớp: bản sửa chạm trượt (nếu có) rồi từ tiếng Anh ([EnglishAssist]).
@@ -1608,7 +1625,7 @@ class KeyboardSession(
                 strongNames + phrases.map { caseForContext(phraseCase(it), composed) }, weakNames)
             word = shown.firstOrNull()
             word2 = shown.getOrNull(1)
-            if (slotWant > 3) more = shown.drop(2).take(slotWant - 3)
+            if (wordSlots > 2) more = shown.drop(2).take(wordSlots - 2)
         }
         // Trượt vào phím thanh mà vẫn ra từ ("casn" → cán, ý là cân): bản sửa vào slot 3.
         val slip = slip?.let { caseForContext(it, composed) }
@@ -1621,10 +1638,10 @@ class KeyboardSession(
         // Bảng biên soạn không có → từ khoá tiếng Anh CLDR ("japan", "pizza") + mã nước IN HOA
         // ("JP"). Từ có dấu / âm tiết Việt không dấu không bao giờ khớp (EmojiSearch.typing).
         if (emojis.isEmpty()) emojis = EmojiSearch.typing(lastWord, composed, raw)
-        // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ). 1 ô: không đệm — ô
-        // duy nhất hiện ứng viên thật, không có thì nguyên văn (SuggestionSlots.arrange).
-        if (emojis.isEmpty() && slotWant > 1) {
-            val words = padWords(listOfNotNull(word, word2) + more, slotWant - 1, composed)
+        // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ; không ô nguyên văn ⇒ slotWant từ).
+        // 1 ô có nguyên văn: không đệm — ô duy nhất hiện ứng viên thật, không có thì nguyên văn (SuggestionSlots.arrange).
+        if (emojis.isEmpty() && wordSlots > 0 && (slotWant > 1 || literal == null)) {
+            val words = padWords(listOfNotNull(word, word2) + more, wordSlots, composed)
             word = words.firstOrNull()
             word2 = words.getOrNull(1)
             more = words.drop(2)

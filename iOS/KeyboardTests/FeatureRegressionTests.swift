@@ -587,3 +587,49 @@ final class UserLangModelSaveNowTests: XCTestCase {
         XCTAssertTrue(waitForFile { $0.count(of: "một") == 5 })
     }
 }
+
+/// #191: muốn "học sinh" — gõ "học", ⌫ một chữ, gõ lại "c" ⇒ như gõ liền ("c" nối vào "họ", ngữ cảnh "chúng"
+/// giữ nguyên, sau dấu cách vẫn gợi ý "sinh"). Phím chữ qua `.letter(c)` như bàn phím thật. Cùng ca Android
+/// RetypeAfterBackspaceTests.
+final class RetypeAfterBackspaceFlowTests: XCTestCase {
+    @MainActor private func bar(_ steps: (KeyboardViewController) -> Void) -> (titles: [String?], text: String) {
+        let saved = UserDefaultsProvider.shared
+        UserDefaultsProvider.shared = KeyboardBenchTests.makeDefaults("retype")
+        defer { UserDefaultsProvider.shared = saved }
+        let rig = KeyboardBenchTests.Rig()
+        defer { rig.close() }
+        steps(rig.vc)
+        KeyboardBenchTests.spin(0.15)
+        return (rig.vc.debugKeyboard.debugSlotTitles(), rig.proxy.text)
+    }
+
+    /// ' ' dấu cách, '<' ⌫, còn lại phím chữ.
+    @MainActor private func type(_ vc: KeyboardViewController, _ keys: String) {
+        for c in keys { vc.debugHandle(c == " " ? .space : c == "<" ? .backspace : .letter(c)) }
+    }
+
+    @MainActor func testAcceptedSuggestionThenRetype() {
+        let ref = bar { self.type($0, "chungs hocj ") }
+        let got = bar { vc in
+            self.type(vc, "chungs hoc")
+            vc.debugAcceptSuggestion("học")
+            self.type(vc, "<<c ")
+        }
+        XCTAssertEqual(got.text, "chúng học ")
+        XCTAssertTrue(got.titles.contains("sinh"), "\(got.titles)")
+        XCTAssertEqual(got.titles, ref.titles)
+    }
+
+    /// Đang gõ lại (chưa dấu cách): gợi ý đang gõ cùng ngữ cảnh "chúng" như gõ liền.
+    @MainActor func testRetypeComposingMatchesStraight() {
+        let ref = bar { self.type($0, "chungs hocj") }
+        let got = bar { vc in
+            self.type(vc, "chungs hoc")
+            vc.debugAcceptSuggestion("học")
+            self.type(vc, "<<c")
+        }
+        XCTAssertEqual(got.text, "chúng học")
+        // ô 0 = nguyên văn (phím thô khác nhau: "hocj" / "hojc"), so các ô ứng viên
+        XCTAssertEqual(Array(got.titles.dropFirst()), Array(ref.titles.dropFirst()))
+    }
+}

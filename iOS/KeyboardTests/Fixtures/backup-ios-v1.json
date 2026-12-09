@@ -64,6 +64,7 @@
     "prideFlag" : "trans",
     "properNameSuggestions" : true,
     "quickTelex" : false,
+    "rawKeysSuggestion" : true,
     "reEditWords" : false,
     "retroactiveEnglish" : false,
     "rowHeightAdjust" : -3,

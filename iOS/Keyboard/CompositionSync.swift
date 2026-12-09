@@ -129,6 +129,25 @@ enum CompositionSync {
         return word
     }
 
+    /// Ngữ cảnh (từ trước, từ trước nữa) của mẩu từ `word` nằm cuối `before` — gõ tiếp một từ cũ (⌫ lùi
+    /// vào chữ rồi gõ lại, #191 "học" ⌫ c) phải có ngữ cảnh như gõ liền. Chỉ nhận từ cách nhau đúng MỘT dấu
+    /// cách; dấu câu, xuống dòng, chữ số… cắt ngữ cảnh (nil) như lúc gõ. = Kotlin ReEdit.contextBefore.
+    static func contextBefore(_ before: String, word: String) -> (String?, String?) {
+        guard !word.isEmpty, before.hasSuffix(word) else { return (nil, nil) }
+        let head = String(before.dropLast(word.count))
+        guard let p1 = wordBeforeSpace(head) else { return (nil, nil) }
+        return (p1, wordBeforeSpace(String(head.dropLast(p1.count + 1))))
+    }
+
+    /// Từ (≤ 12 chữ) ngay trước dấu cách cuối `s`, không dính chữ số / ký tự nối ("gmail.com") — = Kotlin.
+    private static func wordBeforeSpace(_ s: String) -> String? {
+        guard s.count >= 2, s.last == " " else { return nil }
+        let t = String(s.dropLast())
+        guard let w = trailingWord(t), w.count <= 12 else { return nil }
+        if let c = t.dropLast(w.count).last, c.isNumber || "@._-/\\#&=+%~:".contains(c) { return nil }
+        return w
+    }
+
     /// Dòng log chẩn đoán: CHỈ độ dài context + cờ khớp — không bao giờ nội dung.
     /// len = -1 khi host trả nil.
     static func diagnostic(context: String?, composed: String) -> (len: Int, suffix: Bool) {

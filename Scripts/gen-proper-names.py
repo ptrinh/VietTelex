@@ -15,6 +15,7 @@ SRC = os.path.join(ROOT, "Scripts", "proper-names.txt")
 SWIFT = os.path.join(ROOT, "iOS", "Keyboard", "ProperNamesData.swift")
 KOTLIN = os.path.join(ROOT, "android", "keyboard", "src", "main", "kotlin", "com", "viettelex", "keyboard",
                       "ProperNamesData.kt")
+KOTLIN_CONST_MAX = 60000
 HEADER = "Sinh bởi Scripts/gen-proper-names.py từ Scripts/proper-names.txt — KHÔNG sửa tay."
 
 
@@ -49,9 +50,14 @@ def main():
     for bad in ('"""', "$", "\\"):
         if bad in text:
             errors.append(f"không được chứa {bad!r} (nhúng chuỗi thô)")
+    body = text.rstrip("\n")
+    # Kotlin `const val` nằm trong constant pool của class: tối đa 65 535 byte (UTF-8) — vượt thì javac/kotlinc
+    # báo lỗi. Gần tới ngưỡng ⇒ tách chuỗi (val ghép lúc chạy) trước khi thêm tên.
+    size = len(body.encode("utf-8"))
+    if size > KOTLIN_CONST_MAX:
+        errors.append(f"dữ liệu {size} byte > {KOTLIN_CONST_MAX} (giới hạn const val Kotlin) — tách TEXT")
     if errors:
         sys.exit("\n".join(errors))
-    body = text.rstrip("\n")
     swift = (f"// {HEADER}\n"
              "// Tên riêng (một dòng một tên, \"@nhóm\", \"#\" chú thích) — chỉ đọc khi bật Gợi ý tên riêng (ProperNames).\n"
              "enum ProperNamesData {\n"
@@ -73,7 +79,7 @@ def main():
                 open(path, "w", encoding="utf-8").write(content)
     if check and stale:
         sys.exit("lệch nguồn: " + ", ".join(stale))
-    print(", ".join(f"{k}: {v}" for k, v in counts.items()), f"(tổng {sum(counts.values())})")
+    print(", ".join(f"{k}: {v}" for k, v in counts.items()), f"(tổng {sum(counts.values())}, {size} byte)")
     print("ok" if not stale else "đã ghi: " + ", ".join(os.path.relpath(p, ROOT) for p in stale))
 
 

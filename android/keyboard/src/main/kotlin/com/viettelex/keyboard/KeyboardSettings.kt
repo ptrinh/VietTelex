@@ -27,6 +27,8 @@ data class KeyboardSettings(
     var phraseSuggestions: Boolean = false,
     /** "Gợi ý tên riêng" ([ProperNames]) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra). */
     var properNameSuggestions: Boolean = true,
+    /** "Gợi ý chữ gõ thô" ([Keys.RAW_KEYS_SUGGESTION]) — mặc định BẬT; tắt ⇒ không có ô phím thô khi đang gõ. */
+    var rawKeysSuggestion: Boolean = true,
     /** Chip số trên thanh gợi ý — mặc định BẬT (chỉ đọc context ngay sau chữ số/phép tính). */
     var numberChips: Boolean = true,
     /** "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động (3 ô), 1…5. */
@@ -217,6 +219,7 @@ data class KeyboardSettings(
             s.numberChips = b(Keys.NUMBER_CHIPS, s.numberChips)
             s.phraseSuggestions = b(Keys.PHRASE_SUGGESTIONS, s.phraseSuggestions)
             s.properNameSuggestions = b(Keys.PROPER_NAME_SUGGESTIONS, s.properNameSuggestions)
+            s.rawKeysSuggestion = b(Keys.RAW_KEYS_SUGGESTION, s.rawKeysSuggestion)
             s.suggestionCount = SuggestionCount.parse(get(Keys.SUGGESTION_COUNT))
             s.keyboardDismissButton = b(Keys.KEYBOARD_DISMISS_BUTTON, s.keyboardDismissButton)
             s.swipeDownDismiss = b(Keys.SWIPE_DOWN_DISMISS, s.swipeDownDismiss)

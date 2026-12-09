@@ -102,6 +102,9 @@ struct KeyboardSettings {
     var phraseSuggestions = false
     /// "Gợi ý tên riêng" (#191, ProperNames) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra).
     var properNameSuggestions = true
+    /// "Gợi ý chữ gõ thô" (#191) — mặc định BẬT; tắt ⇒ khi đang gõ không có ô phím thô ("vieetj"),
+    /// ứng viên dời trái (SuggestionSlots.literalSlot).
+    var rawKeysSuggestion = true
     /// "Hiện kết quả phép tính": gõ "12*3=" → chip "36" ở slot đầu — mặc định BẬT; chỉ đọc
     /// context ngay sau phím "=", tắt ⇒ không làm gì.
     var mathResults = true
@@ -191,6 +194,7 @@ struct KeyboardSettings {
         let flags: [(String, WritableKeyPath<KeyboardSettings, Bool>)] = [
             ("addTonesChip", \.addTonesChip), ("numberChips", \.numberChips),
             ("phraseSuggestions", \.phraseSuggestions), ("properNameSuggestions", \.properNameSuggestions),
+            ("rawKeysSuggestion", \.rawKeysSuggestion),
             ("mathResults", \.mathResults), ("textToolsEnabled", \.textToolsEnabled),
             (PlusFeature.aiProofreadKey, \.aiProofread),
             ("suggestInNoSuggestFields", \.suggestInNoSuggestFields),
@@ -390,9 +394,14 @@ final class EngineBridge {
     }
 
     /// A letter key ("a"…"z", already cased by the shift state).
+    /// Phím chữ vừa rồi nối vào mẩu từ có sẵn trước con trỏ (continueWordBeforeCaret): (chữ trước con trỏ lúc
+    /// đó, mẩu từ) — controller đọc lại ngữ cảnh từ trước (CompositionSync.contextBefore). nil = phím chữ thường.
+    private(set) var continued: (before: String, word: String)?
+
     func letter(_ ch: Character, proxy: TextProxyLike) {
         letterUndo = nil
         expansionUndo = nil
+        continued = nil
         guard !proxy.isSecure, !passthrough else {
             proxy.insertText(String(ch))
             letterUndo = LetterUndo(engine: engine, removed: "", inserted: String(ch),
@@ -1435,6 +1444,7 @@ final class EngineBridge {
             return false
         }
         apply(action, literal: String(ch), proxy: proxy)
+        continued = (ctx, word)
         if case .replace(let bs, let insert) = action {
             letterUndo = LetterUndo(engine: snapshot, removed: String(word.suffix(bs)),
                                     inserted: insert, ownBoundary: false)
