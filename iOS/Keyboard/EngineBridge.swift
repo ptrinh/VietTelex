@@ -87,6 +87,8 @@ struct KeyboardSettings {
     /// Gõ tắt (mặc định BẬT, bảng mặc định RỖNG như macOS — người dùng tự thêm hoặc bấm
     /// "Thêm bộ gợi ý" trong app). Bảng lưu App Group key "shortcuts" ([khoá: nội dung]).
     var shortcutsEnabled = true
+    /// "Gõ tắt ở thanh địa chỉ" (#196) — mặc định TẮT: thanh địa chỉ (.webSearch) tự hoàn tất chữ.
+    var shortcutsInAddressBar = false
     var shortcuts = ShortcutTable()
     /// Dùng Thay thế văn bản của iOS làm gõ tắt (SystemTextReplacement) — mặc định BẬT (chỉ
     /// đọc dữ liệu người dùng tự tạo). Tắt (hoặc tắt Gõ tắt) ⇒ không gọi UILexicon.
@@ -195,6 +197,7 @@ struct KeyboardSettings {
             ("addTonesChip", \.addTonesChip), ("numberChips", \.numberChips),
             ("phraseSuggestions", \.phraseSuggestions), ("properNameSuggestions", \.properNameSuggestions),
             ("rawKeysSuggestion", \.rawKeysSuggestion),
+            ("shortcutsInAddressBar", \.shortcutsInAddressBar),
             ("mathResults", \.mathResults), ("textToolsEnabled", \.textToolsEnabled),
             (PlusFeature.aiProofreadKey, \.aiProofread),
             ("suggestInNoSuggestFields", \.suggestInNoSuggestFields),

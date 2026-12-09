@@ -86,6 +86,7 @@ object BackupSettings {
         Spec(Keys.FLOATING_KEYBOARD, SettingKind.Bool(false)),
         Spec(Keys.SPLIT_KEYBOARD, SettingKind.Bool(false)),
         Spec(Keys.SHORTCUTS_ENABLED, SettingKind.Bool(true)),
+        Spec(Keys.SHORTCUTS_IN_ADDRESS_BAR, SettingKind.Bool(false)),   // "Gõ tắt ở thanh địa chỉ" — cùng khoá iOS
         Spec(Keys.ADD_TONES_CHIP, SettingKind.Bool(false)),
         Spec(Keys.NUMBER_CHIPS, SettingKind.Bool(true)),
         Spec(Keys.PHRASE_SUGGESTIONS, SettingKind.Bool(false)),   // "Gợi ý cả cụm từ" — cùng khoá iOS

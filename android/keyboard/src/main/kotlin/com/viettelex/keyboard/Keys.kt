@@ -81,6 +81,11 @@ object Keys {
 
     /** Gõ tắt: bật/tắt (mặc định BẬT) + bảng (String YAML phẳng như macOS, xem [ShortcutFile]). */
     const val SHORTCUTS_ENABLED = "shortcutsEnabled"
+    /**
+     * "Gõ tắt ở thanh địa chỉ" (#196, Bool, mặc định TẮT = như cũ): bung gõ tắt cả ở ô URL / thanh địa
+     * chỉ trình duyệt (iOS: ô .webSearch). Tắt mặc định vì thanh địa chỉ tự hoàn tất chữ. Cùng khoá iOS.
+     */
+    const val SHORTCUTS_IN_ADDRESS_BAR = "shortcutsInAddressBar"
     const val SHORTCUTS = "shortcuts"
     /** Mốc thêm/sửa từng gõ tắt (ms) — thứ tự "mới nhất trước" ([ShortcutOrder]); IME không đọc. */
     const val SHORTCUTS_ADDED = "shortcutsAdded"

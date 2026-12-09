@@ -53,6 +53,7 @@ internal object SettingCaption {
     const val swipePractice = "Vuốt thử từng từ, xem bàn phím đọc đúng bao nhiêu." // l10n-key
     // Gõ tắt & mẫu câu
     const val shortcuts = "Gõ chữ tắt rồi dấu cách để bung: ko → không. ⌫ ngay sau để trả lại." // l10n-key
+    const val shortcutsInAddressBar = "Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt vì thanh địa chỉ tự hoàn tất chữ đang gõ." // l10n-key
     const val templates = "Nút ☰ chèn câu soạn sẵn (tab Mẫu Câu). Tắt: ẩn tab Mẫu Câu." // l10n-key
     const val templatesAsList = "Bảng mẫu câu hiện mỗi mẫu một dòng kèm nội dung, thay cho lưới chỉ có nhãn." // l10n-key
     const val textTools = "Thẻ Công cụ trong bảng ☰ và bảng sửa văn bản: đổi HOA/thường, thêm/xoá dấu, dịch…" // l10n-key
@@ -129,7 +130,7 @@ internal object SettingCaption {
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
-        swipePractice, shortcuts, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
+        swipePractice, shortcuts, shortcutsInAddressBar, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
         spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
         hardwareTelex, keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes,

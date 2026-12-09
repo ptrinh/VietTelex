@@ -160,6 +160,7 @@ enum SettingsIndex {
             E(viTitle: LK("Luyện vuốt"), keywords: "practice swipe", location: .page(.goVuot)),
             // Gõ tắt & mẫu câu
             E(viTitle: LK("Gõ tắt"), keywords: "shortcut viết tắt", location: .page(.goTat)),
+            E(viTitle: LK("Gõ tắt ở thanh địa chỉ"), keywords: "shortcut viết tắt url địa chỉ trình duyệt address bar safari browser", location: .page(.goTat), key: "shortcutsInAddressBar"),
             E(viTitle: LK("Bảng gõ tắt"), keywords: "shortcut yaml import export", location: .page(.goTat)),
             E(viTitle: LK("Mẫu câu"), keywords: "template câu soạn sẵn snippets tắt ẩn tab ☰", location: .page(.goTat), key: "templatesEnabled"),
             E(viTitle: LK("Hiện mẫu câu theo dòng"), keywords: "mẫu câu template snippets danh sách list dòng lưới grid nhãn icon", location: .page(.goTat), key: "templatesAsList"),
@@ -276,6 +277,7 @@ enum SettingCaption {
     static let emojiSuggest = LK("Emoji hợp với từ đang gõ (yêu → ❤️).")
     static let phraseSuggestions = LK("Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.")
     static let properNameSuggestions = LK("Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh.")
+    static let shortcutsInAddressBar = LK("Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt vì thanh địa chỉ tự hoàn tất chữ đang gõ.")
     static let rawKeysSuggestion = LK("Ô đầu thanh gợi ý hiện đúng các phím đã gõ, chưa thành chữ Việt (vieetj). Tắt để nhường ô cho gợi ý khác; ô giữ nguyên chữ trước khi tự sửa vẫn còn.")
     static let numberChips = LK("Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫).")
     static let mathResults = LK("Gõ phép tính (12*3) → “= 36” hiện trên thanh gợi ý, chạm để chèn.")
@@ -363,7 +365,7 @@ enum SettingCaption {
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
         emojiSuggest, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
-        shortcuts, systemTextReplacement, templates, textTools, translate, numberRow,
+        shortcuts, shortcutsInAddressBar, systemTextReplacement, templates, textTools, translate, numberRow,
         numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsIos, oneHandIos, gesturesFooterIos,
         keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes, systemBackdrop,

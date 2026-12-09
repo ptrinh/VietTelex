@@ -229,6 +229,15 @@ final class ShortcutTests: XCTestCase {
         XCTAssertEqual(typed("ko ", settings(enabled: false)), "ko ")
     }
 
+    /// #196: thanh địa chỉ chỉ bung gõ tắt khi bật "Gõ tắt ở thanh địa chỉ"; ô email không bao giờ.
+    func testAddressBarSwitch() {
+        XCTAssertFalse(KeyboardSettings().shortcutsInAddressBar)
+        XCTAssertTrue(FieldPolicy.shortcutsAllowed(webSearch: false, tokenGuarded: false, inAddressBar: false))
+        XCTAssertFalse(FieldPolicy.shortcutsAllowed(webSearch: true, tokenGuarded: false, inAddressBar: false))
+        XCTAssertTrue(FieldPolicy.shortcutsAllowed(webSearch: true, tokenGuarded: false, inAddressBar: true))
+        XCTAssertFalse(FieldPolicy.shortcutsAllowed(webSearch: false, tokenGuarded: true, inAddressBar: true))
+    }
+
     func testBeforeAutoRestoreAndFailSafe() {
         // "ok" là khoá: thắng auto-restore/tiếng Anh
         let t = ShortcutTable(["gg": "Google", "ok": "được rồi"])

@@ -627,6 +627,23 @@ class KeyboardSessionTests {
         assertFalse(KeyboardSettings.load { if (it == Keys.MATH_RESULTS) false else null }.mathResults)
     }
 
+    /** #196: ô URL / thanh địa chỉ chỉ bung gõ tắt khi bật "Gõ tắt ở thanh địa chỉ"; ô email không bao giờ. */
+    @Test fun testShortcutsInAddressBarSwitch() {
+        val table = ShortcutTable(mapOf("ko" to "không"))
+        val url = FieldTraits(urlField = true)
+        assertFalse(KeyboardSettings().shortcutsInAddressBar)
+        val off = session(KeyboardSettings(shortcuts = table), url); val p = MockProxy()
+        off.typeKeys(p, "ko ")
+        assertEquals("ko ", p.text)
+        val on = session(KeyboardSettings(shortcuts = table, shortcutsInAddressBar = true), url); val p2 = MockProxy()
+        on.typeKeys(p2, "ko ")
+        assertEquals("không ", p2.text)
+        assertTrue(FieldTraits.shortcutsAllowed(FieldTraits(), false))
+        assertFalse(FieldTraits.shortcutsAllowed(url, false))
+        assertFalse(FieldTraits.shortcutsAllowed(FieldTraits(emailCompose = true), true))
+        assertTrue(KeyboardSettings.load { if (it == Keys.SHORTCUTS_IN_ADDRESS_BAR) true else null }.shortcutsInAddressBar)
+    }
+
     @Test fun testMathChipSkipsWhenTextChanged() {
         val s = session(traits = FieldTraits()); val p = MockProxy()
         s.typeMixed(p, "2+2=")

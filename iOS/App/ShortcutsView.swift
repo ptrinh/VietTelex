@@ -23,6 +23,9 @@ struct ShortcutsSection: View {
     @State private var count = ShortcutStore.load().count
     @AppStorage(SystemTextReplacement.enabledKey, store: UserDefaults(suiteName: AppFlavor.appGroup))
     private var useSystem = true
+    /// "Gõ tắt ở thanh địa chỉ" (#196) — mặc định TẮT.
+    @AppStorage("shortcutsInAddressBar", store: UserDefaults(suiteName: AppFlavor.appGroup))
+    private var inAddressBar = false
     @State private var systemSnapshot = SystemTextReplacement.readSnapshot(ShortcutStore.store)
 
     var body: some View {
@@ -40,6 +43,14 @@ struct ShortcutsSection: View {
                 LabeledContent(L("Bảng gõ tắt"), value: count == 0 ? L("Trống") : L("%@ mục", count))
             }
             if enabled {
+                Toggle(isOn: $inAddressBar) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(L("Gõ tắt ở thanh địa chỉ"))
+                        Text(L(SettingCaption.shortcutsInAddressBar))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .tint(.green)
                 Toggle(isOn: $useSystem) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Dùng Thay thế văn bản của iOS"))

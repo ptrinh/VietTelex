@@ -225,7 +225,7 @@ enum TouchLogFormat {
             "ui: theme=\(a.theme) effect=\(a.effect) wallpaper=\(b(a.wallpaper)) buddy=\(a.buddy) oneHand=\(a.oneHand)"
                 + " haptic=\(b(s.hapticFeedback)):\(s.hapticStrength) sound=\(b(s.keySound)):\(s.keySoundStyle):\(s.keySoundVolume)",
             // Đếm thôi: cặp gõ tắt là nội dung người dùng.
-            "shortcuts: \(s.shortcutsEnabled ? "on" : "off"):\(s.shortcuts.entries.count)"
+            "shortcuts: \(s.shortcutsEnabled ? "on" : "off"):\(s.shortcuts.entries.count)\(s.shortcutsInAddressBar ? "+url" : "")"
                 + " systemReplacement=\(b(s.useSystemTextReplacement))",
         ]
     }

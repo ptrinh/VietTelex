@@ -108,6 +108,8 @@ data class KeyboardSettings(
     var hardwareTelex: Boolean = true,
     /** Gõ tắt — mặc định BẬT, bảng mặc định RỖNG (như macOS; "Thêm bộ gợi ý" trong app). */
     var shortcutsEnabled: Boolean = true,
+    /** "Gõ tắt ở thanh địa chỉ" ([Keys.SHORTCUTS_IN_ADDRESS_BAR]) — mặc định TẮT. */
+    var shortcutsInAddressBar: Boolean = false,
     var shortcuts: ShortcutTable = ShortcutTable(),
     // Phần UI (iOS đọc rải rác trong KeyboardView) — gom về đây cho IME.
     var templatesEnabled: Boolean = true,
@@ -249,6 +251,7 @@ data class KeyboardSettings(
             s.autoSpaceAfterPunct = b(Keys.AUTO_SPACE_AFTER_PUNCT, s.autoSpaceAfterPunct)
             s.hardwareTelex = b(Keys.HARDWARE_TELEX, s.hardwareTelex)
             s.shortcutsEnabled = b(Keys.SHORTCUTS_ENABLED, s.shortcutsEnabled)
+            s.shortcutsInAddressBar = b(Keys.SHORTCUTS_IN_ADDRESS_BAR, s.shortcutsInAddressBar)
             if (s.shortcutsEnabled) s.shortcuts = ShortcutTable(ShortcutFile.parse(get(Keys.SHORTCUTS) as? String))
             s.templatesEnabled = b(Keys.TEMPLATES_ENABLED, s.templatesEnabled)
             s.templatesAsList = b(Keys.TEMPLATES_AS_LIST, s.templatesAsList)

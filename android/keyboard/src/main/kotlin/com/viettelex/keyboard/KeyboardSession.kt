@@ -91,6 +91,16 @@ data class FieldTraits(
 ) {
     /** Cách ghi chữ vào ô theo app (bảng [WriteMode.forPackage]). */
     val writeMode: WriteMode get() = WriteMode.forPackage(packageName)
+
+    companion object {
+        /**
+         * THUẦN: ô này có bung gõ tắt không. Ô email (app đổi chữ thành chip người nhận): không bao giờ.
+         * Ô URL / thanh địa chỉ (tự hoàn tất chữ): chỉ khi bật "Gõ tắt ở thanh địa chỉ" (#196).
+         * ≡ iOS FieldPolicy.shortcutsAllowed.
+         */
+        fun shortcutsAllowed(field: FieldTraits, inAddressBar: Boolean): Boolean =
+            !field.emailCompose && (!field.urlField || inAddressBar)
+    }
 }
 
 /** Dải gợi ý hiện gì ở ô hiện tại ([StripMode.of]). */
@@ -543,7 +553,7 @@ class KeyboardSession(
         // Ô email: Telex BẬT + bảo vệ địa chỉ; không gõ tắt (app đổi chữ thành chip người nhận).
         bridge.passthrough = field.passthrough && !field.emailCompose
         bridge.emailField = field.emailCompose
-        bridge.shortcutsAllowed = !field.urlField && !field.emailCompose
+        bridge.shortcutsAllowed = FieldTraits.shortcutsAllowed(field, settings.shortcutsInAddressBar)
         traits = field
         lastKeyWasEmailTrigger = false
         clearUndo()

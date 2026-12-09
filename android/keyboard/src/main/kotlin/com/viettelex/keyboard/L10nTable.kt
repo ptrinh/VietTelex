@@ -76,6 +76,8 @@ object L10nTable {
         put("Gợi ý cả cụm từ", "Suggest whole phrases")
         put("Gợi ý tên riêng", "Suggest proper names")
         put("Gợi ý chữ gõ thô", "Show raw keystrokes")
+        put("Gõ tắt ở thanh địa chỉ", "Shortcuts in the address bar")
+        put("Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt vì thanh địa chỉ tự hoàn tất chữ đang gõ.", "Expand shortcuts in the browser address bar too. Off by default because the address bar autocompletes what you type.")
         put("Số tiền", "Amounts")
         put("Tự động", "Auto")
         put("Số từ gợi ý", "Suggestion count")

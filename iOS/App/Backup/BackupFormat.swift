@@ -84,6 +84,7 @@ enum BackupSettings {
         Spec(key: SuggestionInk.key, kind: .string(SuggestionInk.defaultValue.rawValue,
                                                   SuggestionInk.allCases.map(\.rawValue))),
         Spec(key: "shortcutsEnabled", kind: .bool(true)),
+        Spec(key: "shortcutsInAddressBar", kind: .bool(false)),   // "Gõ tắt ở thanh địa chỉ" — cùng khoá Android
         Spec(key: "addTonesChip", kind: .bool(false)),
         Spec(key: "numberChips", kind: .bool(true)),
         Spec(key: "phraseSuggestions", kind: .bool(false)),   // "Gợi ý cả cụm từ" — cùng khoá Android

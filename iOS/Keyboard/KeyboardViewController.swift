@@ -82,6 +82,8 @@ final class KeyboardViewController: UIInputViewController {
     private var smartTouchSetting = true
     /// Tự sửa từ gõ sai (thử nghiệm, mặc định TẮT; VNI không sửa) — AutoCorrect.
     private var autoCorrectSetting = false
+    /// "Gõ tắt ở thanh địa chỉ" (KeyboardSettings.shortcutsInAddressBar, #196).
+    private var shortcutsInAddressBarSetting = false
     /// Tự sửa đang chạy ở ô này (công tắc + AutoCorrect.fieldAllows) — tắt ⇒ 0 việc mỗi phím.
     private var autoCorrectActive = false
     /// ONBOARDING-SPEC §8 — tô nền gợi ý sửa: thanh gợi ý chữ đang bật ở ô tự sửa được (không VNI).
@@ -515,6 +517,7 @@ final class KeyboardViewController: UIInputViewController {
         phraseSetting = settings.phraseSuggestions
         properNamesSetting = settings.properNameSuggestions
         rawKeysSetting = settings.rawKeysSuggestion
+        shortcutsInAddressBarSetting = settings.shortcutsInAddressBar
         mathResultsSetting = settings.mathResults
         mathArmed = false; mathChip = nil
         emojiSuggestSetting = settings.emojiSuggest
@@ -928,7 +931,8 @@ final class KeyboardViewController: UIInputViewController {
         // Omnibox (inline autocomplete tự viết lại chữ) / ô email (app đổi chữ thành chip người
         // nhận): không với lại từ đã chốt, không gõ tắt.
         bridge.reachBackAllowed = t.keyboardType != .webSearch && !t.tokenGuarded
-        bridge.shortcutsAllowed = t.keyboardType != .webSearch && !t.tokenGuarded
+        bridge.shortcutsAllowed = FieldPolicy.shortcutsAllowed(webSearch: t.keyboardType == .webSearch, tokenGuarded: t.tokenGuarded,
+                                                               inAddressBar: shortcutsInAddressBarSetting)
         // Tự sửa: công tắc + loại ô (mật khẩu/email/URL/số/omnibox/ô tên ⇒ không).
         let ac = autoCorrectSetting && AutoCorrect.fieldAllows(t)
         if force || ac != autoCorrectActive {

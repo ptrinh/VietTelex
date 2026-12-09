@@ -70,6 +70,7 @@
     "rowHeightAdjust" : -3,
     "showSpaceLogo" : false,
     "shortcutsEnabled" : true,
+    "shortcutsInAddressBar" : false,
     "showSuggestions" : true,
     "simpleTelex" : true,
     "smartTouch" : true,

@@ -64,6 +64,10 @@ fun ShortcutsSection(onOpen: () -> Unit) {
     VTSection(header = tr("Gõ tắt")) {
         SettingToggle(tr("Gõ tắt"), tr(SettingCaption.shortcuts), enabled) { enabled = it }
         RowDivider()
+        if (enabled) {
+            BoolToggle(Keys.SHORTCUTS_IN_ADDRESS_BAR, Prefs.D.shortcutsInAddressBar, tr("Gõ tắt ở thanh địa chỉ"), tr(SettingCaption.shortcutsInAddressBar))
+            RowDivider()
+        }
         VTRow(onClick = onOpen) {
             Text(tr("Bảng gõ tắt"), style = VTType.body, color = c.label, modifier = Modifier.weight(1f))
             Text(if (count == 0) tr("Trống  ›") else tr("%s mục  ›", count), style = VTType.body, color = c.secondary)

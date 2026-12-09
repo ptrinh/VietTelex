@@ -177,6 +177,15 @@ extension FieldPolicy {
 /// ảnh chụp KHÁC lần trước (configureInputKind còn nhảy plane — gọi thừa là mất plane
 /// số/ký hiệu đang mở). KHÔNG dùng documentIdentifier: nil trước khi phiên nhập thiết
 /// lập → bẫy crash.
+extension FieldPolicy {
+    /// THUẦN: ô này có bung gõ tắt không. Ô email (app đổi chữ thành chip người nhận): không bao giờ.
+    /// Thanh địa chỉ (.webSearch — tự hoàn tất chữ): chỉ khi bật "Gõ tắt ở thanh địa chỉ" (#196).
+    /// ≡ Android FieldTraits.shortcutsAllowed.
+    static func shortcutsAllowed(webSearch: Bool, tokenGuarded: Bool, inAddressBar: Bool) -> Bool {
+        !tokenGuarded && (!webSearch || inAddressBar)
+    }
+}
+
 struct FieldTraits: Equatable {
     var keyboardType: UIKeyboardType = .default
     var returnKeyType: UIReturnKeyType = .default
