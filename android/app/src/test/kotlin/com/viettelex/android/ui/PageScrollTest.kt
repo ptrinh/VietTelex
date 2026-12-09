@@ -32,4 +32,18 @@ class PageScrollTest {
         PageScroll.clear()
         assertEquals(0, PageScroll.get(sub))
     }
+
+    /** #190 (báo lại): giá trị bị ép khi nội dung trang con ngắn hơn không được ghi đè chỗ đã nhớ. */
+    @Test fun clampWithoutScrollingDoesNotOverwrite() {
+        PageScroll.clear()
+        val home = PageScroll.key("TinhNang", false, null, null)
+        PageScroll.record(home, 1500, scrolling = true)
+        PageScroll.record(home, 0, scrolling = false)      // mở trang con ngắn ⇒ Compose ép về 0
+        assertEquals(1500, PageScroll.get(home))
+        PageScroll.record(home, 300, scrolling = false)    // ép về maxValue mới
+        assertEquals(1500, PageScroll.get(home))
+        PageScroll.record(home, 0, scrolling = true)       // tự tay cuộn lên đầu ⇒ ghi thật
+        assertEquals(0, PageScroll.get(home))
+        PageScroll.clear()
+    }
 }

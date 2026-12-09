@@ -24,4 +24,13 @@ object PageScroll {
     fun get(key: String): Int = saved[key] ?: 0
     fun set(key: String, value: Int) { if (value <= 0) saved.remove(key) else saved[key] = value }
     fun clear() { saved.clear() }
+
+    /**
+     * THUẦN: ghi vị trí cuộn [value] của trang [key] — CHỈ khi trang đang thật sự cuộn ([scrolling]:
+     * tay kéo, quán tính, hoặc cuộn bằng lệnh). #190 (báo lại 08/12/2026): mở trang con thì trong một
+     * khung hình ScrollState của trang cha còn gắn với nội dung trang con; trang con ngắn hơn ⇒ Compose
+     * ép value về maxValue mới (thường là 0) và giá trị ép đó ghi đè chỗ đã nhớ của trang cha ⇒ quay
+     * lại bị nhảy lên đầu (trang con dài thì không bị). Giá trị do ép không đi kèm cuộn ⇒ bỏ qua.
+     */
+    fun record(key: String, value: Int, scrolling: Boolean) { if (scrolling) set(key, value) }
 }

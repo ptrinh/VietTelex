@@ -133,12 +133,16 @@ fun RootScreen(
         val thresh = with(density) { 3.dp.toPx() }
         val top = with(density) { 40.dp.toPx() }
         snapshotFlow { scroll.value }.collect { v ->
-            PageScroll.set(scrollKey, v)
+            PageScroll.record(scrollKey, v, scroll.isScrollInProgress)
             if (kotlin.math.abs(v - last) > thresh) {
                 barCollapsed = v > last && v > top
                 last = v
             }
         }
+    }
+    // Cuộn vừa dừng ⇒ ghi chỗ dừng cuối (giá trị cuối của quán tính có thể tới sau khi hết "đang cuộn").
+    LaunchedEffect(scroll) {
+        snapshotFlow { scroll.isScrollInProgress }.collect { moving -> if (!moving && scroll.value != PageScroll.get(scrollKey) && scroll.value < scroll.maxValue) PageScroll.set(scrollKey, scroll.value) }
     }
     // Cuộn tay ⇒ đóng bàn phím (scrollDismissesKeyboard(.immediately)) — CHỈ khi trang thật sự
     // cuộn ≥ [ScrollDismiss.THRESHOLD_DP] (báo lỗi 13/11/2026 "bàn phím hay bị ẩn, chỉ trong app cài
