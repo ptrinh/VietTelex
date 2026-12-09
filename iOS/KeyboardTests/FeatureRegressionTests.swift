@@ -634,7 +634,9 @@ final class RetypeAfterBackspaceFlowTests: XCTestCase {
         let ref = bar { self.type($0, "chungs hocj ") }
         let got = bar { self.type($0, "chungs hocj sinh <<<<<< ") }
         XCTAssertEqual(got.text, "chúng học ")
-        XCTAssertEqual(got.titles, ref.titles)
+        // "sinh" vừa được gõ một lần sau "học" ⇒ có thể xếp trên; so tập gợi ý, không so thứ tự.
+        XCTAssertTrue(got.titles.contains("sinh"), "\(got.titles)")
+        XCTAssertEqual(Set(got.titles), Set(ref.titles))
     }
 
     /// Đang gõ lại (chưa dấu cách): gợi ý đang gõ cùng ngữ cảnh "chúng" như gõ liền.
