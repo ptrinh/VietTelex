@@ -33,9 +33,40 @@ class ProperNamesTests {
         // vị trí dấu kiểu mới ("hoà") ≡ kiểu cũ trong dữ liệu ("Hòa")
         assertTrue(names("hoà").toString(), "Hòa Bình" in names("hoà"))
         assertEquals("Hòa Bình", strong("bình", "hoà").first())
-        // 1 từ đã chốt + chữ đang gõ dở ⇒ YẾU, giữ ngữ cảnh để thay cả đuôi
-        val m = ProperNames.lookup("ch", "hồ", null).single()
+        // 1 từ đã chốt + mới MỘT chữ của âm tiết kế ⇒ YẾU, giữ ngữ cảnh để thay cả đuôi
+        val m = ProperNames.lookup("c", "hồ", null).single()
         assertEquals("Hồ Chí Minh", m.name); assertFalse(m.strong); assertEquals(listOf("hồ"), m.context)
+    }
+
+    /**
+     * #191 (báo lỗi 12/2026): tên chỉ hiện (viết hoa) khi gõ TRỌN âm tiết thứ hai — trước đó ứng viên chữ
+     * thường ("giấy") đứng trước, tên YẾU nằm cuối không lọt ô. Tiền tố đủ rõ (một tên duy nhất, ≥ 2 chữ) ⇒ MẠNH.
+     */
+    @Test fun uniquePrefixIsStrong() {
+        assertEquals(listOf("Hồ Chí Minh"), strong("ch", "hồ"))
+        assertEquals(listOf("hồ"), ProperNames.lookup("ch", "hồ", null).single().context)
+        assertEquals(listOf("Cầu Giấy"), strong("giây", "cầu"))        // đã đủ chữ, chỉ thiếu dấu thanh
+        assertEquals(listOf("Cầu Giấy"), strong("gi", "cầu"))
+        assertEquals(listOf("Quảng Ninh"), strong("ni", "quảng"))
+        assertEquals(listOf("Hà Nội"), strong("nộ", "hà"))
+        assertEquals(listOf("Đà Nẵng"), strong("na", "đà"))
+        assertEquals(listOf("Hồ Chí Minh"), strong("ch", "ho"))         // gõ không dấu
+        // nhiều tên cùng khớp ("Hà Nội" / "Hà Nam") hoặc mới một chữ ⇒ vẫn YẾU
+        assertTrue(strong("n", "hà").isEmpty()); assertEquals(1, names("n", "hà").size)
+        assertTrue(strong("t", "hà").isEmpty()); assertTrue(strong("ti", "hà").isEmpty())   // Hà Tĩnh / Hà Tiên
+        assertEquals(listOf("Hà Nam"), strong("na", "hà"))
+        assertTrue(strong("g", "cầu").isEmpty())
+        // có dấu thì so cả dấu: "bác" ≠ "Bắc"
+        assertTrue(names("ni", "bác").isEmpty())
+    }
+
+    /** Dữ liệu mới (12/2026): huyện, nghệ sĩ, người của công chúng. */
+    @Test fun moreData() {
+        assertEquals("Mù Cang Chải", strong("cang", "mù").first())
+        assertEquals("Thủy Nguyên", strong("nguyên", "thủy").first())
+        assertEquals("Mỹ Tâm", strong("tâm", "mỹ").first())
+        assertEquals("Ngô Bảo Châu", strong("ch", "bảo", "ngô").first())
+        assertEquals("Trịnh Công Sơn", strong("sơn", "công", "trịnh").first())
     }
 
     @Test fun noFalseMatches() {
@@ -76,7 +107,7 @@ class ProperNamesTests {
         val src = listOf("../..", "..", ".").map { File(it, "Scripts/proper-names.txt") }.first { it.exists() }
         assertEquals("chạy python3 Scripts/gen-proper-names.py", src.readText().trimEnd('\n'), ProperNamesData.TEXT.trim('\n'))
         val all = ProperNames.entries()
-        assertTrue(all.size.toString(), all.size >= 300)
+        assertTrue(all.size.toString(), all.size >= 1000)
         assertEquals(all.size, all.map { it.name.lowercase() }.toSet().size)
         // ngoại lệ chữ thường: chưa có (thêm vào đây kèm lý do nếu cần)
         val lowerOk = emptySet<String>()
@@ -85,7 +116,8 @@ class ProperNamesTests {
             assertTrue(e.name, parts.size >= 2 && parts.all { it.isNotEmpty() })
             for (p in parts) assertTrue(e.name, p in lowerOk || Character.isUpperCase(p.codePointAt(0)))
         }
-        assertEquals(setOf("tinh-thanh", "dia-danh", "nhan-vat", "duong-pho"), all.map { it.category }.toSet())
+        assertEquals(setOf("tinh-thanh", "dia-danh", "nhan-vat", "duong-pho", "quan-huyen", "nghe-si", "nhan-vat-cong-chung"),
+            all.map { it.category }.toSet())
     }
 
     private fun session(on: Boolean, count: Int = SuggestionCount.AUTO): Pair<KeyboardSession, MockProxy> {
@@ -110,6 +142,16 @@ class ProperNamesTests {
         assertEquals(words(set).toString(), "Hồ Chí Minh", set.word2)
         s.acceptSuggestion("Hồ Chí Minh", p)
         assertEquals("Hồ Chí Minh ", p.text)
+    }
+
+    /** 3 ô (mặc định): tên lên thanh ngay khi tiền tố đủ rõ, không đợi gõ trọn âm tiết. */
+    @Test fun sessionPrefixShowsName() {
+        for ((keys, name) in listOf("caauf giaay" to "Cầu Giấy", "hoof ch" to "Hồ Chí Minh", "quangr ni" to "Quảng Ninh")) {
+            val (s, p) = session(true, SuggestionCount.AUTO)
+            type(s, p, keys)
+            val set = s.suggestionsNow(p)!!
+            assertEquals("$keys: ${words(set)}", name, set.word2)
+        }
     }
 
     /** Đuôi trên màn hình lệch (app tự sửa chữ trước) ⇒ không xoá mù: chỉ thay chữ đang gõ bằng phần còn lại. */

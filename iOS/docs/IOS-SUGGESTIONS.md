@@ -217,16 +217,21 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
     ~3,5 µs. RAM: cache ≤ 1024 mục nhỏ (vài chục KB).
 - **7b. "Gợi ý tên riêng"** (#191, 12/2026, công tắc `properNameSuggestions`, mặc định BẬT): `ProperNames`
   (Swift ≡ Kotlin). Dữ liệu riêng (LM không biết hoa/thường): MỘT nguồn `Scripts/proper-names.txt`
-  (479 tên, ≥ 2 âm tiết, viết hoa chuẩn — tỉnh/thành, địa danh, nhân vật lịch sử/văn hoá đã mất, phố
-  lớn) → `Scripts/gen-proper-names.py` nhúng nguyên văn vào `ProperNamesData.swift` / `.kt`. Bỏ tên
-  trùng cụm thường gặp (giải phóng, thanh niên, cộng hòa…) để không viết hoa nhầm.
+  (1.138 tên, ~18 KB, ≥ 2 âm tiết, viết hoa chuẩn — 63 tỉnh/thành cũ (gồm 34 đơn vị mới, trừ "Huế" một
+  âm tiết), địa danh, quận/huyện/thị xã/thành phố thuộc tỉnh, nhân vật lịch sử/văn hoá, phố lớn, nghệ sĩ,
+  người của công chúng; 12/2026: 479 → 1.138) → `Scripts/gen-proper-names.py` nhúng nguyên văn vào
+  `ProperNamesData.swift` / `.kt` (chặn > 60 KB: giới hạn `const val` Kotlin). Bỏ tên trùng cụm thường
+  gặp (giải phóng, thanh niên, cộng hòa, Bình Minh, Kế Sách, Công Lý…) để không viết hoa nhầm. Cấp
+  phường/xã: KHÔNG đưa (~10.000 đơn vị — quá cỡ dữ liệu nhúng, khó bảo đảm chính tả).
   - **Khớp**: từng âm tiết, không phân biệt hoa/thường và vị trí dấu ("hoà" ≡ "Hòa"); âm tiết gõ có dấu
     ⇒ so cả dấu, không dấu ⇒ so dạng bỏ dấu ("ho chi" → Hồ Chí Minh) — trừ âm tiết đầu đứng một mình
     phải đúng cả dấu ("cau", "la", "ha" không kéo tên; "an" → An Giang).
   - **Hạng**: MẠNH (≥ 2 âm tiết trọn khớp: từ đã chốt + chữ đang gõ "hồ" + "chí"; hoặc 2 từ đã chốt +
-    chữ đang gõ dở "nguyễn thị" + "mi") ⇒ ngay sau ứng viên chính, trước cụm, tối đa 2. YẾU (một âm
-    tiết trọn "cầu", hoặc 1 từ đã chốt + chữ gõ dở "hồ" + "ch") ⇒ CUỐI danh sách, chỉ hiện khi còn ô
-    (`ProperNames.place`), tối đa 1 — không đẩy ứng viên thường nào. Cùng tiền tố: thứ tự trong file.
+    chữ đang gõ dở "nguyễn thị" + "mi"; hoặc 1 từ đã chốt + chữ gõ dở mà chỉ MỘT tên khớp và đã gõ ≥ 2
+    chữ — "hồ" + "ch", "cầu" + "giây": viết hoa ngay, không đợi gõ trọn âm tiết) ⇒ ngay sau ứng viên
+    chính, trước cụm, tối đa 2. YẾU (một âm tiết trọn "cầu", hoặc tiền tố chưa rõ "hà" + "n": Hà Nội /
+    Hà Nam, "hồ" + "c") ⇒ CUỐI danh sách, chỉ hiện khi còn ô (`ProperNames.place`), tối đa 1 — không
+    đẩy ứng viên thường nào. Cùng tiền tố: thứ tự trong file.
   - **Hoa/thường**: dạng chuẩn, KHÔNG qua DisplayCase; chỉ `SuggestionCase` theo Shift / chữ đã gõ
     ("CHÍ" → "HỒ CHÍ MINH"); ô địa chỉ / tìm kiếm ⇒ chữ thường như mọi gợi ý.
   - **Chạm**: tên có từ đã chốt ⇒ thay cả đuôi "hồ chí" (so không phân biệt hoa/thường với chữ trước con

@@ -27,9 +27,36 @@ final class ProperNamesTests: XCTestCase {
         // vị trí dấu kiểu mới ("hoà") ≡ kiểu cũ trong dữ liệu ("Hòa")
         XCTAssertTrue(names("hoà").contains("Hòa Bình"), "\(names("hoà"))")
         XCTAssertEqual(strong("bình", "hoà").first, "Hòa Bình")
-        // 1 từ đã chốt + chữ đang gõ dở ⇒ YẾU, giữ ngữ cảnh để thay cả đuôi
-        XCTAssertEqual(ProperNames.lookup("ch", prev: "hồ", prev2: nil),
+        // 1 từ đã chốt + mới MỘT chữ của âm tiết kế ⇒ YẾU, giữ ngữ cảnh để thay cả đuôi
+        XCTAssertEqual(ProperNames.lookup("c", prev: "hồ", prev2: nil),
                        [ProperNames.Match(name: "Hồ Chí Minh", context: ["hồ"], strong: false)])
+    }
+
+    /// #191 (báo lỗi 12/2026): tiền tố đủ rõ (một tên duy nhất, ≥ 2 chữ) ⇒ MẠNH, không đợi gõ trọn âm
+    /// tiết. Cùng ca Android uniquePrefixIsStrong.
+    func testUniquePrefixIsStrong() {
+        XCTAssertEqual(ProperNames.lookup("ch", prev: "hồ", prev2: nil),
+                       [ProperNames.Match(name: "Hồ Chí Minh", context: ["hồ"], strong: true)])
+        XCTAssertEqual(strong("giây", "cầu"), ["Cầu Giấy"])
+        XCTAssertEqual(strong("gi", "cầu"), ["Cầu Giấy"])
+        XCTAssertEqual(strong("ni", "quảng"), ["Quảng Ninh"])
+        XCTAssertEqual(strong("nộ", "hà"), ["Hà Nội"])
+        XCTAssertEqual(strong("na", "đà"), ["Đà Nẵng"])
+        XCTAssertEqual(strong("ch", "ho"), ["Hồ Chí Minh"])
+        XCTAssertTrue(strong("n", "hà").isEmpty); XCTAssertEqual(names("n", "hà").count, 1)
+        XCTAssertTrue(strong("t", "hà").isEmpty); XCTAssertTrue(strong("ti", "hà").isEmpty)   // Hà Tĩnh / Hà Tiên
+        XCTAssertEqual(strong("na", "hà"), ["Hà Nam"])
+        XCTAssertTrue(strong("g", "cầu").isEmpty)
+        XCTAssertTrue(names("ni", "bác").isEmpty)
+    }
+
+    /// Dữ liệu mới (12/2026): huyện, nghệ sĩ, người của công chúng.
+    func testMoreData() {
+        XCTAssertEqual(strong("cang", "mù").first, "Mù Cang Chải")
+        XCTAssertEqual(strong("nguyên", "thủy").first, "Thủy Nguyên")
+        XCTAssertEqual(strong("tâm", "mỹ").first, "Mỹ Tâm")
+        XCTAssertEqual(strong("ch", "bảo", "ngô").first, "Ngô Bảo Châu")
+        XCTAssertEqual(strong("sơn", "công", "trịnh").first, "Trịnh Công Sơn")
     }
 
     func testNoFalseMatches() {
@@ -67,7 +94,7 @@ final class ProperNamesTests: XCTestCase {
                            "chạy python3 Scripts/gen-proper-names.py")
         }
         let all = ProperNames.entries()
-        XCTAssertGreaterThanOrEqual(all.count, 300)
+        XCTAssertGreaterThanOrEqual(all.count, 1000)
         XCTAssertEqual(Set(all.map { $0.name.lowercased() }).count, all.count)
         // ngoại lệ chữ thường: chưa có (thêm vào đây kèm lý do nếu cần)
         let lowerOk: Set<String> = []
@@ -76,7 +103,8 @@ final class ProperNamesTests: XCTestCase {
             XCTAssertTrue(parts.count >= 2 && parts.allSatisfy { !$0.isEmpty }, e.name)
             for p in parts { XCTAssertTrue(lowerOk.contains(String(p)) || p.first!.isUppercase, e.name) }
         }
-        XCTAssertEqual(Set(all.map(\.category)), ["tinh-thanh", "dia-danh", "nhan-vat", "duong-pho"])
+        XCTAssertEqual(Set(all.map(\.category)),
+                       ["tinh-thanh", "dia-danh", "nhan-vat", "duong-pho", "quan-huyen", "nghe-si", "nhan-vat-cong-chung"])
     }
 
     func testSettingDefault() {

@@ -20,16 +20,22 @@ import java.text.Normalizer
  * - MẠNH ([Match.strong]): ≥ 2 âm tiết trọn vẹn khớp — từ đã chốt trước con trỏ + chữ đang gõ
  *   ("hồ" + "chí" → Hồ Chí Minh), hoặc 2 từ đã chốt + chữ đang gõ dở ("nguyễn thị" + "mi" →
  *   Nguyễn Thị Minh Khai). Đứng ngay sau ứng viên chính (trước cụm của PhraseSuggest). Tối đa [STRONG].
- * - YẾU: chỉ một âm tiết trọn vẹn ("cầu" → Cầu Giấy) hoặc 1 từ đã chốt + chữ đang gõ dở ("hồ" + "ch").
+ * - 1 từ đã chốt + chữ đang gõ DỞ: MẠNH khi đã đủ rõ — chỉ MỘT tên khớp tiền tố và đã gõ ≥ [MIN_PREFIX]
+ *   chữ ("hồ" + "ch" → Hồ Chí Minh, "cầu" + "giây" → Cầu Giấy: viết hoa ngay, không đợi gõ trọn âm tiết);
+ *   nhiều tên cùng khớp ("hà" + "n": Hà Nội / Hà Nam) hoặc mới một chữ ⇒ YẾU.
+ * - YẾU: chỉ một âm tiết trọn vẹn ("cầu" → Cầu Giấy) hoặc tiền tố chưa đủ rõ như trên.
  *   Xếp CUỐI danh sách ứng viên — chỉ hiện khi còn ô trống, không đẩy ứng viên thường nào. Tối đa 1.
  * Chạm tên có từ đã chốt ([Match.context]) ⇒ thay cả đuôi "từ đã chốt + chữ đang gõ" (kiểm lại trước khi xoá).
  *
- * Hiệu năng: tắt ⇒ không gọi gì, [ProperNamesData] không nạp. Bật ⇒ lần tra đầu dựng chỉ mục (vài trăm
+ * Hiệu năng: tắt ⇒ không gọi gì, [ProperNamesData] không nạp. Bật ⇒ lần tra đầu dựng chỉ mục (~1.100
  * tên, một lần, ở luồng nền SuggestJob); mỗi phím = ≤ 3 lần tra HashMap + so vài chuỗi đã tính sẵn.
  */
 object ProperNames {
     /** Số tên MẠNH tối đa mỗi lượt. */
     const val STRONG = 2
+
+    /** Chữ đang gõ dở (dạng bỏ dấu) tối thiểu để một tên DUY NHẤT khớp tiền tố thành MẠNH. */
+    const val MIN_PREFIX = 2
 
     /** Một tên khớp: [name] viết hoa chuẩn; [context] = các từ đã chốt trước con trỏ thuộc tên (sẽ bị thay). */
     class Match(val name: String, val context: List<String>, val strong: Boolean)
@@ -146,14 +152,24 @@ object ProperNames {
                 }
             }
         }
-        // 1 từ đã chốt + chữ đang gõ: trọn ⇒ mạnh, dở ⇒ yếu
+        // 1 từ đã chốt + chữ đang gõ: trọn ⇒ mạnh; dở ⇒ mạnh khi chỉ MỘT tên khớp và đã gõ ≥ MIN_PREFIX chữ, không thì yếu
         if (p1 != null) {
             ix.byFirst[p1.fold]?.let { list ->
+                var partial: Entry? = null
+                var partials = 0
                 for (e in list) {
                     if (!same(e.syls[0], p1) || has(e.name)) continue
                     if (same(e.syls[1], t)) {
                         if (strong.size < STRONG) strong.add(Match(e.name, listOf(prev!!), true))
-                    } else if (weak == null && prefix(e.syls[1], t)) weak = Match(e.name, listOf(prev!!), false)
+                    } else if (prefix(e.syls[1], t)) {
+                        if (partial == null) partial = e
+                        partials++
+                    }
+                }
+                partial?.let { e ->
+                    if (partials == 1 && t.fold.length >= MIN_PREFIX && strong.size < STRONG)
+                        strong.add(Match(e.name, listOf(prev!!), true))
+                    else if (weak == null) weak = Match(e.name, listOf(prev!!), false)
                 }
             }
         }
