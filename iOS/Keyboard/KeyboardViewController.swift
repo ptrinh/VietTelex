@@ -1263,6 +1263,7 @@ final class KeyboardViewController: UIInputViewController {
             let fresh = !bridge.isComposing
             let fxBefore = fxComposeBefore()
             bridge.letter(ch, proxy: proxy)
+            if let c = bridge.continued { resumeContext(before: c.before, word: c.word) }
             if let fxBefore { fxComposeDiff(fxBefore, typed: String(ch)) }
             restoreUndo = nil; undoOfferActive = false
             if autoCorrectActive || correctionHintActive { noteTouch(fresh: fresh, touch) }
@@ -2027,6 +2028,16 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Từ vừa chốt: nạp vào model cá nhân + trượt cửa sổ context (prev2, prev1).
     /// `accepted` = user bấm nhận suggestion → weight 2 (tín hiệu mạnh hơn).
+    /// Phím chữ vừa nối vào mẩu từ `word` có sẵn trước con trỏ (EngineBridge.continued — ⌫ lùi vào chữ cũ rồi
+    /// gõ lại): ⌫ đã xoá ngữ cảnh ⇒ đọc lại (từ trước, từ trước nữa) từ chữ `before` trên màn hình như lúc gõ
+    /// liền (CompositionSync.contextBefore) — gợi ý đang gõ + từ kế tiếp đúng như không hề xoá (#191).
+    /// = Android KeyboardSession.resumeContext.
+    private func resumeContext(before: String, word: String) {
+        let (p1, p2) = CompositionSync.contextBefore(before, word: word)
+        lastWord = p1.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+        lastWord2 = lastWord == nil ? nil : p2.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+    }
+
     private func commitAndLearn(_ word: String, accepted: Bool = false) {
         guard !word.isEmpty else { return }
         swipeCombo.reset()

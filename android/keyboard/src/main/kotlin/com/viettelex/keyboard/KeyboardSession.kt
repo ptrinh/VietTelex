@@ -903,6 +903,7 @@ class KeyboardSession(
                 val fresh = !bridge.isComposing
                 if (letterAfterSwipe) bridge.noteEditingFinishedWord()   // phím này sửa từ vuốt (#169)
                 bridge.letter(key.ch, proxy); clearUndo()
+                bridge.continued?.let { (before, word) -> resumeContext(before, word) }
                 if (wantsTouches) noteTouch(fresh, touch)
             }
             is Key.Text -> {
@@ -1286,6 +1287,17 @@ class KeyboardSession(
             lc.learned?.let { langModel.retract(it) }
             lastWord = lc.prev1; lastWord2 = lc.prev2
         } else { lastWord = null; lastWord2 = null }
+    }
+
+    /**
+     * Phím chữ vừa nối vào mẩu từ [word] có sẵn trước con trỏ ([EngineBridge.continued] — ⌫ lùi vào chữ cũ rồi
+     * gõ lại): ⌫ đã xoá ngữ cảnh ⇒ đọc lại (từ trước, từ trước nữa) từ chữ [before] trên màn hình như lúc gõ
+     * liền ([ReEdit.contextBefore]) — gợi ý đang gõ + từ kế tiếp sau dấu cách đúng như không hề xoá (#191).
+     */
+    private fun resumeContext(before: String, word: String) {
+        val (p1, p2) = ReEdit.contextBefore(before, word)
+        lastWord = p1?.takeIf { UserLangModel.learnable(it) }
+        lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
     }
 
     private fun commitAndLearn(word: String, accepted: Boolean = false) {

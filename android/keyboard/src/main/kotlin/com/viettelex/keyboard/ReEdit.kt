@@ -81,5 +81,20 @@ object ReEdit {
         return head.endsWith(word)
     }
 
+    /**
+     * Ngữ cảnh (từ trước, từ trước nữa) của mẩu từ [word] nằm cuối [before] — gõ tiếp một từ cũ (⌫ lùi vào
+     * chữ rồi gõ lại, #191 "học" ⌫ c) phải có ngữ cảnh như gõ liền. Chỉ nhận từ cách nhau đúng MỘT dấu cách;
+     * dấu câu, xuống dòng, chữ số… cắt ngữ cảnh (null) như lúc gõ. Song sinh iOS CompositionSync.contextBefore.
+     */
+    fun contextBefore(before: String, word: String): Pair<String?, String?> {
+        if (word.isEmpty() || !before.endsWith(word)) return null to null
+        val head = before.substring(0, before.length - word.length)
+        val p1 = wordBeforeSpace(head) ?: return null to null
+        return p1 to wordBeforeSpace(head.substring(0, head.length - 1 - p1.length))
+    }
+
+    private fun wordBeforeSpace(s: String): String? =
+        if (s.length < 2 || s[s.length - 1] != ' ') null else trailingWord(s.substring(0, s.length - 1))
+
     private val GLUE = "@._-/\\#&=+%~:".map { it.code }.toSet()
 }

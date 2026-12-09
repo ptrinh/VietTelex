@@ -249,10 +249,17 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
      */
     fun applySettings(s: KeyboardSettings) { settings = s; configure(engine, true) }
 
+    /**
+     * Phím chữ vừa rồi nối vào mẩu từ có sẵn trước con trỏ ([continueWord]): (chữ trước con trỏ lúc đó, mẩu
+     * từ) — session đọc lại ngữ cảnh từ trước ([ReEdit.contextBefore]). null = phím chữ thường. Đặt lại mỗi phím chữ.
+     */
+    var continued: Pair<String, String>? = null; private set
+
     /** Phím chữ (đã theo shift). */
     fun letter(ch: Char, proxy: TextProxy) {
         undo.valid = false
         expansionUndo = null
+        continued = null
         if (proxy.isSecure || passthrough) {
             checkpoint(afterOwnBoundary)
             proxy.insertText(ch.toString())
@@ -289,6 +296,9 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         if (stroke != null && strokeWord(stroke, proxy)) return
         if (seedable && trySeed(ch, proxy, vietnameseOnly = !toneSeed)) return
         if (freeMark != null && freeMarkWord(freeMark, ch, proxy)) return
+        // Engine trống, không ngay sau ranh giới mình chèn (⌫ lùi vào chữ cũ, chạm gợi ý rồi ⌫…): phím này nối
+        // tiếp từ trước con trỏ. Sau dấu cách mình gõ: không đọc gì (0 chi phí).
+        if (engine.isEmpty && reEdit && !ownBoundary && stroke == null && continueWord(ch, proxy)) return
         val before = engine.composed
         val action = engine.feed(ch)
         // phím dấu còn biến đổi từ ⇒ vẫn đang sửa; phím nối chữ ⇒ thôi
@@ -596,6 +606,30 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
             else -> proxy.deleteBackward()
         }
         return false
+    }
+
+    /**
+     * Engine trống mà con trỏ đứng NGAY SAU một mẩu từ (⌫ lùi vào chữ cũ, chạm gợi ý rồi ⌫, con trỏ vừa dời
+     * tới cuối từ…): phím chữ này là phím TIẾP của từ đó, không phải đầu từ mới (#191: "học" ⌫ c từng thành
+     * "họ" + từ mới "c" ⇒ mất ngữ cảnh, mất gợi ý "sinh"). Seed engine bằng mẩu từ rồi feed [ch] — CHỈ khi kết
+     * quả là nối đúng một ký tự (không biến đổi chữ đã có; dấu/mũ đi đường [trySeed]). Song sinh iOS
+     * continueWordBeforeCaret. Ghi [continued].
+     */
+    private fun continueWord(ch: Char, proxy: TextProxy): Boolean {
+        if (!Character.isLetter(ch) || !proxy.canReEdit || proxy.hasSelection) return false
+        val before = proxy.contextBeforeInput() ?: return false
+        val word = ReEdit.trailingWord(before) ?: return false
+        val after = proxy.contextAfterInput() ?: return false
+        if (!ReEdit.atWordEnd(after)) return false
+        engine.copyInto(strokeScratch)
+        if (!engine.seed(word)) { strokeScratch.copyInto(engine); return false }
+        val action = engine.feed(ch)
+        if (engine.composed != word + ch || !proxy.confirmTail(word)) { strokeScratch.copyInto(engine); return false }
+        TouchLog.write("re-edit: continue ${Cp.count(word)} chars")
+        apply(action, ch.toString(), proxy)
+        recordUndo(action, word, ch.toString())
+        continued = before to word
+        return true
     }
 
     private fun tryReopen(proxy: TextProxy): Boolean {
