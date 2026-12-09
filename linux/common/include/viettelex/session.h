@@ -18,6 +18,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
 struct vt_engine;
@@ -162,8 +163,13 @@ public:
     // surrounding, see surroundingDistrusted()).
     void focusIn();
 
+    // A word in progress, or a token shortcut run held in the preedit (heldToken()).
     bool composing() const;
     std::string preedit() const { return preedit_; }
+    // Issue #197: text already typed (committed as far as the rest of the Session goes) but
+    // still shown in the preedit, because it may grow into a token shortcut key ("l." of
+    // "l.a"). Empty almost always. For tests.
+    const std::string &heldToken() const { return held_; }
     bool preeditMisspelled() const { return preeditMisspelled_; }
 
     // MARK: caret suggestions (caret_hints.h)
@@ -414,6 +420,22 @@ private:
     // stands alone and is such a key, replaced. True = replaced (engine reset).
     bool tryTokenShortcut(InputContext &ic);
     bool hasTokenKeys_ = false;  // the table holds such keys (else no read-back at all)
+    // Issue #197: token keys where nothing can be read back (Preedit without surrounding
+    // edits: Firefox, Electron, terminals in Preedit…). While the run typed since a word start
+    // is still a prefix of some token key, what the Session commits (and the boundary keys
+    // the app would type) is HELD in the preedit instead; whitespace on a whole key expands
+    // it, anything else commits the held text exactly as it would have been committed.
+    // processKey wraps processKeyCore (the typing state machine) for this.
+    bool processKeyCore(const KeyEvent &ev, InputContext &ic);
+    bool tokenHoldHere() const;
+    bool tokenPrefix(const std::string &run) const;
+    void flushHeld(InputContext &ic);  // commit held_, show the word in progress alone
+    void noteTokenAnchor(const KeyEvent &ev, bool engineWasEmpty);
+    std::unordered_set<std::string> tokenPrefixes_;  // every prefix of every token key (built per table)
+    size_t tokenMaxBytes_ = 0;
+    std::string held_;         // committed as far as the Session goes, still in the preedit
+    bool tokenClean_ = true;   // nothing typed since the last word start but the current run
+    bool inCore_ = false;      // inside processKey (typeLiteral re-enters it)
     bool smartQuoteFor(uint32_t ch, InputContext &ic, std::string &out);
     bool shouldCapitalize(InputContext &ic);
     void schedulePrediction(const std::string &typed, const std::string &rawKeys);

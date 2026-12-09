@@ -119,6 +119,119 @@ Screen checkScreen(const std::string &before, const std::string &expected) {
     return Screen::Mismatch;
 }
 
+// Issue #197: the client as the Session's typing logic sees it while a token shortcut run may
+// be held in the preedit. Text changes (commits, preedit updates, deletes) are recorded, not
+// sent; the caller then either keeps the committed text in the preedit (absorb) or sends
+// everything in the original order (replay). Hints go straight through. Reads see the real
+// text followed by what is held / recorded (only proven-surrounding paths read, and the hold
+// is never active there).
+class HoldCapture final : public InputContext {
+public:
+    HoldCapture(InputContext &real, const std::string &held) : real_(real), extra_(held) {}
+
+    void setPreedit(const std::string &utf8, bool misspelled) override {
+        ops_.push_back({Kind::Preedit, utf8, 0, misspelled});
+    }
+    void commit(const std::string &utf8) override {
+        ops_.push_back({Kind::Commit, utf8, 0, false});
+        extra_ += utf8;
+    }
+    void deleteBeforeCursor(int nchars) override {
+        ops_.push_back({Kind::Delete, std::string(), nchars, false});
+        popExtra(nchars);
+    }
+    long reportedCharsBeforeCursor() override {
+        const long r = real_.reportedCharsBeforeCursor();
+        return r < 0 || lost_ ? r : r + long(utf8Chars(extra_));
+    }
+    bool textBeforeCursor(std::string &out) override {
+        if (lost_ || !real_.textBeforeCursor(out)) return false;
+        out += extra_;
+        return true;
+    }
+    bool textBeforeCursorTail(size_t maxChars, std::string &out) override {
+        if (lost_ || !real_.textBeforeCursorTail(maxChars, out)) return false;
+        out += extra_;
+        while (utf8Chars(out) > maxChars && !out.empty()) {
+            size_t n = 1;
+            while (n < out.size() && (static_cast<unsigned char>(out[n]) & 0xc0) == 0x80) ++n;
+            out.erase(0, n);
+        }
+        return true;
+    }
+    bool hasSelection() override { return real_.hasSelection(); }
+    bool selectionAtCaret() override { return real_.selectionAtCaret(); }
+    void directReplace(int backspaces, const std::string &utf8) override {
+        ops_.push_back({Kind::Direct, utf8, backspaces, false});
+        lost_ = true;
+    }
+    void forwardBackspaces(int nchars) override {
+        ops_.push_back({Kind::ForwardBackspaces, std::string(), nchars, false});
+        lost_ = true;
+    }
+    void showHint(const std::string &label) override { real_.showHint(label); }
+    void showPrediction(const std::string &word, const std::string &aux) override { real_.showPrediction(word, aux); }
+    void hideHint() override { real_.hideHint(); }
+
+    bool empty() const { return ops_.empty(); }
+    // `held` + everything committed, deletes applied: the text to keep held. False when an
+    // operation cannot be held (it reached past the held text, or is not plain text).
+    bool absorb(const std::string &held, std::string &out) const {
+        out = held;
+        for (const Op &op : ops_) {
+            switch (op.kind) {
+            case Kind::Preedit: break;
+            case Kind::Commit: out += op.text; break;
+            case Kind::Delete:
+                for (int i = 0; i < op.n; ++i) {
+                    std::string last;
+                    if (!popChar(out, last)) return false;
+                }
+                break;
+            default: return false;
+            }
+        }
+        return true;
+    }
+    // Sends every recorded operation to `ic`, in order; `shown` follows the preedit.
+    void replay(InputContext &ic, std::string &shown) const {
+        for (const Op &op : ops_) {
+            switch (op.kind) {
+            case Kind::Preedit:
+                ic.setPreedit(op.text, op.misspelled);
+                shown = op.text;
+                break;
+            case Kind::Commit: ic.commit(op.text); break;
+            case Kind::Delete: ic.deleteBeforeCursor(op.n); break;
+            case Kind::Direct: ic.directReplace(op.n, op.text); break;
+            case Kind::ForwardBackspaces: ic.forwardBackspaces(op.n); break;
+            }
+        }
+    }
+
+private:
+    enum class Kind { Preedit, Commit, Delete, Direct, ForwardBackspaces };
+    struct Op {
+        Kind kind;
+        std::string text;
+        int n;
+        bool misspelled;
+    };
+    void popExtra(int n) {
+        for (int i = 0; i < n; ++i) {
+            std::string last;
+            if (!popChar(extra_, last)) {
+                lost_ = true;  // reached into the real text: reads no longer add up
+                return;
+            }
+        }
+    }
+    InputContext &real_;
+    std::vector<Op> ops_;
+    std::string extra_;  // held + recorded text, as it would sit before the caret
+    bool lost_ = false;
+};
+
 }  // namespace
 
 bool InputContext::textBeforeCursorTail(size_t maxChars, std::string &out) {
@@ -396,10 +509,23 @@ void Session::applySettings(const Settings &s) {
     teencode_ = s.teencode;
     vni_ = s.vni;
     bracketVowels_ = s.bracketVowels;
-    shortcuts_ = s.shortcuts ? s.shortcuts : std::make_shared<ShortcutTable>();
-    hasTokenKeys_ = false;
-    for (const auto &kv : *shortcuts_)
-        if (isTokenShortcutKey(kv.first)) { hasTokenKeys_ = true; break; }
+    if (!shortcuts_ || s.shortcuts != shortcuts_) {
+        shortcuts_ = s.shortcuts ? s.shortcuts : std::make_shared<ShortcutTable>();
+        // Token keys (#197): every prefix, once per table — the per-key check is one lookup.
+        hasTokenKeys_ = false;
+        tokenPrefixes_.clear();
+        tokenMaxBytes_ = 0;
+        for (const auto &kv : *shortcuts_) {
+            const std::string &k = kv.first;
+            if (!isTokenShortcutKey(k)) continue;
+            hasTokenKeys_ = true;
+            // Runs are split at whitespace: such a key can never be typed as one run.
+            if (k.find_first_of(" \t\r\n") != std::string::npos) continue;
+            for (size_t i = 1; i <= k.size(); ++i)
+                if (i == k.size() || (static_cast<unsigned char>(k[i]) & 0xc0) != 0x80) tokenPrefixes_.insert(k.substr(0, i));
+            tokenMaxBytes_ = std::max(tokenMaxBytes_, k.size());
+        }
+    }
     Hotkey hk;
     hotkeyValid_ = parseHotkey(s.toggleHotkey, hk);
     hotkeySym_ = hk.keysym;
@@ -712,6 +838,7 @@ bool Session::chooseHint(InputContext &ic) {
         return false;
     selectionMemo_ = -1;
     if (hintsOn_) keyGen_->fetch_add(1);
+    flushHeld(ic);  // #197: a held token run goes first
     if (hint_->kind == CaretSuggestion::Kind::Email) return applyEmailDomain(ic);
     return applyPrediction(hint_->display, ic);
 }
@@ -961,7 +1088,7 @@ void Session::setVietnamese(bool on, InputContext &ic) {
     vietnamese_ = on;
 }
 
-bool Session::composing() const { return !vt_is_empty(e_); }
+bool Session::composing() const { return !vt_is_empty(e_) || !held_.empty(); }
 
 std::string Session::composed() const {
     char buf[256];
@@ -1028,9 +1155,19 @@ void Session::focusIn() {
     declinedPrediction_.clear();
     caretMoved_ = true;
     lastWasBoundaryChar_ = false;
+    held_.clear();  // finish() on focus-out already committed it (or the framework did)
+    tokenClean_ = true;
 }
 
 void Session::finish(InputContext &ic, bool commitPreedit) {
+    // #197: a held token run is shown in the preedit ahead of the word in progress — it goes
+    // first. Inside processKey (a chord / the toggle hotkey) the caller sends it instead.
+    const bool held = !held_.empty() && !inCore_;
+    if (held) {
+        if (commitPreedit) ic.commit(held_);
+        held_.clear();
+    }
+    tokenClean_ = true;  // the caret may be anywhere now: counts as a word start
     dismissHint(ic);
     deadKeys_.reset();  // focus left / caret moved: a pending dead key is dropped
     learnFlush();  // caret moved / focus left: the held word is final, the context ends
@@ -1047,10 +1184,12 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
         // Commit BEFORE hiding the preedit: Messenger / Draft.js / Google Docs drop the
         // word when the composition is cleared first (bamboo engine_preedit.go).
         if (commitPreedit && !text.empty()) ic.commit(text);
-        hidePreedit(ic);
+        if (held && preedit_.empty()) ic.setPreedit("", false);
+        else hidePreedit(ic);
     } else {
         vt_reset(e_);
         preedit_.clear();
+        if (held) ic.setPreedit("", false);
     }
     gluedToDigit_ = false;
     caretMoved_ = true;
@@ -1240,7 +1379,162 @@ void Session::endWord(InputContext &ic, bool suppressRestore, bool allowShortcut
     }
 }
 
+// MARK: - token shortcuts held in the preedit (#197)
+
+bool Session::tokenHoldHere() const {
+    return hasTokenKeys_ && shortcutsEnabled_ && shortcuts_ && mode_ == DisplayMode::Preedit && !surroundingEdits_ &&
+           vietnamese_ && !passthrough_;
+}
+
+bool Session::tokenPrefix(const std::string &run) const {
+    if (run.empty() || run.size() > 2 * tokenMaxBytes_) return false;
+    if (tokenPrefixes_.count(run)) return true;
+    const std::string low = shortcutKeyLower(run);  // "L.a" / "L.A" for the key "l.a"
+    return low != run && tokenPrefixes_.count(low) != 0;
+}
+
+void Session::flushHeld(InputContext &ic) {
+    if (held_.empty()) return;
+    ic.commit(held_);
+    held_.clear();
+    ic.setPreedit(preedit_, preeditMisspelled_);  // the word in progress alone (or nothing)
+}
+
+// After a key that was not held: does the next run start a word? Whitespace does; a character
+// that reached the screen does not; a key that moves the caret (navigation, chords, finish())
+// leaves the text before it unknown — taken as a word start, as at the start of a field
+// (these apps cannot be asked). A letter only grows the word in progress.
+void Session::noteTokenAnchor(const KeyEvent &ev, bool engineWasEmpty) {
+    if (ev.release || ev.forwarded || ks::isModifierOnly(ev.keysym) || !held_.empty()) return;
+    if (ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER)) {
+        tokenClean_ = true;
+        return;
+    }
+    if (ev.keysym == ks::space || isNewlineKey(ev.keysym) || ev.keysym == ks::Tab || ev.keysym == ks::ISO_Left_Tab) {
+        tokenClean_ = true;
+        return;
+    }
+    if (ev.keysym == ks::BackSpace) {
+        if (engineWasEmpty) tokenClean_ = false;  // the app's ⌫: what is left before the caret is unknown text
+        return;
+    }
+    const uint32_t ch = ev.unicode;
+    if (ch && isWordKey(ch) && !ks::isKeypad(ev.keysym)) {
+        if (vt_is_empty(e_)) tokenClean_ = false;  // the word went out (longer than the engine)
+        return;
+    }
+    if (ch == 0) tokenClean_ = true;                         // navigation / Delete: caret may be anywhere
+    else if (ch >= 0x20 && ch != 0x7f) tokenClean_ = false;  // a character reached the screen
+}
+
 bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
+    // No token keys (almost every table): nothing below runs.
+    if ((!hasTokenKeys_ && held_.empty()) || inCore_) return processKeyCore(ev, ic);
+    struct Guard {
+        bool &f;
+        explicit Guard(bool &x) : f(x) { f = true; }
+        ~Guard() { f = false; }
+    } guard(inCore_);  // typeLiteral (dead keys) re-enters processKey: the outer event decides
+    const bool here = tokenHoldHere();
+    const bool plain = !ev.release && !ev.forwarded && !(ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER));
+    const uint32_t ch = ev.unicode;
+    // A character the app types itself (Preedit boundary): printable ASCII, not whitespace,
+    // not a Telex / VNI word key.
+    const bool letter = plain && ch && isWordKey(ch) && !ks::isKeypad(ev.keysym);
+    const bool symbol = plain && ch > 0x20 && ch < 0x7f && !letter;
+    const bool engineWasEmpty = vt_is_empty(e_);
+
+    if (held_.empty()) {
+        // Only a symbol / digit right where a run may start can begin one.
+        if (!(here && symbol && tokenClean_)) {
+            const bool r = processKeyCore(ev, ic);
+            noteTokenAnchor(ev, engineWasEmpty);
+            return r;
+        }
+    } else if (!here) {
+        // Settings / mode / policy changed under a held run: it is ordinary text again.
+        flushHeld(ic);
+        tokenClean_ = false;
+        const bool r = processKeyCore(ev, ic);
+        noteTokenAnchor(ev, engineWasEmpty);
+        return r;
+    } else if (plain && (ev.keysym == ks::space || isNewlineKey(ev.keysym) || ev.keysym == ks::Tab)) {
+        // Whitespace on a whole key: expand (Tab on a shown suggestion takes the suggestion).
+        const bool hintTakesKey =
+            hint_ && hints::keyAction(hint_->kind, ev.keysym, ev.mods) == hints::KeyAction::Accept;
+        const std::string token = held_ + composed();
+        std::string expansion;
+        if (!hintTakesKey && isTokenShortcutKey(token) && shortcutExpansion(*shortcuts_, token, expansion)) {
+            held_.clear();
+            vt_reset(e_);
+            preedit_.clear();
+            preeditMisspelled_ = false;
+            // Commit BEFORE clearing the preedit (see finish()).
+            if (!expansion.empty()) ic.commit(expansion);
+            ic.setPreedit("", false);
+            // As tryTokenShortcut: the typed tail / learning / ⌫ re-open no longer match.
+            if (hintsOn_) tailReset();
+            learn_.discard();
+            lastEnded_ = EndedWord();
+            lastWasBoundaryChar_ = false;
+            gluedToDigit_ = false;
+            const bool r = processKeyCore(ev, ic);  // the whitespace itself, on an empty engine
+            tokenClean_ = true;
+            return r;
+        }
+    } else if (plain && ev.keysym == ks::BackSpace && engineWasEmpty) {
+        // ⌫ on the held text: it was never sent, take its last character back here.
+        std::string last;
+        popChar(held_, last);
+        if (hint_) dismissHint(ic);
+        if (hintsOn_) {
+            keyGen_->fetch_add(1);
+            tailPop(1);
+        }
+        vt_forget_last_commit(e_);
+        learn_.discard();
+        lastWasBoundaryChar_ = false;
+        ic.setPreedit(held_ + preedit_, false);
+        return true;
+    }
+
+    // The key runs against a stand-in client; afterwards its text is held or sent in order.
+    const std::string shownBefore = held_ + preedit_;
+    const bool ctrlTap = ctrlTapArmed_ && ev.release && (ev.keysym == ks::Control_L || ev.keysym == ks::Control_R);
+    HoldCapture cap(ic, held_);
+    bool r = processKeyCore(ev, cap);
+    // A release / lone modifier that changed nothing: the run goes on (Shift for "L.A").
+    if (cap.empty() && !ctrlTap && (ev.release || ev.forwarded || ks::isModifierOnly(ev.keysym))) return r;
+    std::string run;
+    bool hold = (symbol || letter || (plain && ev.keysym == ks::BackSpace)) && tokenClean_ && tokenHoldHere() &&
+                cap.absorb(held_, run);
+    if (hold && !r) {
+        if (symbol) run += char(ch);  // the app would type it: it joins the run instead
+        else hold = false;
+    }
+    if (hold) {
+        hold = !run.empty() && run.find_first_of(" \t\r\n") == std::string::npos && tokenPrefix(run + composed());
+    }
+    if (hold) {
+        held_ = run;
+        const std::string want = held_ + preedit_;
+        if (want != shownBefore) ic.setPreedit(want, preeditMisspelled_);
+        return true;
+    }
+    // Not (or no longer) a key: everything goes out exactly as it would have without the hold.
+    std::string shown = shownBefore;
+    if (!held_.empty()) {
+        ic.commit(held_);
+        held_.clear();
+        tokenClean_ = false;
+    }
+    cap.replay(ic, shown);
+    if (shown != preedit_) ic.setPreedit(preedit_, preeditMisspelled_);
+    noteTokenAnchor(ev, engineWasEmpty);
+    return r;
+}
+
+bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
     reachBackNote_ = nullptr;  // per key event, releases and echoes included
     if (ev.forwarded) return false;  // our own forwarded key: the app must get it untouched
     if (ev.release) {

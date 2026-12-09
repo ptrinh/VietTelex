@@ -290,6 +290,204 @@ void testSymbolShortcuts() {
     CHECK(!isTokenShortcutKey("đc"));
 }
 
+// Issue #197 (Fcitx5, X11: Firefox, an Electron chat app, terminals, an editor — all Preedit
+// with no surrounding edits): token keys ("l.a" → "L.A") never expanded, the committed "l."
+// could not be deleted. The run is now held in the preedit while it can still become a key.
+void testTokenShortcutsHeldInPreedit() {
+    auto table = [](bool tokens) {
+        Settings st;
+        auto t = std::make_shared<ShortcutTable>();
+        (*t)["ko"] = "không";
+        if (tokens) {
+            (*t)["l.a"] = "L.A";
+            (*t)["l/a"] = "L.A";
+            (*t)["=>"] = "⟶";
+            (*t)["k2"] = "kệ hai";
+            (*t)["tex.a"] = "T.A";
+        }
+        st.shortcuts = t;
+        return st;
+    };
+    const Settings withTokens = table(true), wordsOnly = table(false);
+    // A field like Firefox / Electron: Preedit, nothing readable, no edits before the caret.
+    auto open = [](Session &s, Mock &m, const Settings &st) {
+        m.surrounding = false;
+        s.applySettings(st);
+        s.setDisplayMode(DisplayMode::Preedit, m);
+        s.setSurroundingEdits(false);
+    };
+    auto runHeld = [&](const std::string &keys, const Settings &st, std::vector<std::string> *log = nullptr) {
+        Session s;
+        Mock m;
+        open(s, m, st);
+        typeLiteral(s, m, keys);
+        if (log) *log = m.log;
+        return m.screen();
+    };
+    CHECK_EQ(runHeld("l.a ", withTokens), std::string("L.A "));
+    CHECK_EQ(runHeld("l/a ", withTokens), std::string("L.A "));
+    CHECK_EQ(runHeld("l.a\n", withTokens), std::string("L.A\n"));          // Enter too
+    CHECK_EQ(runHeld("L.a ", withTokens), std::string("L.A "));            // case as shortcutExpansion
+    CHECK_EQ(runHeld("=> x", withTokens), std::string("⟶ x"));             // a key starting with a symbol
+    CHECK_EQ(runHeld("k2 ", withTokens), std::string("kệ hai "));          // a digit (a boundary in Telex)
+    // The word as it is committed: "texx" → "tex" matches, "tex" (→ "tẽ") does not.
+    CHECK_EQ(runHeld("texx.a ", withTokens), std::string("T.A "));
+    CHECK_EQ(runHeld("tex.a ", withTokens), std::string("tẽ.a "));
+    CHECK_EQ(runHeld("x l.a ", withTokens), std::string("x L.A "));        // after a space
+    CHECK_EQ(runHeld("vieejt l.a ko ", withTokens), std::string("việt L.A không "));
+    CHECK_EQ(runHeld("xl.a ", withTokens), std::string("xl.a "));          // glued to a word: never
+    CHECK_EQ(runHeld("x.l.a ", withTokens), std::string("x.l.a "));
+    CHECK_EQ(runHeld("ko ", withTokens), std::string("không "));           // word keys unchanged
+    // Never a whole key: byte-identical to a table without token keys (auto-restore, Telex,
+    // the boundary characters, ⌫ is checked below).
+    for (const char *keys : {"l.analist ", "l. ", "la. ", "l.a, ", "l./a ", "l.as ", "l.ddi ", "l.google ",
+                             "tex.b ", "tex. ", "=>> ", "=x ", "k22 ", "k2a ", "l.a.", "l.ako ", "l. ko ",
+                             "l.aa ", "1/2 ", "l.a"}) {
+        const std::string got = runHeld(keys, withTokens), want = runHeld(keys, wordsOnly);
+        if (got == want) ++g_pass;
+        else {
+            ++g_fail;
+            std::fprintf(stderr, "#197 [%s]: got [%s] want [%s]\n", keys, got.c_str(), want.c_str());
+        }
+    }
+    {
+        // While held: nothing committed, the run in the preedit; a non-matching key commits
+        // it first, in order, and the word goes on.
+        Session s;
+        Mock m;
+        open(s, m, withTokens);
+        typeLiteral(s, m, "l.");
+        CHECK_EQ(m.doc, std::string(""));
+        CHECK_EQ(m.pre, std::string("l."));
+        CHECK_EQ(s.heldToken(), std::string("l."));
+        CHECK(s.composing());
+        typeLiteral(s, m, "a");
+        CHECK_EQ(m.pre, std::string("l.a"));
+        typeLiteral(s, m, "n");
+        CHECK_EQ(m.doc, std::string("l."));
+        CHECK_EQ(m.pre, std::string("an"));
+        CHECK_EQ(s.heldToken(), std::string(""));
+        CHECK_EQ(m.log.back(), std::string("pre:an"));
+        CHECK_EQ(m.log[m.log.size() - 2], std::string("commit:l."));  // committed before the preedit moves on
+        typeLiteral(s, m, ".");
+        CHECK_EQ(m.screen(), std::string("l.an."));
+        CHECK_EQ(s.heldToken(), std::string(""));  // glued: not a run start
+    }
+    {
+        // A symbol that is no longer a prefix: held text first, then the app's own key.
+        Session s;
+        Mock m;
+        open(s, m, withTokens);
+        typeLiteral(s, m, "l.");
+        press(s, m, ',', ',');
+        CHECK_EQ(m.doc, std::string("l.,"));
+        CHECK_EQ(m.pre, std::string(""));
+    }
+    {
+        // ⌫ inside the held run, Shift (a lone modifier) keeps it.
+        Session s;
+        Mock m;
+        open(s, m, withTokens);
+        typeLiteral(s, m, "l.a");
+        CHECK_EQ(m.pre, std::string("l.a"));
+        press(s, m, ks::BackSpace, 0);  // the "a" of the word in progress
+        CHECK_EQ(m.pre, std::string("l."));
+        press(s, m, ks::BackSpace, 0);  // the held "."
+        CHECK_EQ(m.doc, std::string(""));
+        CHECK_EQ(m.pre, std::string("l"));
+        typeLiteral(s, m, ".");
+        press(s, m, 0xffe1 /* Shift_L */, 0);
+        typeLiteral(s, m, "a ");
+        CHECK_EQ(m.screen(), std::string("L.A "));
+        // Same keys without token keys.
+        Session s2;
+        Mock m2;
+        open(s2, m2, wordsOnly);
+        typeLiteral(s2, m2, "l.");
+        press(s2, m2, ks::BackSpace, 0);
+        typeLiteral(s2, m2, "a ");
+        Session s3;
+        Mock m3;
+        open(s3, m3, withTokens);
+        typeLiteral(s3, m3, "l.");
+        press(s3, m3, ks::BackSpace, 0);
+        typeLiteral(s3, m3, "a ");
+        CHECK_EQ(m3.screen(), m2.screen());
+        CHECK_EQ(m3.screen(), std::string("la "));
+    }
+    {
+        // Focus out / caret moved while held: committed (or left to the framework), preedit gone.
+        Session s;
+        Mock m;
+        open(s, m, withTokens);
+        typeLiteral(s, m, "l.a");
+        s.finish(m);
+        CHECK_EQ(m.doc, std::string("l.a"));
+        CHECK_EQ(m.pre, std::string(""));
+        CHECK(!s.composing());
+        Session s2;
+        Mock m2;
+        open(s2, m2, withTokens);
+        typeLiteral(s2, m2, "=");
+        s2.finish(m2, false);  // IBus PREEDIT_COMMIT: the daemon commits what was shown
+        CHECK_EQ(m2.doc, std::string(""));
+        CHECK_EQ(m2.pre, std::string(""));
+        CHECK_EQ(s2.heldToken(), std::string(""));
+        // After a caret move a run may start right away (the text before is unknown).
+        typeLiteral(s2, m2, "l.a ");
+        CHECK_EQ(m2.screen(), std::string("L.A "));
+        // A chord ends the run: held text first, then the chord goes to the app.
+        Session s3;
+        Mock m3;
+        open(s3, m3, withTokens);
+        typeLiteral(s3, m3, "l.a");
+        press(s3, m3, 'c', 'c', VT_MOD_CTRL);
+        CHECK_EQ(m3.doc, std::string("l.a"));
+        CHECK_EQ(m3.pre, std::string(""));
+    }
+    {
+        // VNI: digits are marks; "l.a" still expands, "k2" goes through the word path.
+        Settings st = withTokens;
+        st.vni = true;
+        CHECK_EQ(runHeld("l.a ", st), std::string("L.A "));
+        CHECK_EQ(runHeld("k2 ", st), std::string("kệ hai "));
+        CHECK_EQ(runHeld("la1. ", st), std::string("lá. "));
+    }
+    {
+        // Text that never meets a key prefix: the very same client calls as without token keys
+        // (no extra preedit updates); no token keys at all: nothing is ever held.
+        std::vector<std::string> a, b;
+        runHeld("vieejt nam. ko, xin chaof! ", withTokens, &a);
+        runHeld("vieejt nam. ko, xin chaof! ", wordsOnly, &b);
+        CHECK(a == b);
+        Session s;
+        Mock m;
+        open(s, m, wordsOnly);
+        typeLiteral(s, m, "l.");
+        CHECK_EQ(m.doc, std::string("l."));
+        CHECK_EQ(s.heldToken(), std::string(""));
+        CHECK_EQ(m.preeditUpdates, 2);  // "l", then hidden — as before #197
+    }
+    {
+        // Proven surrounding text (edits allowed): the existing read-back path wins, nothing held.
+        Session s;
+        Mock m;
+        s.applySettings(withTokens);
+        s.setDisplayMode(DisplayMode::Preedit, m);
+        typeLiteral(s, m, "l.");
+        CHECK_EQ(s.heldToken(), std::string(""));
+        CHECK_EQ(m.doc, std::string("l."));
+        typeLiteral(s, m, "a ");
+        CHECK_EQ(m.screen(), std::string("L.A "));
+    }
+    {
+        // Gõ tắt off: nothing held.
+        Settings st = withTokens;
+        st.shortcutsEnabled = false;
+        CHECK_EQ(runHeld("l.a ", st), std::string("l.a "));
+    }
+}
+
 void testCtrlChordCommits() {
     Session s;
     Mock m;
@@ -3893,6 +4091,7 @@ int main() {
     testSurroundingHasNoPreedit();
     testShortcuts();
     testSymbolShortcuts();
+    testTokenShortcutsHeldInPreedit();
     testCtrlChordCommits();
     testToggleHotkey();
     testPasswordLiteral();

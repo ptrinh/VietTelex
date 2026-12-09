@@ -429,6 +429,12 @@ bool scLetter(uint32_t cp) {
 
 }  // namespace
 
+std::string shortcutKeyLower(const std::string &typed) {
+    std::vector<uint32_t> cps = scDecode(typed);
+    for (auto &c : cps) c = scLower(c);
+    return scEncode(cps);
+}
+
 bool shortcutExpansion(const ShortcutTable &t, const std::string &typed, std::string &out) {
     if (typed.empty()) return false;
     auto it = t.find(typed);

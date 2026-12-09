@@ -121,6 +121,8 @@ bool isTokenShortcutKey(const std::string &utf8Key);
 // mixed case ("kO") -> no match. Case mapping: ASCII, Latin-1, Latin Extended-A, Ơ Ư, the
 // Vietnamese block. (2026-11: before, only the exact key matched — "Ko" never expanded.)
 bool shortcutExpansion(const ShortcutTable &t, const std::string &typed, std::string &out);
+// `typed` lowercased with shortcutExpansion's case mapping (the second lookup it makes).
+std::string shortcutKeyLower(const std::string &typed);
 
 // Hotkey "Ctrl+Shift+space". Returns false for an empty/invalid string.
 struct Hotkey {
