@@ -25,7 +25,7 @@ enum KeyLayout {
         [Key(id: "-", units: 1.31)] + letters("1234567890") + [Key(id: "=", units: nil)]
     static let digits = "1234567890".map { String($0) }
 
-    /// Plane 123 / #+= iPhone (và bàn tách đôi): các hàng ký tự TRÊN hàng [#+=|123] . , ? ! ' ⌫.
+    /// Plane 123 / #+= iPhone (và bàn tách đôi): các hàng ký tự TRÊN hàng 3 [#+=|123] (phoneThirdRow) ⌫.
     static let phoneNumberRows: [[String]] = [
         digits,
         // $ ở đúng chỗ bàn phím EN (user 2026-07-23); ₫ chuyển sang plane #+=
@@ -33,21 +33,37 @@ enum KeyLayout {
     ]
     static let phoneSymbolRows: [[String]] = [
         ["[","]","{","}","#","%","^","*","+","="],
-        // 3 currencies: EUR, CNY, VND (₫ thế chỗ JPY của layout EN)
-        ["_","\\","|","~","<",">","€","¥","₫","•"],
+        // Tiền tệ: €, £, ¥, ₫; "•" sang hàng 3 (#195)
+        ["_","\\","|","~","<",">","€","£","¥","₫"],
     ]
+    /// Bật hàng số: plane 123 mượn phoneSymbolRows[0] ⇒ plane #+= thay hàng đó bằng hàng này
+    /// (#195 — trước đây hai plane cùng hàng [ ] { } …). Song sinh Android KeyLayout.SYM_EXTRA.
+    static let phoneSymbolExtraRow: [String] = ["×","÷","±","≠","≈","√","π","∞","¢","®"]
+    /// Hàng 3 plane 123 (giữa #+= và ⌫) trước khi bỏ dấu hàng đáy đã có — phoneThirdRow.
+    static let phoneNumberThird: [String] = [".",",","?","!","'"]
+    /// Hàng 3 plane #+= — ký tự plane 123 không có (#195: "`" trước đây không gõ được).
+    static let phoneSymbolThird: [String] = ["`","•","°","§","©"]
+    /// Dấu câu cạnh phím cách ở hàng đáy plane 123 / #+= iPhone (bottomRow / splitBottomRow).
+    static let phoneSymbolicBottomPuncts: Set<String> = [","]
+    /// Ký tự hàng 3 (#195: mỗi ký tự MỘT chỗ trên hai plane). Plane 123: phoneNumberThird bỏ dấu
+    /// hàng đáy đã có; plane #+=: phoneSymbolThird. Song sinh Android KeyLayout.thirdChars.
+    static func phoneThirdRow(numbers: Bool, bottomPuncts: Set<String> = phoneSymbolicBottomPuncts) -> [String] {
+        numbers ? phoneNumberThird.filter { !bottomPuncts.contains($0) } : phoneSymbolThird
+    }
+    /// Bàn tách đôi: số ký tự hàng 3 ở nửa trái (còn lại nửa phải).
+    static func thirdSplitLeft(_ n: Int) -> Int { n / 2 }
     /// Hàng ký tự plane 123 / #+= iPhone. Bật hàng số (field report 18/10/2026: "hàng phím số
     /// khi bấm chuyển lại bị mất dẫn đến hụt hàng… khoảng cách các phím không cân đối, toàn bấm
     /// nhầm"): trước đây plane số giữ 4 hàng trong vùng phím đã cao thêm hàng số ⇒ mọi hàng cao
     /// ~1,2×, hàng 1…0 nhảy chỗ, mọi phím dời dọc khi chạm 123/ABC. Giờ plane số / ký hiệu có
     /// ĐÚNG hàng số của plane chữ (1…0, cùng khung) + 2 hàng ký hiệu + hàng 3 + hàng đáy ⇒ 5 hàng
-    /// cao y hệt plane chữ. Hàng ký hiệu thêm của plane 123 = hàng đầu plane #+= (không lặp ký tự
-    /// trong một plane). Hàng thêm nằm NGAY DƯỚI hàng số (#142): hàng - / : ; ( ) … giữ đúng vị trí
-    /// thứ 3 từ dưới lên như plane 123 của bàn phím gốc.
+    /// cao y hệt plane chữ. Hàng ký hiệu thêm của plane 123 = hàng đầu plane #+=; plane #+= thay nó
+    /// bằng phoneSymbolExtraRow (#195: không lặp ký tự giữa hai plane). Hàng thêm nằm NGAY DƯỚI hàng
+    /// số (#142): hàng - / : ; ( ) … giữ đúng vị trí thứ 3 từ dưới lên như plane 123 của bàn phím gốc.
     static func phoneSymbolicRows(numbers: Bool, numberRow: Bool) -> [[String]] {
         guard numberRow else { return numbers ? phoneNumberRows : phoneSymbolRows }
         return numbers ? [digits, phoneSymbolRows[0], phoneNumberRows[1]]
-                       : [digits, phoneSymbolRows[0], phoneSymbolRows[1]]
+                       : [digits, phoneSymbolExtraRow, phoneSymbolRows[1]]
     }
 
     /// Hàng số thấp hơn hàng chữ như Gboard — tổng bàn phím tăng ít. Tỉ lệ tính trên PHÍM
@@ -299,7 +315,8 @@ enum KeyLayout {
     /// Plane ký hiệu (#+=) iPad — đúng stock.
     static func padSymbolRows(_ s: PadStyle) -> [[Key]] {
         padSymbolic(s, row2: ["¥", "£", "€", "_", "^", "[", "]", "{", "}"],
-                    row3: ["§", "|", "~", "…", "\\", "<", ">", "!", "?"], slot: "redo")
+                    // "!" "?" đã có ở phím "!," "?." plane số ⇒ chỗ đó cho "`" "•" (#195).
+                    row3: ["§", "|", "~", "…", "\\", "<", ">", "`", "•"], slot: "redo")
     }
     private static func padSymbolic(_ s: PadStyle, row2: [String], row3: [String], slot: String) -> [[Key]] {
         let digits = letters("1234567890")

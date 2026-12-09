@@ -158,9 +158,10 @@ class NumberRowTest {
                     val a = letters.first { it.kind == kind }; val o = keys.first { it.kind == kind }
                     near(o.top, a.top, 0.05f); near(o.bottom, a.bottom, 0.05f)
                 }
-                // Phím ký tự đúng bộ iOS: 3 hàng [KeyLayout.symbolicRows] + hàng 3 ". , ? ! '" (#165).
+                // Phím ký tự đúng bộ iOS: 3 hàng [KeyLayout.symbolicRows] + hàng 3 [KeyLayout.thirdChars] (#165, #195).
                 val chars = keys.filter { it.kind == KeyKind.CHAR }.map { it.insert }
-                assertEquals("$tag $p", KeyLayout.symbolicRows(p == Plane.NUMBERS, true).flatten() + KeyLayout.THIRD, chars)
+                assertEquals("$tag $p", KeyLayout.symbolicRows(p == Plane.NUMBERS, true).flatten() +
+                    KeyLayout.thirdChars(p == Plane.NUMBERS, setOf(",", ".")), chars)
             }
         }
     }
@@ -175,7 +176,7 @@ class NumberRowTest {
 
     /**
      * #142 (cùng iOS): bật hàng số, plane 123 giữ thứ tự hàng như khi tắt / bàn phím gốc — hàng
-     * - / : ; ( ) $ & @ " nằm NGAY TRÊN hàng 3 (thứ 3 từ dưới lên, sát trên hàng ". , ? ! '"),
+     * - / : ; ( ) $ & @ " nằm NGAY TRÊN hàng 3 (thứ 3 từ dưới lên, sát trên hàng "? ! '"),
      * hàng ký hiệu mượn thêm ([ ] { } …) nằm ngay dưới hàng số. Cả bàn tách đôi.
      */
     @Test fun numbersPlaneKeepsStockRowOrder() {
@@ -189,7 +190,7 @@ class NumberRowTest {
             assertEquals("split=$split", KeyLayout.NUM1, rows[0])
             assertEquals("split=$split", KeyLayout.SYM1, rows[1])
             assertEquals("split=$split thứ 3 từ dưới", KeyLayout.NUM2, rows[2])
-            assertEquals("split=$split", KeyLayout.THIRD, rows[3])
+            assertEquals("split=$split", listOf("?", "!", "'"), rows[3])
             // Tắt hàng số: NUM2 cũng là hàng thứ 3 từ dưới.
             val off = KeyLayout.build(LayoutConfig(Plane.NUMBERS, w, KeyLayout.keyAreaDp(false, split, 0), d, split = split))
             val offRows = off.groupBy { Math.round(it.top * 100) }.toSortedMap().values.toList()
@@ -198,23 +199,26 @@ class NumberRowTest {
     }
 
     @Test fun symbolicRowsWithNumberRow() {
-        val all = (KeyLayout.NUM1 + KeyLayout.NUM2 + KeyLayout.SYM1 + KeyLayout.SYM2 + KeyLayout.THIRD).toSet()
+        val all = (KeyLayout.NUM1 + KeyLayout.NUM2 + KeyLayout.SYM1 + KeyLayout.SYM2).toSet()
         val on = mutableSetOf<String>()
         for (num in listOf(true, false)) {
             val rows = KeyLayout.symbolicRows(num, true)
             assertEquals(3, rows.size)
             assertEquals(KeyLayout.NUM1, rows[0])
             rows.forEach { assertEquals(10, it.size) }
-            on += rows.flatten() + KeyLayout.THIRD
+            on += rows.flatten()
         }
-        assertEquals("không mất ký tự nào so với 4 hàng", all, on)
+        assertTrue("không mất ký tự nào so với 4 hàng", on.containsAll(all))
+        // #195: plane #+= không mượn lại hàng plane 123 đã mượn.
+        assertEquals(KeyLayout.SYM_EXTRA, KeyLayout.symbolicRows(false, true)[1])
     }
 
     /** #165: luật bật hàng số = iOS phoneSymbolicRows (đọc thẳng file Swift), cả 4 tổ hợp. */
     @Test fun symbolicRowsMatchIosRule() {
         val named = mapOf("digits" to KeyLayout.NUM1,
             "phoneNumberRows[0]" to IosPlanes.numberRows[0], "phoneNumberRows[1]" to IosPlanes.numberRows[1],
-            "phoneSymbolRows[0]" to IosPlanes.symbolRows[0], "phoneSymbolRows[1]" to IosPlanes.symbolRows[1])
+            "phoneSymbolRows[0]" to IosPlanes.symbolRows[0], "phoneSymbolRows[1]" to IosPlanes.symbolRows[1],
+            "phoneSymbolExtraRow" to IosPlanes.symbolExtra)
         val (numOn, symOn) = IosPlanes.numberRowRuleSource
         assertEquals(numOn.map { named.getValue(it) }, KeyLayout.symbolicRows(true, true))
         assertEquals(symOn.map { named.getValue(it) }, KeyLayout.symbolicRows(false, true))

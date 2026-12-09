@@ -62,6 +62,8 @@ object Keys {
     const val AUTO_CORRECT_REJECTED = "autoCorrectRejected"
     /** Id (timestamp ClipDescription) mục clipboard đã mời "Dán" — PasteOfferOnce; không nội dung. */
     const val PASTE_OFFERED_ID = "pasteOfferedId"
+    /** Plane 123 mở ở dạng bàn số lớn (#195) — trạng thái bàn phím nhớ lần cuối, KHÔNG sao lưu. */
+    const val BIG_NUMBER_PAD = "bigNumberPad"
     /** Vuốt phím cách đổi Tiếng Việt ↔ Tiếng Anh — mặc định TẮT (tắt ⇒ luôn Tiếng Việt). */
     const val SPACE_SWIPE_LANGUAGE = "spaceSwipeLanguage"
     /** String "slow" | "medium" | "fast" — độ nhạy con trỏ khi giữ phím cách ([TrackpadSpeed]), mặc định "medium". Tên như iOS App Group. */

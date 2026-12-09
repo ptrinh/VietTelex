@@ -78,7 +78,8 @@ object ThemeKeyRole {
     }
 
     /** Phím phụ bàn số tô màu phím chức năng ⇒ special. */
-    fun index(kind: Int, label: String, side: Boolean): Int = if (kind == KeyKind.PAD && side) SPECIAL else index(kind, label)
+    fun index(kind: Int, label: String, side: Boolean): Int =
+        if ((kind == KeyKind.PAD || kind == KeyKind.CHAR) && side) SPECIAL else index(kind, label)
 }
 
 object ThemeAssetLoader {

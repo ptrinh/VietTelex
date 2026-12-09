@@ -842,6 +842,8 @@ object L10nTable {
         put("Chữ cái", "Letters")
         put("Số", "Numbers")
         put("Ký hiệu", "Symbols")
+        put("Bàn số lớn", "Large number pad")
+        put("Số và ký hiệu", "Numbers and symbols")
         put("Tuỳ chỉnh nâng cao", "Advanced customisation")
         put("Màu chữ trên phím", "Key label colour")
         put("Màu nền phím", "Key colour")

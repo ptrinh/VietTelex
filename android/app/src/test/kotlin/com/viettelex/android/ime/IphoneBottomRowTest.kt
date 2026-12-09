@@ -37,8 +37,8 @@ class IphoneBottomRowTest {
         for (plane in listOf(Plane.NUMBERS, Plane.SYMBOLS)) {
             val row = bottom(cfg(plane, on = true))
             assertTrue("$plane", row.none { it.kind == KeyKind.PUNCT })
-            // "," "." vẫn gõ được: hàng 3 của bàn số / ký hiệu.
-            val all = KeyLayout.build(cfg(plane, on = true)).map { it.label }
+            // "," "." vẫn gõ được: hàng 3 bàn 123 (#195: bàn #+= không lặp lại).
+            val all = KeyLayout.build(cfg(Plane.NUMBERS, on = true)).filter { it.kind == KeyKind.CHAR }.map { it.label }
             assertTrue("$plane", "," in all && "." in all)
         }
     }

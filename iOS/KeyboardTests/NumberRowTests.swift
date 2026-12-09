@@ -188,9 +188,16 @@ final class NumberRowTests: XCTestCase {
             XCTAssertEqual(rows.count, 3)
             XCTAssertEqual(rows.first, KeyLayout.digits, "hàng số giữ nguyên chữ số")
             for r in rows { XCTAssertEqual(r.count, 10) }
-            let all = rows.flatMap { $0 } + [".", ",", "?", "!", "'"]
+            let all = rows.flatMap { $0 } + KeyLayout.phoneThirdRow(numbers: numbers)
+                + KeyLayout.phoneSymbolicBottomPuncts
             XCTAssertEqual(Set(all).count, all.count, "numbers=\(numbers): ký tự lặp")
         }
+        // #195: hai plane không lặp ký tự nào (trừ hàng số 1…0 chung khung với plane chữ).
+        let num = Set(KeyLayout.phoneSymbolicRows(numbers: true, numberRow: true).dropFirst().flatMap { $0 }
+            + KeyLayout.phoneThirdRow(numbers: true))
+        let sym = Set(KeyLayout.phoneSymbolicRows(numbers: false, numberRow: true).dropFirst().flatMap { $0 }
+            + KeyLayout.phoneThirdRow(numbers: false))
+        XCTAssertTrue(num.isDisjoint(with: sym), "lặp giữa 123 và #+=: \(num.intersection(sym))")
         // Không mất ký tự nào so với bản 4 hàng.
         let on = Set(KeyLayout.phoneSymbolicRows(numbers: true, numberRow: true).flatMap { $0 }
             + KeyLayout.phoneSymbolicRows(numbers: false, numberRow: true).flatMap { $0 })
@@ -206,6 +213,36 @@ final class NumberRowTests: XCTestCase {
         XCTAssertEqual(num[1], KeyLayout.phoneSymbolRows.first)
         let sym = KeyLayout.phoneSymbolicRows(numbers: false, numberRow: true)
         XCTAssertEqual(sym.last, KeyLayout.phoneSymbolRows.last)
+    }
+
+    /// #195: mỗi ký tự MỘT chỗ — trong một plane (lưới + hàng 3 + dấu hàng đáy) và giữa 123 / #+=
+    /// (trừ hàng số 1…0 và dấu hàng đáy, là khung chung); "`" ₫ £ ° § … có mặt (iPhone lẫn iPad).
+    func testPhonePlanesHaveNoDuplicatesAndBacktick() {
+        let bottom = KeyLayout.phoneSymbolicBottomPuncts
+        var everything = Set<String>()
+        for numberRow in [false, true] {
+            var grids: [Set<String>] = []
+            for numbers in [true, false] {
+                let rows = KeyLayout.phoneSymbolicRows(numbers: numbers, numberRow: numberRow)
+                let third = KeyLayout.phoneThirdRow(numbers: numbers)
+                let page = rows.flatMap { $0 } + third + bottom
+                XCTAssertEqual(Set(page).count, page.count, "numberRow=\(numberRow) numbers=\(numbers): lặp")
+                let grid = (numberRow ? Array(rows.dropFirst()) : rows).flatMap { $0 } + third
+                grids.append(Set(grid).subtracting(KeyLayout.digits))
+                everything.formUnion(page)
+            }
+            XCTAssertTrue(grids[0].isDisjoint(with: grids[1]),
+                          "numberRow=\(numberRow): lặp \(grids[0].intersection(grids[1]))")
+        }
+        for ch in ["`", "~", "^", "|", "\\", "{", "}", "[", "]", "<", ">", "€", "£", "¥", "₫", "•", "°", "§", "$", ".", ","] {
+            XCTAssertTrue(everything.contains(ch), "thiếu \(ch)")
+        }
+        XCTAssertEqual(KeyLayout.phoneThirdRow(numbers: true), [".", "?", "!", "'"], "\",\" đã ở hàng đáy")
+        XCTAssertEqual(KeyLayout.phoneThirdRow(numbers: false), ["`", "•", "°", "§", "©"])
+        for s in [KeyLayout.PadStyle.full, .compact] {
+            let ids = KeyLayout.padSymbolRows(s).flatMap { $0.map(\.id) }
+            XCTAssertTrue(ids.contains("`"), "iPad \(s): thiếu `")
+        }
     }
 
     /// Chuyển ABC ↔ 123 ↔ #+= khi bật hàng số: cùng 5 hàng, cùng chiều cao từng hàng, hàng 1…0
