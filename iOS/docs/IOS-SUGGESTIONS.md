@@ -408,6 +408,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 | `suggestionBarHeight` | "medium" | "Chiều cao thanh gợi ý": low / medium / high — xem "Chiều cao thanh gợi ý" |
 | `phraseSuggestions` | false | "Gợi ý cả cụm từ" (#191) — xem tầng 7 |
 | `properNameSuggestions` | true | "Gợi ý tên riêng" (#191) — xem tầng 7b |
+| `rawKeysSuggestion` | true | "Gợi ý chữ gõ thô" (#191): ô nguyên văn = phím thô khi đang gõ; tắt ⇒ không có ô đó, ứng viên dời trái (ô chính = ô 0). Ô "giữ nguyên chữ đang thấy" khi dấu cách sẽ đổi chữ (khôi phục tiếng Anh) và ô ngoặc kép cạnh ô tô nền tự sửa vẫn còn — `SuggestionSlots.literalSlot` |
 | `suggestInNoSuggestFields` | true | "Gợi ý cả khi ứng dụng tắt gợi ý" (#113) — xem dưới |
 | nút **Xóa từ đã học** | — | Xóa `userlm.bin` (+ `userlm.plist` cũ nếu còn); lần mở sau seed lại |
 

@@ -88,6 +88,7 @@ enum BackupSettings {
         Spec(key: "numberChips", kind: .bool(true)),
         Spec(key: "phraseSuggestions", kind: .bool(false)),   // "Gợi ý cả cụm từ" — cùng khoá Android
         Spec(key: "properNameSuggestions", kind: .bool(true)),   // "Gợi ý tên riêng" — cùng khoá Android
+        Spec(key: "rawKeysSuggestion", kind: .bool(true)),   // "Gợi ý chữ gõ thô" — cùng khoá Android
         Spec(key: "mathResults", kind: .bool(true)),
         Spec(key: "textToolsEnabled", kind: .bool(true)),   // công tắc Công cụ văn bản (Plus)
         Spec(key: "aiProofread", kind: .bool(false)),   // "Sửa lỗi bằng Apple Intelligence" (Plus, chỉ iOS)

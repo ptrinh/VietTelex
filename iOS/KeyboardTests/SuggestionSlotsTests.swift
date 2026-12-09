@@ -35,6 +35,24 @@ final class SuggestionSlotsTests: XCTestCase {
         if case .slots(let sl, _) = SuggestionSlots.arrange(s) { XCTAssertEqual(sl[0]?.label, "\u{201C}anh\u{201D}") }
     }
 
+    /// "Gợi ý chữ gõ thô" tắt (#191): không ô nguyên văn ⇒ ứng viên từ ô 0, ô chính = 0; ô "giữ nguyên"
+    /// (dấu cách sẽ đổi chữ) vẫn còn. Cùng ca Android SuggestionSlotsTests.noRawLiteral.
+    func testNoRawLiteral() {
+        var s = S(); s.word = "ánh"; s.word2 = "ảnh"; s.moreWords = ["anh"]
+        XCTAssertEqual(payloads(s), "ánh|ảnh|anh")
+        s.moreWords = []; s.emojis = ["😀"]
+        XCTAssertEqual(payloads(s), "ánh|ảnh|- e:😀")
+        var n = S(); n.word = "ánh"; n.word2 = "ảnh"; n.number = "x"
+        XCTAssertEqual(payloads(n), "ánh|\(N)|ảnh")
+        XCTAssertEqual(SuggestionSlots.primaryIndex(count: 3, nextWords: false, bestInMiddle: true, firstSlotTaken: false), 0)
+        XCTAssertEqual(SuggestionSlots.primaryIndex(count: 3, nextWords: false, bestInMiddle: true), 1)
+        XCTAssertEqual(SuggestionSlots.primaryIndex(count: 5, nextWords: true, bestInMiddle: true, firstSlotTaken: false), 2)
+        XCTAssertEqual(SuggestionSlots.literalSlot(composed: "việt", raw: "vieetj", predicted: "việt", rawKeys: true), "vieetj")
+        XCTAssertNil(SuggestionSlots.literalSlot(composed: "việt", raw: "vieetj", predicted: "việt", rawKeys: false))
+        // dấu cách sẽ khôi phục "loss" ⇒ ô "giữ nguyên" chữ đang thấy còn cả khi tắt
+        XCTAssertEqual(SuggestionSlots.literalSlot(composed: "los", raw: "loss", predicted: "loss", rawKeys: false), "los")
+    }
+
     func testNumberChipAlwaysMiddle() {
         var s = S(); s.literal = "12"; s.word = "mười"; s.number = "mười hai"
         XCTAssertEqual(payloads(s), "12|\(N)|mười")

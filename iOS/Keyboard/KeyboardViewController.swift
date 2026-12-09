@@ -514,6 +514,7 @@ final class KeyboardViewController: UIInputViewController {
         numberChipsSetting = settings.numberChips
         phraseSetting = settings.phraseSuggestions
         properNamesSetting = settings.properNameSuggestions
+        rawKeysSetting = settings.rawKeysSuggestion
         mathResultsSetting = settings.mathResults
         mathArmed = false; mathChip = nil
         emojiSuggestSetting = settings.emojiSuggest
@@ -1638,6 +1639,8 @@ final class KeyboardViewController: UIInputViewController {
     private var phraseSetting = false
     /// "Gợi ý tên riêng" (KeyboardSettings.properNameSuggestions) — tắt ⇒ lượt nền không tra tên (không nạp dữ liệu).
     private var properNamesSetting = true
+    /// "Gợi ý chữ gõ thô" (KeyboardSettings.rawKeysSuggestion) — tắt ⇒ không ô phím thô khi đang gõ.
+    private var rawKeysSetting = true
     /// Tên riêng đang hiện mà có từ đã chốt thuộc tên (chữ thường dạng hiện → khớp): chạm ⇒ thay cả đuôi
     /// "từ đã chốt + chữ đang gõ" (acceptProperName). = Android shownNames.
     private var shownNames: [String: ProperNames.Match] = [:]
@@ -2110,7 +2113,9 @@ final class KeyboardViewController: UIInputViewController {
                                       front: strongNames + shownPhrases, back: weakNames)
         set.word = shown.first
         set.word2 = shown.dropFirst().first
-        if slotWant > 3 { set.moreWords = Array(shown.dropFirst(2).prefix(slotWant - 3)) }
+        // ô nguyên văn (nếu có — "Gợi ý chữ gõ thô" tắt ⇒ không) chiếm một ô
+        let wordSlots = set.literal == nil ? slotWant : slotWant - 1
+        if wordSlots > 2 { set.moreWords = Array(shown.dropFirst(2).prefix(wordSlots - 2)) }
     }
 
     /// Dạng tên riêng của ứng viên: học được > DisplayCase; từ đã có chữ hoa (thêm tay) giữ nguyên.
@@ -2410,7 +2415,9 @@ final class KeyboardViewController: UIInputViewController {
         //   gõ l,o,s,s → boundary restore "loss"  → slot hiện "los" (composed)
         //   gõ l,o,s   → boundary giữ "ló"        → slot hiện "los" (raw)
         // Tap = chèn + reset engine nên boundary sau đó không restore nữa.
-        set.literal = predicted == composed ? raw : composed
+        // "Gợi ý chữ gõ thô" tắt ⇒ bỏ ô phím thô (chiều thứ hai), giữ ô "giữ nguyên" (SuggestionSlots.literalSlot).
+        set.literal = SuggestionSlots.literalSlot(composed: composed, raw: raw, predicted: predicted, rawKeys: rawKeysSetting)
+        let wordSlots = set.literal == nil ? slotWant : slotWant - 1
         // Inline suggestion (research 2026-07-24): pool tương thích dấu từ
         // VNSuggest, re-rank = log(staticFreq) + λ₁·log(personal) +
         // λ₂·context-bonus + λ₃·chỉ-còn-thiếu-dấu.
@@ -2450,8 +2457,8 @@ final class KeyboardViewController: UIInputViewController {
                 set.word = words.first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
                 set.word2 = words.dropFirst().first.map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
                 // "Số từ gợi ý" 4–5: ứng viên hạng 3… (ô 1 = nguyên văn, ô 2–3 = word/word2)
-                if slotWant > 3 {
-                    set.moreWords = words.dropFirst(2).prefix(slotWant - 3)
+                if wordSlots > 2 {
+                    set.moreWords = words.dropFirst(2).prefix(wordSlots - 2)
                         .map { caseForContext(displayCase($0, after: lastWord), typed: composed) }
                 }
             } else {
@@ -2489,11 +2496,12 @@ final class KeyboardViewController: UIInputViewController {
             if emojis.isEmpty { emojis = EmojiSearch.typing(prev: lastWord, composed: composed, raw: raw) }
         }
         set.emojis = emojis
-        // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ). 1 ô: không đệm —
-        // ô duy nhất hiện ứng viên thật, không có thì nguyên văn (SuggestionSlots.arrange).
-        if emojis.isEmpty, slotWant > 1 {
+        // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ; không ô nguyên văn ⇒ slotWant
+        // từ). 1 ô có nguyên văn: không đệm — ô duy nhất hiện ứng viên thật, không có thì nguyên văn
+        // (SuggestionSlots.arrange).
+        if emojis.isEmpty, wordSlots > 0, slotWant > 1 || set.literal == nil {
             let words = padWords([set.word, set.word2].compactMap { $0 } + set.moreWords,
-                                 need: slotWant - 1, typed: composed)
+                                 need: wordSlots, typed: composed)
             set.word = words.first
             set.word2 = words.count > 1 ? words[1] : nil
             set.moreWords = Array(words.dropFirst(2))

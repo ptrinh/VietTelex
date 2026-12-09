@@ -180,7 +180,7 @@ object TouchLogFormat {
             "suggest: on=${b(s.showSuggestions)} count=${s.suggestionCount} filter=${b(s.filterSensitive)}" +
                 " learn=${b(s.learnWords)} noSuggestFields=${b(s.suggestInNoSuggestFields)}" +
                 " numbers=${b(s.numberChips)} math=${b(s.mathResults)} addTones=${b(s.addTonesChip)}" +
-                " phrases=${b(s.phraseSuggestions)} names=${b(s.properNameSuggestions)}" +
+                " phrases=${b(s.phraseSuggestions)} names=${b(s.properNameSuggestions)} raw=${b(s.rawKeysSuggestion)}" +
                 " tools=${b(s.textToolsEnabled)} clipHistory=${b(s.clipboardHistory)} incognito=${b(s.incognito)}",
             "input: swipe=${b(s.swipeTyping)} swipeEn=${b(s.swipeEnglish)} futo=${b(s.swipeFuto)}" +
                 " smartTouch=${b(s.smartTouch)} spaceLang=${b(s.spaceSwipeLanguage)} keyCmds=${b(s.swipeKeyCommands)}" +

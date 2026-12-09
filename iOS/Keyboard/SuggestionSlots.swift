@@ -56,10 +56,22 @@ enum SuggestionSlots {
     }
 
     /// Ô "chính" (Android tô đậm): từ kế tiếp + `bestInMiddle` ⇒ ô giữa; còn lại ô ngay sau
-    /// nguyên văn / chip dẫn đầu (1), 1 ô ⇒ 0. 3 ô ⇒ luôn 1 như trước.
-    static func primaryIndex(count: Int, nextWords: Bool, bestInMiddle: Bool) -> Int {
+    /// nguyên văn / chip dẫn đầu (1), 1 ô ⇒ 0. 3 ô ⇒ 1 như trước — trừ khi đang gõ mà ô 0 không có
+    /// nguyên văn / chip dẫn đầu (`firstSlotTaken` false: "Gợi ý chữ gõ thô" tắt) ⇒ 0.
+    static func primaryIndex(count: Int, nextWords: Bool, bestInMiddle: Bool, firstSlotTaken: Bool = true) -> Int {
         guard count > 1 else { return 0 }
-        return nextWords && bestInMiddle ? (count - 1) / 2 : 1
+        if nextWords && bestInMiddle { return (count - 1) / 2 }
+        return !nextWords && !firstSlotTaken ? 0 : 1
+    }
+
+    /// Ô nguyên văn (ô đầu) khi đang gõ — THUẦN, song sinh Android SuggestionSlots.literalSlot. Dấu cách
+    /// sẽ đổi chữ (`predicted` ≠ `composed`: khôi phục tiếng Anh "loss", giữ "ló"…) ⇒ ô hiện `composed` —
+    /// lối thoát "giữ nguyên chữ đang thấy", LUÔN còn. Không thì ô hiện phím thô `raw` ("los", "vieetj") —
+    /// chỉ khi "Gợi ý chữ gõ thô" bật (`rawKeys`); tắt ⇒ nil, ứng viên dời trái lấp ô. (Ô ngoặc kép cạnh
+    /// ô tô nền tự sửa do CorrectionHint đặt lại, không qua đây.)
+    static func literalSlot(composed: String, raw: String, predicted: String, rawKeys: Bool) -> String? {
+        if predicted != composed { return composed }
+        return rawKeys ? raw : nil
     }
 
     /// `undoAsPill`: Android true, iOS false. `bestInMiddle`: từ kế tiếp tốt nhất ở giữa
@@ -109,11 +121,13 @@ enum SuggestionSlots {
                 slots[0] = BarChip(label: "\u{201C}\(l)\u{201D}",
                                    payload: set.correction ? KeyboardView.keepTypedPrefix + l : l)
             }
-            // ứng viên theo vị trí (word, word2, moreWords…) vào ô 1…; ô cuối nhường emoji
+            // ứng viên theo vị trí (word, word2, moreWords…) vào ô 1… (không ô nguyên văn — "Gợi ý chữ
+            // gõ thô" tắt ⇒ từ ô 0); ô cuối nhường emoji
+            let first = set.literal == nil ? 0 : 1
             let words: [String?] = [set.word, set.word2] + set.moreWords.map { $0 }
-            let room = n - 1 - (emojis.isEmpty ? 0 : 1)
+            let room = n - first - (emojis.isEmpty ? 0 : 1)
             for (i, w) in words.prefix(room).enumerated() {
-                slots[1 + i] = w.map { BarChip(label: $0, payload: $0, highlight: i == 0 && set.correction) }
+                slots[first + i] = w.map { BarChip(label: $0, payload: $0, highlight: i == 0 && set.correction) }
             }
         }
         // 1 (slot) / 3. hoàn tác, "Thêm dấu", "↩︎ từ cũ" (vuốt vừa sửa từ trước) hoặc "↩︎ chữ

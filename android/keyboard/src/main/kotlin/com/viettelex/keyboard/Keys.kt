@@ -103,6 +103,12 @@ object Keys {
      * tên, không tra. Cùng khoá iOS.
      */
     const val PROPER_NAME_SUGGESTIONS = "properNameSuggestions"
+    /**
+     * "Gợi ý chữ gõ thô" (#191, Bool, mặc định BẬT = như cũ): ô đầu thanh gợi ý khi đang gõ hiện đúng các
+     * phím đã gõ, chưa qua Telex ("vieetj"). Tắt ⇒ không có ô đó, ứng viên dời sang trái lấp chỗ. Ô
+     * "giữ nguyên" vẫn còn khi dấu cách sẽ đổi chữ (khôi phục tiếng Anh / tô nền tự sửa). Cùng khoá iOS.
+     */
+    const val RAW_KEYS_SUGGESTION = "rawKeysSuggestion"
     /** Chip số (đọc số thành chữ / tiền / máy tính nhanh) — mặc định BẬT; tắt ⇒ không đọc context sau chữ số. */
     const val NUMBER_CHIPS = "numberChips"
     /** Int 0…5 — "Số từ gợi ý" ([SuggestionCount]): 0 = Tự động (3 ô). Tên như iOS App Group. */

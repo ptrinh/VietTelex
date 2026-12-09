@@ -102,6 +102,9 @@ struct KeyboardSettings {
     var phraseSuggestions = false
     /// "Gợi ý tên riêng" (#191, ProperNames) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra).
     var properNameSuggestions = true
+    /// "Gợi ý chữ gõ thô" (#191) — mặc định BẬT; tắt ⇒ khi đang gõ không có ô phím thô ("vieetj"),
+    /// ứng viên dời trái (SuggestionSlots.literalSlot).
+    var rawKeysSuggestion = true
     /// "Hiện kết quả phép tính": gõ "12*3=" → chip "36" ở slot đầu — mặc định BẬT; chỉ đọc
     /// context ngay sau phím "=", tắt ⇒ không làm gì.
     var mathResults = true
@@ -191,6 +194,7 @@ struct KeyboardSettings {
         let flags: [(String, WritableKeyPath<KeyboardSettings, Bool>)] = [
             ("addTonesChip", \.addTonesChip), ("numberChips", \.numberChips),
             ("phraseSuggestions", \.phraseSuggestions), ("properNameSuggestions", \.properNameSuggestions),
+            ("rawKeysSuggestion", \.rawKeysSuggestion),
             ("mathResults", \.mathResults), ("textToolsEnabled", \.textToolsEnabled),
             (PlusFeature.aiProofreadKey, \.aiProofread),
             ("suggestInNoSuggestFields", \.suggestInNoSuggestFields),

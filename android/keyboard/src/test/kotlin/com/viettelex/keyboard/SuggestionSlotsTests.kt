@@ -34,6 +34,20 @@ class SuggestionSlotsTests {
         assertEquals("b|a|c", payloads(SuggestionSet(nextWords = listOf("a", "b", "c")), middle = true))
     }
 
+    /** "Gợi ý chữ gõ thô" tắt (#191): không ô nguyên văn ⇒ ứng viên từ ô 0, ô chính = 0; ô "giữ nguyên" còn. */
+    @Test fun noRawLiteral() {
+        assertEquals("ánh|ảnh|anh", payloads(SuggestionSet(word = "ánh", word2 = "ảnh", moreWords = listOf("anh"))))
+        assertEquals("ánh|ảnh|- e:😀", payloads(SuggestionSet(word = "ánh", word2 = "ảnh", emojis = listOf("😀"))))
+        assertEquals("ánh|$N|ảnh", payloads(SuggestionSet(word = "ánh", word2 = "ảnh", number = "x")))
+        assertEquals(0, SuggestionSlots.primaryIndex(3, nextWords = false, bestInMiddle = true, firstSlotTaken = false))
+        assertEquals(1, SuggestionSlots.primaryIndex(3, nextWords = false, bestInMiddle = true))
+        assertEquals(2, SuggestionSlots.primaryIndex(5, nextWords = true, bestInMiddle = true, firstSlotTaken = false))
+        assertEquals("vieetj", SuggestionSlots.literalSlot("việt", "vieetj", "việt", rawKeys = true))
+        assertEquals(null, SuggestionSlots.literalSlot("việt", "vieetj", "việt", rawKeys = false))
+        // dấu cách sẽ khôi phục "loss" ⇒ ô "giữ nguyên" chữ đang thấy còn cả khi tắt
+        assertEquals("los", SuggestionSlots.literalSlot("los", "loss", "loss", rawKeys = false))
+    }
+
     @Test fun numberChipAlwaysMiddle() {
         assertEquals("12|$N|mười", payloads(SuggestionSet(literal = "12", word = "mười", number = "mười hai")))
         // slot 3 là vùng emoji ⇒ nội dung giữa rơi (không chồng emoji)

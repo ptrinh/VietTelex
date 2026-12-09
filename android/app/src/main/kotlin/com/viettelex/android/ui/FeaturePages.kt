@@ -136,6 +136,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Nút ẩn bàn phím", "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý cả cụm từ", "cụm từ gợi ý cả cụm phrase predict công ty", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý tên riêng", "tên riêng địa danh tỉnh thành phố đường phố quận huyện nhân vật viết hoa proper name place capital", FeaturePage.SuaLoi), // l10n-key
+            FeatureSearchEntry("Gợi ý chữ gõ thô", "chữ gõ thô phím thô nguyên văn ô đầu telex raw keys keystrokes literal typed", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý số tiền", "chip số tiền đọc số number money currency", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Hiện kết quả phép tính", "tính toán máy tính bằng math calculator", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Thêm dấu", "chip thêm dấu cả câu không dấu add tones plus", FeaturePage.SuaLoi), // l10n-key
@@ -520,6 +521,8 @@ private fun SuaLoiPage(onBack: () -> Unit) {
                     BoolToggle(Keys.PHRASE_SUGGESTIONS, Prefs.D.phraseSuggestions, tr("Gợi ý cả cụm từ"), tr(SettingCaption.phraseSuggestions))
                 SettingDeps.SuggestionRow.ProperNames ->
                     BoolToggle(Keys.PROPER_NAME_SUGGESTIONS, Prefs.D.properNameSuggestions, tr("Gợi ý tên riêng"), tr(SettingCaption.properNameSuggestions))
+                SettingDeps.SuggestionRow.RawKeys ->
+                    BoolToggle(Keys.RAW_KEYS_SUGGESTION, Prefs.D.rawKeysSuggestion, tr("Gợi ý chữ gõ thô"), tr(SettingCaption.rawKeysSuggestion))
                 SettingDeps.SuggestionRow.NumberChips ->
                     BoolToggle(Keys.NUMBER_CHIPS, Prefs.D.numberChips, tr("Gợi ý số tiền"), tr(SettingCaption.numberChips))
                 SettingDeps.SuggestionRow.MathResults ->
