@@ -41,7 +41,7 @@ internal object SettingCaption {
     const val suggestInNoSuggestFields = "Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó." // l10n-key
     const val phraseSuggestions = "Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam." // l10n-key
     const val properNameSuggestions = "Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh." // l10n-key
-    const val rawKeysSuggestion = "Ô đầu thanh gợi ý hiện đúng các phím đã gõ, chưa thành chữ Việt (vieetj). Tắt để nhường ô cho gợi ý khác; ô giữ nguyên chữ trước khi tự sửa vẫn còn." // l10n-key
+    const val rawKeysSuggestion = "Ô đầu thanh gợi ý hiện đúng phím đã gõ (vieetj). Tắt để nhường chỗ cho gợi ý khác." // l10n-key
     const val numberChips = "Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫)." // l10n-key
     const val mathResults = "Gõ phép tính (12*3) → “= 36” hiện trên thanh gợi ý, chạm để chèn." // l10n-key
     const val addTones = "Gõ không dấu cả câu rồi chạm chip “Thêm dấu”: hom nay troi dep → hôm nay trời đẹp." // l10n-key
@@ -53,7 +53,7 @@ internal object SettingCaption {
     const val swipePractice = "Vuốt thử từng từ, xem bàn phím đọc đúng bao nhiêu." // l10n-key
     // Gõ tắt & mẫu câu
     const val shortcuts = "Gõ chữ tắt rồi dấu cách để bung: ko → không. ⌫ ngay sau để trả lại." // l10n-key
-    const val shortcutsInAddressBar = "Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt vì thanh địa chỉ tự hoàn tất chữ đang gõ." // l10n-key
+    const val shortcutsInAddressBar = "Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt." // l10n-key
     const val templates = "Nút ☰ chèn câu soạn sẵn (tab Mẫu Câu). Tắt: ẩn tab Mẫu Câu." // l10n-key
     const val templatesAsList = "Bảng mẫu câu hiện mỗi mẫu một dòng kèm nội dung, thay cho lưới chỉ có nhãn." // l10n-key
     const val textTools = "Thẻ Công cụ trong bảng ☰ và bảng sửa văn bản: đổi HOA/thường, thêm/xoá dấu, dịch…" // l10n-key
