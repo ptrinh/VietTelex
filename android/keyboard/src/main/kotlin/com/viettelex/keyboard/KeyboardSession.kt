@@ -1011,7 +1011,7 @@ class KeyboardSession(
                 wordTouchesOk = false
                 val acUndo = bridge.autoCorrectUndo
                 if (bridge.backspace(proxy)) onReopened()
-                else if (!bridge.isComposing) { lastWord = null; lastWord2 = null }
+                else if (!bridge.isComposing) resyncContext(proxy)
                 bridge.revertedAutoCorrect?.let { bridge.revertedAutoCorrect = null; onAutoCorrectReverted(it, acUndo?.second) }
                 // ⌫ ngay sau tự sửa ngược = "Khôi phục" (bridge đã trả lại chữ cũ): không mời hoàn tác khôi phục.
                 if (bridge.revertedRetro) { bridge.revertedRetro = false; clearUndo() }
@@ -1306,6 +1306,17 @@ class KeyboardSession(
      */
     private fun resumeContext(before: String, word: String) {
         val (p1, p2) = ReEdit.contextBefore(before, word)
+        lastWord = p1?.takeIf { UserLangModel.learnable(it) }
+        lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
+    }
+
+    /**
+     * ⌫ vừa xoá xong ngoài từ đang soạn (xoá hết từ sau, xoá dấu cách…): ngữ cảnh đọc lại từ chữ còn trên màn
+     * hình ([ReEdit.contextAtCaret], chữ trước con trỏ lấy từ bộ nhớ, không IPC) — "học sinh" ⌫ về "học " /
+     * "học" rồi gõ tiếp vẫn gợi ý "sinh" (#191). Không đọc được / không phải từ ⇒ null như trước.
+     */
+    private fun resyncContext(proxy: TextProxy) {
+        val (p1, p2) = proxy.contextBeforeInput()?.let { ReEdit.contextAtCaret(it) } ?: (null to null)
         lastWord = p1?.takeIf { UserLangModel.learnable(it) }
         lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
     }

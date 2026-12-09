@@ -1397,7 +1397,13 @@ final class KeyboardViewController: UIInputViewController {
                 // ⌫ mở lại từ vừa chốt: từ đó không còn là "từ trước" trong câu.
                 lastWord = lastWord2; lastWord2 = nil
             }
-            if !bridge.isComposing { lastWord = nil; lastWord2 = nil }  // xoá lấn vào chữ cũ → context mờ
+            if !bridge.isComposing {
+                // ⌫ xoá ngoài từ đang soạn (hết từ sau, dấu cách…): đọc lại ngữ cảnh từ chữ còn trên màn hình —
+                // "học sinh" ⌫ về "học " / "học" rồi gõ tiếp vẫn gợi ý "sinh" (#191). = Android resyncContext.
+                let (p1, p2) = proxy.contextBeforeInput.map { CompositionSync.contextAtCaret($0) } ?? (nil, nil)
+                lastWord = p1.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+                lastWord2 = lastWord == nil ? nil : p2.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+            }
             if let orig = bridge.revertedAutoCorrect {
                 bridge.revertedAutoCorrect = nil
                 autoCorrectReverted(orig, fixed: acUndo?.fixed)

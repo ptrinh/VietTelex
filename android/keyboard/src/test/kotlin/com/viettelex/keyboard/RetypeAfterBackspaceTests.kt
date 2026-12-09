@@ -89,4 +89,35 @@ class RetypeAfterBackspaceTests {
         assertEquals(null to null, ReEdit.contextBefore("họ", "họ"))
         assertEquals(null to null, ReEdit.contextBefore("chúng họ", "ta"))
     }
+
+    /** #191 (2): "chúng học sinh" ⌫ hết "sinh" ⇒ còn "chúng học " — gợi ý từ kế tiếp như vừa gõ "học ". */
+    @Test fun deleteWholeNextWordKeepsContext() {
+        val (_, refNext) = straight()
+        val (s, p) = session()
+        type(s, p, "chungs hocj sinh<<<<")
+        assertEquals("chúng học ", p.text)
+        val next = s.suggestionsNow(p)!!.nextWords
+        assertTrue(next.toString(), "sinh" in next)
+        assertEquals(refNext.nextWords, next)
+    }
+
+    /** #191 (2): xoá cả dấu cách ("chúng học") rồi gõ dấu cách lại ⇒ vẫn gợi ý "sinh". */
+    @Test fun deleteSpaceThenSpaceAgain() {
+        val (_, refNext) = straight()
+        val (s, p) = session()
+        type(s, p, "chungs hocj sinh <<<<<<")
+        assertEquals("chúng học", p.text)
+        type(s, p, " ")
+        assertEquals("chúng học ", p.text)
+        assertEquals(refNext.nextWords, s.suggestionsNow(p)!!.nextWords)
+    }
+
+    @Test fun contextAtCaret() {
+        assertEquals("học" to "chúng", ReEdit.contextAtCaret("chúng học "))
+        assertEquals("học" to "chúng", ReEdit.contextAtCaret("chúng học"))
+        assertEquals("học" to null, ReEdit.contextAtCaret("xong. học "))
+        assertEquals(null to null, ReEdit.contextAtCaret("học  "))
+        assertEquals(null to null, ReEdit.contextAtCaret("học."))
+        assertEquals(null to null, ReEdit.contextAtCaret(""))
+    }
 }

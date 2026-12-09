@@ -93,6 +93,17 @@ object ReEdit {
         return p1 to wordBeforeSpace(head.substring(0, head.length - 1 - p1.length))
     }
 
+    /**
+     * Ngữ cảnh (từ trước, từ trước nữa) tại con trỏ sau khi ⌫ xoá ngoài từ đang soạn: [before] kết thúc bằng
+     * một từ (có hoặc không có MỘT dấu cách theo sau) ⇒ từ đó là "từ trước". Luật cắt như [contextBefore].
+     * Song sinh iOS CompositionSync.contextAtCaret.
+     */
+    fun contextAtCaret(before: String): Pair<String?, String?> {
+        val head = if (before.endsWith(" ")) before else "$before "
+        val p1 = wordBeforeSpace(head) ?: return null to null
+        return p1 to wordBeforeSpace(head.substring(0, head.length - 1 - p1.length))
+    }
+
     private fun wordBeforeSpace(s: String): String? =
         if (s.length < 2 || s[s.length - 1] != ' ') null else trailingWord(s.substring(0, s.length - 1))
 

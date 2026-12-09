@@ -139,6 +139,14 @@ enum CompositionSync {
         return (p1, wordBeforeSpace(String(head.dropLast(p1.count + 1))))
     }
 
+    /// Ngữ cảnh (từ trước, từ trước nữa) tại con trỏ sau khi ⌫ xoá ngoài từ đang soạn: `before` kết thúc bằng
+    /// một từ (có hoặc không có MỘT dấu cách theo sau) ⇒ từ đó là "từ trước". = Kotlin ReEdit.contextAtCaret.
+    static func contextAtCaret(_ before: String) -> (String?, String?) {
+        let head = before.hasSuffix(" ") ? before : before + " "
+        guard let p1 = wordBeforeSpace(head) else { return (nil, nil) }
+        return (p1, wordBeforeSpace(String(head.dropLast(p1.count + 1))))
+    }
+
     /// Từ (≤ 12 chữ) ngay trước dấu cách cuối `s`, không dính chữ số / ký tự nối ("gmail.com") — = Kotlin.
     private static func wordBeforeSpace(_ s: String) -> String? {
         guard s.count >= 2, s.last == " " else { return nil }

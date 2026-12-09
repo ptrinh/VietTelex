@@ -620,6 +620,23 @@ final class RetypeAfterBackspaceFlowTests: XCTestCase {
         XCTAssertEqual(got.titles, ref.titles)
     }
 
+    /// #191 (2): xoá hết từ sau ("sinh") về "chúng học " ⇒ gợi ý từ kế tiếp như vừa gõ "học ".
+    @MainActor func testDeleteWholeNextWordKeepsContext() {
+        let ref = bar { self.type($0, "chungs hocj ") }
+        let got = bar { self.type($0, "chungs hocj sinh<<<<") }
+        XCTAssertEqual(got.text, "chúng học ")
+        XCTAssertTrue(got.titles.contains("sinh"), "\(got.titles)")
+        XCTAssertEqual(got.titles, ref.titles)
+    }
+
+    /// #191 (2): xoá cả dấu cách rồi gõ dấu cách lại ⇒ vẫn gợi ý "sinh".
+    @MainActor func testDeleteSpaceThenSpaceAgain() {
+        let ref = bar { self.type($0, "chungs hocj ") }
+        let got = bar { self.type($0, "chungs hocj sinh <<<<<< ") }
+        XCTAssertEqual(got.text, "chúng học ")
+        XCTAssertEqual(got.titles, ref.titles)
+    }
+
     /// Đang gõ lại (chưa dấu cách): gợi ý đang gõ cùng ngữ cảnh "chúng" như gõ liền.
     @MainActor func testRetypeComposingMatchesStraight() {
         let ref = bar { self.type($0, "chungs hocj") }

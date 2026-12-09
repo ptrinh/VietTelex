@@ -72,6 +72,17 @@ final class CompositionSyncCanDeleteTests: XCTestCase {
         XCTAssertFalse(CompositionSync.canDelete(5, expected: "viêt", context: { "a viêt" }))
     }
 
+    /// #191 (2): ngữ cảnh tại con trỏ sau khi ⌫ xoá hết từ sau — cùng ca Android contextAtCaret.
+    func testContextAtCaret() {
+        func ctx(_ b: String) -> [String?] { let r = CompositionSync.contextAtCaret(b); return [r.0, r.1] }
+        XCTAssertEqual(ctx("chúng học "), ["học", "chúng"])
+        XCTAssertEqual(ctx("chúng học"), ["học", "chúng"])
+        XCTAssertEqual(ctx("xong. học "), ["học", nil])
+        XCTAssertEqual(ctx("học  "), [nil, nil])
+        XCTAssertEqual(ctx("học."), [nil, nil])
+        XCTAssertEqual(ctx(""), [nil, nil])
+    }
+
     /// #191: ngữ cảnh của mẩu từ gõ tiếp sau ⌫ — cùng ca Android RetypeAfterBackspaceTests.contextBefore.
     func testContextBefore() {
         func ctx(_ b: String, _ w: String) -> [String?] { let r = CompositionSync.contextBefore(b, word: w); return [r.0, r.1] }
