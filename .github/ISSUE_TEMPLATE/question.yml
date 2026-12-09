@@ -12,7 +12,7 @@ body:
     attributes:
       label: Trước khi gửi
       options:
-        - label: Đã đọc [Câu hỏi thường gặp (FAQ)](https://ptrinh.github.io/viettelex/#faq)
+        - label: Đã đọc [Câu hỏi thường gặp (FAQ)](https://viettelex.com/#faq)
           required: true
 
   - type: dropdown

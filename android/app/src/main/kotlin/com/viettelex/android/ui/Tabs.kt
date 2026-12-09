@@ -540,9 +540,9 @@ fun GioiThieuTab(plus: com.viettelex.android.plus.PlusController, onOpenPlus: ()
     VTSection(header = tr("Tài nguyên")) {
         LinkRow(Glyph.Info, tr("Hướng dẫn sử dụng")) { openUrl(ctx, L10n.guideUrl("android")) }
         RowDivider(52.dp)
-        LinkRow(Glyph.Globe, "Website") { openUrl(ctx, "https://ptrinh.github.io/viettelex/") }
+        LinkRow(Glyph.Globe, "Website") { openUrl(ctx, "https://viettelex.com/") }
         RowDivider(52.dp)
-        LinkRow(Glyph.Cap, tr("Học gõ Telex")) { openUrl(ctx, "https://ptrinh.github.io/viettelex/learn/") }
+        LinkRow(Glyph.Cap, tr("Học gõ Telex")) { openUrl(ctx, "https://viettelex.com/learn/") }
         RowDivider(52.dp)
         LinkRow(Glyph.Code, tr("Mã nguồn trên GitHub")) { openUrl(ctx, "https://github.com/ptrinh/viettelex") }
     }

@@ -24,9 +24,9 @@ from . import (APP_ID, VERSION, compat, config, detect, gnome_fcitx5, i18n, laun
                layout, onboarding, shortcuts, updater)
 from .i18n import C_, N_, _  # noqa: E402
 
-WEBSITE = "https://ptrinh.github.io/viettelex/"
-LEARN_URL = "https://ptrinh.github.io/viettelex/learn"
-FAQ_URL = "https://ptrinh.github.io/viettelex/#faq"
+WEBSITE = "https://viettelex.com/"
+LEARN_URL = "https://viettelex.com/learn"
+FAQ_URL = "https://viettelex.com/#faq"
 BUG_URL = "https://github.com/ptrinh/viettelex/blob/main/BAO-LOI.md"
 RELEASES_URL = "https://github.com/ptrinh/viettelex/releases"
 STABLE_JSON = "https://viettelex.com/stable.json"  # trực tiếp HTTPS (github.io 301 qua http://)

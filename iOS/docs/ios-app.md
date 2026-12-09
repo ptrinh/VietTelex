@@ -91,7 +91,7 @@ VietTelex-iOS (cùng repo, project riêng qua xcodegen)
 ├── VietTelex (container app — App Store bắt buộc có)
 │   ├── Onboarding: hướng dẫn bật bàn phím (Settings → General → Keyboard)
 │   ├── Cài đặt: Simple Telex, bỏ dấu tự do, spell-check, tự khôi phục, gõ tắt
-│   └── 🎓 Link mở https://ptrinh.github.io/viettelex/learn/ trong browser
+│   └── 🎓 Link mở https://viettelex.com/learn/ trong browser
 │       (KHÔNG nhúng WebView — app chỉ để settings, giữ minimal)
 └── App Group "group.com.viettelex" — UserDefaults chia sẻ settings
 ```

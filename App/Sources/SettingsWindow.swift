@@ -1816,16 +1816,16 @@ struct AboutSection: View {
                 Spacer()
             }
             HStack(spacing: 14) {
-                Link("Website", destination: URL(string: "https://ptrinh.github.io/viettelex/")!)
+                Link("Website", destination: URL(string: "https://viettelex.com/")!)
                 Link(model.loc("User guide"),
                      // UI đang tiếng Anh (kể cả "system" ra en) ⇒ bản tiếng Anh của trang.
                      destination: URL(string: model.loc("User guide") == "User guide"
                                       ? "https://viettelex.com/en/guide/?os=macos"
                                       : "https://viettelex.com/hdsd/?os=macos")!)
                 Link(model.loc("Learn Telex typing"),
-                     destination: URL(string: "https://ptrinh.github.io/viettelex/learn")!)
+                     destination: URL(string: "https://viettelex.com/learn")!)
                 Link(model.loc("FAQ"),
-                     destination: URL(string: "https://ptrinh.github.io/viettelex/#faq")!)
+                     destination: URL(string: "https://viettelex.com/#faq")!)
                 Link(model.loc("How to report a bug"),
                      destination: URL(string: "https://github.com/ptrinh/viettelex/blob/main/BAO-LOI.md")!)
             }

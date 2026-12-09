@@ -386,7 +386,7 @@ file, copy vào assets lúc build).
   clipboard)" (80 dòng cuối, monospace) và "Xoá log". Log `filesDir/touchlog.txt`, cap
   300 KB giữ nửa mới; **bản Release không ghi ký tự gõ**.
 - Logo 88 dp + "VietTelex" + "Bàn phím Telex tiếng Việt".
-- Tài nguyên: Website `https://ptrinh.github.io/viettelex/`, Học gõ Telex `…/learn/`,
+- Tài nguyên: Website `https://viettelex.com/`, Học gõ Telex `…/learn/`,
   Mã nguồn GitHub (mở trình duyệt, không WebView).
 - Phiên bản "x.y · build dd/MM/yyyy", "© Phil Trinh <năm>", mailto `vt@trinh.uk`,
   "Không thu thập dữ liệu · Không theo dõi · Mã nguồn mở". Dòng Full Access của iOS ⇒

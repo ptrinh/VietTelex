@@ -403,10 +403,10 @@ struct RootView: View {
             Link(destination: L10n.guideURL(os: "ios")) {
                 Label(L("Hướng dẫn sử dụng"), systemImage: "book")
             }
-            Link(destination: URL(string: "https://ptrinh.github.io/viettelex/")!) {
+            Link(destination: URL(string: "https://viettelex.com/")!) {
                 Label("Website", systemImage: "globe")
             }
-            Link(destination: URL(string: "https://ptrinh.github.io/viettelex/learn/")!) {
+            Link(destination: URL(string: "https://viettelex.com/learn/")!) {
                 Label(L("Học gõ Telex"), systemImage: "graduationcap")
             }
             Link(destination: URL(string: "https://github.com/ptrinh/viettelex")!) {

@@ -3676,7 +3676,7 @@ final class TelexInputController: IMKInputController {
     /// docs/TYPING-STRATEGIES.md; GitHub Pages serve .md dạng raw nên không dùng
     /// viettelex.com cho file này.
     /// Trang hướng dẫn kiểu gõ cho user cuối — vẫn link từ Bảng cơ chế gõ / README.
-    static let typingModesGuideURL = "https://ptrinh.github.io/viettelex/typing-modes"
+    static let typingModesGuideURL = "https://viettelex.com/typing-modes"
 
     @objc private func copyStrategySnapshot(_ sender: Any?) {
         // Async: menu input-method còn đang đóng (cùng lý do đã ghi ở showStatus).

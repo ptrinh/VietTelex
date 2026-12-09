@@ -17,7 +17,7 @@ Build-Depends: debhelper-compat (= 13),
                fcitx5-modules-dev <!pkg.viettelex.noengine !nocheck>,
                dbus <!pkg.viettelex.noengine !nocheck>
 Standards-Version: 4.6.0
-Homepage: https://ptrinh.github.io/viettelex/
+Homepage: https://viettelex.com/
 Vcs-Browser: https://github.com/ptrinh/viettelex
 Vcs-Git: https://github.com/ptrinh/viettelex.git
 Rules-Requires-Root: no

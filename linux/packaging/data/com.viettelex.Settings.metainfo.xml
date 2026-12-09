@@ -22,7 +22,7 @@
   </description>
   <launchable type="desktop-id">com.viettelex.Settings.desktop</launchable>
   <icon type="stock">com.viettelex.Settings</icon>
-  <url type="homepage">https://ptrinh.github.io/viettelex/</url>
+  <url type="homepage">https://viettelex.com/</url>
   <url type="bugtracker">https://github.com/ptrinh/viettelex/issues</url>
   <developer id="com.viettelex">
     <name>VietTelex contributors</name>

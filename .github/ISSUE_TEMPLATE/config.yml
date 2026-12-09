@@ -9,7 +9,7 @@ contact_links:
     url: https://github.com/ptrinh/viettelex/blob/main/BAO-LOI.md
     about: Đọc trước khi mở issue lỗi — kèm nhật ký thì lỗi thường fix được ngay vòng đầu.
   - name: 🛠 Câu hỏi thường gặp (FAQ)
-    url: https://ptrinh.github.io/viettelex/#faq
+    url: https://viettelex.com/#faq
     about: Không thấy trong Input Sources, không gõ được trong Terminal/Chrome, gõ bị lặp chữ…
   - name: ⌨️ App gõ sai cơ chế? Mở PR thêm một dòng rule
     url: https://github.com/ptrinh/viettelex/blob/main/typing-modes.yml
