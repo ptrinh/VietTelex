@@ -9,12 +9,12 @@ import java.io.File
 class KeyVariantsTests {
     /**
      * Phím trên bàn 123 / #+= Android = bàn iOS (#165; android/app KeyLayout NUM1/NUM2/SYM1/SYM2 +
-     * hàng 3 ". , ? ! '" + "," "." hàng đáy) — KeyLayoutTest kiểm lại từ layout thật và file Swift.
+     * hàng 3 + "," "." hàng đáy; #195: hàng 3 #+= "` • ° § ©") — KeyLayoutTest kiểm lại từ layout thật và file Swift.
      */
     private val numbersKeys = listOf("1","2","3","4","5","6","7","8","9","0",
         "-","/",":",";","(",")","\$","&","@","\"", ".",",","?","!","'")
     private val symbolsKeys = listOf("[","]","{","}","#","%","^","*","+","=",
-        "_","\\","|","~","<",">","€","¥","₫","•", ".",",","?","!","'")
+        "_","\\","|","~","<",">","€","£","¥","₫", "`","•","°","§","©")
 
     /** Mọi phím có biến thể phải có trên bàn; phím trên bàn không bắt buộc có biến thể. */
     @Test fun everyEntryStartsWithItsBaseAndIsOnAPlane() {

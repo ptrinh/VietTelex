@@ -20,6 +20,8 @@ object KeyA11y {
                 "ABC" -> tr("Chữ cái")
                 "123" -> tr("Số")
                 "#+=" -> tr("Ký hiệu")
+                KeyLayout.TO_BIG_PAD -> tr("Bàn số lớn")
+                KeyLayout.TO_SYMBOL_PAD -> tr("Số và ký hiệu")
                 else -> label.ifBlank { insert }
             }
             else -> label.ifBlank { insert }

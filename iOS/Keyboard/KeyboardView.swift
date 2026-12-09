@@ -4239,7 +4239,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         for r in planeRows { rowsContainer.addArrangedSubview(row(r.map { textButton($0) })) }
         let more = makeMoreKey(moreKey)
         var third: [UIView] = [more]
-        third += [".",",","?","!","'"].map { textButton($0) }
+        third += KeyLayout.phoneThirdRow(numbers: moreKey == "#+=").map { textButton($0) }
         third.append(backspaceButton())
         rowsContainer.addArrangedSubview(row(third, proportional: true))
         rowsContainer.addArrangedSubview(bottomRow(planeKey: altKey))
@@ -4327,8 +4327,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
         let more = makeMoreKey(moreKey)
         let back = backspaceButton()
-        let l3 = splitHalf([more] + keys([".", ","]), left: 0, right: m.pitch / 2)
-        let r3 = splitHalf(keys(["?", "!", "'"]) + [back], left: m.pitch / 2, right: 0)
+        let third = KeyLayout.phoneThirdRow(numbers: moreKey == "#+=")
+        let nl = KeyLayout.thirdSplitLeft(third.count)
+        let l3 = splitHalf([more] + keys(Array(third[..<nl])), left: 0, right: m.pitch / 2)
+        let r3 = splitHalf(keys(Array(third[nl...])) + [back], left: m.pitch / 2, right: 0)
         rowsContainer.addArrangedSubview(splitRow(l3, r3, half: m.half))
         rowsContainer.addArrangedSubview(splitBottomRow(planeKey: altKey, m: m))
         applyRowHeights()

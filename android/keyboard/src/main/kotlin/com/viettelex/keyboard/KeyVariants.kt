@@ -5,7 +5,7 @@ package com.viettelex.keyboard
  * ⇒ $ ₫ € … Bản THUẦN song sinh iOS/Keyboard/KeyVariants.swift. View dùng chung popup trượt-chọn
  * của [DomainPopup].
  *
- * Từ #165 bàn 123 / #+= Android có ĐÚNG bộ phím của iOS (KeyLayout NUM2 / SYM1 / SYM2 / THIRD), nên
+ * Từ #165 bàn 123 / #+= Android có ĐÚNG bộ phím của iOS (KeyLayout NUM2 / SYM1 / SYM2 / NUM_THIRD / SYM_THIRD), nên
  * hai bảng phải trùng hoàn toàn — sửa biến thể bên này thì sửa y hệt bên kia. Lệch có chủ đích
  * (nếu sau này có) phải khai ở [ANDROID_ONLY] / [IOS_ONLY] (pinned bởi
  * KeyVariantsTests.matchesSwiftTable) — hiện rỗng.

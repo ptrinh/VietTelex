@@ -76,7 +76,8 @@ final class KeyLayoutTests: XCTestCase {
     func testPadSymbolPlaneOrderMatchesStock() {
         let d = "1234567890".map(String.init)
         let r2 = ["¥", "£", "€", "_", "^", "[", "]", "{", "}"]
-        let r3 = ["§", "|", "~", "…", "\\", "<", ">", "!", "?"]
+        // #195: "!" "?" đã có ở phím "!," "?." plane số ⇒ chỗ đó là "`" "•".
+        let r3 = ["§", "|", "~", "…", "\\", "<", ">", "`", "•"]
         XCTAssertEqual(ids(KeyLayout.padSymbolRows(.full)), [
             ["tab"] + d + ["back"], ["redo"] + r2 + ["return"], ["more"] + r3 + ["more2"]])
         XCTAssertEqual(ids(KeyLayout.padSymbolRows(.compact)), [

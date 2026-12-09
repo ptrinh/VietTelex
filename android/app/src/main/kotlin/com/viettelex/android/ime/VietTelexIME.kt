@@ -921,6 +921,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         kb.templatesAsList = settings.templatesAsList
         ImeTrace.begin("VT.startInput.kbConfigure")
         configuringKb = true
+        // Dạng plane 123 nhớ lần cuối (#195) — đặt trước configure (configure dựng lại plane).
+        kb.setBigNumbers(stateStore().getBoolean(Keys.BIG_NUMBER_PAD, false))
         try { kb.configure(field.returnLabel, field.kind, needsGlobe(), settings.showSpaceLogo,
             settings.templatesEnabled, templatesSource,
             th.dp(KeyLayout.keyAreaDp(th.tablet, th.landscape, settings.rowHeightAdjust, settings.numberRow,
@@ -2331,6 +2333,10 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         if (kb.splitActive) return          // tách đôi: một tay tạm tắt (như iOS)
         val last = OneHandSide.fromPref(prefs.getString(Keys.ONE_HAND_LAST, null))
         onOneHandChange(OneHand.toggled(kb.oneHand, last))
+    }
+
+    override fun onBigNumbersChange(on: Boolean) {
+        stateStore().edit().putBoolean(Keys.BIG_NUMBER_PAD, on).apply()
     }
 
     override fun onOneHandChange(side: OneHandSide) {

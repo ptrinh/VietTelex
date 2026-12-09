@@ -147,6 +147,8 @@ class KeyboardView(
         fun onEditAction(action: EditAction, selecting: Boolean)
         /** Rail / nút một tay đổi chế độ — IME lưu prefs rồi gọi lại [setOneHand]. */
         fun onOneHandChange(side: OneHandSide)
+        /** Đổi dạng plane 123 (thường ⇄ bàn số lớn, #195) — IME lưu để lần sau mở đúng dạng. */
+        fun onBigNumbersChange(on: Boolean) {}
         /** Shift/Caps Lock vừa đổi (tay, đầu câu, nhả sau một chữ, rời plane chữ…) — bar gợi ý theo Shift. */
         fun onShiftChanged() {}
     }
@@ -375,6 +377,15 @@ class KeyboardView(
     private var digitOff = theme.centerOffset(digitPaint)
     private val sidePaint = theme.text(SIDE_SP)
     private var sideOff = theme.centerOffset(sidePaint)
+    /** Nhãn số bàn số lớn (#195) — chỉ tạo khi bàn số lớn hiện lần đầu. */
+    private var bigDigitPaintOrNull: Paint? = null
+    private var bigDigitOff = 0f
+    private val bigDigitPaint: Paint get() = bigDigitPaintOrNull ?: theme.text(BIG_DIGIT_SP).also { p ->
+        theme.keyTypeface?.let { p.typeface = it }
+        p.textSize = digitPaint.textSize * (BIG_DIGIT_SP / DIGIT_SP)
+        bigDigitOff = theme.centerOffset(p)
+        bigDigitPaintOrNull = p
+    }
     private val hintPaint = theme.text(HINT_SP, medium = true)
     private var hintOff = theme.centerOffset(hintPaint)
     /** Tuỳ chỉnh nâng cao (Plus): phông/độ đậm nhãn phím — đặt MỘT lần ở đây (null = như cũ). */
@@ -952,6 +963,17 @@ class KeyboardView(
         listener?.onPlaneChanged(p)
     }
 
+    /**
+     * Dạng plane 123 (#195): IME khôi phục lúc hiện ([notify] false), phím đổi dạng thì báo IME lưu.
+     * Chạm phím đổi dạng ⇒ dựng lại ngay plane 123.
+     */
+    fun setBigNumbers(on: Boolean, notify: Boolean = false) {
+        if (on == bigNumbers) return
+        bigNumbers = on
+        if (notify) listener?.onBigNumbersChange(on)
+        if (notify && plane == Plane.NUMBERS) rebuild()   // khôi phục: configure dựng lại sau đó
+    }
+
     /** Một tay: dựng lại plane ở bề ngang hẹp (planeCache theo chữ ký). */
     fun setOneHand(side: OneHandSide) {
         if (side == oneHand) return
@@ -1006,6 +1028,10 @@ class KeyboardView(
     private var largeKeys = false
     /** "Hàng đáy kiểu iPhone" ([KeyLayout.iphoneBottomActive]). Trong chữ ký layout, chỉ đọc lúc dựng. */
     private var iphoneBottomRow = false
+    /** Dạng plane 123 nhớ lần cuối: bàn số lớn (#195). Trong chữ ký layout, chỉ đọc lúc dựng. */
+    var bigNumbers = false; private set
+    /** Plane đang hiện là bàn số lớn — nhãn số vẽ bằng [bigDigitPaint]. */
+    private var bigPadShown = false
     /** Chế độ một tay (IME chỉ đặt khác OFF trên điện thoại). */
     var oneHand = OneHandSide.OFF; private set
     /**
@@ -1022,7 +1048,7 @@ class KeyboardView(
     val splitActive: Boolean get() = splitNow
     /** Một tay thực dùng: tách đôi đã chia hai bên ⇒ một tay vô nghĩa (như iOS). */
     private val oneHandNow: OneHandSide get() = if (splitNow) OneHandSide.OFF else oneHand
-    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow"
+    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers"
 
     private fun rebuild() {
         if (width == 0) return
@@ -1035,7 +1061,9 @@ class KeyboardView(
         val cfg = LayoutConfig(plane, width.toFloat(), keyAreaPx, d, inputKind, needsGlobe,
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
-            spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow)
+            spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow,
+            bigNumbers = bigNumbers)
+        bigPadShown = KeyLayout.bigPadActive(cfg)
         keys = planeCache.getOrPut(plane) {
             ImeCost.layoutBuilds++
             ImeTrace.begin(ImeTrace.LAYOUT_BUILD)
@@ -1318,6 +1346,7 @@ class KeyboardView(
             k.kind == KeyKind.SHIFT && shift == Shift.CAPS -> theme.chip
             k.kind == KeyKind.EDIT && editSelecting && k.insert == "SELECT" -> theme.chip
             special -> if (pressed) specialPressed else theme.fnFill
+            k.kind == KeyKind.CHAR && k.side -> theme.fnFill   // cột phụ bàn số lớn (#195)
             k.kind == KeyKind.LETTER || k.kind == KeyKind.CHAR -> theme.keyFill   // popup lo phản hồi
             k.kind == KeyKind.PAD && k.side -> if (pressed) specialPressed else theme.fnFill
             // Phím cách: như phím chữ, trừ theme tô phím chức năng riêng (Xanh lá).
@@ -1362,7 +1391,10 @@ class KeyboardView(
                     drawLabel(c, it, k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
                 }
             }
-            KeyKind.CHAR -> drawLabel(c, k.label, cx, cy, letterPaint, letterOff, contentAlpha)
+            KeyKind.CHAR -> if (bigPadShown) {
+                val p = bigDigitPaint
+                drawLabel(c, k.label, cx, cy, if (k.side) sidePaint else p, if (k.side) sideOff else bigDigitOff, contentAlpha)
+            } else drawLabel(c, k.label, cx, cy, letterPaint, letterOff, contentAlpha)
             KeyKind.PAD -> if (k.hint.isEmpty()) {
                 drawLabel(c, k.label, cx, cy, if (k.side) sidePaint else digitPaint, if (k.side) sideOff else digitOff, contentAlpha)
             } else {
@@ -1377,7 +1409,9 @@ class KeyboardView(
                 else if (isPeriodComma(k) || isCommaPopup(k)) drawLabel(c, KeyAlternates.COMMA_ALT, k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
                 else if (isPeriodPopup(k)) drawLabel(c, ",", k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
             }
-            KeyKind.PLANE, KeyKind.MORE -> drawLabel(c, k.label, cx, cy, controlPaint, controlOff, contentAlpha)
+            KeyKind.PLANE, KeyKind.MORE -> if (k.insert == KeyLayout.TO_BIG_PAD) {
+                icon(c, ImeIcons.GRID, cx, cy, 20f, theme.fnInk, contentAlpha)   // sang bàn số lớn (#195)
+            } else drawLabel(c, k.label, cx, cy, controlPaint, controlOff, contentAlpha)
             KeyKind.SHIFT -> {
                 val id = when (shift) { Shift.CAPS -> ImeIcons.CAPS; Shift.ON -> ImeIcons.SHIFT_FILL; Shift.OFF -> ImeIcons.SHIFT }
                 icon(c, id, cx, cy, 22f, if (theme.accentShift && shift != Shift.OFF) theme.actionInk else theme.fnInk, contentAlpha)
@@ -1631,6 +1665,7 @@ class KeyboardView(
         digitOff = theme.centerOffset(digitPaint)
         sideOff = theme.centerOffset(sidePaint)
         hintOff = theme.centerOffset(hintPaint)
+        bigDigitPaintOrNull?.let { it.textSize = theme.sp(BIG_DIGIT_SP * controlScale); bigDigitOff = theme.centerOffset(it) }
         iconScale = controlScale
         fittedKeyW = -1f
         fitLetterLabels()
@@ -2208,7 +2243,10 @@ class KeyboardView(
         when (k.kind) {
             KeyKind.PLANE -> setPlane(if (plane == Plane.LETTERS || plane == Plane.EMOJI_SEARCH) Plane.NUMBERS
                                       else inputKind.padPlane ?: Plane.LETTERS)
-            KeyKind.MORE -> setPlane(if (plane == Plane.NUMBERS) Plane.SYMBOLS else Plane.NUMBERS)
+            KeyKind.MORE -> when (k.insert) {
+                KeyLayout.TO_BIG_PAD, KeyLayout.TO_SYMBOL_PAD -> setBigNumbers(KeyLayout.bigNumbersAfter(k.insert, bigNumbers), notify = true)
+                else -> setPlane(if (plane == Plane.NUMBERS) Plane.SYMBOLS else Plane.NUMBERS)
+            }
             KeyKind.EMOJI -> setPlane(Plane.EMOJI)
             KeyKind.CLEAR -> emit(Key.ClearField)
             KeyKind.DISMISS -> listener?.onDismissKeyboard()
@@ -2859,6 +2897,8 @@ class KeyboardView(
         const val LETTER_SP = 22f
         const val CONTROL_SP = 14f
         const val DIGIT_SP = 24f
+        /** Số bàn số lớn (#195): rõ to hơn số plane 123 thường ([LETTER_SP]). */
+        const val BIG_DIGIT_SP = 32f
         const val SIDE_SP = 20f
         const val HINT_SP = 10f
         const val DOUBLE_SPACE_MS = 350L
