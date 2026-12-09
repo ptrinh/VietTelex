@@ -113,7 +113,29 @@ bên dưới); `build-all.sh` local vẫn dùng được (`--series`/`--arch` đ
   `org.viettelex.update` (`/usr/share/polkit-1/actions/org.viettelex.update.policy`) cho nút
   cập nhật một chạm; helper chỉ nhận các gói VietTelex (danh sách trắng).
 
-### Phát hành qua CI (khuyên dùng)
+### Phát hành MỘT lệnh qua CI (khuyên dùng, từ 12/2026)
+
+Không cần Mac, Docker hay khoá trên máy: job `publish` của `linux-release.yml` làm toàn bộ phần
+sau khi build — GitHub Release (không đặt Latest), ký + dựng kho APT / DNF / pacman rồi đẩy repo
+kho gói, cuối cùng ghi `docs/stable.json` + PKGBUILD lên `main`.
+
+```sh
+# 0. VERSION + CMakeLists + debian/changelog đã tăng và đã push lên main. Ghi chú phát hành
+#    lấy từ mục đầu changelog (tiếng Việt, dòng "* ---", tiếng Anh) — release-notes.py.
+gh workflow run linux-release.yml --ref main -f version=X.Y.Z -f publish=true
+# 1. Build xong, job "Publish" dừng chờ duyệt: Actions → run đó → Review deployments → Approve
+#    (làm được trên điện thoại). Chỉ chạy từ nhánh main.
+```
+
+- Khoá ký kho (`VIETTELEX_APT_GPG_KEY`) và deploy key ghi của repo kho gói
+  (`VIETTELEX_APT_DEPLOY_KEY`) nằm trong environment `release` — job chỉ đọc được sau khi có
+  người duyệt. Nạp một lần / khi đổi khoá: `linux/packaging/ci-secrets-setup.sh`.
+- Job kiểm lại `SHA256SUMS` trùng bản đã attest, kiểm fingerprint khoá vừa nạp và mọi chữ ký
+  (Release, InRelease, repomd, DB pacman) trước khi đẩy bất cứ thứ gì.
+- Không có `publish=true` thì workflow chỉ build + attest như trước, và quy trình ký trên máy
+  dưới đây vẫn dùng được (dự phòng khi CI hỏng).
+
+### Phát hành qua CI, ký trên máy (dự phòng)
 
 `.github/workflows/linux-release.yml` (chạy tay) build mọi series × arch bằng đúng
 `build-all.sh` (build + ctest + test app cài đặt + lintian + cài thử), sinh `SHA256SUMS` và

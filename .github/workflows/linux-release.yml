@@ -29,6 +29,11 @@ on:
         required: false
         type: boolean
         default: false
+      publish:
+        description: "PUBLISH: GitHub release + signed APT/DNF/pacman repos + stable.json (main only; waits for approval in environment 'release')"
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: linux-release-${{ github.ref }}
@@ -278,3 +283,123 @@ jobs:
           fi
           # GitHub renames "~" to "." in asset names, matching SHA256SUMS / stable.json.
           gh release upload "$tag" ./*/*.deb ./rpm/*/*.rpm ./arch/*.pkg.tar.zst SHA256SUMS --clobber
+
+  # ---- Publish (opt-in) ----------------------------------------------------------------------
+  # Everything the maintainer used to do on a Mac after the build (linux/packaging/APT.md):
+  # GitHub release, signed APT / DNF / pacman repositories pushed to ptrinh/viettelex-apt, then
+  # stable.json + PKGBUILD on main — in that order, so the in-app updater only learns about a
+  # version whose packages are already downloadable. Runs only from main and only after a
+  # reviewer approves the `release` environment, which is the only place these secrets exist:
+  #   VIETTELEX_APT_GPG_KEY     armored private key that signs the three repositories
+  #   VIETTELEX_APT_DEPLOY_KEY  SSH deploy key with write access to ptrinh/viettelex-apt only
+  # (set once with linux/packaging/ci-secrets-setup.sh). Release notes come from the top entry
+  # of debian/changelog (linux/packaging/release-notes.py).
+  publish:
+    name: Publish (release, signed repos, stable.json)
+    needs: [version, assemble]
+    if: ${{ inputs.publish && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: release
+    concurrency:
+      group: linux-publish
+      cancel-in-progress: false
+    permissions:
+      contents: write  # create the release, push stable.json + PKGBUILD to main
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      # Public fingerprint of the repository signing key (= APT_KEY_FPR in docs/install.sh).
+      KEY_FPR: 43ADE236BCC43900B8F146B4F57C885055149990
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Refuse to publish twice
+        run: |
+          tag="linux-v$VERSION"
+          if gh release view "$tag" >/dev/null 2>&1 &&
+             [ "$(gh release view "$tag" --json isDraft -q .isDraft)" != true ]; then
+            echo "::error::$tag is already published"; exit 1
+          fi
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: viettelex-linux-${{ env.VERSION }}
+          path: linux/dist
+      - name: stable.json + SHA256SUMS again from the downloaded files (must equal the attested ones)
+        run: |
+          [ "$(python3 linux/packaging/release-notes.py --version)" = "$VERSION" ]
+          mv linux/dist/SHA256SUMS "$RUNNER_TEMP/SHA256SUMS.attested"
+          rm linux/dist/stable.json
+          python3 linux/packaging/stable-linux.py --notes "$(python3 linux/packaging/release-notes.py --stable)"
+          cmp "$RUNNER_TEMP/SHA256SUMS.attested" linux/dist/SHA256SUMS
+          python3 linux/packaging/release-notes.py --md > "$RUNNER_TEMP/notes.md"
+          cat "$RUNNER_TEMP/notes.md"
+      - name: Import the repository signing key
+        env:
+          APT_GPG_KEY: ${{ secrets.VIETTELEX_APT_GPG_KEY }}
+        run: |
+          [ -n "$APT_GPG_KEY" ] || { echo "::error::VIETTELEX_APT_GPG_KEY missing in environment release"; exit 1; }
+          printf '%s\n' "$APT_GPG_KEY" | gpg --batch --quiet --import
+          gpg --batch --list-secret-keys --with-colons "$KEY_FPR" | grep -q "^fpr:::::::::$KEY_FPR:" \
+            || { echo "::error::the imported key is not $KEY_FPR"; exit 1; }
+      - name: Check out ptrinh/viettelex-apt (deploy key)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ptrinh/viettelex-apt
+          ssh-key: ${{ secrets.VIETTELEX_APT_DEPLOY_KEY }}
+          path: viettelex-apt
+      - name: Build + sign the APT, DNF and pacman repositories
+        run: |
+          VT_APT_KEY=$KEY_FPR linux/packaging/apt-repo.sh --out "$GITHUB_WORKSPACE/viettelex-apt"
+          VT_RPM_KEY=$KEY_FPR linux/packaging/dnf-repo.sh --out "$GITHUB_WORKSPACE/viettelex-apt"
+          VT_PACMAN_KEY=$KEY_FPR linux/packaging/pacman-repo.sh --out "$GITHUB_WORKSPACE/viettelex-apt"
+      - name: Verify what is about to be pushed
+        working-directory: viettelex-apt
+        run: |
+          for s in dists/*/; do
+            gpg --batch --verify "${s}Release.gpg" "${s}Release"
+            gpg --batch --verify "${s}InRelease"
+            grep -q "^Version: $VERSION~" "${s}main/binary-amd64/Packages"
+          done
+          for a in x86_64 aarch64; do
+            gpg --batch --verify "arch/$a/viettelex.db.sig" "arch/$a/viettelex.db"
+            ls "arch/$a/viettelex-$VERSION-"*.pkg.tar.zst
+          done
+          find rpm -name repomd.xml.asc | while read -r f; do gpg --batch --verify "$f" "${f%.asc}"; done
+          [ "$(find rpm -name repomd.xml.asc | wc -l)" -gt 0 ]
+          [ "$(find rpm -name "*-$VERSION-*.rpm" | wc -l)" -gt 0 ]
+          git status --short | head -20
+      - name: GitHub release linux-v<version> (never Latest, which stays the macOS tag)
+        run: |
+          tag="linux-v$VERSION"
+          cd linux/dist
+          # GitHub renames "~" to "." in asset names, matching SHA256SUMS / stable.json.
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" ./*/*.deb ./rpm/*/*.rpm ./arch/*.pkg.tar.zst SHA256SUMS --clobber
+            gh release edit "$tag" --title "VietTelex Linux $VERSION" --notes-file "$RUNNER_TEMP/notes.md" \
+              --draft=false --latest=false
+          else
+            gh release create "$tag" ./*/*.deb ./rpm/*/*.rpm ./arch/*.pkg.tar.zst SHA256SUMS \
+              --target "$GITHUB_SHA" --title "VietTelex Linux $VERSION" \
+              --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+          fi
+      - name: Push the package repositories
+        working-directory: viettelex-apt
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A pool dists rpm arch viettelex-archive-keyring.gpg
+          git commit -m "VietTelex Linux $VERSION"
+          git push origin HEAD:main
+      - name: stable.json + PKGBUILD on main (last, once packages and repositories are live)
+        run: |
+          python3 linux/packaging/aur/bump.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/stable.json linux/packaging/aur/viettelex-bin/PKGBUILD linux/packaging/aur/viettelex-bin/.SRCINFO
+          git commit -m "Phát hành Linux $VERSION: stable.json, PKGBUILD"
+          git pull --rebase origin main
+          git push origin HEAD:main
+      - name: Forget the signing key
+        if: always()
+        run: rm -rf ~/.gnupg

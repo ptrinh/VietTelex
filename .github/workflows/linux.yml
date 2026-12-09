@@ -59,6 +59,8 @@ jobs:
         run: linux/packaging/test-install-detect.sh
       - name: AUR PKGBUILD matches stable.json
         run: python3 linux/packaging/aur/bump.py --check
+      - name: release-notes.py (changelog → release notes, used by linux-release publish)
+        run: python3 linux/packaging/release-notes.py --self-test && python3 linux/packaging/release-notes.py --md
       - name: shellcheck
         run: |
           shellcheck --severity=warning docs/install.sh linux/packaging/*.sh \
