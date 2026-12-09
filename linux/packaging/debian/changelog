@@ -1,3 +1,18 @@
+viettelex (1.0.39) UNRELEASED; urgency=medium
+
+  * Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở ứng dụng không
+    cho đọc chữ trước con trỏ (Firefox, app Electron, terminal…): phần đầu của
+    khoá được giữ trong chữ đang gõ cho tới khi gõ dấu cách (#197).
+  * Sửa link website / FAQ trong app Cài đặt.
+  * ---
+  * Shortcut keys with special characters (l.a, l/a, =>) now expand in apps
+    that do not let the input method read the text before the caret (Firefox,
+    Electron apps, terminals…): the start of the key stays in the text being
+    typed until you press space (#197).
+  * Fixed the website / FAQ links in the Settings app.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Wed, 09 Dec 2026 16:00:00 +0700
+
 viettelex (1.0.38) UNRELEASED; urgency=medium
 
   * App Electron/Chromium đặt "Gõ thẳng" (vd teams-for-linux trên X11) bỏ qua
