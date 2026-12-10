@@ -2120,6 +2120,13 @@ void TelexEngine::parseStep(int at) {
             letters_[tIdx - 1].base == 'u' && uaUuPredecessorAllowsRetarget(tIdx - 1) &&
             !(tIdx >= 2 && letters_[tIdx - 2].base == 'q'))
             tIdx -= 1;
+        // "uou" nucleus: w horns the o (ruouw → rươu, like tuoiw → tươi); an already-horned
+        // o retargets too so a second w cancels it. Same "qu" exclusion.
+        if (tIdx >= 2 && letters_[tIdx].base == 'u' && letters_[tIdx].mark == Mark::None &&
+            letters_[tIdx - 1].base == 'o' &&
+            (letters_[tIdx - 1].mark == Mark::None || letters_[tIdx - 1].mark == Mark::Horn) &&
+            letters_[tIdx - 2].base == 'u' && !(tIdx >= 3 && letters_[tIdx - 3].base == 'q'))
+            tIdx -= 1;
         if (tIdx >= 0) {
             const Letter p = letters_[tIdx];
             if (p.mark == Mark::None && p.base == 'a') {
@@ -2432,6 +2439,12 @@ void TelexEngine::parseStepVNI(int at, uint8_t key, uint8_t lower, bool upper) {
                 if (mark == Mark::Horn && target >= 1 && letters_[target].base == 'u' &&
                     letters_[target].mark == Mark::None && letters_[target - 1].base == 'u' &&
                     !(target >= 2 && letters_[target - 2].base == 'q'))
+                    target -= 1;
+                // "uou" nucleus: 7 horns the o (ruou7 → rươu), same rule as the Telex w handler.
+                if (mark == Mark::Horn && target >= 2 && letters_[target].base == 'u' &&
+                    letters_[target].mark == Mark::None && letters_[target - 1].base == 'o' &&
+                    (letters_[target - 1].mark == Mark::None || letters_[target - 1].mark == Mark::Horn) &&
+                    letters_[target - 2].base == 'u' && !(target >= 3 && letters_[target - 3].base == 'q'))
                     target -= 1;
                 if (letters_[target].mark == Mark::None) {
                     letters_[target].mark = mark;

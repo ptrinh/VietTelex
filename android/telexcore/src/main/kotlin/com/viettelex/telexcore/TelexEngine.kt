@@ -1991,6 +1991,12 @@ class TelexEngine {
                 lBase[tIdx - 1] == 'u'.code && uaUuPredecessorAllowsRetarget(tIdx - 1) &&
                 !(tIdx >= 2 && lBase[tIdx - 2] == 'q'.code)
             ) tIdx--
+            // "uou" nucleus: w horns the o (ruouw → rươu, như tuoiw → tươi); o đã có móc cũng
+            // retarget để w lần hai huỷ móc. Cùng ngoại lệ "qu".
+            if (tIdx >= 2 && lBase[tIdx] == 'u'.code && lMark[tIdx] == Mark.NONE &&
+                lBase[tIdx - 1] == 'o'.code && (lMark[tIdx - 1] == Mark.NONE || lMark[tIdx - 1] == Mark.HORN) &&
+                lBase[tIdx - 2] == 'u'.code && !(tIdx >= 3 && lBase[tIdx - 3] == 'q'.code)
+            ) tIdx--
             if (tIdx >= 0) {
                 val pb = lBase[tIdx]
                 val pm = lMark[tIdx]
@@ -2177,6 +2183,12 @@ class TelexEngine {
                         lBase[target] == 'u'.code && lMark[target] == Mark.NONE &&
                         lBase[target - 1] == 'u'.code &&
                         !(target >= 2 && lBase[target - 2] == 'q'.code)
+                    ) target--
+                    // "uou" nucleus: 7 đặt lên chữ o (ruou7 → rươu), cùng luật w-handler Telex.
+                    if (mark == Mark.HORN && target >= 2 &&
+                        lBase[target] == 'u'.code && lMark[target] == Mark.NONE &&
+                        lBase[target - 1] == 'o'.code && (lMark[target - 1] == Mark.NONE || lMark[target - 1] == Mark.HORN) &&
+                        lBase[target - 2] == 'u'.code && !(target >= 3 && lBase[target - 3] == 'q'.code)
                     ) target--
                     if (lMark[target] == Mark.NONE) {
                         lMark[target] = mark

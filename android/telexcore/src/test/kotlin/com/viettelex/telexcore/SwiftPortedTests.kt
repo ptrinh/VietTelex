@@ -10,6 +10,11 @@ import org.junit.Test
 
 /** Ported from TelexCore/Tests/TelexCoreTests/AbbreviationDoublerTests.swift. */
 class AbbreviationDoublerPortedTest {
+    @Test fun testYDoesNotEndTheAbbreviationShape() {
+        assertEquals("YADD", commitWith("YADD") { freeMarking = true; liveSpellCheck = true })
+        assertEquals("Yktdd", commitWith("Yktdd") { freeMarking = true; liveSpellCheck = true })
+    }
+
     @Test fun testDInitialAbbreviationsStillWork() {
         assertEquals("ĐSQ", commitWith("DDSQ") { freeMarking = true; liveSpellCheck = true })
         assertEquals("ĐHQG", commitWith("DDHQG") { freeMarking = true; liveSpellCheck = true })
@@ -583,6 +588,22 @@ class EnginePortedTest {
         assertEquals("thư", composeWith("thw") {})
         assertEquals("ư", composeWith("uw") {})
         assertEquals("quăt", composeWith("quatw") { freeMarking = true })
+    }
+
+    @Test fun testUouHornAfterNucleus() {
+        assertEquals("rươu", composeWith("ruouw") {})
+        assertEquals("rượu", composeWith("ruouwj") {})
+        assertEquals("rượu", composeWith("ruoujw") {})
+        assertEquals("hươu", composeWith("huouw") {})
+        assertEquals("bướu", composeWith("buouws") {})
+        assertEquals("khươu", composeWith("khuouw") {})
+        assertEquals("Rượu", composeWith("Ruouwj") {})
+        assertEquals("rượu", composeWith("ruowuj") {})
+        assertEquals("rượu", composeWith("ruwouj") {})
+        assertEquals("rượu", composeWith("ruwowuj") {})
+        assertEquals("ruouw", composeWith("ruouww") {})
+        assertEquals("lưu", composeWith("luuw") {})
+        assertEquals("hoư", composeWith("houw") {})
     }
 
     @Test fun testUaNucleusHornsU() {
@@ -1326,6 +1347,14 @@ class VNIHornUURetargetPortedTest {
         assertEquals("lưu", composeWith("luu7") { vniMode = true })
         assertEquals("cứu", composeWith("cuu71") { vniMode = true })
         assertEquals("ưu", composeWith("u7u") { vniMode = true })
+    }
+
+    @Test fun testHornOnUouTargetsO() {
+        assertEquals("rươu", composeWith("ruou7") { vniMode = true })
+        assertEquals("rượu", composeWith("ruou75") { vniMode = true })
+        assertEquals("hươu", composeWith("huou7") { vniMode = true })
+        assertEquals("rượu", composeWith("ruo7u5") { vniMode = true })
+        assertEquals("ruou7", composeWith("ruou77") { vniMode = true })
     }
 
     @Test fun testSingleUAndUaUnchanged() {

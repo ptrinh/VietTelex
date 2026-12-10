@@ -506,6 +506,30 @@ final class EngineGoldenTests: XCTestCase {
 
     // "ua" nucleus: w horns the u (→ ưa), never breves the a ("uă" is invalid).
     // Marks become order-free — w typed AFTER the a still lands on u.
+    // "uou" + w typed AFTER the whole nucleus horns the o (→ ươu), like "tuoiw"→tươi.
+    // The w used to land on the last u and leave the useless "ruoư".
+    func testUouHornAfterNucleus() {
+        XCTAssertEqual(compose("ruouw"), "rươu")
+        XCTAssertEqual(compose("ruouwj"), "rượu")
+        XCTAssertEqual(compose("ruoujw"), "rượu")       // tone before w
+        XCTAssertEqual(compose("huouw"), "hươu")
+        XCTAssertEqual(compose("buouws"), "bướu")
+        XCTAssertEqual(compose("khuouw"), "khươu")
+        XCTAssertEqual(compose("Ruouwj"), "Rượu")
+
+        // The orders that already worked still agree.
+        XCTAssertEqual(compose("ruowuj"), "rượu")
+        XCTAssertEqual(compose("ruwouj"), "rượu")
+        XCTAssertEqual(compose("ruwowuj"), "rượu")
+
+        // A second w cancels, leaving the literal w.
+        XCTAssertEqual(compose("ruouww"), "ruouw")
+
+        // Not a "uou" nucleus: untouched.
+        XCTAssertEqual(compose("luuw"), "lưu")
+        XCTAssertEqual(compose("houw"), "hoư")
+    }
+
     func testUaNucleusHornsU() {
         XCTAssertEqual(compose("nuawx"), "nữa")    // w+tone typed after the a
         XCTAssertEqual(compose("nuwax"), "nữa")    // w typed right after u — same result
