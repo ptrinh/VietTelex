@@ -1,0 +1,166 @@
+name: Android release
+
+# Builds the signed release bundle + APK in CI and (publish=true) ships it: Google Play
+# production track, GitHub release android-vX.Y.Z (not "Latest"), docs/stable.json.
+# The keystore, its passwords and the Play service-account key live in the environment
+# "release": the job waits for the maintainer's approval before it can read them, and only
+# the main branch may use that environment (android/tools/ci-secrets-setup.sh sets it up).
+#
+#   1. bump versionCode / versionName in android/app/build.gradle.kts
+#   2. write android/release-notes/X.Y.Z.md (see android/tools/release_notes.py), push main
+#   3. gh workflow run android-release.yml --ref main -f version=X.Y.Z -f publish=true
+#   4. Actions → the run → Review deployments → Approve
+#
+# publish=false (default) builds, signs and VALIDATES the bundle on Play (dry run, the edit is
+# discarded) without releasing anything — the rehearsal.
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (must equal versionName in android/app/build.gradle.kts)"
+        required: true
+        type: string
+      publish:
+        description: "PUBLISH to Play production + GitHub release + stable.json (off = build and validate only)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+env:
+  PACKAGE: com.viettelex.android
+  # SHA-256 of the upload certificate every release must be signed with (public value).
+  CERT_SHA256: ba4bfbbb30027383f2902b207591b492c83120ccb33b32c07d7bcf09ffdd8187
+
+jobs:
+  check:
+    name: Check version and notes
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Version, notes, tag
+        env:
+          WANT: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          printf '%s' "$WANT" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' || { echo "::error::bad version"; exit 1; }
+          src=$(sed -n 's/.*versionName = "\([^"]*\)".*/\1/p' android/app/build.gradle.kts | head -1)
+          [ "$src" = "$WANT" ] || { echo "::error::requested $WANT but the source is $src (bump versionName first)"; exit 1; }
+          python3 android/tools/release_notes.py --self-test
+          [ "$PUBLISH" = "true" ] || { echo "rehearsal: notes and tag are not checked"; exit 0; }
+          python3 android/tools/release_notes.py "$WANT" --check
+          if gh release view "android-v$WANT" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::release android-v$WANT already exists"; exit 1
+          fi
+
+  release:
+    name: Build, sign, publish
+    needs: check
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    environment: release
+    permissions:
+      contents: write  # create the release, push stable.json to main
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**', 'android/gradle.properties') }}
+          restore-keys: gradle-${{ runner.os }}-
+      - name: Keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.VIETTELEX_ANDROID_KEYSTORE_B64 }}
+        run: |
+          [ -n "$KEYSTORE_B64" ] || { echo "::error::secret VIETTELEX_ANDROID_KEYSTORE_B64 is not set (android/tools/ci-secrets-setup.sh)"; exit 1; }
+          umask 077
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/upload.jks"
+          printf 'storeFile=%s\nkeyAlias=viettelex\n' "$RUNNER_TEMP/upload.jks" > android/keystore.properties
+      - name: Signed bundle + APK
+        env:
+          VIETTELEX_STORE_PASSWORD: ${{ secrets.VIETTELEX_STORE_PASSWORD }}
+          VIETTELEX_KEY_PASSWORD: ${{ secrets.VIETTELEX_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd android
+          for attempt in 1 2 3; do
+            if ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME_21_X64" \
+                 :app:bundleRelease :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
+            grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429" "$RUNNER_TEMP/gradle.log" && [ "$attempt" -lt 3 ] \
+              || { grep -E "^e: |FAILED|error:" "$RUNNER_TEMP/gradle.log" | head -30; exit 1; }
+            echo "::warning::dependency download failed (attempt $attempt), retrying in 90 s"; sleep 90
+          done
+      - name: The APK is signed with the release certificate
+        run: |
+          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          got=$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk \
+                  | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          [ "$got" = "$CERT_SHA256" ] || { echo "::error::APK signed with $got, expected $CERT_SHA256"; exit 1; }
+          rm -f "$RUNNER_TEMP/upload.jks" android/keystore.properties
+          cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk"
+          sha256sum "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk" android/app/build/outputs/bundle/release/app-release.aab
+      - name: Google Play (validate, or release when publish=true)
+        env:
+          PLAY_SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          [ -n "$PLAY_SA_JSON" ] || { echo "::error::secret PLAY_SERVICE_ACCOUNT_JSON is not set"; exit 1; }
+          umask 077
+          export PLAY_SERVICE_ACCOUNT="$RUNNER_TEMP/play-sa.json"
+          printf '%s' "$PLAY_SA_JSON" > "$PLAY_SERVICE_ACCOUNT"
+          trap 'rm -f "$PLAY_SERVICE_ACCOUNT"' EXIT
+          if [ "$PUBLISH" = "true" ]; then
+            python3 android/tools/play_publish.py --package "$PACKAGE" release \
+              android/app/build/outputs/bundle/release/app-release.aab --track production \
+              --notes-vi "$(python3 android/tools/release_notes.py "$VERSION" --play-vi)" \
+              --notes-en "$(python3 android/tools/release_notes.py "$VERSION" --play-en)"
+          else
+            python3 android/tools/play_publish.py --package "$PACKAGE" release \
+              android/app/build/outputs/bundle/release/app-release.aab --track production \
+              --notes-vi "Diễn tập, không phát hành." --notes-en "Rehearsal, not released." --dry-run
+          fi
+      - name: GitHub release (not Latest)
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 android/tools/release_notes.py "$VERSION" --github > "$RUNNER_TEMP/notes.md"
+          gh release create "android-v$VERSION" "$RUNNER_TEMP/VietTelex-android-$VERSION.apk" \
+            --target "$GITHUB_SHA" --title "VietTelex Android $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+      - name: docs/stable.json on main
+        if: inputs.publish
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, re
+          v = os.environ["VERSION"]
+          p = "docs/stable.json"
+          s = open(p, encoding="utf-8").read()
+          old = json.loads(s)["android"]["version"]
+          if old != v:
+              i = s.index('"android"')
+              s = s[:i] + s[i:].replace(old, v)
+              open(p, "w", encoding="utf-8").write(s)
+          json.loads(open(p, encoding="utf-8").read())
+          PY
+          git diff --quiet docs/stable.json && exit 0
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/stable.json
+          git commit -q -m "Phát hành Android $VERSION: stable.json"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
