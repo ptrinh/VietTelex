@@ -22,6 +22,7 @@
 #include <cstdlib>
 #include <fstream>
 #include <string>
+#include <vector>
 
 using namespace fcitx;
 
@@ -50,6 +51,7 @@ void type(AddonInstance *tf, ICUUID uuid, const std::string &keys) {
 std::string preeditOf(InputContext *ic) { return ic->inputPanel().clientPreedit().toString(); }
 
 void phase2(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid);
+void phaseTokens(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid);
 void phase3(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid);
 void phase4(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid);
 void phase5(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid);
@@ -162,7 +164,8 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
 
         // 6. live settings: write shortcuts.yml + VNI; inotify must apply it without restart
         {
-            std::ofstream(g_cfgDir + "/viettelex/shortcuts.yml.tmp") << "ko: không\n";
+            // l.a: a token key (#197, held in the preedit) — phaseTokens.
+            std::ofstream(g_cfgDir + "/viettelex/shortcuts.yml.tmp") << "ko: không\nl.a: Lê Văn An\n";
             std::rename((g_cfgDir + "/viettelex/shortcuts.yml.tmp").c_str(),
                         (g_cfgDir + "/viettelex/shortcuts.yml").c_str());
             std::ofstream(g_cfgDir + "/viettelex/config.toml.tmp") << "[typing]\ninput_method = \"vni\"\n";
@@ -211,9 +214,54 @@ void phase2(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid) {
             std::string all((std::istreambuf_iterator<char>(st)), std::istreambuf_iterator<char>());
             EXPECT(all.find("kitty\ten") != std::string::npos);
             ic2->focusOut();
-            phase3(dispatcher, instance, uuid);
+            phaseTokens(dispatcher, instance, uuid);
             return true;
         });
+}
+
+// #197 (1.0.39, Fcitx5 / X11): "type l.a, delete it, type a Vietnamese word: every key dead
+// until switching the input method" — in Firefox (forced preedit: the run is held). Through
+// the real key path: the held run taken back with ⌫, the expansion deleted by the app, and
+// the words after them must still be committed. Still VNI (phase 2).
+void phaseTokens(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid) {
+    auto *tf = instance->addonManager().addon("testfrontend");
+    auto uuid3 = tf->call<ITestFrontend::createInputContext>("firefox");
+    auto *ic3 = instance->inputContextManager().findByUUID(uuid3);
+    ic3->setCapabilityFlags(CapabilityFlags{CapabilityFlag::Preedit, CapabilityFlag::SurroundingText,
+                                            CapabilityFlag::ClientUnfocusCommit});
+    ic3->focusIn();
+    tf->call<ITestFrontend::keyEvent>(uuid3, Key("Control+space"), false);  // activate IM
+    EXPECT(instance->inputMethod(ic3) == "viettelex");
+    auto keys = [tf, uuid3](const std::vector<std::string> &names) {
+        for (const auto &k : names) {
+            tf->call<ITestFrontend::keyEvent>(uuid3, Key(k), false);
+            tf->call<ITestFrontend::keyEvent>(uuid3, Key(k), true);
+        }
+    };
+    keys({"l", "period", "a"});
+    EXPECT(preeditOf(ic3) == "l.a");  // held, nothing committed
+    keys({"BackSpace", "BackSpace", "BackSpace"});
+    EXPECT(preeditOf(ic3).empty());
+    tf->call<ITestFrontend::pushCommitExpectation>("việt");
+    keys({"v", "i", "e", "6", "5", "t"});
+    EXPECT(preeditOf(ic3) == "việt");
+    keys({"space"});
+    EXPECT(preeditOf(ic3).empty());
+    tf->call<ITestFrontend::pushCommitExpectation>("Lê Văn An");
+    keys({"l", "period", "a", "space"});
+    EXPECT(preeditOf(ic3).empty());
+    for (int i = 0; i < 10; ++i) keys({"BackSpace"});  // the app deletes "Lê Văn An "
+    tf->call<ITestFrontend::pushCommitExpectation>("việt");
+    keys({"v", "i", "e", "6", "5", "t"});
+    EXPECT(preeditOf(ic3) == "việt");
+    keys({"space"});
+    // Typed again where the first one started (back over the deleted text): expands again.
+    for (int i = 0; i < 5; ++i) keys({"BackSpace"});
+    tf->call<ITestFrontend::pushCommitExpectation>("Lê Văn An");
+    keys({"l", "period", "a", "space"});
+    EXPECT(preeditOf(ic3).empty());
+    ic3->focusOut();
+    phase3(dispatcher, instance, uuid);
 }
 
 void finish(EventDispatcher *dispatcher, Instance *instance) {
