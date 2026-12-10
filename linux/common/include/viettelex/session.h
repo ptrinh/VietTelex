@@ -420,21 +420,32 @@ private:
     // stands alone and is such a key, replaced. True = replaced (engine reset).
     bool tryTokenShortcut(InputContext &ic);
     bool hasTokenKeys_ = false;  // the table holds such keys (else no read-back at all)
-    // Issue #197: token keys where nothing can be read back (Preedit without surrounding
-    // edits: Firefox, Electron, terminals in Preedit…). While the run typed since a word start
-    // is still a prefix of some token key, what the Session commits (and the boundary keys
-    // the app would type) is HELD in the preedit instead; whitespace on a whole key expands
-    // it, anything else commits the held text exactly as it would have been committed.
-    // processKey wraps processKeyCore (the typing state machine) for this.
+    // Issue #197: token keys in Preedit (every Preedit field — the client's report of the text
+    // before the caret is not relied on: web grids / Chromium report it late or wrong). While
+    // the run typed since a word start is still a prefix of some token key, what the Session
+    // commits (and the boundary keys the app would type) is HELD in the preedit instead;
+    // whitespace on a whole key expands it, anything else commits the held text exactly as it
+    // would have been committed. processKey wraps processKeyCore (the typing state machine).
     bool processKeyCore(const KeyEvent &ev, InputContext &ic);
     bool tokenHoldHere() const;
     bool tokenPrefix(const std::string &run) const;
     void flushHeld(InputContext &ic);  // commit held_, show the word in progress alone
     void noteTokenAnchor(const KeyEvent &ev, bool engineWasEmpty);
+    void tokenExpanded();  // state after an expansion (as tryTokenShortcut)
+    // Direct mode (terminals on X11): nothing is held (no preedit) — the run is typed as
+    // usual while the Session follows what it put on screen (directRun_: every character of
+    // it was typed by the Session or by the app for a key the Session passed on); whitespace
+    // on a whole key erases it with BackSpace keys and types the expansion.
+    bool processKeyDirect(const KeyEvent &ev, InputContext &ic);
     std::unordered_set<std::string> tokenPrefixes_;  // every prefix of every token key (built per table)
     size_t tokenMaxBytes_ = 0;
     std::string held_;         // committed as far as the Session goes, still in the preedit
+    std::string directRun_;    // Direct: the run on screen while it is a key prefix ("" = none)
     bool tokenClean_ = true;   // nothing typed since the last word start but the current run
+    // tokenClean_ only because the caret may be anywhere (focus, click, navigation, chord):
+    // where the client's text is trusted (surrounding edits), a run starts only after
+    // whitespace / at the start of the text there.
+    bool tokenCleanBlind_ = true;
     bool inCore_ = false;      // inside processKey (typeLiteral re-enters it)
     bool smartQuoteFor(uint32_t ch, InputContext &ic, std::string &out);
     bool shouldCapitalize(InputContext &ic);

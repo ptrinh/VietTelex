@@ -275,14 +275,15 @@ void testSymbolShortcuts() {
         CHECK_EQ(runLit("x=> a->b =>. =>> "), std::string("x=> a->b =>. =>> "));  // glued / not whitespace
         CHECK_EQ(runLit("=> ", "abc"), std::string("abc=> "));         // text before: not standalone
         CHECK_EQ(runLit("=> ", "abc "), std::string("abc ⟶ "));
-        // No surrounding text: nothing can be checked, nothing is replaced.
+        // No surrounding text: nothing can be read back. Surrounding: nothing is replaced;
+        // Preedit holds the run (#197) and expands it without reading anything.
         Session s;
         Mock m;
         m.surrounding = false;
         s.applySettings(st);
         s.setDisplayMode(mode, m);
         typeLiteral(s, m, "=> ");
-        CHECK_EQ(m.screen(), std::string("=> "));
+        CHECK_EQ(m.screen(), std::string(mode == DisplayMode::Preedit ? "⟶ " : "=> "));
     }
     CHECK(isTokenShortcutKey("=>"));
     CHECK(isTokenShortcutKey("k2"));
@@ -469,14 +470,15 @@ void testTokenShortcutsHeldInPreedit() {
         CHECK_EQ(m.preeditUpdates, 2);  // "l", then hidden — as before #197
     }
     {
-        // Proven surrounding text (edits allowed): the existing read-back path wins, nothing held.
+        // Proven surrounding text (edits allowed): held too — what the client reports is not
+        // relied on (#197 follow-up: it lags in Chromium / web grids).
         Session s;
         Mock m;
         s.applySettings(withTokens);
         s.setDisplayMode(DisplayMode::Preedit, m);
         typeLiteral(s, m, "l.");
-        CHECK_EQ(s.heldToken(), std::string(""));
-        CHECK_EQ(m.doc, std::string("l."));
+        CHECK_EQ(s.heldToken(), std::string("l."));
+        CHECK_EQ(m.doc, std::string(""));
         typeLiteral(s, m, "a ");
         CHECK_EQ(m.screen(), std::string("L.A "));
     }
@@ -485,6 +487,228 @@ void testTokenShortcutsHeldInPreedit() {
         Settings st = withTokens;
         st.shortcutsEnabled = false;
         CHECK_EQ(runHeld("l.a ", st), std::string("l.a "));
+    }
+}
+
+// #197 follow-up (reports of keys "hanging" on 1.0.39): long random key sequences — letters,
+// symbols, digits, whitespace, ⌫, Shift, Ctrl chords / taps, echoed forwarded keys, focus
+// changes, resets, settings re-applied, the Vi/En hotkey, mode and policy changes — against a
+// table whose token keys expand to themselves. Whatever happens, the text the app ends up with
+// must be the text a table without token keys gives: nothing lost, nothing doubled; no crash
+// (the CI build runs it under the sanitizers too), the held run always shown, never long.
+void testTokenHoldRandom() {
+    auto table = [](bool tokens) {
+        Settings st;
+        st.contextualEnglish = false;  // an expansion drops the word context: not compared here
+        auto t = std::make_shared<ShortcutTable>();
+        (*t)["ko"] = "không";
+        if (tokens)
+            for (const char *k : {"l.a", "l/a", "=>", "k2", "->", "a.b.c", "1/2"}) (*t)[k] = k;
+        st.shortcuts = t;
+        return st;
+    };
+    const Settings withTokens = table(true), wordsOnly = table(false);
+    struct Config {
+        const char *name;
+        DisplayMode mode;
+        bool surrounding, edits;
+    };
+    const Config configs[] = {
+        {"preedit, nothing readable", DisplayMode::Preedit, false, false},
+        {"preedit, proven, no edits", DisplayMode::Preedit, true, false},
+        {"preedit, proven + edits", DisplayMode::Preedit, true, true},
+        {"direct", DisplayMode::Direct, false, false},
+    };
+    const char *const ops[] = {"a", "e", "o", "l", "k", "s", "j", "d", "w", "n", "b", "c",  // letters
+                               ".", "/", "=", ">", "-", ",", "2", "1",                     // run keys
+                               " ", "\n", "\t", "<", "<", "R",                             // ⌫, Right
+                               "S", "L", "^c", "^", "F", "I", "X", "C", "A", "T", "M", "E",
+                               "l.", "l.a", "l/", "=>", "k2", "a.b", "1/"};  // pieces of keys
+    const size_t nOps = sizeof ops / sizeof ops[0];
+    std::mt19937 rng(197);
+    int failures = 0;
+    for (const Config &cfg : configs) {
+        for (int round = 0; round < 1500 && failures < 5; ++round) {
+            std::vector<size_t> seq;
+            const int n = 1 + int(rng() % 24);
+            for (int i = 0; i < n; ++i) seq.push_back(rng() % nOps);
+            std::string screens[2], trace;
+            for (int which = 0; which < 2; ++which) {
+                const Settings &st = which == 0 ? withTokens : wordsOnly;
+                Session s;
+                Mock m;
+                m.surrounding = cfg.surrounding;
+                s.applySettings(st);
+                s.setDisplayMode(cfg.mode, m);
+                s.setSurroundingEdits(cfg.edits);
+                bool edits = cfg.edits;
+                DisplayMode mode = cfg.mode;
+                for (size_t op : seq) {
+                    const std::string o = ops[op];
+                    if (which == 0) trace += "[" + (o == "\n" ? std::string("⏎") : o == "\t" ? "⇥" : o) + "]";
+                    if (o == "<") press(s, m, ks::BackSpace, 0);
+                    else if (o == "\n") press(s, m, ks::Return, '\r');
+                    else if (o == "\t") press(s, m, ks::Tab, '\t');
+                    else if (o == "R") press(s, m, ks::Right, 0);
+                    else if (o == "S") press(s, m, 0xffe1 /* Shift_L */, 0);
+                    else if (o == "L") press(s, m, 'L', 'L', VT_MOD_SHIFT);
+                    else if (o == "^c") press(s, m, 'c', 'c', VT_MOD_CTRL);
+                    else if (o == "^") {
+                        press(s, m, ks::Control_L, 0, VT_MOD_CTRL);  // a lone Ctrl tap
+                    } else if (o == "F") {
+                        // A key we forwarded coming back (Direct): never re-processed, the app
+                        // already has it.
+                        KeyEvent ev;
+                        ev.keysym = '.';
+                        ev.unicode = '.';
+                        ev.forwarded = true;
+                        CHECK(!s.processKey(ev, m));
+                    } else if (o == "I") {
+                        // IBus focus change: the daemon commits the shown preedit
+                        // (PREEDIT_COMMIT), the engine drops it, then focus comes back.
+                        m.doc += m.pre;
+                        m.pre.clear();
+                        s.finish(m, false);
+                        s.focusIn();
+                    } else if (o == "X") {
+                        // A caret click in a client that commits the preedit itself.
+                        m.doc += m.pre;
+                        m.pre.clear();
+                        s.finish(m, false);
+                    } else if (o == "C") {
+                        s.finish(m, true);  // Fcitx5 reset / IBus disable
+                    } else if (o == "A") {
+                        s.applySettings(st);  // a settings reload (same table)
+                    } else if (o == "T") {
+                        press(s, m, ' ', ' ', VT_MOD_CTRL);  // Vi/En toggle hotkey
+                    } else if (o == "M") {
+                        mode = mode == DisplayMode::Direct ? cfg.mode == DisplayMode::Direct ? DisplayMode::Preedit
+                                                                                               : cfg.mode
+                                                           : DisplayMode::Direct;
+                        s.setDisplayMode(mode, m);
+                    } else if (o == "E") {
+                        edits = !edits && cfg.surrounding;  // surrounding text proven / not
+                        s.setSurroundingEdits(edits);
+                    } else {
+                        typeLiteral(s, m, o);
+                    }
+                    if (which == 0 && !s.heldToken().empty()) {
+                        // A held run is always on screen, and never longer than a key.
+                        if (m.pre.compare(0, s.heldToken().size(), s.heldToken()) != 0 ||
+                            s.heldToken().size() > 10) {
+                            std::fprintf(stderr, "#197 random (%s) %s: held [%s] shown [%s]\n", cfg.name,
+                                         trace.c_str(), s.heldToken().c_str(), m.pre.c_str());
+                            ++g_fail;
+                            ++failures;
+                        }
+                    }
+                }
+                s.finish(m, true);
+                screens[which] = m.screen();
+            }
+            if (screens[0] != screens[1]) {
+                std::fprintf(stderr, "#197 random (%s) %s: tokens [%s] words only [%s]\n", cfg.name, trace.c_str(),
+                             screens[0].c_str(), screens[1].c_str());
+                ++g_fail;
+                ++failures;
+            }
+        }
+    }
+    if (!failures) ++g_pass;
+}
+
+// #197 on 1.0.39, desktop report: token keys expanded in Firefox only — in Chrome (Excel
+// Online) the first time only, never in a terminal or the other apps.
+void testTokenShortcutsWhereTheyFailed() {
+    Settings st;
+    auto t = std::make_shared<ShortcutTable>();
+    (*t)["l.a"] = "L.A";
+    (*t)["l/a"] = "L.A";
+    (*t)["=>"] = "⟶";
+    (*t)["k2"] = "kệ hai";
+    (*t)["ko"] = "không";
+    st.shortcuts = t;
+    auto apply = [&](Session &s, Mock &m, const std::string &app, bool proven, const FieldHints &f) {
+        AppPolicy p = resolveAppPolicy(app, st, proven, f);
+        s.setPassthrough(p.off || p.passthrough, m);
+        s.setDisplayMode(p.mode, m);
+        s.setDeleteWithKeys(p.deleteWithKeys);
+        s.setSurroundingEdits(p.allowSurroundingEdits);
+    };
+    {
+        // A terminal on X11 (GTK IBus module, or Fcitx5 with ordered keys) is typed in Direct
+        // mode (terminal_direct, on by default): nothing can be held there, nothing read back
+        // — but the Session typed every character of the run itself.
+        for (ClientHost host : {ClientHost::IBusGtk, ClientHost::FcitxOrdered}) {
+            FieldHints f;
+            f.terminal = true;
+            f.host = host;
+            CHECK(resolveAppPolicy("gnome-terminal-server", st, false, f).mode == DisplayMode::Direct);
+            auto runTerm = [&](const std::string &keys, bool backspaces = false) {
+                Session s;
+                Mock m;
+                m.surrounding = false;
+                s.applySettings(st);
+                apply(s, m, "gnome-terminal-server", false, f);
+                if (backspaces) type(s, m, keys);  // '<' = BackSpace
+                else typeLiteral(s, m, keys);
+                return m.screen();
+            };
+            CHECK_EQ(runTerm("l.a "), std::string("L.A "));
+            CHECK_EQ(runTerm("ls l/a\n"), std::string("ls L.A\n"));
+            CHECK_EQ(runTerm("=> x"), std::string("⟶ x"));
+            CHECK_EQ(runTerm("k2 "), std::string("kệ hai "));
+            CHECK_EQ(runTerm("cd l.analist "), std::string("cd l.analist "));
+            CHECK_EQ(runTerm("xl.a "), std::string("xl.a "));
+            CHECK_EQ(runTerm("l.as "), std::string("l.as "));
+            CHECK_EQ(runTerm("l.<.a ", true), std::string("L.A "));  // ⌫ inside the run (app's own)
+            CHECK_EQ(runTerm("ko "), std::string("không "));
+        }
+    }
+    {
+        // A Chromium field behind a generic app id ("default": IBus < 1.5.28 has no
+        // focus_in_id; "wayland" / "xim" / an unresolved shared context): not on the forced-
+        // preedit list, so read-back is allowed once the client proves surrounding text. An
+        // empty cell proves nothing: the first key is held and expands. The client's first
+        // report after that turns read-back on — and a web grid's report does not follow what
+        // was typed (it lags, or describes another node). Expansion must not depend on it.
+        FieldHints f;
+        f.host = ClientHost::IBusGtk;
+        Session s;
+        Mock m;
+        m.surrounding = false;
+        s.applySettings(st);
+        apply(s, m, "default", false, f);
+        typeLiteral(s, m, "l.a ");
+        CHECK_EQ(m.screen(), std::string("L.A "));
+        m.surrounding = true;
+        m.hasReported = true;
+        m.reported = m.doc;  // the report stops following
+        apply(s, m, "default", true, f);
+        typeLiteral(s, m, "l.a ");
+        CHECK_EQ(m.screen(), std::string("L.A L.A "));
+        typeLiteral(s, m, "l/a\n");
+        CHECK_EQ(m.screen(), std::string("L.A L.A L.A\n"));
+        // An Electron chat box that already holds text when focused: proven from the start.
+        Session s2;
+        Mock m2;
+        m2.doc = "hi ";
+        m2.hasReported = true;
+        m2.reported = m2.doc;  // right at focus, then never again
+        s2.applySettings(st);
+        apply(s2, m2, "default", true, f);
+        s2.focusIn();
+        typeLiteral(s2, m2, "=> ok l.a ");
+        CHECK_EQ(m2.screen(), std::string("hi ⟶ ok L.A "));
+        // An honest report still keeps a run glued to the text before a moved caret intact.
+        Session s3;
+        Mock m3;
+        m3.doc = "abc";
+        s3.applySettings(st);
+        apply(s3, m3, "default", true, f);
+        s3.focusIn();
+        typeLiteral(s3, m3, "l.a ");
+        CHECK_EQ(m3.screen(), std::string("abcl.a "));
     }
 }
 
@@ -4092,6 +4316,8 @@ int main() {
     testShortcuts();
     testSymbolShortcuts();
     testTokenShortcutsHeldInPreedit();
+    testTokenHoldRandom();
+    testTokenShortcutsWhereTheyFailed();
     testCtrlChordCommits();
     testToggleHotkey();
     testPasswordLiteral();

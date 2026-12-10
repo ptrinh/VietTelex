@@ -122,9 +122,8 @@ Screen checkScreen(const std::string &before, const std::string &expected) {
 // Issue #197: the client as the Session's typing logic sees it while a token shortcut run may
 // be held in the preedit. Text changes (commits, preedit updates, deletes) are recorded, not
 // sent; the caller then either keeps the committed text in the preedit (absorb) or sends
-// everything in the original order (replay). Hints go straight through. Reads see the real
-// text followed by what is held / recorded (only proven-surrounding paths read, and the hold
-// is never active there).
+// everything in the original order (replay). Hints go straight through. Reads (proven-
+// surrounding paths only) see the real text followed by what is held / recorded.
 class HoldCapture final : public InputContext {
 public:
     HoldCapture(InputContext &real, const std::string &held) : real_(real), extra_(held) {}
@@ -229,6 +228,54 @@ private:
     InputContext &real_;
     std::vector<Op> ops_;
     std::string extra_;  // held + recorded text, as it would sit before the caret
+    bool lost_ = false;
+};
+
+// Direct mode (#197): the client, passed straight through, while the Session follows the text a
+// token run put on screen — every commit / BackSpace / Direct edit is applied to `run` too.
+class RunTap final : public InputContext {
+public:
+    RunTap(InputContext &real, std::string &run) : real_(real), run_(run) {}
+    void setPreedit(const std::string &utf8, bool misspelled) override { real_.setPreedit(utf8, misspelled); }
+    void commit(const std::string &utf8) override {
+        real_.commit(utf8);
+        run_ += utf8;
+    }
+    void deleteBeforeCursor(int nchars) override {
+        real_.deleteBeforeCursor(nchars);
+        pop(nchars);
+    }
+    long reportedCharsBeforeCursor() override { return real_.reportedCharsBeforeCursor(); }
+    bool textBeforeCursor(std::string &out) override { return real_.textBeforeCursor(out); }
+    bool textBeforeCursorTail(size_t maxChars, std::string &out) override {
+        return real_.textBeforeCursorTail(maxChars, out);
+    }
+    bool hasSelection() override { return real_.hasSelection(); }
+    bool selectionAtCaret() override { return real_.selectionAtCaret(); }
+    void directReplace(int backspaces, const std::string &utf8) override {
+        real_.directReplace(backspaces, utf8);
+        pop(backspaces);
+        run_ += utf8;
+    }
+    void forwardBackspaces(int nchars) override {
+        real_.forwardBackspaces(nchars);
+        pop(nchars);
+    }
+    void showHint(const std::string &label) override { real_.showHint(label); }
+    void showPrediction(const std::string &word, const std::string &aux) override { real_.showPrediction(word, aux); }
+    void hideHint() override { real_.hideHint(); }
+    // An edit reached past the start of the run: what is on screen there is no longer known.
+    bool lost() const { return lost_; }
+    void pop(int n) {
+        for (int i = 0; i < n && !lost_; ++i) {
+            std::string last;
+            if (!popChar(run_, last)) lost_ = true;
+        }
+    }
+
+private:
+    InputContext &real_;
+    std::string &run_;
     bool lost_ = false;
 };
 
@@ -1156,7 +1203,8 @@ void Session::focusIn() {
     caretMoved_ = true;
     lastWasBoundaryChar_ = false;
     held_.clear();  // finish() on focus-out already committed it (or the framework did)
-    tokenClean_ = true;
+    directRun_.clear();
+    tokenClean_ = tokenCleanBlind_ = true;
 }
 
 void Session::finish(InputContext &ic, bool commitPreedit) {
@@ -1167,7 +1215,8 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
         if (commitPreedit) ic.commit(held_);
         held_.clear();
     }
-    tokenClean_ = true;  // the caret may be anywhere now: counts as a word start
+    directRun_.clear();
+    tokenClean_ = tokenCleanBlind_ = true;  // the caret may be anywhere now: counts as a word start
     dismissHint(ic);
     deadKeys_.reset();  // focus left / caret moved: a pending dead key is dropped
     learnFlush();  // caret moved / focus left: the held word is final, the context ends
@@ -1381,9 +1430,13 @@ void Session::endWord(InputContext &ic, bool suppressRestore, bool allowShortcut
 
 // MARK: - token shortcuts held in the preedit (#197)
 
+// Every Preedit field, read-back allowed or not (#197 follow-up): a client that proved its
+// surrounding text once (a generic app id — IBus < 1.5.28 "default", an unresolved Wayland
+// context — is then allowed read-back) may still report it late or wrong: Excel Online in
+// Chrome expanded the first time (empty cell: nothing proven, held), never again (read back).
 bool Session::tokenHoldHere() const {
-    return hasTokenKeys_ && shortcutsEnabled_ && shortcuts_ && mode_ == DisplayMode::Preedit && !surroundingEdits_ &&
-           vietnamese_ && !passthrough_;
+    return hasTokenKeys_ && shortcutsEnabled_ && shortcuts_ && mode_ == DisplayMode::Preedit && vietnamese_ &&
+           !passthrough_;
 }
 
 bool Session::tokenPrefix(const std::string &run) const {
@@ -1407,11 +1460,12 @@ void Session::flushHeld(InputContext &ic) {
 void Session::noteTokenAnchor(const KeyEvent &ev, bool engineWasEmpty) {
     if (ev.release || ev.forwarded || ks::isModifierOnly(ev.keysym) || !held_.empty()) return;
     if (ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER)) {
-        tokenClean_ = true;
+        tokenClean_ = tokenCleanBlind_ = true;
         return;
     }
     if (ev.keysym == ks::space || isNewlineKey(ev.keysym) || ev.keysym == ks::Tab || ev.keysym == ks::ISO_Left_Tab) {
         tokenClean_ = true;
+        tokenCleanBlind_ = false;
         return;
     }
     if (ev.keysym == ks::BackSpace) {
@@ -1423,18 +1477,28 @@ void Session::noteTokenAnchor(const KeyEvent &ev, bool engineWasEmpty) {
         if (vt_is_empty(e_)) tokenClean_ = false;  // the word went out (longer than the engine)
         return;
     }
-    if (ch == 0) tokenClean_ = true;                         // navigation / Delete: caret may be anywhere
+    if (ch == 0) tokenClean_ = tokenCleanBlind_ = true;      // navigation / Delete: caret may be anywhere
     else if (ch >= 0x20 && ch != 0x7f) tokenClean_ = false;  // a character reached the screen
+}
+
+void Session::tokenExpanded() {
+    // As tryTokenShortcut: the typed tail / learning / ⌫ re-open no longer match.
+    if (hintsOn_) tailReset();
+    learn_.discard();
+    lastEnded_ = EndedWord();
+    lastWasBoundaryChar_ = false;
+    gluedToDigit_ = false;
 }
 
 bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
     // No token keys (almost every table): nothing below runs.
-    if ((!hasTokenKeys_ && held_.empty()) || inCore_) return processKeyCore(ev, ic);
+    if ((!hasTokenKeys_ && held_.empty() && directRun_.empty()) || inCore_) return processKeyCore(ev, ic);
     struct Guard {
         bool &f;
         explicit Guard(bool &x) : f(x) { f = true; }
         ~Guard() { f = false; }
     } guard(inCore_);  // typeLiteral (dead keys) re-enters processKey: the outer event decides
+    if (held_.empty() && (mode_ == DisplayMode::Direct || !directRun_.empty())) return processKeyDirect(ev, ic);
     const bool here = tokenHoldHere();
     const bool plain = !ev.release && !ev.forwarded && !(ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER));
     const uint32_t ch = ev.unicode;
@@ -1445,7 +1509,15 @@ bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
     const bool engineWasEmpty = vt_is_empty(e_);
 
     if (held_.empty()) {
-        // Only a symbol / digit right where a run may start can begin one.
+        // Only a symbol / digit right where a run may start can begin one. After a caret move,
+        // a client whose text is trusted tells whether that is really a word start ("abc|").
+        if (here && symbol && tokenClean_ && tokenCleanBlind_ && surroundingEdits_) {
+            std::string b;
+            if (ic.textBeforeCursorTail(1, b) && !b.empty() && b.back() != ' ' && b.back() != '\t' &&
+                b.back() != '\n' && b.back() != '\r')
+                tokenClean_ = false;
+            tokenCleanBlind_ = false;
+        }
         if (!(here && symbol && tokenClean_)) {
             const bool r = processKeyCore(ev, ic);
             noteTokenAnchor(ev, engineWasEmpty);
@@ -1472,14 +1544,10 @@ bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
             // Commit BEFORE clearing the preedit (see finish()).
             if (!expansion.empty()) ic.commit(expansion);
             ic.setPreedit("", false);
-            // As tryTokenShortcut: the typed tail / learning / ⌫ re-open no longer match.
-            if (hintsOn_) tailReset();
-            learn_.discard();
-            lastEnded_ = EndedWord();
-            lastWasBoundaryChar_ = false;
-            gluedToDigit_ = false;
+            tokenExpanded();
             const bool r = processKeyCore(ev, ic);  // the whitespace itself, on an empty engine
             tokenClean_ = true;
+            tokenCleanBlind_ = false;
             return r;
         }
     } else if (plain && ev.keysym == ks::BackSpace && engineWasEmpty) {
@@ -1530,6 +1598,66 @@ bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
     }
     cap.replay(ic, shown);
     if (shown != preedit_) ic.setPreedit(preedit_, preeditMisspelled_);
+    noteTokenAnchor(ev, engineWasEmpty);
+    return r;
+}
+
+bool Session::processKeyDirect(const KeyEvent &ev, InputContext &ic) {
+    const bool here = hasTokenKeys_ && shortcutsEnabled_ && shortcuts_ && mode_ == DisplayMode::Direct &&
+                      vietnamese_ && !passthrough_;
+    const bool plain = !ev.release && !ev.forwarded && !(ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER));
+    const uint32_t ch = ev.unicode;
+    const bool letter = plain && ch && isWordKey(ch) && !ks::isKeypad(ev.keysym);
+    const bool symbol = plain && ch > 0x20 && ch < 0x7f && !letter;
+    const bool backspace = plain && ev.keysym == ks::BackSpace;
+    const bool engineWasEmpty = vt_is_empty(e_);
+    const bool tracking = !directRun_.empty();
+    if (tracking && here && plain && (ev.keysym == ks::space || isNewlineKey(ev.keysym) || ev.keysym == ks::Tab)) {
+        // In Direct the word in progress is on screen: it already ends the run.
+        const bool hintTakesKey =
+            hint_ && hints::keyAction(hint_->kind, ev.keysym, ev.mods) == hints::KeyAction::Accept;
+        std::string expansion;
+        if (!hintTakesKey && isTokenShortcutKey(directRun_) && shortcutExpansion(*shortcuts_, directRun_, expansion)) {
+            const int n = int(utf8Chars(directRun_));
+            directRun_.clear();
+            vt_reset(e_);
+            preedit_.clear();
+            preeditMisspelled_ = false;
+            ic.directReplace(n, expansion);
+            tokenExpanded();
+            const bool r = processKeyCore(ev, ic);  // the whitespace itself, on an empty engine
+            tokenClean_ = true;
+            tokenCleanBlind_ = false;
+            return r;
+        }
+    }
+    if (!here || (!tracking && !(symbol && tokenClean_))) {
+        directRun_.clear();
+        const bool r = processKeyCore(ev, ic);
+        noteTokenAnchor(ev, engineWasEmpty);
+        return r;
+    }
+    // A run starts here (after the word on screen before the key, if any) or goes on.
+    std::string run = tracking ? directRun_ : engineWasEmpty ? std::string() : composed();
+    RunTap tap(ic, run);
+    const bool r = processKeyCore(ev, tap);
+    if (ev.release || ev.forwarded || ks::isModifierOnly(ev.keysym)) {
+        // Shift for "L.A": the run goes on — unless the key ended it (a lone Ctrl tap: finish()).
+        if (tap.lost() || directRun_.empty()) directRun_.clear();
+        else directRun_ = run;
+        return r;
+    }
+    if (!r && symbol) run += char(ch);  // the app types it
+    if (!r && backspace) tap.pop(1);    // the app's own BackSpace
+    const bool keep = (symbol || letter || backspace) && !tap.lost() && mode_ == DisplayMode::Direct &&
+                      run.find_first_of(" \t\r\n") == std::string::npos && tokenPrefix(run);
+    if (keep) {
+        directRun_ = run;
+        return r;
+    }
+    directRun_.clear();
+    if (backspace && run.empty() && !tap.lost()) return r;  // the whole run taken back: a word start again
+    tokenClean_ = false;
     noteTokenAnchor(ev, engineWasEmpty);
     return r;
 }
