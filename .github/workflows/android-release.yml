@@ -94,12 +94,15 @@ jobs:
           set -o pipefail
           export JAVA_HOME="$JAVA_HOME_21_X64"
           cd android
-          for attempt in 1 2 3; do
+          # Maven Central rate-limits shared runners (HTTP 429): what one attempt downloaded stays
+          # on disk, so each retry needs fewer requests. Every failed run costs the maintainer
+          # another approval — be patient here instead.
+          for attempt in 1 2 3 4 5 6; do
             if ./gradlew --no-daemon -Dorg.gradle.java.home="$JAVA_HOME_21_X64" \
                  :app:bundleRelease :app:assembleRelease 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then break; fi
-            grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429" "$RUNNER_TEMP/gradle.log" && [ "$attempt" -lt 3 ] \
+            grep -qE "Could not (GET|download|resolve)|Too Many Requests|status code 429" "$RUNNER_TEMP/gradle.log" && [ "$attempt" -lt 6 ] \
               || { grep -E "^e: |FAILED|error:" "$RUNNER_TEMP/gradle.log" | head -30; exit 1; }
-            echo "::warning::dependency download failed (attempt $attempt), retrying in 90 s"; sleep 90
+            echo "::warning::dependency download failed (attempt $attempt), retrying in 150 s"; sleep 150
           done
       - name: The APK is signed with the release certificate
         run: |
