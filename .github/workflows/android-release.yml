@@ -112,7 +112,9 @@ jobs:
           echo "apksigner: $apksigner"
           # Certificate digests are public values: print the whole report so a mismatch can be read.
           "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk 2>&1 | tee "$RUNNER_TEMP/certs.txt" || true
-          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | head -1)
+          # "Signer #1 certificate SHA-256 digest:" (older apksigner) / "V2 Signer: certificate SHA-256
+          # digest:" (build-tools 37): every signer line must carry the expected digest.
+          got=$(sed -n 's/^.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | sort -u)
           [ "$got" = "$CERT_SHA256" ] || { echo "::error::APK signed with $got, expected $CERT_SHA256"; exit 1; }
           rm -f "$RUNNER_TEMP/upload.jks" android/keystore.properties
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk"
