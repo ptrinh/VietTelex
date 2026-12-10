@@ -103,9 +103,13 @@ jobs:
           done
       - name: The APK is signed with the release certificate
         run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
+          ls -la android/app/build/outputs/apk/release/
           apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
-          got=$("$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk \
-                  | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          echo "apksigner: $apksigner"
+          # Certificate digests are public values: print the whole report so a mismatch can be read.
+          "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk 2>&1 | tee "$RUNNER_TEMP/certs.txt" || true
+          got=$(sed -n 's/^Signer #1 certificate SHA-256 digest: //p' "$RUNNER_TEMP/certs.txt" | head -1)
           [ "$got" = "$CERT_SHA256" ] || { echo "::error::APK signed with $got, expected $CERT_SHA256"; exit 1; }
           rm -f "$RUNNER_TEMP/upload.jks" android/keystore.properties
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk"
