@@ -1837,6 +1837,19 @@ enum SyntheticKeyboard {
         return event.getIntegerValueField(.eventSourceUserData) == magic
     }
 
+    /// True if `event` came from a keyboard, not from a process. The window server stamps
+    /// the poster's pid on every posted event and leaves 0 on real HID input (virtual HID
+    /// devices included). The pinned-layout re-addressing (chords and typed letters) is
+    /// for keys a person pressed: a process that posts ⌘ + keycode 9 already chose the key
+    /// it means — ⌘V on macOS's layout — so re-addressing it turned an automation tool's
+    /// paste into a copy on a pinned layout. TAP path only: Chromium/Electron hand real
+    /// keys to the input method stamped with OUR pid (see isSynthetic), so the IMKit path
+    /// cannot use this. Pure read of one event field.
+    static func isHardware(_ event: CGEvent) -> Bool {
+        isHardware(sourcePid: event.getIntegerValueField(.eventSourceUnixProcessID))
+    }
+    static func isHardware(sourcePid: Int64) -> Bool { sourcePid == 0 }
+
     /// True if `event` (NSEvent, in IMKit handle()) is one we posted.
     static func isSynthetic(_ event: NSEvent) -> Bool {
         event.cgEvent.map(isSynthetic) ?? false
@@ -3270,6 +3283,8 @@ final class TerminalTapController {
     /// TAP THREAD. `KeyboardLayoutOverride.chordRemap` is lock-guarded for exactly this.
     private func remapChordKeyCode(_ event: CGEvent, shift: Bool) {
         guard let remap = KeyboardLayoutOverride.chordRemap else { return }
+        // Hardware chords only: another process's synthetic chord passes as posted.
+        guard SyntheticKeyboard.isHardware(event) else { return }
         let code = UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode))
         guard let substitute = remap.substitute(for: code, shift: shift) else { return }
         event.setIntegerValueField(.keyboardEventKeycode, value: Int64(substitute))
@@ -3923,7 +3938,11 @@ final class TerminalTapController {
         // unmappable key keeps the OS's character, so this can only ever narrow to
         // plain ASCII the pinned layout actually defines.
         var ch = deadRemap ?? Character(scalar)
+        // Hardware keys only: a process that posts text sets the character itself (often
+        // on keycode 0 with a unicode payload) — re-deriving from that keycode would type
+        // the pinned layout's letter for keycode 0 in place of what it sent.
         if let translator = KeyboardLayoutOverride.translator,
+           SyntheticKeyboard.isHardware(event),
            flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty,
            let remapped = translator.character(keyCode: UInt16(keyCode),
                                                shift: flags.contains(.maskShift),
