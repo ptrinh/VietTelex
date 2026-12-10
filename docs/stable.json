@@ -76,8 +76,8 @@
     "notes": "Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở Firefox, app Electron, terminal; sửa link website trong app Cài đặt."
   },
   "android": {
-    "version": "1.6.41",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.41/VietTelex-android-1.6.41.apk",
+    "version": "1.6.42",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.42/VietTelex-android-1.6.42.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
