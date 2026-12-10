@@ -437,6 +437,15 @@ private:
     // it was typed by the Session or by the app for a key the Session passed on); whitespace
     // on a whole key erases it with BackSpace keys and types the expansion.
     bool processKeyDirect(const KeyEvent &ev, InputContext &ic);
+    bool processKeyTokens(const KeyEvent &ev, InputContext &ic);  // processKey with token keys
+    // Characters before the caret since the caret was last put somewhere unknown (focus, click,
+    // navigation, chord: tokenBlind) — -1 = lost — and the positions among them where a run may
+    // start (that point, after whitespace). Lets ⌫ that goes back to one restore tokenClean_.
+    void tokenAccount(const KeyEvent &ev, bool consumed, long net);
+    void tokenBlind();
+    long tokenPos_ = 0;
+    std::vector<long> tokenStarts_{0};
+    bool tokenBlindHit_ = false;  // tokenBlind() inside the current key event
     std::unordered_set<std::string> tokenPrefixes_;  // every prefix of every token key (built per table)
     size_t tokenMaxBytes_ = 0;
     std::string held_;         // committed as far as the Session goes, still in the preedit

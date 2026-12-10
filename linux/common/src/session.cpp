@@ -279,6 +279,44 @@ private:
     bool lost_ = false;
 };
 
+// Token keys (#197): the client, passed straight through, counting the characters the Session
+// puts before the caret (+) and takes back (−) during one key event — Session::tokenAccount.
+class CountTap final : public InputContext {
+public:
+    explicit CountTap(InputContext &real) : real_(real) {}
+    void setPreedit(const std::string &utf8, bool misspelled) override { real_.setPreedit(utf8, misspelled); }
+    void commit(const std::string &utf8) override {
+        real_.commit(utf8);
+        net += long(utf8Chars(utf8));
+    }
+    void deleteBeforeCursor(int nchars) override {
+        real_.deleteBeforeCursor(nchars);
+        net -= nchars;
+    }
+    long reportedCharsBeforeCursor() override { return real_.reportedCharsBeforeCursor(); }
+    bool textBeforeCursor(std::string &out) override { return real_.textBeforeCursor(out); }
+    bool textBeforeCursorTail(size_t maxChars, std::string &out) override {
+        return real_.textBeforeCursorTail(maxChars, out);
+    }
+    bool hasSelection() override { return real_.hasSelection(); }
+    bool selectionAtCaret() override { return real_.selectionAtCaret(); }
+    void directReplace(int backspaces, const std::string &utf8) override {
+        real_.directReplace(backspaces, utf8);
+        net += long(utf8Chars(utf8)) - backspaces;
+    }
+    void forwardBackspaces(int nchars) override {
+        real_.forwardBackspaces(nchars);
+        net -= nchars;
+    }
+    void showHint(const std::string &label) override { real_.showHint(label); }
+    void showPrediction(const std::string &word, const std::string &aux) override { real_.showPrediction(word, aux); }
+    void hideHint() override { real_.hideHint(); }
+    long net = 0;
+
+private:
+    InputContext &real_;
+};
+
 }  // namespace
 
 bool InputContext::textBeforeCursorTail(size_t maxChars, std::string &out) {
@@ -560,6 +598,8 @@ void Session::applySettings(const Settings &s) {
         shortcuts_ = s.shortcuts ? s.shortcuts : std::make_shared<ShortcutTable>();
         // Token keys (#197): every prefix, once per table — the per-key check is one lookup.
         hasTokenKeys_ = false;
+        tokenPos_ = -1;  // not counted while the table had no token keys
+        tokenStarts_.clear();
         tokenPrefixes_.clear();
         tokenMaxBytes_ = 0;
         for (const auto &kv : *shortcuts_) {
@@ -886,6 +926,7 @@ bool Session::chooseHint(InputContext &ic) {
     selectionMemo_ = -1;
     if (hintsOn_) keyGen_->fetch_add(1);
     flushHeld(ic);  // #197: a held token run goes first
+    tokenPos_ = -1;  // text committed outside a key: ⌫ no longer finds a word start by counting
     if (hint_->kind == CaretSuggestion::Kind::Email) return applyEmailDomain(ic);
     return applyPrediction(hint_->display, ic);
 }
@@ -1205,6 +1246,7 @@ void Session::focusIn() {
     held_.clear();  // finish() on focus-out already committed it (or the framework did)
     directRun_.clear();
     tokenClean_ = tokenCleanBlind_ = true;
+    tokenBlind();
 }
 
 void Session::finish(InputContext &ic, bool commitPreedit) {
@@ -1217,6 +1259,8 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
     }
     directRun_.clear();
     tokenClean_ = tokenCleanBlind_ = true;  // the caret may be anywhere now: counts as a word start
+    tokenBlind();
+    tokenBlindHit_ = inCore_;  // inside a key: tokenAccount must not add what it counted before
     dismissHint(ic);
     deadKeys_.reset();  // focus left / caret moved: a pending dead key is dropped
     learnFlush();  // caret moved / focus left: the held word is final, the context ends
@@ -1498,6 +1542,61 @@ bool Session::processKey(const KeyEvent &ev, InputContext &ic) {
         explicit Guard(bool &x) : f(x) { f = true; }
         ~Guard() { f = false; }
     } guard(inCore_);  // typeLiteral (dead keys) re-enters processKey: the outer event decides
+    CountTap tap(ic);
+    const bool r = processKeyTokens(ev, tap);
+    tokenAccount(ev, r, tap.net);
+    return r;
+}
+
+void Session::tokenBlind() {
+    tokenPos_ = 0;
+    tokenStarts_.assign(1, 0);
+}
+
+// After every key of a token table: where the caret is now, counted from the last point the
+// caret could be anywhere (tokenBlind). ⌫ that takes the text back to a place where a run could
+// start (that point, or right after whitespace typed since) makes it a word start again — the
+// app's own ⌫ otherwise leaves "unknown text" before the caret (noteTokenAnchor): l.a ⌫⌫⌫ l.a,
+// or an expansion deleted whole, then typed again, never expanded (#197, Excel in Chrome).
+void Session::tokenAccount(const KeyEvent &ev, bool consumed, long net) {
+    if (tokenBlindHit_) {  // finish() during the key (Vi/En hotkey, Ctrl tap): caret anywhere
+        tokenBlindHit_ = false;
+        return tokenBlind();
+    }
+    if (ev.release || ev.forwarded || ks::isModifierOnly(ev.keysym)) return;
+    const bool plain = !(ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER));
+    const uint32_t ch = ev.unicode;
+    const bool white = ev.keysym == ks::space || isNewlineKey(ev.keysym) || ev.keysym == ks::Tab;
+    if (!consumed) {
+        if (!plain) return tokenBlind();  // a chord: Ctrl+V, Ctrl+Z, Ctrl+← …
+        if (ev.keysym == ks::BackSpace) --net;
+        else if (white || (ch >= 0x20 && ch != 0x7f)) ++net;
+        else if (ch == 0 || ch == 0x7f) return tokenBlind();  // navigation / Delete: caret anywhere
+    }
+    if (tokenPos_ < 0) {
+        if (!(white && tokenClean_)) return;
+        tokenBlind();  // whitespace typed after unknown text: a word start to come back to
+        return;
+    }
+    tokenPos_ += net;
+    if (tokenPos_ < 0 || tokenPos_ > 100000) {
+        tokenPos_ = -1;
+        tokenStarts_.clear();
+        return;
+    }
+    while (!tokenStarts_.empty() && tokenStarts_.back() > tokenPos_) tokenStarts_.pop_back();
+    if (white && tokenClean_ && !tokenCleanBlind_ && net > 0 &&
+        (tokenStarts_.empty() || tokenStarts_.back() != tokenPos_)) {
+        if (tokenStarts_.size() >= 32) tokenStarts_.erase(tokenStarts_.begin());
+        tokenStarts_.push_back(tokenPos_);
+    } else if (plain && ev.keysym == ks::BackSpace && !tokenStarts_.empty() && tokenStarts_.back() == tokenPos_ &&
+               held_.empty() && directRun_.empty()) {
+        tokenClean_ = true;
+        if (tokenPos_ == 0) tokenCleanBlind_ = true;  // back where the caret was put: ask again
+    }
+}
+
+bool Session::processKeyTokens(const KeyEvent &ev, InputContext &ic) {
     if (held_.empty() && (mode_ == DisplayMode::Direct || !directRun_.empty())) return processKeyDirect(ev, ic);
     const bool here = tokenHoldHere();
     const bool plain = !ev.release && !ev.forwarded && !(ev.mods & (VT_MOD_CTRL | VT_MOD_ALT | VT_MOD_SUPER));

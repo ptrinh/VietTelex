@@ -712,6 +712,354 @@ void testTokenShortcutsWhereTheyFailed() {
     }
 }
 
+// A Fcitx5 client as the addon sees it (FcitxClient): the surrounding-text capability may be
+// there before any valid text (then 0 characters are reported and every delete is clamped to
+// nothing), and forwarded keys (Direct) go to the app, never back to the engine.
+struct FcitxLike : Mock {
+    bool valid = false;  // the client sent a valid surrounding text for this field
+    bool textBeforeCursor(std::string &out) override {
+        if (!valid) return false;
+        out = doc;
+        return true;
+    }
+    long reportedCharsBeforeCursor() override { return valid ? long(utf8Chars(doc)) : 0; }
+    void deleteBeforeCursor(int n) override {
+        n = clampDeleteToReport(n, reportedCharsBeforeCursor());
+        if (n > 0) Mock::deleteBeforeCursor(n);
+    }
+    void directReplace(int bs, const std::string &s) override {
+        popChars(doc, bs);
+        doc += s;
+    }
+    void forwardBackspaces(int n) override { popChars(doc, n); }
+    static size_t utf8Chars(const std::string &s) {
+        size_t n = 0;
+        for (unsigned char c : s) n += (c & 0xc0) != 0x80;
+        return n;
+    }
+};
+
+// The fields of the #197 reports on Fcitx5 / X11, as resolveAppPolicy sets them up.
+struct Field197 {
+    const char *name, *app;
+    bool proven, terminal;
+    DisplayMode display;  // Settings::displayMode
+};
+const Field197 kFields197[] = {
+    {"Firefox", "firefox", false, false, DisplayMode::Preedit},
+    {"Firefox (text reported)", "firefox", true, false, DisplayMode::Preedit},
+    {"Chrome / Excel Online", "google-chrome", true, false, DisplayMode::Preedit},
+    {"teams-for-linux", "teams-for-linux", true, false, DisplayMode::Preedit},
+    {"Sublime Text", "sublime_text", true, false, DisplayMode::Preedit},
+    {"GTK app", "gedit", true, false, DisplayMode::Preedit},
+    {"GTK app, Surrounding", "gedit", true, false, DisplayMode::Surrounding},
+    {"terminal (Direct)", "gnome-terminal-server", false, true, DisplayMode::Preedit},
+};
+
+void open197(Session &s, FcitxLike &m, Settings st, const Field197 &f) {
+    st.displayMode = f.display;
+    FieldHints h;
+    h.terminal = f.terminal;
+    h.host = ClientHost::FcitxOrdered;
+    AppPolicy p = resolveAppPolicy(f.app, st, f.proven, h);
+    m.valid = f.proven;
+    s.applySettings(st);
+    s.setPassthrough(p.off || p.passthrough, m);
+    s.setDisplayMode(p.mode, m);
+    s.setDeleteWithKeys(p.deleteWithKeys);
+    s.setSurroundingEdits(p.allowSurroundingEdits);
+    s.focusIn();
+}
+
+Settings table197(const char *expansion) {
+    Settings st;
+    auto t = std::make_shared<ShortcutTable>();
+    (*t)["l.a"] = expansion;
+    (*t)["=>"] = "⟶";
+    (*t)["ko"] = "không";
+    st.shortcuts = t;
+    return st;
+}
+
+// #197 (1.0.39, Fcitx5 / GNOME X11): "type l.a, delete it, type a Vietnamese word — every key
+// dead until switching the input method". Every reading of "delete it", every field of the
+// report, real expansions: the word after it must always reach the app.
+void testToken197DeleteThenType() {
+    const char *expansions[] = {"Lê Văn An", "l.a là", "Lê An ", ""};
+    // '<' = BackSpace, '>' = Right arrow; '^' = Ctrl+A then the selection deleted by the app.
+    const char *deletes[] = {"<<<", "<<<<", "<<<<<", " <", " <<<<<<<<<<", " <<<<<<<<<<<<<<<<<<<<", "^"};
+    const char *words[] = {"vieejt ", "tieesng ", "dduwowngf ", "ko "};
+    const char *want[] = {"việt ", "tiếng ", "đường ", "không "};
+    int failures = 0;
+    for (const char *e : expansions)
+        for (bool hints : {false, true})
+            for (bool reEdit : {false, true})
+                for (const Field197 &f : kFields197)
+                    for (const char *d : deletes)
+                        for (size_t w = 0; w < 4; ++w) {
+                            Settings st = table197(e);
+                            st.reEditWord = reEdit;
+                            st.wordPrediction = hints;
+                            Session s;
+                            FcitxLike m;
+                            if (hints) s.setHintSink([](const HintRequest &) {});
+                            open197(s, m, st, f);
+                            typeLiteral(s, m, "l.a");
+                            for (const char *k = d; *k; ++k) {
+                                if (*k == '^') {
+                                    press(s, m, 'a', 'a', VT_MOD_CTRL);
+                                    m.doc.clear();  // select all, then the app's own Delete
+                                    press(s, m, 0xffff, 0x7f);
+                                } else {
+                                    type(s, m, std::string(1, *k));
+                                }
+                            }
+                            type(s, m, words[w]);
+                            const std::string got = m.screen(), wanted = want[w];
+                            if (got.size() >= wanted.size() &&
+                                got.compare(got.size() - wanted.size(), wanted.size(), wanted) == 0) {
+                                ++g_pass;
+                                continue;
+                            }
+                            if (++failures <= 5)
+                                std::fprintf(stderr, "#197 [%s] l.a %s %s (%s): got [%s]\n", f.name, d, words[w], e,
+                                             got.c_str());
+                            ++g_fail;
+                        }
+}
+
+// #197: an expansion (or the run) deleted with ⌫ back to where it started, then typed again,
+// expands again — Excel Online in Chrome "expands once, the second time in the same cell it
+// does not". The app's own ⌫ used to leave "unknown text" before the caret for good.
+void testTokenBackspaceBackToWordStart() {
+    const Settings st = table197("Lê Văn An");
+    auto run = [&](const Field197 &f, const std::string &keys, const std::string &before = std::string()) {
+        Session s;
+        FcitxLike m;
+        m.doc = before;
+        open197(s, m, st, f);
+        type(s, m, keys);
+        return m.screen();
+    };
+    for (const Field197 &f : kFields197) {
+        if (f.display == DisplayMode::Surrounding) continue;  // read back there: not counted
+        const std::string tag = std::string("[") + f.name + "] ";
+        auto check = [&](const std::string &keys, const std::string &want, const std::string &before = std::string()) {
+            const std::string got = run(f, keys, before);
+            if (got == want) ++g_pass;
+            else {
+                ++g_fail;
+                std::fprintf(stderr, "%s%s: got [%s] want [%s]\n", tag.c_str(), keys.c_str(), got.c_str(),
+                             want.c_str());
+            }
+        };
+        check("l.a <<<<<<<<<<l.a ", "Lê Văn An ");                      // the whole expansion
+        check("x l.a <<<<<<<<<<l.a ", "x Lê Văn An ");                  // … after a word
+        check("vieejt <<<<<l.a ", "Lê Văn An ");                       // a word taken back
+        check("ko l.a <<<<<<<<<<<<<<<<l.a ", "Lê Văn An ");             // two words
+        check("l.a<<<l.a ", "Lê Văn An ");                             // the held run, exactly
+        // Glued to what is left: never.
+        check("xy<l.a ", "xl.a ");
+        check("x <l.a ", "xl.a ");
+        check("l.a <<<<<<<<<l.a ", "Ll.a ");
+        // Past where the caret was put (text before it unknown): not a word start any more.
+        check("<l.a ", "abl.a ", "abc");
+        check("x<<l.a ", "abl.a ", "abc");
+    }
+}
+
+// #197 follow-up: random key sequences against REAL expansions (lengths 0…, accents, spaces,
+// the key's own characters) on a Fcitx5-like client, with ⌫ bursts (auto-repeat: presses
+// without releases), select-all + delete, resets, focus changes, surrounding text coming and
+// going, caret suggestions delivered / dropped, Tab / Esc, and random settings. Invariants:
+// - liveness: after ANY sequence, " ba " reaches the app (nothing swallows keys for good);
+// - the client's preedit is always the held run + the word in progress (never stale);
+// - a held run stays shorter than a key;
+// - without caret jumps (the whole text known), an expansion is only ever committed where the
+//   run stands alone: at the start of the field or after whitespace.
+void testTokenRandomLiveness() {
+    std::mt19937 rng(1970);
+    const char *expansions[] = {"Lê Văn An", "l.a là", "Lê An ", "", "x"};
+    auto settings = [&](bool liveExtras) {
+        Settings st;
+        auto t = std::make_shared<ShortcutTable>();
+        (*t)["ko"] = "không";
+        (*t)["l.a"] = expansions[rng() % 5];
+        (*t)["=>"] = "⟶";
+        (*t)["k2"] = "kệ hai";
+        (*t)["a.b.c"] = "Anh Bình Chi";
+        st.shortcuts = t;
+        st.reEditWord = rng() % 2;
+        st.ctrlCommitsWord = rng() % 2;
+        if (liveExtras) {
+            st.contextualEnglish = rng() % 2;
+            st.retroactiveEnglish = rng() % 2;
+            st.wordPrediction = rng() % 2;
+            st.smartPunctuation = rng() % 2;
+            st.doubleSpacePeriod = rng() % 2;
+            st.vni = rng() % 8 == 0;
+        }
+        return st;
+    };
+    int failures = 0;
+    {
+        const char *const ops[] = {"a", "e", "o", "l", "k", "s", "j", "d", "w", "n", "v", "i", "t", "f", "x", ".",
+                                   "/", "=", ">", "2", ",", " ", " ", "\n", "<", "<", "<", "B", "R", "D", "S", "^c",
+                                   "^a", "^", "X", "C", "Z", "V", "M", "E", "l.a", "l.a ", "=>", "k2", "a.b.c",
+                                   "vieejt ", "tieesng", "dduwowngf"};
+        const size_t nOps = sizeof ops / sizeof ops[0];
+        for (int round = 0; round < 3000 && failures < 5; ++round) {
+            const Settings st = settings(true);
+            const int cfg = int(rng() % 5);
+            Session s;
+            FcitxLike m;
+            m.surrounding = cfg != 0;
+            m.valid = cfg >= 2;
+            DisplayMode mode = cfg == 4 ? DisplayMode::Direct : cfg == 3 ? DisplayMode::Surrounding : DisplayMode::Preedit;
+            bool edits = cfg == 2 || cfg == 3;
+            std::vector<HintRequest> asked;
+            if (rng() % 2) s.setHintSink([&asked](const HintRequest &r) {
+                if (!r.oneway) asked.push_back(r);
+            });
+            s.applySettings(st);
+            s.setDisplayMode(mode, m);
+            s.setSurroundingEdits(edits);
+            // The helper's answers, whatever was asked: a suggestion of the asked kind.
+            auto answer = [&]() {
+                for (const HintRequest &r : asked) {
+                    const std::string kind = r.line.substr(0, r.line.find('\t'));
+                    CaretSuggestion c;
+                    c.kind = kind == "math"     ? CaretSuggestion::Kind::Math
+                             : kind == "number" ? CaretSuggestion::Kind::Number
+                             : kind == "typo"   ? CaretSuggestion::Kind::Typo
+                             : kind == "tones"  ? CaretSuggestion::Kind::Tones
+                             : kind == "date"   ? CaretSuggestion::Kind::Date
+                                                : CaretSuggestion::Kind::Predict;
+                    c.display = c.insert = "được";
+                    if (c.kind == CaretSuggestion::Kind::Predict) c.replace = s.preedit();
+                    s.deliverHint(r.gen, c, m);
+                }
+                asked.clear();
+            };
+            std::string trace;
+            bool broke = false;
+            const int n = 1 + int(rng() % 30);
+            for (int i = 0; i < n && !broke; ++i) {
+                const std::string o = ops[rng() % nOps];
+                trace += "[" + (o == "\n" ? std::string("⏎") : o) + "]";
+                if (o == "B") {
+                    // A held ⌫ (auto-repeat): presses, one release at the end.
+                    KeyEvent ev;
+                    ev.keysym = ks::BackSpace;
+                    for (int k = 2 + int(rng() % 12); k > 0; --k)
+                        if (!s.processKey(ev, m)) popChars(m.doc, 1);
+                    ev.release = true;
+                    s.processKey(ev, m);
+                } else if (o == "R") press(s, m, ks::Right, 0);
+                else if (o == "D") press(s, m, 0xffff /* Delete */, 0x7f);
+                else if (o == "S") press(s, m, 0xffe1 /* Shift_L */, 0);
+                else if (o == "^c") press(s, m, 'c', 'c', VT_MOD_CTRL);
+                else if (o == "^a") {
+                    press(s, m, 'a', 'a', VT_MOD_CTRL);  // select all, typed over / deleted
+                    m.doc.clear();
+                } else if (o == "^") press(s, m, ks::Control_L, 0, VT_MOD_CTRL);
+                else if (o == "X") {  // a click in a client that commits the preedit itself
+                    m.doc += m.pre;
+                    m.pre.clear();
+                    s.finish(m, false);
+                } else if (o == "C") s.finish(m, true);  // Fcitx5 reset / IM switch
+                else if (o == "Z") {
+                    s.finish(m, true);
+                    s.focusIn();
+                } else if (o == "V") m.valid = !m.valid && m.surrounding;
+                else if (o == "M") {
+                    mode = mode == DisplayMode::Direct ? DisplayMode::Preedit : DisplayMode::Direct;
+                    s.setDisplayMode(mode, m);
+                } else if (o == "E") {
+                    edits = !edits;
+                    s.setSurroundingEdits(edits);
+                } else type(s, m, o);
+                if (rng() % 2) answer();
+                else if (rng() % 2) asked.clear();
+                if (rng() % 8 == 0) {
+                    trace += "[⇥]";
+                    press(s, m, ks::Tab, '\t');
+                }
+                if (rng() % 12 == 0) {
+                    trace += "[Esc]";
+                    press(s, m, ks::Escape, 0x1b);
+                }
+                const bool stale = s.displayMode() != DisplayMode::Direct && m.pre != s.heldToken() + s.preedit();
+                if (stale || s.heldToken().size() > 10) {
+                    std::fprintf(stderr, "#197 random liveness cfg%d %s: shown [%s] held [%s] word [%s]\n", cfg,
+                                 trace.c_str(), m.pre.c_str(), s.heldToken().c_str(), s.preedit().c_str());
+                    ++g_fail;
+                    ++failures;
+                    broke = true;
+                }
+            }
+            if (broke) continue;
+            answer();
+            type(s, m, " ba ");
+            const std::string got = m.screen();
+            if (got.size() < 3 || (got.compare(got.size() - 3, 3, "ba ") != 0 && got.compare(got.size() - 3, 3, "Ba ") != 0)) {
+                std::fprintf(stderr, "#197 random liveness cfg%d %s: keys swallowed, screen [%s]\n", cfg, trace.c_str(),
+                             got.c_str());
+                ++g_fail;
+                ++failures;
+            }
+        }
+    }
+    {
+        // No caret jumps: every expansion must stand alone where it is committed.
+        struct Watch : FcitxLike {
+            bool glued = false;
+            void commit(const std::string &t) override {
+                if (t.find("§") != std::string::npos && !doc.empty() && doc.back() != ' ' && doc.back() != '\n')
+                    glued = true;
+                FcitxLike::commit(t);
+            }
+            void directReplace(int bs, const std::string &t) override {
+                popChars(doc, bs);
+                commit(t);
+            }
+        };
+        const char *const ops[] = {"a", "e", "l", "k", "s", "x", ".", "=", ">", "2", " ", "\n",
+                                   "<", "<", "<", "<", "l.a", "=>", "k2", "vieejt"};
+        const size_t nOps = sizeof ops / sizeof ops[0];
+        for (int round = 0; round < 3000 && failures < 5; ++round) {
+            Settings st;
+            auto t = std::make_shared<ShortcutTable>();
+            (*t)["l.a"] = "§A§ B§";
+            (*t)["=>"] = "§";
+            (*t)["k2"] = "§k";
+            st.shortcuts = t;
+            st.reEditWord = rng() % 2;
+            const int cfg = int(rng() % 5);
+            Session s;
+            Watch m;
+            m.surrounding = m.valid = cfg >= 1;
+            s.applySettings(st);
+            s.setDisplayMode(cfg == 3 ? DisplayMode::Direct : cfg == 4 ? DisplayMode::Surrounding : DisplayMode::Preedit, m);
+            s.setSurroundingEdits(cfg == 2 || cfg == 4);
+            std::string trace;
+            for (int i = 1 + int(rng() % 40); i > 0; --i) {
+                const std::string o = ops[rng() % nOps];
+                trace += "[" + (o == "\n" ? std::string("⏎") : o) + "]";
+                if (o == "<") press(s, m, ks::BackSpace, 0);
+                else typeLiteral(s, m, o);
+            }
+            type(s, m, " ");
+            if (m.glued) {
+                std::fprintf(stderr, "#197 random glued cfg%d %s: [%s]\n", cfg, trace.c_str(), m.doc.c_str());
+                ++g_fail;
+                ++failures;
+            }
+        }
+    }
+    if (!failures) ++g_pass;
+}
+
 void testCtrlChordCommits() {
     Session s;
     Mock m;
@@ -4318,6 +4666,9 @@ int main() {
     testTokenShortcutsHeldInPreedit();
     testTokenHoldRandom();
     testTokenShortcutsWhereTheyFailed();
+    testToken197DeleteThenType();
+    testTokenBackspaceBackToWordStart();
+    testTokenRandomLiveness();
     testCtrlChordCommits();
     testToggleHotkey();
     testPasswordLiteral();
