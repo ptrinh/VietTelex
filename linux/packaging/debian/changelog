@@ -1,3 +1,20 @@
+viettelex (1.0.40) UNRELEASED; urgency=medium
+
+  * Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở terminal và các
+    ô gõ thẳng không gạch chân (#197).
+  * Sửa gõ tắt có ký tự đặc biệt chỉ bung lần đầu ở một số ứng dụng báo sai
+    chữ trước con trỏ (Chrome với bảng tính web, app Electron): phần đầu của
+    khoá luôn được giữ gạch chân cho tới khi gõ dấu cách (#197).
+  * ---
+  * Shortcut keys with special characters (l.a, l/a, =>) now also expand in
+    terminals and other fields typed directly without an underline (#197).
+  * Fixed such shortcuts expanding only the first time in apps that report the
+    text before the caret wrongly (Chrome with web spreadsheets, Electron
+    apps): the start of the key now always stays underlined until you press
+    space (#197).
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Thu, 10 Dec 2026 16:00:00 +0700
+
 viettelex (1.0.39) UNRELEASED; urgency=medium
 
   * Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở ứng dụng không
