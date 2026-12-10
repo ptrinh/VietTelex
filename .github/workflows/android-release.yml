@@ -105,7 +105,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64" PATH="$JAVA_HOME_21_X64/bin:$PATH"
           ls -la android/app/build/outputs/apk/release/
-          apksigner=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          apksigner=$(find "$ANDROID_HOME/build-tools" -maxdepth 2 -name apksigner | sort -V | tail -1)
           echo "apksigner: $apksigner"
           # Certificate digests are public values: print the whole report so a mismatch can be read.
           "$apksigner" verify --print-certs android/app/build/outputs/apk/release/app-release.apk 2>&1 | tee "$RUNNER_TEMP/certs.txt" || true
