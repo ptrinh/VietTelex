@@ -14,6 +14,8 @@ import com.viettelex.keyboard.tr
  */
 class EmojiSearchBar(private val host: KeyboardView, private val theme: ImeTheme) {
     private val d = theme.density
+    /** View đang vẽ ô tìm: [KeyboardView] (hàng trên vùng phím) hoặc StripView (trên dải gợi ý, #191). */
+    var surface: android.view.View = host
     private var width = 0f
     private var height = 0f
     private var query = ""
@@ -104,7 +106,7 @@ class EmojiSearchBar(private val host: KeyboardView, private val theme: ImeTheme
         if (dragging) {
             scrollX = (scrollX + lastX - x).coerceIn(0f, maxScroll())
             lastX = x
-            host.invalidate()
+            surface.invalidate()
         }
     }
 

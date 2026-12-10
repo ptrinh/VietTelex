@@ -501,6 +501,13 @@ class KeyboardView(
     // Tìm emoji (27/09/2026): plane EMOJI_SEARCH = ô tìm + plane chữ; phím vào [search]
     // (Telex riêng), không tới ô nhập. return / 😊 → về lưới emoji; ?123 → plane số.
     private val searchBar = EmojiSearchBar(this, theme)
+    /**
+     * Dải gợi ý đang giữ chỗ ⇒ ô tìm emoji vẽ TRÊN dải đó (không để dải trống + ép thấp phím, #191).
+     * IME gắn một lần lúc dựng view; không có dải ⇒ ô tìm là hàng trên của vùng phím như cũ.
+     */
+    var searchStrip: StripView? = null
+        set(v) { field = v; v?.searchBar = searchBar }
+    private val searchInStrip get() = (searchStrip?.stripPx() ?: 0f) > 0f
     private var search = EmojiSearchSession()
     /** Cài đặt engine cho ô tìm (IME đặt mỗi lần hiện). */
     var searchSettings = com.viettelex.keyboard.KeyboardSettings()
@@ -810,7 +817,7 @@ class KeyboardView(
     private fun refreshSearch() {
         val q = search.query
         searchBar.update(q, if (q.isBlank()) listener?.emojiRecents() ?: emptyList() else EmojiSearch.search(q))
-        invalidate()
+        if (searchInStrip) searchStrip?.invalidate() else invalidate()
     }
 
     internal fun searchClear() {
@@ -1048,7 +1055,7 @@ class KeyboardView(
     val splitActive: Boolean get() = splitNow
     /** Một tay thực dùng: tách đôi đã chia hai bên ⇒ một tay vô nghĩa (như iOS). */
     private val oneHandNow: OneHandSide get() = if (splitNow) OneHandSide.OFF else oneHand
-    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers"
+    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers|$searchInStrip"
 
     private fun rebuild() {
         if (width == 0) return
@@ -1062,7 +1069,7 @@ class KeyboardView(
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
             spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow,
-            bigNumbers = bigNumbers)
+            bigNumbers = bigNumbers, searchInStrip = searchInStrip)
         bigPadShown = KeyLayout.bigPadActive(cfg)
         keys = planeCache.getOrPut(plane) {
             ImeCost.layoutBuilds++
@@ -1087,7 +1094,9 @@ class KeyboardView(
             templatesPane.layout(width.toFloat(), keyAreaPx - KeyLayout.rowUnit(keyAreaPx, numberRow, d, numberRowFull))
         }
         emojiPane.layout(width.toFloat(), keyAreaPx)
-        searchBar.layout(width.toFloat(), KeyLayout.searchHeaderPx(keyAreaPx))
+        val inStrip = searchInStrip
+        searchBar.surface = if (inStrip) searchStrip!! else this
+        searchBar.layout(width.toFloat(), if (inStrip) searchStrip!!.stripPx() else KeyLayout.searchHeaderPx(keyAreaPx))
         if (plane == Plane.EMOJI_SEARCH) refreshSearch()
         publishSwipeLayout()
         onKeysLaidOut?.invoke()
@@ -1208,7 +1217,7 @@ class KeyboardView(
         when (plane) {
             Plane.EMOJI -> { emojiPane.draw(c); return }
             Plane.TEMPLATES -> templatesPane.draw(c)
-            Plane.EMOJI_SEARCH -> searchBar.draw(c)
+            Plane.EMOJI_SEARCH -> if (!searchInStrip) searchBar.draw(c)
             else -> Unit
         }
         val fl = keyFloat
@@ -1802,7 +1811,7 @@ class KeyboardView(
         if (plane == Plane.TEMPLATES && templatesPane.contains(x, y)) {
             commits.flush(); ptrPane[pid] = true; templatesPane.down(pid, x, y); return
         }
-        if (plane == Plane.EMOJI_SEARCH && searchBar.contains(y)) {
+        if (plane == Plane.EMOJI_SEARCH && !searchInStrip && searchBar.contains(y)) {
             commits.flush(); ptrPane[pid] = true; searchBar.down(pid, x); return
         }
         if (railSpan != null && railPtr < 0) {

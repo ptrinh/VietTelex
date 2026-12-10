@@ -468,6 +468,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val kb = KeyboardView(this, th, balloon, feedback, trail)
         val st = StripView(this, th, feedback)
         kb.listener = this
+        kb.searchStrip = st
         kb.letterPrior = ::smartTouchPrior
         st.listener = this
         st.onPasteOffer = { session.pasteOfferVisible(it) }

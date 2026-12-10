@@ -132,6 +132,11 @@ data class LayoutConfig(
      * thường. Trạng thái bàn phím (không phải cài đặt), chỉ có tác dụng ở ô thường.
      */
     val bigNumbers: Boolean = false,
+    /**
+     * Ô tìm emoji nằm trên dải gợi ý (StripView vẽ, #191): plane EMOJI_SEARCH không chừa hàng trên,
+     * phím chữ giữ nguyên chiều cao. false (không có dải gợi ý) ⇒ hàng trên 1/5 vùng phím như cũ.
+     */
+    val searchInStrip: Boolean = false,
 )
 
 object KeyLayout {
@@ -446,7 +451,7 @@ object KeyLayout {
             Plane.EMOJI -> Unit   // EmojiPane tự vẽ
             Plane.EMOJI_SEARCH -> {
                 // Plane chữ đầy đủ trong phần dưới; hàng trên (1/5) là ô tìm + kết quả.
-                val head = searchHeaderPx(c.keyAreaPx)
+                val head = if (c.searchInStrip) 0f else searchHeaderPx(c.keyAreaPx)
                 // Ô tìm emoji: strip ẩn ⇒ luôn giữ 😊 (về bảng emoji).
                 for (k in build(c.copy(plane = Plane.LETTERS, keyAreaPx = c.keyAreaPx - head, oneHand = OneHandSide.OFF,
                         emojiInStrip = false, split = false))) {

@@ -78,6 +78,15 @@ class KeyLayoutTest {
         assertEquals(keys.indices.toList(), keys.map { it.index })
     }
 
+    /** #191: ô tìm nằm trên dải gợi ý ⇒ phím plane tìm trùng khít plane chữ (không bị ép thấp). */
+    @Test fun emojiSearchInStripKeepsLetterGeometry() {
+        val keys = KeyLayout.build(LayoutConfig(Plane.EMOJI_SEARCH, W, H, d, searchInStrip = true))
+        // plane tìm luôn giữ phím 😊 và không tách/một tay ⇒ so với plane chữ cùng điều kiện
+        val letters = KeyLayout.build(LayoutConfig(Plane.LETTERS, W, H, d))
+        assertEquals(letters.map { it.label }, keys.map { it.label })
+        for ((a, b) in letters.zip(keys)) { near(a.top, b.top); near(a.bottom, b.bottom); near(a.left, b.left); near(a.right, b.right) }
+    }
+
     @Test fun lettersRowsAndIndent() {
         val keys = build(Plane.LETTERS)
         val row1 = keys.filter { it.kind == KeyKind.LETTER && it.label in "qwertyuiop" }

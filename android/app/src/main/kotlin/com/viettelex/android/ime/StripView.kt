@@ -307,6 +307,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         invalidate()
     }
 
+    /** Ô tìm emoji của bàn phím (KeyboardView gắn): plane EMOJI_SEARCH + dải giữ chỗ ⇒ dải vẽ ô tìm (#191). */
+    var searchBar: EmojiSearchBar? = null
+    private val searchHosted get() = plane == Plane.EMOJI_SEARCH && reserved && searchBar != null
+
     private val barVisible get() = suggestionsEnabled && plane != Plane.EMOJI && plane != Plane.EMOJI_SEARCH
 
     private fun clearContent() {
@@ -470,6 +474,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     override fun onDraw(c: Canvas) {
         ImeTrace.drew(keys = false)
+        if (searchHosted) { searchBar?.draw(c); return }
         // ⌄ ẩn bàn phím: vẽ TRƯỚC khi xét bar — dải trống (ô mật khẩu) vẫn có nút.
         if (dismissShown()) drawDismiss(c, width.toFloat(), theme.dp(barCyDp()))
         if (emojiTools) { drawEmojiTools(c); return }
@@ -639,6 +644,17 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(e: MotionEvent): Boolean {
+        if (searchHosted) {
+            // Ô tìm emoji trên dải (#191): một ngón, chuyển thẳng cho EmojiSearchBar.
+            val bar = searchBar ?: return true
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> if (e.y <= stripPx()) bar.down(0, e.x)
+                MotionEvent.ACTION_MOVE -> bar.move(0, e.x)
+                MotionEvent.ACTION_UP -> bar.up(0, e.x, cancelled = false)
+                MotionEvent.ACTION_CANCEL -> bar.up(0, e.x, cancelled = true)
+            }
+            return true
+        }
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 target = findTarget(e.x, e.y)
