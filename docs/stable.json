@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.20",
   "build": 168,
   "windows": {
-    "version": "1.3.42",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.42/VietTelex-1.3.42-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.42/VietTelex-1.3.42-arm64.msi",
-    "notes": "Đặt con trỏ ngay sau một từ rồi gõ a, e, o để thêm dấu mũ (to + o ra tô) khi kết quả vẫn là tiếng Việt.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.42/VietTelex-1.3.42-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.42/VietTelex-1.3.42-portable-arm64.zip"
+    "version": "1.3.43",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.43/VietTelex-1.3.43-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.43/VietTelex-1.3.43-arm64.msi",
+    "notes": "Gõ w sau cả cụm \"uou\" ra đúng chữ: ruouwj → rượu, huouw → hươu.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.43/VietTelex-1.3.43-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.43/VietTelex-1.3.43-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.40",
