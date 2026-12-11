@@ -8,8 +8,9 @@ are never printed or written anywhere:
 
   asc_release.py notes X.Y.Z --check          validate iOS/release-notes/X.Y.Z.json
   asc_release.py submit X.Y.Z BUILD           wait for the uploaded build, attach, send for review
-  asc_release.py ci-signing CSR OUTDIR        (one-off, ci-secrets-setup.sh) create the CI
-                                              distribution certificate + App Store profiles
+  asc_release.py ci-signing FILE OUTDIR       (one-off, ci-secrets-setup.sh) FILE.csr: create a
+                                              CI distribution certificate; FILE.pem: use that
+                                              existing one. Creates the App Store profiles.
   asc_release.py --self-test
 
 `submit`: when the previous version is still open (waiting for review, or withdrawn), it is
@@ -243,14 +244,29 @@ def submit(version, build):
 
 
 # ---------------------------------------------------------------- one-off CI signing
-def ci_signing(csr_path, outdir):
-    csr = open(csr_path).read()
-    d = must(*call("POST", "/v1/certificates", {"data": {"type": "certificates", "attributes": {
-        "certificateType": "DISTRIBUTION", "csrContent": csr}}}), "create certificate")
-    cert_id = d["data"]["id"]
-    open(os.path.join(outdir, "dist.cer"), "wb").write(base64.b64decode(d["data"]["attributes"]["certificateContent"]))
-    print("certificate created, expires", d["data"]["attributes"].get("expirationDate", "?")[:10])
-    stamp = datetime.date.today().strftime("%Y-%m")
+def ci_signing(source, outdir):
+    """source = a CSR (.csr): create a new distribution certificate for it;
+    source = a certificate (.pem): use that existing certificate, found by serial number.
+    Either way two fresh App Store profiles are created for it."""
+    if source.endswith(".csr"):
+        d = must(*call("POST", "/v1/certificates", {"data": {"type": "certificates", "attributes": {
+            "certificateType": "DISTRIBUTION", "csrContent": open(source).read()}}}), "create certificate")
+        cert_id = d["data"]["id"]
+        open(os.path.join(outdir, "dist.cer"), "wb").write(
+            base64.b64decode(d["data"]["attributes"]["certificateContent"]))
+        print("certificate created, expires", d["data"]["attributes"].get("expirationDate", "?")[:10])
+    else:
+        out = subprocess.run(["openssl", "x509", "-in", source, "-noout", "-serial"],
+                             capture_output=True, text=True, check=True).stdout
+        serial = out.strip().split("=")[-1].upper().lstrip("0")
+        d = must(*call("GET", "/v1/certificates?limit=200&filter[certificateType]=DISTRIBUTION"
+                              "&fields[certificates]=serialNumber,expirationDate"), "list certificates")
+        hit = [c for c in d["data"] if c["attributes"]["serialNumber"].upper().lstrip("0") == serial]
+        if not hit:
+            sys.exit("that certificate is not an Apple Distribution certificate of this team")
+        cert_id = hit[0]["id"]
+        print("certificate found, expires", hit[0]["attributes"]["expirationDate"][:10])
+    stamp = datetime.datetime.now().strftime("%Y-%m-%d %H%M")
     for bundle in BUNDLES:
         b = must(*call("GET", "/v1/bundleIds?filter[identifier]=%s&fields[bundleIds]=identifier" % bundle), "bundle id")
         bid = [x["id"] for x in b["data"] if x["attributes"]["identifier"] == bundle][0]

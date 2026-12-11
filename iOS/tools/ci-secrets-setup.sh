@@ -4,7 +4,11 @@
 # environment `release` của repo. Không in bí mật nào; khoá riêng chỉ nằm trong một thư mục
 # tạm (0700) và bị xoá khi script thoát. Chứng chỉ trên máy người bảo trì không bị đụng tới.
 #
-#   <công cụ giữ bí mật> … -- iOS/tools/ci-secrets-setup.sh
+#   <công cụ giữ bí mật> … -- iOS/tools/ci-secrets-setup.sh [--p12 <file.p12>]
+#
+# Có --p12: dùng chứng chỉ Apple Distribution có sẵn (xuất từ Keychain Access, hỏi mật khẩu
+# file) thay vì tạo chứng chỉ mới — cần khi team đã đủ số chứng chỉ phân phối. Chạy trong
+# Terminal thật (cần gõ mật khẩu).
 #
 # Cần trong môi trường của lệnh (không nằm trong file nào của repo):
 #   ASC_KEY_ID, ASC_ISSUER_ID   id và issuer của khoá App Store Connect API
@@ -19,6 +23,8 @@ set -eu
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(gh repo view --json nameWithOwner -q .nameWithOwner)
 ENV=release
+P12=""
+if [ "${1:-}" = "--p12" ]; then P12=${2:?--p12 cần đường dẫn file}; fi
 : "${ASC_KEY_ID:?thiếu ASC_KEY_ID}"
 : "${ASC_ISSUER_ID:?thiếu ASC_ISSUER_ID}"
 : "${ASC_KEY_PATH:?thiếu ASC_KEY_PATH (đường dẫn file .p8)}"
@@ -32,13 +38,29 @@ umask 077
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT INT TERM
 
-"$SSL" genrsa -out "$TMP/dist.key" 2048 2>/dev/null
-"$SSL" req -new -key "$TMP/dist.key" -subj "/CN=VietTelex CI/C=US" -out "$TMP/dist.csr" 2>/dev/null
-python3 "$HERE/asc_release.py" ci-signing "$TMP/dist.csr" "$TMP"
-"$SSL" x509 -inform DER -in "$TMP/dist.cer" -out "$TMP/dist.pem"
-PASS=$("$SSL" rand -hex 24)
-"$SSL" pkcs12 -export -inkey "$TMP/dist.key" -in "$TMP/dist.pem" -name "VietTelex CI" \
-  -passout "pass:$PASS" -out "$TMP/dist.p12"
+if [ -n "$P12" ]; then
+  # Chứng chỉ có sẵn do người bảo trì xuất từ Keychain Access. Mật khẩu file được hỏi ở đây,
+  # không hiện lên màn hình, không nằm trong lịch sử lệnh.
+  [ -r "$P12" ] || { echo "không đọc được $P12" >&2; exit 1; }
+  printf 'Mật khẩu của file .p12: ' >&2
+  stty -echo; IFS= read -r PASS; stty echo; echo >&2
+  cp "$P12" "$TMP/dist.p12"
+  "$SSL" pkcs12 -in "$TMP/dist.p12" -passin "pass:$PASS" -clcerts -nokeys -out "$TMP/dist.pem" 2>/dev/null \
+    || { echo "không mở được file .p12 (sai mật khẩu?)" >&2; exit 1; }
+  [ "$(grep -c 'BEGIN CERTIFICATE' "$TMP/dist.pem")" = 1 ] \
+    || { echo "file .p12 phải chứa đúng MỘT chứng chỉ (chỉ chọn Apple Distribution khi xuất)" >&2; exit 1; }
+  "$SSL" pkcs12 -in "$TMP/dist.p12" -passin "pass:$PASS" -nocerts -nodes 2>/dev/null | grep -q 'PRIVATE KEY' \
+    || { echo "file .p12 không có khoá riêng (xuất từ mục My Certificates)" >&2; exit 1; }
+  python3 "$HERE/asc_release.py" ci-signing "$TMP/dist.pem" "$TMP"
+else
+  "$SSL" genrsa -out "$TMP/dist.key" 2048 2>/dev/null
+  "$SSL" req -new -key "$TMP/dist.key" -subj "/CN=VietTelex CI/C=US" -out "$TMP/dist.csr" 2>/dev/null
+  python3 "$HERE/asc_release.py" ci-signing "$TMP/dist.csr" "$TMP"
+  "$SSL" x509 -inform DER -in "$TMP/dist.cer" -out "$TMP/dist.pem"
+  PASS=$("$SSL" rand -hex 24)
+  "$SSL" pkcs12 -export -inkey "$TMP/dist.key" -in "$TMP/dist.pem" -name "VietTelex CI" \
+    -passout "pass:$PASS" -out "$TMP/dist.p12"
+fi
 
 put() { gh secret set "$1" --env "$ENV" -R "$REPO" >/dev/null; echo "set $1"; }
 printf '%s' "$ASC_KEY_ID"    | put ASC_KEY_ID
