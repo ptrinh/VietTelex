@@ -508,6 +508,11 @@ class KeyboardView(
     var searchStrip: StripView? = null
         set(v) { field = v; v?.searchBar = searchBar }
     private val searchInStrip get() = (searchStrip?.stripPx() ?: 0f) > 0f
+    /**
+     * Chiều cao view lúc này: vùng phím, riêng plane tìm emoji không có dải gợi ý thì cao thêm hàng
+     * ô tìm (#191 — trước đây ô tìm lấy 1/5 vùng phím nên các hàng phím bị ép thấp).
+     */
+    private val areaPx get() = if (plane == Plane.EMOJI_SEARCH) KeyLayout.searchAreaPx(keyAreaPx, searchInStrip) else keyAreaPx
     private var search = EmojiSearchSession()
     /** Cài đặt engine cho ô tìm (IME đặt mỗi lần hiện). */
     var searchSettings = com.viettelex.keyboard.KeyboardSettings()
@@ -966,6 +971,7 @@ class KeyboardView(
         if (p == Plane.TEMPLATES) templatesPane.resetScroll()
         editSelecting = false
         mole?.hideNow()                     // Đập chuột: đổi bảng phím ⇒ dẹp chuột
+        if (Math.round(areaPx) != measuredHeight) requestLayout()   // vào / rời ô tìm emoji không có dải gợi ý
         rebuild()
         listener?.onPlaneChanged(p)
     }
@@ -1065,7 +1071,7 @@ class KeyboardView(
         splitNow = splitSetting && KeyLayout.splitActive(true, width.toFloat(), d)
         val sig = signature()
         if (sig != builtSig) { planeCache = layoutCache.getOrPut(sig) { HashMap() }; builtSig = sig }
-        val cfg = LayoutConfig(plane, width.toFloat(), keyAreaPx, d, inputKind, needsGlobe,
+        val cfg = LayoutConfig(plane, width.toFloat(), areaPx, d, inputKind, needsGlobe,
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
             spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow,
@@ -1096,7 +1102,7 @@ class KeyboardView(
         emojiPane.layout(width.toFloat(), keyAreaPx)
         val inStrip = searchInStrip
         searchBar.surface = if (inStrip) searchStrip!! else this
-        searchBar.layout(width.toFloat(), if (inStrip) searchStrip!!.stripPx() else KeyLayout.searchHeaderPx(keyAreaPx))
+        searchBar.layout(width.toFloat(), if (inStrip) searchStrip!!.stripPx() else KeyLayout.searchHeaderPx(KeyLayout.searchAreaPx(keyAreaPx, false)))
         if (plane == Plane.EMOJI_SEARCH) refreshSearch()
         publishSwipeLayout()
         onKeysLaidOut?.invoke()
@@ -1109,7 +1115,7 @@ class KeyboardView(
     fun keySpans(): List<DoubleArray> = keys.map { doubleArrayOf(it.top.toDouble(), it.bottom.toDouble()) }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(keyAreaPx))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(areaPx))
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

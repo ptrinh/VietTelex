@@ -226,6 +226,13 @@ object KeyLayout {
     fun searchHeaderPx(keyAreaPx: Float) = keyAreaPx / 5f
 
     /**
+     * Vùng phím của plane EMOJI_SEARCH khi vùng phím thường cao [keyAreaPx] (#191): ô tìm nằm trên
+     * dải gợi ý ([inStrip]) ⇒ không đổi; không có dải ⇒ bàn phím CAO THÊM đúng hàng ô tìm, để sau
+     * khi trừ [searchHeaderPx] các hàng phím vẫn cao như plane chữ (không bị ép thấp).
+     */
+    fun searchAreaPx(keyAreaPx: Float, inStrip: Boolean) = if (inStrip) keyAreaPx else keyAreaPx * 5f / 4f
+
+    /**
      * Chiều cao một hàng phím chuẩn (khe + phím) trong vùng phím [keyAreaPx] — ngược của
      * [keyAreaDp]: K = 4u + gap + r(u − gap) ⇒ u = (K − (1 − r)·gap) / (4 + r), gap = [ROW_GAP] × [density],
      * r = [numberKeyRatio] (hàng số đủ cao: r = 1 ⇒ u = K / 5).

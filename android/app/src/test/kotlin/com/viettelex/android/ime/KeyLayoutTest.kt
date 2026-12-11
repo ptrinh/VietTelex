@@ -78,6 +78,20 @@ class KeyLayoutTest {
         assertEquals(keys.indices.toList(), keys.map { it.index })
     }
 
+    /** #191: không có dải gợi ý ⇒ bàn phím cao thêm hàng ô tìm, phím chữ giữ nguyên kích thước (không ép thấp). */
+    @Test fun emojiSearchWithoutStripGrowsInsteadOfSqueezing() {
+        near(KeyLayout.searchAreaPx(H, inStrip = true), H)
+        for (numberRow in listOf(false, true)) {
+            val area = KeyLayout.searchAreaPx(H, inStrip = false)
+            val head = KeyLayout.searchHeaderPx(area)
+            near(area - head, H)
+            val keys = KeyLayout.build(LayoutConfig(Plane.EMOJI_SEARCH, W, area, d, numberRow = numberRow))
+            val letters = KeyLayout.build(LayoutConfig(Plane.LETTERS, W, H, d, numberRow = numberRow))
+            assertEquals(letters.map { it.label }, keys.map { it.label })
+            for ((a, b) in letters.zip(keys)) { near(a.top + head, b.top); near(a.bottom + head, b.bottom); near(a.left, b.left); near(a.right, b.right) }
+        }
+    }
+
     /** #191: ô tìm nằm trên dải gợi ý ⇒ phím plane tìm trùng khít plane chữ (không bị ép thấp). */
     @Test fun emojiSearchInStripKeepsLetterGeometry() {
         val keys = KeyLayout.build(LayoutConfig(Plane.EMOJI_SEARCH, W, H, d, searchInStrip = true))
