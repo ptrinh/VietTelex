@@ -59,11 +59,13 @@ jobs:
       - name: Version and notes
         env:
           VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z"; exit 1; }
           python3 windows/tools/release_notes.py "$VERSION" --check
-          if gh release view "windows-v$VERSION" >/dev/null 2>&1; then
+          if [ "$PUBLISH" = "true" ] && gh release view "windows-v$VERSION" >/dev/null 2>&1; then
             echo "::error::release windows-v$VERSION already exists"; exit 1
           fi
         shell: bash
