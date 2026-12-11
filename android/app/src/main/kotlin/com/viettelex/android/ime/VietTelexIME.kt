@@ -2215,7 +2215,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         // Mục hết hạn bỏ ở đây thì ghi lại luôn ⇒ file ảnh của mục đó được dọn.
         if (h != null && h.imageCount() > 0 && h.prune(now)) saveClipHistory(h)
         clipPane?.saveTemplateEnabled = settings().templatesEnabled
-        clipPane?.show(h?.items(now) ?: emptyList(), h != null, session.incognito, now)
+        // Dải gợi ý đang hiện (nút clipboard trên dải đóng bảng) ⇒ bảng bỏ hàng tiêu đề.
+        clipPane?.show(h?.items(now) ?: emptyList(), h != null, session.incognito, now,
+            compact = (strip?.stripPx() ?: 0f) > 0f)
     }
 
     private fun closeClipboardPane() {

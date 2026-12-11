@@ -70,6 +70,8 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     private sealed class Row {
         data class Note(val text: String, val sp: Float, val alpha: Float, val center: Boolean) : Row()
         data class Clip(val item: ClipboardHistory.Item) : Row()
+        /** "Xoá hết" cuối danh sách — khi hàng tiêu đề ẩn ([show] compact). */
+        object ClearAll : Row()
     }
     private var rows: List<Row> = emptyList()
     /** Mốc "bây giờ" của lần [show] — mọi dòng cùng một mốc (cuộn không làm nhãn nhảy). */
@@ -78,14 +80,18 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         override fun getCount() = rows.size
         override fun getItem(position: Int): Any = rows[position]
         override fun getItemId(position: Int) = position.toLong()
-        override fun getViewTypeCount() = 2
-        override fun getItemViewType(position: Int) = if (rows[position] is Row.Clip) 1 else 0
+        override fun getViewTypeCount() = 3
+        override fun getItemViewType(position: Int) = when (rows[position]) { is Row.Clip -> 1; is Row.ClearAll -> 2; else -> 0 }
         override fun isEnabled(position: Int) = false       // dòng tự bắt chạm
         override fun areAllItemsEnabled() = false
         override fun getView(position: Int, convertView: View?, parent: ViewGroup?): View =
             when (val r = rows[position]) {
                 is Row.Clip -> ((convertView as? ClipRow) ?: ClipRow()).also { it.bind(r.item) }
                 is Row.Note -> ((convertView as? TextView) ?: label("", r.sp)).also { bindNote(it, r) }
+                is Row.ClearAll -> convertView ?: FrameLayout(context).apply {
+                    addView(button(tr("Xoá hết")) { listener?.onClipClearAll() },
+                        LayoutParams(-2, -2, Gravity.END).apply { marginEnd = dp(6f) })
+                }
             }
     }
     private val scroll = ListView(context).apply {
@@ -97,20 +103,32 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
     }
     /** Test: số dòng của danh sách / số dòng view đang được dựng. */
     internal val rowCount: Int get() = rows.size
+    /** Test: hàng tiêu đề đang hiện / danh sách có dòng "Xoá hết". */
+    internal val headerShown: Boolean get() = header.visibility == View.VISIBLE
+    internal val hasClearRow: Boolean get() = rows.any { it is Row.ClearAll }
+    /** Test: chạm nút "Xoá hết" của dòng cuối danh sách (đang được dựng). */
+    internal fun clickClearRowForTest() {
+        for (i in 0 until scroll.childCount) {
+            val f = scroll.getChildAt(i) as? FrameLayout ?: continue
+            if (f is ClipRow) continue
+            f.getChildAt(0)?.performClick()
+        }
+    }
     internal val builtRowCount: Int get() = scroll.childCount
     /** Test: khung dòng mục clipboard thứ [i] trong các dòng đang dựng (null = không phải dòng mục). */
     internal fun builtClipRow(i: Int): View? = (scroll.getChildAt(i) as? ClipRow)?.row
     private fun dp(v: Float) = theme.dp(v).toInt()
 
+    /** Hàng tiêu đề (Clipboard · Xoá hết · ABC) — ẩn khi dải gợi ý đang hiện ([show] compact). */
+    private val header = LinearLayout(context)
+
     init {
         setBackgroundColor(theme.paneBg)
         isClickable = true              // chạm vùng trống không rơi xuống phím
         val col = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        val header = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12f), dp(4f), dp(4f), dp(2f))
-        }
+        header.orientation = LinearLayout.HORIZONTAL
+        header.gravity = Gravity.CENTER_VERTICAL
+        header.setPadding(dp(12f), dp(4f), dp(4f), dp(2f))
         header.addView(label("Clipboard", 15f, bold = true), LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(button(tr("Xoá hết")) { listener?.onClipClearAll() })
         header.addView(button("ABC") { listener?.onClipClose() })
@@ -119,8 +137,14 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
         addView(col, LayoutParams(-1, -1))
     }
 
-    /** Nạp lại danh sách (ghim trên, mới nhất trước). */
-    fun show(items: List<ClipboardHistory.Item>, enabled: Boolean, incognito: Boolean, now: Long = System.currentTimeMillis()) {
+    /**
+     * Nạp lại danh sách (ghim trên, mới nhất trước). [compact]: dải gợi ý đang hiện (nút clipboard trên
+     * dải đóng bảng) ⇒ bỏ hàng tiêu đề cho danh sách rộng hơn, "Xoá hết" xuống cuối danh sách. Không có
+     * dải ⇒ giữ hàng tiêu đề (nút "ABC" là lối đóng duy nhất).
+     */
+    fun show(items: List<ClipboardHistory.Item>, enabled: Boolean, incognito: Boolean, now: Long = System.currentTimeMillis(),
+             compact: Boolean = false) {
+        header.visibility = if (compact) View.GONE else View.VISIBLE
         shownAt = now
         rows = if (items.isEmpty()) {
             val msg = when {
@@ -131,6 +155,7 @@ class ClipboardPane(context: Context, private val theme: ImeTheme) : FrameLayout
             listOf(Row.Note(msg, 14f, 0.6f, center = true))
         } else {
             items.map { Row.Clip(it) } +
+                (if (compact && items.any { !it.pinned }) listOf(Row.ClearAll) else emptyList()) +
                 (if (incognito) listOf(Row.Note(tr("Đang ẩn danh — không lưu mục mới."), 12f, 0.6f, center = false)) else emptyList())
         }
         adapter.notifyDataSetChanged()

@@ -14,7 +14,7 @@ final class ClipboardPanel: UIView {
     /// Bảng tái dùng dòng: chỉ dựng các dòng đang thấy (lịch sử tới 100 mục — dựng hết một lượt
     /// như UIStackView cũ là ~500 view mỗi lần mở / ghim / xoá).
     private let table = UITableView(frame: .zero, style: .plain)
-    private enum Row { case note(String, CGFloat), clip(ClipItem) }
+    private enum Row { case note(String, CGFloat), clip(ClipItem), clearAll }
     private var rows: [Row] = []
     private var ink: UIColor = .black
     private let header = UIStackView()
@@ -22,6 +22,11 @@ final class ClipboardPanel: UIView {
     private let clearButton = UIButton(type: .system)
     private let closeButton = UIButton(type: .system)
     private var dark = false
+    /// Thanh gợi ý đang hiện (nút clipboard trên thanh đóng bảng) ⇒ bỏ hàng tiêu đề cho danh sách rộng
+    /// hơn; "Xoá hết" xuống cuối danh sách. Không có thanh ⇒ giữ hàng tiêu đề (nút đóng duy nhất).
+    private var compact = false
+    private var tableTopBelowHeader: NSLayoutConstraint!
+    private var tableTopAtEdge: NSLayoutConstraint!
     /// Mốc "bây giờ" của lần reload — mọi ô cùng một mốc (nhãn thời gian không nhảy khi cuộn).
     private var shownAt: TimeInterval = 0
 
@@ -63,14 +68,17 @@ final class ClipboardPanel: UIView {
         table.allowsSelection = false
         table.register(ClipCell.self, forCellReuseIdentifier: ClipCell.id)
         table.register(NoteCell.self, forCellReuseIdentifier: NoteCell.id)
+        table.register(ClearAllCell.self, forCellReuseIdentifier: ClearAllCell.id)
         table.disableKeyboardEdgeEffects()
         addSubview(table)
+        tableTopBelowHeader = table.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4)
+        tableTopAtEdge = table.topAnchor.constraint(equalTo: topAnchor, constant: 6)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: 4),
             header.leftAnchor.constraint(equalTo: leftAnchor, constant: 12),
             header.rightAnchor.constraint(equalTo: rightAnchor, constant: -8),
             header.heightAnchor.constraint(equalToConstant: 32),
-            table.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 4),
+            tableTopBelowHeader,
             table.leftAnchor.constraint(equalTo: leftAnchor, constant: 8),
             table.rightAnchor.constraint(equalTo: rightAnchor, constant: -8),
             table.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -80,7 +88,14 @@ final class ClipboardPanel: UIView {
     required init?(coder: NSCoder) { fatalError() }
 
     func reload(items: [ClipItem], dark: Bool, incognito: Bool, notice: String? = nil,
-                now: TimeInterval = Date().timeIntervalSince1970) {
+                now: TimeInterval = Date().timeIntervalSince1970, compact: Bool = false) {
+        if compact != self.compact {
+            self.compact = compact
+            header.isHidden = compact
+            // tắt trước, bật sau (hai ràng buộc cùng đặt mép trên của bảng)
+            (compact ? tableTopBelowHeader : tableTopAtEdge)?.isActive = false
+            (compact ? tableTopAtEdge : tableTopBelowHeader)?.isActive = true
+        }
         self.dark = dark
         shownAt = now
         let ink: UIColor = dark ? .white : .black
@@ -93,8 +108,11 @@ final class ClipboardPanel: UIView {
         self.ink = ink
         var r: [Row] = []
         if let n = notice { r.append(.note(n, 1)) }
+        // không còn tiêu đề để báo ẩn danh ⇒ một dòng ghi chú
+        if compact && incognito { r.append(.note(L("Clipboard · ẩn danh (không lưu)"), 0.7)) }
         if items.isEmpty { r.append(.note(L("Chưa có mục nào. Copy nội dung rồi mở bàn phím để ghi lại."), 1)) }
         r += items.map(Row.clip)
+        if compact && items.contains(where: { !$0.pinned }) { r.append(.clearAll) }
         r.append(.note(Self.limitNote, 0.55))
         rows = r
         table.reloadData()
@@ -104,6 +122,12 @@ final class ClipboardPanel: UIView {
     #if DEBUG
     /// Test: số dòng của bảng / số ô đang được dựng (dựng theo lúc cuộn ⇒ nhỏ hơn nhiều so với số mục).
     var debugRowCount: Int { rows.count }
+    var debugHeaderHidden: Bool { header.isHidden }
+    var debugHasClearRow: Bool { rows.contains { if case .clearAll = $0 { return true } else { return false } } }
+    func debugTapClearRow() {
+        table.layoutIfNeeded()
+        for c in table.visibleCells { (c as? ClearAllCell)?.button.sendActions(for: .touchUpInside) }
+    }
     var debugBuiltCellCount: Int { table.layoutIfNeeded(); return table.visibleCells.count }
     func debugClipCell(at row: Int) -> ClipCell? {
         table.layoutIfNeeded()
@@ -121,6 +145,11 @@ extension ClipboardPanel: UITableViewDataSource {
             let c = tableView.dequeueReusableCell(withIdentifier: NoteCell.id, for: indexPath) as! NoteCell
             c.label.text = text
             c.label.textColor = ink.withAlphaComponent(alpha)
+            return c
+        case .clearAll:
+            let c = tableView.dequeueReusableCell(withIdentifier: ClearAllCell.id, for: indexPath) as! ClearAllCell
+            c.button.tintColor = ink
+            c.onTap = { [weak self] in self?.onClearAll?() }
             return c
         case let .clip(item):
             let c = tableView.dequeueReusableCell(withIdentifier: ClipCell.id, for: indexPath) as! ClipCell
@@ -154,6 +183,32 @@ final class NoteCell: UITableViewCell {
             label.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -3),
             label.leftAnchor.constraint(equalTo: contentView.leftAnchor),
             label.rightAnchor.constraint(equalTo: contentView.rightAnchor),
+        ])
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+}
+
+/// Dòng "Xoá hết" cuối danh sách (bảng không có hàng tiêu đề — thanh gợi ý đang hiện).
+final class ClearAllCell: UITableViewCell {
+    static let id = "clear"
+    let button = UIButton(type: .system)
+    var onTap: (() -> Void)?
+
+    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
+        super.init(style: style, reuseIdentifier: reuseIdentifier)
+        backgroundColor = .clear
+        selectionStyle = .none
+        button.setTitle(L("Xoá hết"), for: .normal)
+        button.titleLabel?.font = .systemFont(ofSize: 15)
+        button.addAction(UIAction { [weak self] _ in self?.onTap?() }, for: .touchUpInside)
+        button.translatesAutoresizingMaskIntoConstraints = false
+        contentView.addSubview(button)
+        NSLayoutConstraint.activate([
+            button.topAnchor.constraint(equalTo: contentView.topAnchor, constant: 2),
+            button.bottomAnchor.constraint(equalTo: contentView.bottomAnchor, constant: -2),
+            button.rightAnchor.constraint(equalTo: contentView.rightAnchor, constant: -8),
+            button.heightAnchor.constraint(greaterThanOrEqualToConstant: 36),
         ])
     }
 

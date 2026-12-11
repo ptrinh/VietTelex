@@ -50,6 +50,34 @@ class ClipboardPaneTest {
         assertEquals(1, p.builtRowCount)
     }
 
+    /** Dải gợi ý đang hiện ⇒ bỏ hàng tiêu đề, "Xoá hết" xuống cuối danh sách (chỉ khi có mục chưa ghim). */
+    @Test fun compactHidesHeaderAndMovesClearAllToTheEnd() {
+        val p = pane()
+        val items = listOf(ClipboardHistory.Item("a", 2, pinned = true, sensitive = false),
+            ClipboardHistory.Item("b", 1, pinned = false, sensitive = false))
+        p.show(items, enabled = true, incognito = false)
+        assertTrue(p.headerShown); assertFalse(p.hasClearRow); assertEquals(2, p.rowCount)
+        p.show(items, enabled = true, incognito = false, compact = true)
+        assertFalse(p.headerShown); assertTrue(p.hasClearRow); assertEquals(3, p.rowCount)
+        var cleared = 0
+        p.listener = object : ClipboardPane.Listener {
+            override fun onClipPick(text: String) {}
+            override fun onClipTogglePin(text: String) {}
+            override fun onClipRemove(text: String) {}
+            override fun onClipClearAll() { cleared++ }
+            override fun onClipClose() {}
+        }
+        layout(p)
+        p.clickClearRowForTest()
+        assertEquals(1, cleared)
+        p.show(items.take(1), enabled = true, incognito = false, compact = true)
+        assertFalse("chỉ còn mục ghim: không có gì để xoá", p.hasClearRow)
+        p.show(emptyList(), enabled = true, incognito = false, compact = true)
+        assertFalse(p.headerShown); assertEquals(1, p.rowCount)
+        p.show(items, enabled = true, incognito = false)
+        assertTrue("không có dải gợi ý: tiêu đề hiện lại", p.headerShown)
+    }
+
     /** Mục ảnh (#193): ảnh thu nhỏ xin một lần qua loader (worker ở IME), cache tới khi đóng bảng. */
     @Test fun imageRowLoadsThumbOnceAndDropsOnClose() {
         val p = pane()

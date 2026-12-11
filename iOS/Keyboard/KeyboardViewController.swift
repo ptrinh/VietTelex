@@ -3039,7 +3039,8 @@ extension KeyboardViewController {
         guard let p = clipPanel else { return }
         p.frame = keyboard.keyAreaFrame
         p.reload(items: clip.items(now: Date().timeIntervalSince1970),
-                 dark: keyboard.isDarkAppearance, incognito: clip.incognito, notice: notice)
+                 dark: keyboard.isDarkAppearance, incognito: clip.incognito, notice: notice,
+                 compact: keyboard.clipboardToggleOnStrip)
     }
 
     fileprivate func closeClipboardPanel() {

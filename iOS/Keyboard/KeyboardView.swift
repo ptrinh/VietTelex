@@ -1948,6 +1948,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         addSubview(b)
         return b
     }()
+    /// Nút clipboard đang hiện trên thanh gợi ý (chạm lần nữa đóng bảng) ⇒ bảng clipboard bỏ hàng tiêu đề.
+    var clipboardToggleOnStrip: Bool {
+        suggestionsEnabled && plane != .emoji && plane != .emojiSearch && clipboardButtonVisible
+    }
     #if DEBUG
     var debugClipboardButtonVisible: Bool { clipboardButtonVisible }
     #endif

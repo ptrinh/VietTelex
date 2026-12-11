@@ -212,6 +212,34 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(p.debugRowCount, 2, "trống: dòng \"chưa có mục nào\" + ghi chú")
     }
 
+    /// Thanh gợi ý đang hiện ⇒ bỏ hàng tiêu đề, "Xoá hết" xuống cuối danh sách (chỉ khi có mục chưa
+    /// ghim). Song sinh Android ClipboardPaneTest.compactHidesHeaderAndMovesClearAllToTheEnd.
+    @MainActor func testCompactHidesHeaderAndMovesClearAllToTheEnd() {
+        let p = ClipboardPanel(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 400))
+        win.addSubview(p); win.isHidden = false
+        defer { win.isHidden = true }
+        let items = [ClipItem(text: "a", at: 2, pinned: true, sensitive: false),
+                     ClipItem(text: "b", at: 1, pinned: false, sensitive: false)]
+        p.reload(items: items, dark: false, incognito: false)
+        XCTAssertFalse(p.debugHeaderHidden); XCTAssertFalse(p.debugHasClearRow)
+        XCTAssertEqual(p.debugRowCount, 3, "2 mục + ghi chú giới hạn")
+        p.reload(items: items, dark: false, incognito: false, compact: true)
+        p.layoutIfNeeded()
+        XCTAssertTrue(p.debugHeaderHidden); XCTAssertTrue(p.debugHasClearRow)
+        XCTAssertEqual(p.debugRowCount, 4)
+        var cleared = 0
+        p.onClearAll = { cleared += 1 }
+        p.debugTapClearRow()
+        XCTAssertEqual(cleared, 1)
+        p.reload(items: [items[0]], dark: false, incognito: false, compact: true)
+        XCTAssertFalse(p.debugHasClearRow, "chỉ còn mục ghim: không có gì để xoá")
+        p.reload(items: items, dark: false, incognito: true, compact: true)
+        XCTAssertEqual(p.debugRowCount, 5, "thêm dòng báo ẩn danh thay cho tiêu đề")
+        p.reload(items: items, dark: false, incognito: false)
+        XCTAssertFalse(p.debugHeaderHidden, "không có thanh gợi ý: tiêu đề hiện lại")
+    }
+
     /// Dòng phụ thời gian dưới mỗi mục (song sinh Android ClipTimeTests) — cả hai ngôn ngữ.
     func testClipTimeLabel() {
         defer { L10n.apply("vi") }
