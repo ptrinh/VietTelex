@@ -302,6 +302,9 @@ public struct TelexEngine {
     // The word's first key was a `w` that is still the standard w (ư, or a literal w in
     // Simple Telex); the next key decides whether it is the onset "qu" (issue #184).
     private var pShorthandLoneW = false
+    // "wu" typed with consonant shorthand on: shown as ưu (#199); a vowel right after
+    // makes the pair the onset "qu" ("wuy" → quy).
+    private var pShorthandWU = false
     private var pVniMode = false
     private var pBracketVowels = false
     // Snapshot of `liveSpellCheck` the freeze state was computed with. Unlike the
@@ -2569,6 +2572,7 @@ public struct TelexEngine {
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
         pShorthandLoneW = false
+        pShorthandWU = false
     }
 
     /// True if the current parse state's first `n` letters form a valid Vietnamese
@@ -3005,6 +3009,7 @@ public struct TelexEngine {
         pSimpleTelex = simpleTelex
         pQuickTelex = quickTelex
         pConsonantShorthand = consonantShorthand
+        pShorthandWU = false
         pShorthandAt = -1
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
@@ -3627,11 +3632,38 @@ public struct TelexEngine {
                 return false
             }
         }
-        // w first, then a vowel: the w was the onset "qu" ("wa" → qua, "wuyeen" →
-        // quyên). Anything else leaves the standard w alone ("w" → ư, "wng" → ưng).
+        // "wu" was left as ưu; a vowel now means the pair was the onset "qu" all along
+        // ("wuy" → quy, "wuyeen" → quyên). Anything else keeps the word ưu ("wu" → ưu,
+        // "wus" → ứu — #199: "ưu" could not be typed with the shorthand on).
+        if at == 2, pShorthandWU {
+            pShorthandWU = false
+            if pCount == 2, letters[0].base == UInt8(ascii: "u"), letters[0].mark == .horn,
+               letters[1].base == UInt8(ascii: "u"), letters[1].mark == .none,
+               lower == UInt8(ascii: "a") || lower == UInt8(ascii: "e") || lower == UInt8(ascii: "i")
+                    || lower == UInt8(ascii: "o") || lower == UInt8(ascii: "y") {
+                pCount = 0
+                appendLetter(base: UInt8(ascii: "q"), mark: .none, upper: isUpperAscii(raw[0]))
+                appendLetter(base: UInt8(ascii: "u"), mark: .none, upper: isUpperAscii(raw[1]))
+                rawLetter[0] = 1
+                rawLetter[1] = 1                     // the u of "qu" itself
+                pShorthandAt = 0
+                pShorthandUsed = true
+            }
+            return false
+        }
+        // w first, then a vowel: the w was the onset "qu" ("wa" → qua, "wy" → quy).
+        // Anything else leaves the standard w alone ("w" → ư, "wng" → ưng); a u keeps
+        // it too for now ("wu" → ưu) and the next key decides, above.
         if at == 1, pShorthandLoneW {
             pShorthandLoneW = false
             let glide = lower == UInt8(ascii: "u")
+            // Full Telex shows the w as ư, and "ưu" is a word: wait for the next key.
+            // (Simple Telex shows a bare w — "wu" is no word there, so it is "qu" at once.)
+            if pCount == 1, glide, letters[0].base == UInt8(ascii: "u"), letters[0].mark == .horn {
+                pShorthandWU = true
+                pShorthandAt = -1
+                return false
+            }
             if pCount == 1, glide || lower == UInt8(ascii: "a") || lower == UInt8(ascii: "e")
                     || lower == UInt8(ascii: "i") || lower == UInt8(ascii: "o")
                     || lower == UInt8(ascii: "y") {

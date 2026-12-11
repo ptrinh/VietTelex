@@ -347,6 +347,12 @@ void consonantShorthand() {
         {"was", "quá"}, {"wen", "quen"}, {"wy", "quy"}, {"wuyeen", "quyên"}, {"wyeenf", "quyền"}, {"wag", "quang"}};
     shCheck(onset, shMacFlags);
 
+    // #199: with the shorthand on "wu" must still type ưu; a vowel after it shows the pair was "qu".
+    const ShPair wu[] = {{"wu", "ưu"}, {"Wu", "Ưu"}, {"WU", "ƯU"}, {"wus", "ứu"}, {"wuf", "ừu"},
+        {"wuy", "quy"}, {"wuys", "quý"}, {"wua", "qua"}, {"wuee", "quê"}, {"wuoocs", "quốc"},
+        {"Wuy", "Quy"}, {"WUY", "QUY"}, {"wui", "qui"}};
+    shCheck(wu, shMacFlags);
+
     const ShPair coda[] = {{"nawg", "năng"}, {"tihs", "tính"}, {"tish", "tính"}, {"thafh", "thành"},
         {"cask", "cách"}, {"khoog", "không"}, {"thuowg", "thương"}, {"truowfg", "trường"},
         {"nghieeg", "nghiêng"}, {"ddag", "đang"}, {"beeh", "bênh"}, {"lih", "linh"}, {"quyh", "quynh"},

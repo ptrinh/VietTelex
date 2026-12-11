@@ -174,6 +174,8 @@ class TelexEngine {
     private var pShorthandCodaCancelAt = -1
     /** Word-initial w still the standard w; the next key decides whether it is "qu" (issue #184). */
     private var pShorthandLoneW = false
+    /** "wu" with the shorthand on: shown as ưu (#199); a vowel right after makes it the onset "qu". */
+    private var pShorthandWU = false
     private var pVniMode = false
     private var pBracketVowels = false
     private var pLiveSpellCheck = false
@@ -251,7 +253,7 @@ class TelexEngine {
         e.pQuickTelex = pQuickTelex; e.pVniMode = pVniMode; e.pBracketVowels = pBracketVowels
         e.pConsonantShorthand = pConsonantShorthand; e.pShorthandAt = pShorthandAt
         e.pShorthandUsed = pShorthandUsed; e.pShorthandCodaCancelAt = pShorthandCodaCancelAt
-        e.pShorthandLoneW = pShorthandLoneW
+        e.pShorthandLoneW = pShorthandLoneW; e.pShorthandWU = pShorthandWU
         e.pLiveSpellCheck = pLiveSpellCheck; e.disabledAtCount = disabledAtCount
         e.markCancelled = markCancelled; e.toneCancelAt = toneCancelAt; e.toneCancelSpan = toneCancelSpan
         e.pFoldTones = pFoldTones; e.tonesFolded = tonesFolded; e.lastEffTone = lastEffTone; e.upperToneKey = upperToneKey
@@ -1565,6 +1567,7 @@ class TelexEngine {
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
         pShorthandLoneW = false
+        pShorthandWU = false
         pMarkCancelReachedBack = false
         pProcessed = 0
     }
@@ -1864,6 +1867,7 @@ class TelexEngine {
         pShorthandUsed = false
         pShorthandCodaCancelAt = -1
         pShorthandLoneW = false
+        pShorthandWU = false
         pVniMode = vniMode
         pBracketVowels = bracketVowels
         pLiveSpellCheck = liveSpellCheck
@@ -2343,10 +2347,35 @@ class TelexEngine {
                 return false
             }
         }
-        // w first, then a vowel: the w was the onset "qu". Anything else leaves the standard w.
+        // "wu" was left as ưu; a vowel now means the pair was the onset "qu" all along ("wuy" → quy).
+        // Anything else keeps the word ưu ("wu" → ưu, "wus" → ứu — #199).
+        if (at == 2 && pShorthandWU) {
+            pShorthandWU = false
+            if (pCount == 2 && lBase[0] == 'u'.code && lMark[0] == Mark.HORN &&
+                lBase[1] == 'u'.code && lMark[1] == Mark.NONE &&
+                (lower == 'a'.code || lower == 'e'.code || lower == 'i'.code || lower == 'o'.code || lower == 'y'.code)) {
+                pCount = 0
+                appendLetter('q'.code, Mark.NONE, isUpperAscii(raw[0]))
+                appendLetter('u'.code, Mark.NONE, isUpperAscii(raw[1]))
+                rawLetter[0] = 1
+                rawLetter[1] = 1
+                pShorthandAt = 0
+                pShorthandUsed = true
+            }
+            return false
+        }
+        // w first, then a vowel: the w was the onset "qu". Anything else leaves the standard w;
+        // a u keeps it too for now ("wu" → ưu) and the next key decides, above.
         if (at == 1 && pShorthandLoneW) {
             pShorthandLoneW = false
             val glide = lower == 'u'.code
+            // Full Telex shows the w as ư, and "ưu" is a word: wait for the next key. (Simple Telex
+            // shows a bare w — "wu" is no word there, so it is "qu" at once.)
+            if (pCount == 1 && glide && lBase[0] == 'u'.code && lMark[0] == Mark.HORN) {
+                pShorthandWU = true
+                pShorthandAt = -1
+                return false
+            }
             if (pCount == 1 && (glide || lower == 'a'.code || lower == 'e'.code || lower == 'i'.code ||
                     lower == 'o'.code || lower == 'y'.code)) {
                 pCount = 0

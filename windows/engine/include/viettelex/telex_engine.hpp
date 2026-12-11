@@ -228,6 +228,7 @@ private:
     // Raw index of the key that undid an after-vowel expansion ("bagg"), -1: none.
     int pShorthandCodaCancelAt_ = -1;
     bool pShorthandLoneW_ = false;   // word-initial w still the standard w (issue #184)
+    bool pShorthandWU_ = false;      // "wu" shown as ưu until a vowel makes it "qu" (issue #199)
     bool pVniMode_ = false;
     bool pBracketVowels_ = false;
     bool pLiveSpellCheck_ = false;

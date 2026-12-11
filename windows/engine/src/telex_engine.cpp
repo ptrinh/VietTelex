@@ -1741,6 +1741,7 @@ void TelexEngine::resetWord() {
     pShorthandUsed_ = false;
     pShorthandCodaCancelAt_ = -1;
     pShorthandLoneW_ = false;
+    pShorthandWU_ = false;
 }
 
 bool TelexEngine::prefixIsValid(int n) {
@@ -2015,6 +2016,7 @@ void TelexEngine::rebuildParseState() {
     pShorthandUsed_ = false;
     pShorthandCodaCancelAt_ = -1;
     pShorthandLoneW_ = false;
+    pShorthandWU_ = false;
     pVniMode_ = vniMode;
     pBracketVowels_ = bracketVowels;
     pLiveSpellCheck_ = liveSpellCheck;
@@ -2298,11 +2300,36 @@ bool TelexEngine::shorthandStep(int at, uint8_t lower, bool upper) {
             return false;
         }
     }
+    // "wu" was left as ưu; a vowel now means the pair was the onset "qu" all along
+    // ("wuy" -> quy). Anything else keeps the word ưu ("wu" -> ưu, "wus" -> ứu). Issue #199.
+    if (at == 2 && pShorthandWU_) {
+        pShorthandWU_ = false;
+        if (pCount_ == 2 && letters_[0].base == 'u' && letters_[0].mark == Mark::Horn &&
+            letters_[1].base == 'u' && letters_[1].mark == Mark::None &&
+            (lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y')) {
+            pCount_ = 0;
+            appendLetter('q', Mark::None, isUpperAscii(raw_[0]));
+            appendLetter('u', Mark::None, isUpperAscii(raw_[1]));
+            rawLetter_[0] = 1;
+            rawLetter_[1] = 1;
+            pShorthandAt_ = 0;
+            pShorthandUsed_ = true;
+        }
+        return false;
+    }
     // w first, then a vowel: the w was the onset "qu" ("wa" -> qua). Anything else leaves
-    // the standard w alone ("w" -> ư, "wng" -> ưng). Issue #184.
+    // the standard w alone ("w" -> ư, "wng" -> ưng; issue #184); a u keeps it too for now
+    // ("wu" -> ưu) and the next key decides, above.
     if (at == 1 && pShorthandLoneW_) {
         pShorthandLoneW_ = false;
         const bool glide = lower == 'u';
+        // Full Telex shows the w as ư, and "ưu" is a word: wait for the next key. (Simple Telex
+        // shows a bare w — "wu" is no word there, so it is "qu" at once.)
+        if (pCount_ == 1 && glide && letters_[0].base == 'u' && letters_[0].mark == Mark::Horn) {
+            pShorthandWU_ = true;
+            pShorthandAt_ = -1;
+            return false;
+        }
         if (pCount_ == 1 && (glide || lower == 'a' || lower == 'e' || lower == 'i' || lower == 'o' || lower == 'y')) {
             pCount_ = 0;
             appendLetter('q', Mark::None, isUpperAscii(raw_[0]));

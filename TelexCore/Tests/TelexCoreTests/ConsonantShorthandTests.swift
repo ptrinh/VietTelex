@@ -59,6 +59,18 @@ final class ConsonantShorthandTests: XCTestCase {
                ("wyeenf", "quyền"), ("wag", "quang")], macEngine())
     }
 
+    /// #199: with the shorthand on "wu" must still type ưu (ưu tiên, ưu đãi); a vowel
+    /// after it shows the pair was the onset "qu".
+    func testWUStaysUuUntilAVowelFollows() {
+        check([("wu", "ưu"), ("Wu", "Ưu"), ("WU", "ƯU"), ("wus", "ứu"), ("wuf", "ừu"),
+               ("wuy", "quy"), ("wuys", "quý"), ("wua", "qua"), ("wuee", "quê"), ("wuoocs", "quốc"),
+               ("Wuy", "Quy"), ("WUY", "QUY"), ("wui", "qui")], macEngine())
+        XCTAssertEqual(liveAndCommit("wu", macEngine()).0, "ưu")
+        // Simple Telex shows the w as typed; a vowel after "wu" still makes it "qu".
+        var simple = macEngine(); simple.simpleTelex = true
+        check([("wuyf", "quỳ"), ("wuyeen", "quyên"), ("wua", "qua")], simple)
+    }
+
     func testCodaKeysTypeTheDigraphAfterAVowel() {
         check([("nawg", "năng"), ("tihs", "tính"), ("tish", "tính"), ("thafh", "thành"),
                ("cask", "cách"), ("khoog", "không"), ("thuowg", "thương"),

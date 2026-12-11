@@ -56,6 +56,13 @@ class ConsonantShorthandTest {
             "wyeenf" to "quyền", "wag" to "quang"), mac())
     }
 
+    /** #199: with the shorthand on "wu" must still type ưu; a vowel after it shows the pair was "qu". */
+    @Test fun wuStaysUuUntilAVowelFollows() {
+        check(listOf("wu" to "ưu", "Wu" to "Ưu", "WU" to "ƯU", "wus" to "ứu", "wuf" to "ừu",
+            "wuy" to "quy", "wuys" to "quý", "wua" to "qua", "wuee" to "quê", "wuoocs" to "quốc",
+            "Wuy" to "Quy", "WUY" to "QUY", "wui" to "qui"), mac())
+    }
+
     @Test fun codaKeysTypeTheDigraphAfterAVowel() {
         check(listOf("nawg" to "năng", "tihs" to "tính", "tish" to "tính", "thafh" to "thành",
             "cask" to "cách", "khoog" to "không", "thuowg" to "thương",
