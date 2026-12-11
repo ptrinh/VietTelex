@@ -151,7 +151,7 @@ jobs:
           key: gradle-${{ runner.os }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/**', 'android/gradle.properties') }}
           restore-keys: gradle-${{ runner.os }}-
       - name: Release tooling (android-release.yml)
-        run: python3 android/tools/release_notes.py --self-test && python3 -m py_compile android/tools/play_publish.py
+        run: python3 android/tools/release_notes.py --self-test && python3 -m py_compile android/tools/play_publish.py && python3 iOS/tools/asc_release.py --self-test
       - name: Gradle unit tests (engine golden corpus, keyboard, app)
         run: |
           # android/gradle.properties pins a developer-machine JDK path; point Gradle at
