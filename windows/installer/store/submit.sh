@@ -13,13 +13,13 @@
 # --no-submit updates the draft in Partner Center and stops (look at it, then submit there or
 # re-run without the flag).
 #
-# The Store API client is the maintainer's stdlib script (MSSTORE_PUBLISH, default
-# ~/ClaudeCode/tools/msstore-publish.py). Credentials come from the environment only:
+# The Store API client is the stdlib script next to this file (msstore_publish.py; override
+# with MSSTORE_PUBLISH). Credentials come from the environment only:
 # MSSTORE_TENANT_ID, MSSTORE_CLIENT_ID, MSSTORE_SELLER_ID and the secret MSSTORE_CLIENT_SECRET.
 set -euo pipefail
 
 WIN="$(cd "$(dirname "$0")/../.." && pwd)"
-TOOL="${MSSTORE_PUBLISH:-$HOME/ClaudeCode/tools/msstore-publish.py}"
+TOOL="${MSSTORE_PUBLISH:-$WIN/installer/store/msstore_publish.py}"
 PRODUCT="${MSSTORE_PRODUCT:-XP9CBQK2F77356}"
 [ -f "$TOOL" ] || { echo "Store API client not found: $TOOL (set MSSTORE_PUBLISH)" >&2; exit 1; }
 

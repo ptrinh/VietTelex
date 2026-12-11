@@ -1,0 +1,217 @@
+name: Windows release
+
+# Cross-builds, signs and (publish=true) ships VietTelex for Windows from CI: no maintainer
+# machine, no Docker on a laptop. Same script as a local release (windows/scripts/release.sh).
+#
+#   build + sign      windows/scripts/release.sh (llvm-mingw in Docker, jsign + Azure Artifact
+#                     Signing; the token comes from Azure OIDC — no signing secret is stored)
+#   publish=true      GitHub release windows-vX.Y.Z (not "Latest") · Store mirror on R2 ·
+#                     docs/stable.json + docs/download + Chocolatey/winget manifests on main ·
+#                     Chocolatey push · winget-pkgs PR · Microsoft Store submission
+#
+# Secrets live in the environment "release" (IDs too — logs of a public repo are public): the job waits for the maintainer's
+# approval before it can read them, and only the main branch may use that environment
+# (windows/installer/ci-secrets-setup.sh sets them; windows/RELEASING.md lists them).
+#
+#   1. write windows/release-notes/X.Y.Z.md (windows/tools/release_notes.py), push main
+#   2. gh workflow run windows-release.yml --ref main -f version=X.Y.Z -f publish=true
+#   3. approve the run
+#
+# publish=false (default) is the rehearsal: build, sign, verify every signature, upload the
+# installers as a workflow artifact, publish nothing.
+#
+# Do not push workflow changes to main while a release run is in flight (see android-release.yml).
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release (X.Y.Z; windows/release-notes/X.Y.Z.md must exist)"
+        required: true
+        type: string
+      publish:
+        description: "PUBLISH: GitHub release, Store mirror, stable.json, Chocolatey, winget, Microsoft Store (off = build, sign and verify only)"
+        required: false
+        type: boolean
+        default: false
+      skip_store:
+        description: "Do not submit to the Microsoft Store (e.g. a submission is still in certification)"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: windows-release
+  cancel-in-progress: false
+
+env:
+  JSIGN_VERSION: "7.5"
+  JSIGN_SHA256: 602a51c3545a6dc4fb99bd2ea7152b26d1345916d0c93ddfbd5936cb735af91c
+
+jobs:
+  notes:
+    name: Check version and notes
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Version and notes
+        env:
+          VERSION: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z"; exit 1; }
+          python3 windows/tools/release_notes.py "$VERSION" --check
+          if gh release view "windows-v$VERSION" >/dev/null 2>&1; then
+            echo "::error::release windows-v$VERSION already exists"; exit 1
+          fi
+        shell: bash
+
+  release:
+    name: Build, sign, publish
+    needs: notes
+    runs-on: ubuntu-latest
+    environment: release
+    timeout-minutes: 60
+    permissions:
+      contents: write      # release, and the stable.json / manifests commit on main
+      id-token: write      # Azure OIDC for code signing
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: main
+      - name: Tools (msitools, osslsigncode, jsign)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q msitools osslsigncode cmake clang zip unzip
+          J="$RUNNER_TEMP/jsign.jar"
+          curl -fsSL "https://repo1.maven.org/maven2/net/jsign/jsign/$JSIGN_VERSION/jsign-$JSIGN_VERSION.jar" -o "$J"
+          echo "$JSIGN_SHA256  $J" | sha256sum -c -
+          printf '#!/bin/sh\nexec java -jar "%s" "$@"\n' "$J" | sudo tee /usr/local/bin/jsign >/dev/null
+          sudo chmod +x /usr/local/bin/jsign
+          jsign --version | head -1
+          for t in docker cmake wixl msibuild msiinfo shasum zip unzip osslsigncode; do command -v "$t" >/dev/null || { echo "::error::missing tool $t"; exit 1; }; done
+      - name: Azure login (OIDC, no stored secret)
+        uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true
+      - name: Build and sign (windows/scripts/release.sh)
+        env:
+          VTX_SIGN_ENDPOINT: ${{ secrets.VTX_SIGN_ENDPOINT }}
+          VTX_SIGN_ACCOUNT: ${{ secrets.VTX_SIGN_ACCOUNT }}
+          VTX_SIGN_PROFILE: ${{ secrets.VTX_SIGN_PROFILE }}
+          VTX_EXPECTED_PUBLISHER: ${{ secrets.VTX_EXPECTED_PUBLISHER }}
+        run: |
+          for v in VTX_SIGN_ENDPOINT VTX_SIGN_ACCOUNT VTX_SIGN_PROFILE VTX_EXPECTED_PUBLISHER; do
+            [ -n "${!v}" ] || { echo "::error::secret $v is not set (windows/installer/ci-secrets-setup.sh)"; exit 1; }
+          done
+          windows/scripts/release.sh --version "$VERSION"
+          ( cd windows/dist/release && cat SHA256SUMS )
+      - name: Installers as a workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viettelex-windows-${{ inputs.version }}
+          path: |
+            windows/dist/release/*.msi
+            windows/dist/release/*.zip
+            windows/dist/release/SHA256SUMS
+          retention-days: 14
+          if-no-files-found: error
+
+      - name: GitHub release (not Latest)
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 windows/tools/release_notes.py "$VERSION" --github > "$RUNNER_TEMP/notes.md"
+          D=windows/dist/release
+          gh release create "windows-v$VERSION" "$D/VietTelex-$VERSION-x64.msi" "$D/VietTelex-$VERSION-arm64.msi" \
+            "$D/VietTelex-$VERSION-portable-x64.zip" "$D/VietTelex-$VERSION-portable-arm64.zip" "$D/SHA256SUMS" \
+            --target "$GITHUB_SHA" --title "VietTelex Windows $VERSION" --notes-file "$RUNNER_TEMP/notes.md" --latest=false
+      - name: Store mirror (docs/download + R2)
+        if: inputs.publish
+        env:
+          CLOUDFLARE_R2_TOKEN: ${{ secrets.CLOUDFLARE_R2_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          [ -n "$CLOUDFLARE_R2_TOKEN" ] || { echo "::error::secret CLOUDFLARE_R2_TOKEN is not set"; exit 1; }
+          mkdir -p "docs/download/windows/$VERSION"
+          cp "windows/dist/release/VietTelex-$VERSION-x64.msi" "windows/dist/release/VietTelex-$VERSION-arm64.msi" "docs/download/windows/$VERSION/"
+          windows/installer/download-worker/upload.sh "$VERSION"
+      - name: stable.json, Chocolatey and winget manifests on main
+        if: inputs.publish
+        run: |
+          python3 - <<'PY'
+          import json, os, subprocess
+          v = os.environ["VERSION"]
+          note = " ".join(subprocess.check_output(
+              ["python3", "windows/tools/release_notes.py", v, "--store-vi"], text=True).split())
+          p = "docs/stable.json"
+          s = open(p, encoding="utf-8").read()
+          old = json.loads(s)["windows"]
+          i = s.index('"windows": {'); j = s.index("},", i)
+          blk = s[i:j].replace(old["version"], v).replace(json.dumps(old["notes"], ensure_ascii=False), json.dumps(note, ensure_ascii=False))
+          s = s[:i] + blk + s[j:]
+          open(p, "w", encoding="utf-8").write(s)
+          new = json.loads(s)["windows"]
+          assert new["version"] == v and new["notes"] == note and v in new["x64"] and v in new["portable_arm64"], new
+          PY
+          windows/installer/chocolatey/update.sh "$VERSION" >/dev/null
+          python3 windows/installer/winget/gen_manifests.py --version "$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/stable.json "docs/download/windows/$VERSION" windows/installer/chocolatey/viettelex windows/installer/winget/manifests
+          git commit -q -m "Phát hành Windows $VERSION: stable.json, bản Store mirror, manifest Chocolatey + winget"
+          git pull -q --rebase origin main
+          git push -q origin HEAD:main
+      - name: Chocolatey
+        if: inputs.publish
+        env:
+          CHOCO_API_KEY: ${{ secrets.CHOCO_API_KEY }}
+        run: |
+          [ -n "$CHOCO_API_KEY" ] || { echo "::warning::secret CHOCO_API_KEY is not set: Chocolatey not updated"; exit 0; }
+          python3 -I windows/installer/chocolatey/pack.py windows/installer/chocolatey/viettelex "$RUNNER_TEMP/viettelex.$VERSION.nupkg" >/dev/null
+          code=$(curl -s -o "$RUNNER_TEMP/choco.out" -w '%{http_code}' -X PUT -H "X-NuGet-ApiKey: $CHOCO_API_KEY" \
+            -F "package=@$RUNNER_TEMP/viettelex.$VERSION.nupkg" https://push.chocolatey.org/api/v2/package)
+          echo "chocolatey push: HTTP $code"
+          [ "$code" = 201 ] || { echo "::warning::Chocolatey push returned HTTP $code"; head -c 400 "$RUNNER_TEMP/choco.out"; }
+      - name: winget-pkgs pull request
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "::warning::secret WINGET_TOKEN is not set: open the winget PR by hand (windows/installer/winget/submit.sh)"; exit 0; }
+          user=$(gh api user -q .login)
+          WP="$RUNNER_TEMP/winget-pkgs"
+          git clone -q --depth 1 --filter=blob:none --sparse "https://x-access-token:$GH_TOKEN@github.com/$user/winget-pkgs.git" "$WP"
+          git -C "$WP" sparse-checkout set manifests/p/ptrinh
+          git -C "$WP" remote add upstream https://github.com/microsoft/winget-pkgs.git
+          git -C "$WP" fetch -q --depth 1 upstream master
+          git -C "$WP" checkout -q -b "ptrinh.VietTelex-$VERSION" upstream/master
+          mkdir -p "$WP/manifests/p/ptrinh/VietTelex/$VERSION"
+          cp "windows/installer/winget/manifests/p/ptrinh/VietTelex/$VERSION"/*.yaml "$WP/manifests/p/ptrinh/VietTelex/$VERSION/"
+          git -C "$WP" -c user.name="$user" -c user.email="$user@users.noreply.github.com" add "manifests/p/ptrinh/VietTelex/$VERSION"
+          git -C "$WP" -c user.name="$user" -c user.email="$user@users.noreply.github.com" commit -q -m "New version: ptrinh.VietTelex version $VERSION"
+          git -C "$WP" push -q -u origin "ptrinh.VietTelex-$VERSION"
+          gh pr create -R microsoft/winget-pkgs --head "$user:ptrinh.VietTelex-$VERSION" --base master \
+            --title "New version: ptrinh.VietTelex version $VERSION" \
+            --body "New version: ptrinh.VietTelex version $VERSION. Signed per-machine MSI (x64 + arm64) from the GitHub release windows-v$VERSION; manifests generated and schema-validated by windows/installer/winget/gen_manifests.py in ptrinh/viettelex."
+      - name: Microsoft Store
+        if: inputs.publish && !inputs.skip_store
+        env:
+          MSSTORE_TENANT_ID: ${{ secrets.MSSTORE_TENANT_ID }}
+          MSSTORE_CLIENT_ID: ${{ secrets.MSSTORE_CLIENT_ID }}
+          MSSTORE_SELLER_ID: ${{ secrets.MSSTORE_SELLER_ID }}
+          MSSTORE_CLIENT_SECRET: ${{ secrets.MSSTORE_CLIENT_SECRET }}
+        run: |
+          [ -n "$MSSTORE_CLIENT_SECRET" ] || { echo "::warning::secret MSSTORE_CLIENT_SECRET is not set: Store not updated"; exit 0; }
+          # A submission still in certification blocks a new one: report it, do not fail the release.
+          windows/installer/store/submit.sh "$VERSION" \
+            --vi "$(python3 windows/tools/release_notes.py "$VERSION" --store-vi)" \
+            --en "$(python3 windows/tools/release_notes.py "$VERSION" --store-en)" \
+            || echo "::warning::Microsoft Store submission did not go through — re-run later: windows/installer/store/submit.sh $VERSION (see windows/RELEASING.md)"

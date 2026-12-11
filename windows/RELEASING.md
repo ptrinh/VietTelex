@@ -1,0 +1,60 @@
+# Phát hành Windows qua GitHub Actions
+
+Máy của người bảo trì không cần build, không cần Docker: workflow `windows-release.yml` chạy đúng
+script `windows/scripts/release.sh` trên runner Ubuntu (biên dịch chéo, ký qua Azure Artifact Signing,
+kiểm mọi chữ ký), rồi phát hành.
+
+1. Viết `windows/release-notes/X.Y.Z.md` với ba mục (`python3 windows/tools/release_notes.py X.Y.Z --check`):
+
+   ```
+   ## store-vi
+   (Microsoft Store "What's new" tiếng Việt, tối đa 1500 ký tự; cũng là dòng ghi chú trong stable.json)
+   ## store-en
+   ## github
+   (tiếng Việt trước, rồi tiếng Anh)
+   ```
+
+2. Đẩy lên `main`, chờ CI xanh.
+3. `gh workflow run windows-release.yml --ref main -f version=X.Y.Z -f publish=true`
+4. Duyệt lượt chạy (job chỉ đọc được secret sau khi duyệt).
+
+Bỏ `-f publish=true` để diễn tập: build, ký, kiểm chữ ký, để bộ cài trong artifact của lượt chạy,
+không đăng gì.
+
+`publish=true` làm lần lượt: release `windows-vX.Y.Z` (không phải "Latest") · bản Store mirror lên R2
+(`docs/download/windows/X.Y.Z/` + `download-worker/upload.sh`) · commit `docs/stable.json`, manifest
+Chocolatey và winget lên `main` · đẩy gói Chocolatey · mở PR `microsoft/winget-pkgs` · nộp Microsoft
+Store. Ba bước cuối thiếu secret thì chỉ cảnh báo và bỏ qua; Store còn bản đang chờ duyệt thì cũng chỉ
+cảnh báo — khi bản đó duyệt xong chạy `windows/installer/store/submit.sh X.Y.Z --vi "…" --en "…"`
+(hoặc thêm `-f skip_store=true` ngay từ đầu).
+
+Trong lúc một lượt phát hành đang chạy, đừng đẩy thay đổi file workflow lên `main`
+(xem `android/RELEASING.md`).
+
+## Secret (environment `release`)
+
+Nạp một lần bằng `windows/installer/ci-secrets-setup.sh` (đọc phần đầu file): đích ký `VTX_SIGN_*` và
+`VTX_EXPECTED_PUBLISHER`, `AZURE_CLIENT_ID` / `AZURE_TENANT_ID`, `CLOUDFLARE_ACCOUNT_ID` /
+`CLOUDFLARE_R2_TOKEN`, `CHOCO_API_KEY`, `MSSTORE_*`, `WINGET_TOKEN`. Các ID cũng để dạng secret vì nhật
+ký của repo công khai ai cũng đọc được.
+
+**Ký không cần mật khẩu:** workflow đăng nhập Azure bằng OIDC. App Entra dùng để ký cần một
+federated credential cho đúng environment này (làm một lần, bằng tài khoản quản trị Azure):
+
+```
+az ad app federated-credential create --id <AZURE_CLIENT_ID> --parameters '{
+  "name": "github-viettelex-env-release",
+  "issuer": "https://token.actions.githubusercontent.com",
+  "subject": "<subject của repo, environment release>",
+  "audiences": ["api://AzureADTokenExchange"]
+}'
+```
+
+`subject` là giá trị claim `sub` GitHub phát cho job chạy trong environment `release` của repo này
+(dạng `repo:<owner>/<repo>:environment:release`; tài khoản dùng định danh bất biến thì có thêm id sau
+`@`). App đó phải có vai trò "Artifact Signing Certificate Profile Signer" trên certificate profile.
+
+## Phát hành tại máy (dự phòng)
+
+`windows/scripts/release.sh --version X.Y.Z` (cần Docker, msitools, jsign, osslsigncode, `az login`),
+rồi làm tay các bước nó in ra ở cuối.
