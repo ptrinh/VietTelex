@@ -25,3 +25,7 @@ phát hành gì.
 
 Secret nằm trong environment `release` (chỉ nhánh `main`, phải có người duyệt); nạp một lần bằng
 `android/tools/ci-secrets-setup.sh` (đọc phần đầu file).
+
+Trong lúc một lượt phát hành đang chạy, đừng đẩy thay đổi file workflow lên `main`: bước tạo release
+sẽ lỗi HTTP 403. Nếu lỗi xảy ra sau khi Play đã nhận bản build, chạy lại từ `main` với
+`-f publish=true -f skip_play=true` (chỉ tạo release GitHub và cập nhật `stable.json`).

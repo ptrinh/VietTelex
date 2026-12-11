@@ -11,6 +11,11 @@ name: Android release
 #   3. gh workflow run android-release.yml --ref main -f version=X.Y.Z -f publish=true
 #   4. Actions → the run → Review deployments → Approve
 #
+# Do not push workflow changes to main while a release run is in flight: the release step then
+# fails with HTTP 403 (the run's commit no longer carries main's workflow files and the job
+# token may not tag it). If that happens after Play took the build, re-run from main with
+# -f publish=true -f skip_play=true.
+#
 # publish=false (default) builds, signs and VALIDATES the bundle on Play (dry run, the edit is
 # discarded) without releasing anything — the rehearsal.
 permissions:
@@ -25,6 +30,11 @@ on:
         type: string
       publish:
         description: "PUBLISH to Play production + GitHub release + stable.json (off = build and validate only)"
+        required: false
+        type: boolean
+        default: false
+      skip_play:
+        description: "RECOVERY: Play already has this version (a run failed after the Play step) — only GitHub release + stable.json"
         required: false
         type: boolean
         default: false
@@ -120,6 +130,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk"
           sha256sum "$RUNNER_TEMP/VietTelex-android-${{ inputs.version }}.apk" android/app/build/outputs/bundle/release/app-release.aab
       - name: Google Play (validate, or release when publish=true)
+        if: ${{ !inputs.skip_play }}
         env:
           PLAY_SA_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           VERSION: ${{ inputs.version }}
