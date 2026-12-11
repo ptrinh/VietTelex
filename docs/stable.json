@@ -76,8 +76,8 @@
     "notes": "Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở terminal và các ô gõ thẳng không gạch chân (#197). Sửa gõ tắt có ký tự đặc biệt chỉ bung lần đầu ở một số ứng dụng báo sai chữ trước con trỏ (Chrome với bảng tính web, app Electron): phần đầu của khoá luôn được giữ gạch chân cho tới khi gõ dấu cách (#197). Gõ w sau cả cụm \"uou\" đặt móc đúng chỗ: ruouwj ra \"rượu\", huouw ra \"hươu\" (VNI: ruou75)."
   },
   "android": {
-    "version": "1.6.42",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.42/VietTelex-android-1.6.42.apk",
+    "version": "1.6.43",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.43/VietTelex-android-1.6.43.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
