@@ -5,6 +5,8 @@ viettelex (1.0.40) UNRELEASED; urgency=medium
   * Sửa gõ tắt có ký tự đặc biệt chỉ bung lần đầu ở một số ứng dụng báo sai
     chữ trước con trỏ (Chrome với bảng tính web, app Electron): phần đầu của
     khoá luôn được giữ gạch chân cho tới khi gõ dấu cách (#197).
+  * Gõ w sau cả cụm "uou" đặt móc đúng chỗ: ruouwj ra "rượu", huouw ra "hươu"
+    (VNI: ruou75).
   * ---
   * Shortcut keys with special characters (l.a, l/a, =>) now also expand in
     terminals and other fields typed directly without an underline (#197).
@@ -12,6 +14,8 @@ viettelex (1.0.40) UNRELEASED; urgency=medium
     text before the caret wrongly (Chrome with web spreadsheets, Electron
     apps): the start of the key now always stays underlined until you press
     space (#197).
+  * Typing w after the whole "uou" cluster now puts the horn where it belongs:
+    ruouwj gives "rượu", huouw gives "hươu" (VNI: ruou75).
 
  -- VietTelex Maintainers <maintainers@viettelex.invalid>  Thu, 10 Dec 2026 16:00:00 +0700
 
