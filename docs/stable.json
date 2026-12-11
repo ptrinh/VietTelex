@@ -76,8 +76,8 @@
     "notes": "Gõ tắt phụ âm: \"wu\" nay ra \"ưu\" (ưu tiên, ưu đãi); gõ tiếp nguyên âm thì vẫn là \"qu\" như trước: wuy ra \"quy\", wuyeen ra \"quyên\" (#199)."
   },
   "android": {
-    "version": "1.6.43",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.43/VietTelex-android-1.6.43.apk",
+    "version": "1.6.44",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.44/VietTelex-android-1.6.44.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
