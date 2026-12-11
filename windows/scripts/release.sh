@@ -314,4 +314,5 @@ cat <<EOF
       Partner Center package URLs -> step 2.
    4. Update winget manifest:     windows/installer/winget/submit.sh $VERSION   (prints the winget-pkgs PR commands)
    5. Update Chocolatey package:  windows/installer/chocolatey/update.sh $VERSION (prints pack/push commands)
+   6. Microsoft Store (after step 2 is live): windows/installer/store/submit.sh $VERSION --vi "…" --en "…"
 EOF
