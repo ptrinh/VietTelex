@@ -1,3 +1,13 @@
+viettelex (1.0.41) UNRELEASED; urgency=medium
+
+  * Gõ tắt phụ âm: "wu" nay ra "ưu" (ưu tiên, ưu đãi); gõ tiếp nguyên âm thì
+    vẫn là "qu" như trước: wuy ra "quy", wuyeen ra "quyên" (#199).
+  * ---
+  * Consonant shorthand: "wu" now types "ưu"; a vowel after it still makes
+    "qu" as before: wuy gives "quy", wuyeen gives "quyên" (#199).
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 11 Dec 2026 18:00:00 +0700
+
 viettelex (1.0.40) UNRELEASED; urgency=medium
 
   * Gõ tắt có ký tự đặc biệt (l.a, l/a, =>) nay bung được cả ở terminal và các
