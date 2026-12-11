@@ -215,6 +215,20 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
     thuộc ngữ cảnh ⇒ cache theo id (≤ 1024). Đo JVM desktop (`PhraseSuggestTests.latency`, gõ từng
     chữ 300 câu heldout, 5.028 phím): ~20 µs/phím có cache, ~60 µs lạnh, so với `VNSuggest.matches`
     ~3,5 µs. RAM: cache ≤ 1024 mục nhỏ (vài chục KB).
+  - **Cụm TỰ HỌC theo thói quen gõ** (#191, 12/2026, cùng công tắc): `LearnedPhrases` (Swift ≡ Kotlin,
+    cùng ca kiểm `LearnedPhrasesTests`). Không dữ liệu mới: đọc cặp từ / bộ ba `UserLangModel` đã đếm.
+    Đầu cụm = chữ đang gõ + 3 ứng viên đầu pool. Mắt xích đầu: số lần người dùng gõ cặp (đếm cặp từ
+    TRỪ phần seed — `SeedPairs`, vì seed mồi cả "có thể" 50, "em đã" 21) **≥ 3** và **≥ 20 %** những gì
+    họ gõ sau đầu cụm (thay PMI: "có" đi với đủ thứ ⇒ không cặp nào đủ phần), tối đa 2 nhánh mỗi đầu.
+    Nối dài tới **4 âm tiết** theo bộ ba (không có seed): hạng 1 ≥ 2 lần, ≥ 60 % dòng bộ ba và ≥ 50 %
+    số lần của mắt xích trước ("cảm ơn" 20 lần, "cảm ơn bạn" 3 lần ⇒ dừng ở "cảm ơn"); từ lặp ⇒ dừng.
+    Điểm = số lần gõ cặp đầu. `combine`: cụm tự học đứng TRƯỚC cụm tĩnh, trùng chữ giữ bản tự học, tổng
+    vẫn theo `limit(forSlots:)` (không thêm ô). Lọc nhạy cảm từng âm tiết; từ ngoài từ điển phải đủ
+    ngưỡng gợi ý (≥ 3 lần). Seed đã decay theo tuần mà vẫn trừ số gốc ⇒ phần người dùng của cặp có seed
+    bị ước lượng THẤP (an toàn). **Hiệu năng**: chạy trên MAIN lúc ghép gợi ý (bảng cá nhân chỉ đọc
+    được ở main): ≤ 4 đầu × (1 dòng cặp từ + ≤ 2×2 dòng bộ ba), mỗi dòng vài chục mục. Bảng seed
+    (1.277 cặp) nạp lười ở lượt nền lần đầu công tắc bật; chưa nạp ⇒ lượt đó chỉ có cụm tĩnh. Tắt ⇒
+    không dòng nào chạy, không nạp gì.
 - **7b. "Gợi ý tên riêng"** (#191, 12/2026, công tắc `properNameSuggestions`, mặc định BẬT): `ProperNames`
   (Swift ≡ Kotlin). Dữ liệu riêng (LM không biết hoa/thường): MỘT nguồn `Scripts/proper-names.txt`
   (1.138 tên, ~18 KB, ≥ 2 âm tiết, viết hoa chuẩn — 63 tỉnh/thành cũ (gồm 34 đơn vị mới, trừ "Huế" một

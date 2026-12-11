@@ -267,6 +267,30 @@ final class UserLangModel {
         cachedKnown(w) || manual[w] != nil || t.uni(w) >= Self.unknownSuggestThreshold
     }
 
+    /// Số lần người dùng gõ từng từ sau `head` (chữ thường) — đếm cặp từ trừ `minus(từ)` (phần seed);
+    /// chỉ mục > 0 và gợi ý được. Cho LearnedPhrases (#191), gọi trên main.
+    func learnedCounts(after head: String, minus: (String) -> Int) -> [(word: String, count: Int)] {
+        guard let pid = t.ids[head] else { return [] }
+        return learnedRow(t.biB[Int(pid)], minus: minus)
+    }
+
+    /// Như trên, sau hai từ (bộ ba — không có seed).
+    func learnedCounts(after prev2: String, _ prev: String) -> [(word: String, count: Int)] {
+        guard let a = t.ids[prev2], let b = t.ids[prev], let slot = t.triIdx[UserLMTables.ctx(a, b)] else { return [] }
+        return learnedRow(t.triB[Int(slot)]) { _ in 0 }
+    }
+
+    private func learnedRow(_ b: ContiguousArray<UInt64>, minus: (String) -> Int) -> [(word: String, count: Int)] {
+        var out: [(word: String, count: Int)] = []
+        out.reserveCapacity(b.count)
+        for e in b {
+            let w = t.words[Int(UserLMTables.nid(e))]
+            let c = UserLMTables.cnt(e) - minus(w)
+            if c > 0 && suggestable(w) { out.append((w, c)) }
+        }
+        return out
+    }
+
     // MARK: từ điển cá nhân (màn quản lý trong app)
 
     struct Entry: Equatable {

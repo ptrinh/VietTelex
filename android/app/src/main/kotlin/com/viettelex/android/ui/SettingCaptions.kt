@@ -39,7 +39,7 @@ internal object SettingCaption {
     const val keyboardDismissButton = "Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím." // l10n-key
     const val swipeDownDismiss = "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý)." // l10n-key
     const val suggestInNoSuggestFields = "Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó." // l10n-key
-    const val phraseSuggestions = "Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam." // l10n-key
+    const val phraseSuggestions = "Gõ dở đã gợi ý cả cụm hay đi liền (cong → công ty) và cụm bạn hay gõ." // l10n-key
     const val properNameSuggestions = "Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh." // l10n-key
     const val rawKeysSuggestion = "Ô đầu thanh gợi ý hiện đúng phím đã gõ (vieetj). Tắt để nhường chỗ cho gợi ý khác." // l10n-key
     const val numberChips = "Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫)." // l10n-key

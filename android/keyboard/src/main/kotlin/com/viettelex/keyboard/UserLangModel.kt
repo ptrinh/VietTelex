@@ -527,6 +527,33 @@ class UserLangModel(
             .take(limit).map { manual[it.first] ?: it.first }
     }
 
+    /**
+     * Nguồn cho [LearnedPhrases] (main): số lần người dùng gõ từng từ sau [head] — đếm cặp từ trừ phần
+     * seed ([seed]: khoá [SeedPairs.key]) — và sau hai từ (bộ ba, không có seed). Chỉ từ gợi ý được.
+     */
+    fun learnedSource(seed: Map<String, Int>): LearnedPhrases.Source = object : LearnedPhrases.Source {
+        private fun row(b: LongArray?, n: Int, minus: (String) -> Int): List<LearnedPhrases.Count> {
+            if (b == null || n == 0) return emptyList()
+            val out = ArrayList<LearnedPhrases.Count>(n)
+            for (i in 0 until n) {
+                val w = t.word(UserLMTables.nid(b[i]))
+                val c = UserLMTables.cnt(b[i]) - minus(w)
+                if (c > 0 && suggestable(w)) out.add(LearnedPhrases.Count(w, c))
+            }
+            return out
+        }
+        override fun after(head: String): List<LearnedPhrases.Count> {
+            val pid = t.id(head); if (pid < 0) return emptyList()
+            return row(t.biB[pid], t.biL[pid]) { seed[SeedPairs.key(head, it)] ?: 0 }
+        }
+        override fun after(prev2: String, prev: String): List<LearnedPhrases.Count> {
+            val a = t.id(prev2); if (a < 0) return emptyList()
+            val b = t.id(prev); if (b < 0) return emptyList()
+            val s = t.triSlotOf(UserLMTables.ctx(a, b)); if (s < 0) return emptyList()
+            return row(t.triB[s], t.triL[s]) { 0 }
+        }
+    }
+
     /** Điểm cá nhân của một từ. */
     fun count(of: String): Int {
         val c = t.uni(of)

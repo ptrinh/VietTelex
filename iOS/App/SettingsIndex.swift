@@ -275,7 +275,7 @@ enum SettingCaption {
     static let swipeDownDismiss = LK("Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý).")
     static let suggestInNoSuggestFields = LK("Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó.")
     static let emojiSuggest = LK("Emoji hợp với từ đang gõ (yêu → ❤️).")
-    static let phraseSuggestions = LK("Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.")
+    static let phraseSuggestions = LK("Gõ dở đã gợi ý cả cụm hay đi liền (cong → công ty) và cụm bạn hay gõ.")
     static let properNameSuggestions = LK("Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh.")
     static let shortcutsInAddressBar = LK("Bung gõ tắt cả khi gõ ở thanh địa chỉ trình duyệt. Mặc định tắt.")
     static let rawKeysSuggestion = LK("Ô đầu thanh gợi ý hiện đúng phím đã gõ (vieetj). Tắt để nhường chỗ cho gợi ý khác.")

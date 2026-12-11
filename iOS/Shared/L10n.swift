@@ -245,7 +245,7 @@ enum L10n {
         "Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím.": "Shows ⌄ at the right of the suggestion bar; tap to hide the keyboard.",
         "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý).": "Swipe down starting on the suggestion bar to hide the keyboard (needs the suggestion bar on).",
         "Emoji hợp với từ đang gõ (yêu → ❤️).": "Emoji matching the word you’re typing (yêu → ❤️).",
-        "Đang gõ dở đã gợi ý cả cụm hay đi liền: cong → công ty, vie → Việt Nam.": "Suggest common phrases while you type a word: cong → công ty, vie → Việt Nam.",
+        "Gõ dở đã gợi ý cả cụm hay đi liền (cong → công ty) và cụm bạn hay gõ.": "Suggests whole phrases as you type (cong → công ty), including ones you type often.",
         "Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh.": "Suggests proper names with capitals as you type: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh.",
         "Ô đầu thanh gợi ý hiện đúng phím đã gõ (vieetj). Tắt để nhường chỗ cho gợi ý khác.": "The first suggestion shows the keys as typed (vieetj). Turn off to free the slot.",
         "Đọc số thành chữ, định dạng tiền (1tr2 → 1.200.000 ₫).": "Spell out numbers, format amounts (1tr2 → 1.200.000 ₫).",

@@ -2116,6 +2116,21 @@ final class KeyboardViewController: UIInputViewController {
         lowercaseSuggestions ? w.lowercased() : properCase(w, after: prev)
     }
 
+    /// Cụm tự học theo thói quen gõ (LearnedPhrases, main — vài lần tra bảng cá nhân) đứng trước cụm
+    /// tĩnh `fixed` của lượt nền. Công tắc tắt / tiếng Anh / gõ dưới 2 chữ / chưa nạp seed ⇒ trả `fixed`.
+    private func withLearnedPhrases(composed: String, pool: [VNSuggest.Match],
+                                    fixed: [PhraseSuggest.Phrase]) -> [PhraseSuggest.Phrase] {
+        guard phraseSetting, !bridge.englishMode, composed.count >= PhraseSuggest.minTyped else { return fixed }
+        let limit = PhraseSuggest.limit(forSlots: slotWant)
+        guard limit > 0, let seed = SeedPairs.ifLoaded else { return fixed }
+        let fs = filterSensitive
+        let learned = LearnedPhrases.build(
+            LearnedPhrases.heads(composed, pool: pool.prefix(LearnedPhrases.maxHeads).map(\.word)),
+            src: langModel.learnedSource(seed: seed), limit: limit, prev: lastWord, prev2: lastWord2,
+            allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
+        return LearnedPhrases.combine(learned, fixed: fixed, limit: limit)
+    }
+
     /// Ứng viên đơn [words] + cụm (PhraseSuggest.merge) + tên riêng (ProperNames.place: MẠNH trước cụm,
     /// YẾU cuối) vào word / word2 / moreWords, hoa/thường như mọi gợi ý (cụm: PhraseSuggest.properCase;
     /// tên: dạng chuẩn, chỉ Shift / chữ đã gõ áp sau; ô địa chỉ / tìm kiếm ⇒ chữ thường). = Android.
@@ -2301,6 +2316,7 @@ final class KeyboardViewController: UIInputViewController {
                                        frequency: { VNSuggest.frequency(of: $0) },
                                        hasCompletion: { !VNSuggest.matches($0, poolLimit: 1).isEmpty })
                     : nil
+                if phraseLimit > 0 { SeedPairs.warm() }   // bảng seed cho cụm tự học (main đọc ifLoaded)
                 let phrases = phraseLimit == 0 ? [] : PhraseSuggest.build(
                     composed, pool: pool, prev: prev, limit: phraseLimit, prev2: prev2,
                     allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
@@ -2426,9 +2442,10 @@ final class KeyboardViewController: UIInputViewController {
                                           pool: [VNSuggest.Match], pmi: [Float]?, fix: String?,
                                           slip: String? = nil, english: EnglishAssist.Result? = nil,
                                           plan: AutoCorrect.Plan? = nil,
-                                          phrases: [PhraseSuggest.Phrase] = [],
+                                          phrases fixedPhrases: [PhraseSuggest.Phrase] = [],
                                           names: [ProperNames.Match] = []) {
         var set = KeyboardView.SuggestionSet()
+        let phrases = withLearnedPhrases(composed: composed, pool: pool, fixed: fixedPhrases)
         shownNames = [:]
         for m in names where !m.context.isEmpty { shownNames[caseForContext(m.name, typed: composed).lowercased()] = m }
         // Slot "nguyên văn" = phương án mà boundary SẼ KHÔNG cho ra —

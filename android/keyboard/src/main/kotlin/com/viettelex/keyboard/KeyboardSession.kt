@@ -306,6 +306,7 @@ class SuggestJob internal constructor(
         // Có plan ⇒ main sắp hỏi "từ tiếng Anh?" ([AutoCorrect.isEnglishIfLoaded], không nạp): nạp ở đây.
         if (plan != null) SwipeEnglish.warm()
         // Gợi ý cả cụm từ: cùng lượt nền, chỉ khi công tắc bật (limit > 0)
+        if (phraseLimit > 0) SeedPairs.warm()   // bảng seed cho cụm tự học (main đọc ifLoaded)
         val phrases = if (phraseLimit > 0) PhraseSuggest.build(composed, pool, prev, phraseLimit, prev2,
             allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() })
             else emptyList()
@@ -1387,6 +1388,24 @@ class KeyboardSession(
     private fun displayCase(w: String, after: String? = null) =
         if (traits.lowercaseSuggestions) w.lowercase() else DisplayCase.resolve(w, after) { langModel.learnedCase(it) }
 
+    /**
+     * Cụm tự học theo thói quen gõ ([LearnedPhrases], main — vài lần tra bảng cá nhân) đứng trước cụm
+     * tĩnh [fixed] của lượt nền. Công tắc tắt / tiếng Anh / gõ dưới 2 chữ / chưa nạp seed ⇒ trả [fixed].
+     */
+    private fun withLearnedPhrases(composed: String, pool: List<VNSuggest.Match>,
+                                   fixed: List<PhraseSuggest.Phrase>): List<PhraseSuggest.Phrase> {
+        if (!phrasesOn || bridge.englishMode || Cp.count(composed) < PhraseSuggest.MIN_TYPED) return fixed
+        val limit = PhraseSuggest.limitFor(slotWant)
+        val seed = SeedPairs.ifLoaded
+        if (limit == 0 || seed == null) return fixed
+        val fs = filterSensitive
+        val learned = LearnedPhrases.build(
+            LearnedPhrases.heads(composed, pool.take(LearnedPhrases.HEADS).map { it.word }),
+            langModel.learnedSource(seed), limit, lastWord, lastWord2,
+            allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), fs, after = a, prev2 = p2).isNotEmpty() })
+        return LearnedPhrases.combine(learned, fixed, limit)
+    }
+
     /** Hoa/thường hiển thị của cụm ([PhraseSuggest.properCase]); ô địa chỉ / tìm kiếm ⇒ chữ thường. */
     private fun phraseCase(p: PhraseSuggest.Phrase): String =
         if (traits.lowercaseSuggestions) p.text else PhraseSuggest.properCase(p.parts, lastWord) { w, a -> displayCase(w, a) }
@@ -1586,9 +1605,10 @@ class KeyboardSession(
                                      pool: List<VNSuggest.Match>, fix: String?,
                                      pmi: FloatArray? = null, slip: String? = null,
                                      english: EnglishAssist.Result? = null,
-                                     phrases: List<PhraseSuggest.Phrase> = emptyList(),
+                                     fixedPhrases: List<PhraseSuggest.Phrase> = emptyList(),
                                      names: List<ProperNames.Match> = emptyList()): SuggestionSet {
         shownNames = emptyMap()
+        val phrases = withLearnedPhrases(composed, pool, fixedPhrases)
         // Tên riêng ([ProperNames]): viết hoa chuẩn, chỉ Shift / chữ đã gõ áp sau (không qua DisplayCase)
         val strongNames = names.filter { it.strong }.map { caseForContext(it.name, composed) }
         val weakNames = names.filter { !it.strong }.map { caseForContext(it.name, composed) }
