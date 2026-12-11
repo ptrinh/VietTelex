@@ -7,8 +7,8 @@
 #   <công cụ giữ bí mật> … -- iOS/tools/ci-secrets-setup.sh [--p12 <file.p12>]
 #
 # Có --p12: dùng chứng chỉ Apple Distribution có sẵn (xuất từ Keychain Access, hỏi mật khẩu
-# file) thay vì tạo chứng chỉ mới — cần khi team đã đủ số chứng chỉ phân phối. Chạy trong
-# Terminal thật (cần gõ mật khẩu).
+# file) thay vì tạo chứng chỉ mới — cần khi team đã đủ số chứng chỉ phân phối. Mật khẩu file
+# đưa qua biến P12_PASSWORD (hỏi bằng `read -s` ở shell trước khi gọi), không thì script tự hỏi.
 #
 # Cần trong môi trường của lệnh (không nằm trong file nào của repo):
 #   ASC_KEY_ID, ASC_ISSUER_ID   id và issuer của khoá App Store Connect API
@@ -42,8 +42,14 @@ if [ -n "$P12" ]; then
   # Chứng chỉ có sẵn do người bảo trì xuất từ Keychain Access. Mật khẩu file được hỏi ở đây,
   # không hiện lên màn hình, không nằm trong lịch sử lệnh.
   [ -r "$P12" ] || { echo "không đọc được $P12" >&2; exit 1; }
-  printf 'Mật khẩu của file .p12: ' >&2
-  stty -echo; IFS= read -r PASS; stty echo; echo >&2
+  # Công cụ giữ bí mật chạy lệnh ở nhóm tiến trình riêng nên script không đọc được bàn phím
+  # (bị dừng ở stty/read): mật khẩu đi qua biến P12_PASSWORD, hỏi bằng `read -s` ở shell ngoài.
+  if [ -n "${P12_PASSWORD:-}" ]; then
+    PASS=$P12_PASSWORD
+  else
+    printf 'Mật khẩu của file .p12: ' >&2
+    stty -echo; IFS= read -r PASS; stty echo; echo >&2
+  fi
   cp "$P12" "$TMP/dist.p12"
   "$SSL" pkcs12 -in "$TMP/dist.p12" -passin "pass:$PASS" -clcerts -nokeys -out "$TMP/dist.pem" 2>/dev/null \
     || { echo "không mở được file .p12 (sai mật khẩu?)" >&2; exit 1; }
