@@ -1,5 +1,6 @@
 import XCTest
 @testable import VietTelex
+import TelexCore
 
 // SettingsModel's mode-table logic: rows, labels, filter, sort, add/delete, and
 // — per an explicit field requirement — IMPORT IDEMPOTENCY: applying the same
@@ -206,6 +207,32 @@ final class SettingsModelTests: XCTestCase {
         // Deleting a built-in row forgets user data but the row itself stays.
         model.deleteRow("com.apple.Terminal")
         XCTAssertTrue(model.visibleModeRows.contains { $0.id == "com.apple.Terminal" })
+    }
+
+    /// Tên miền / URL gõ vào ô thêm ⇒ hàng TRANG WEB (`@host`), chỉ nhận Tắt tiếng Việt / Gạch chân.
+    func testAddWebsiteRow() {
+        let model = SettingsModel(selected: .apps)
+        let id = "@test-site.viettelex.com"
+        defer { model.deleteRow(id) }
+        model.newModeAppID = "https://Test-Site.viettelex.com/path?x=1"
+        model.addApp()
+        let row = model.visibleModeRows.first { $0.id == id }
+        XCTAssertNotNil(row)
+        XCTAssertEqual(row?.name, "test-site.viettelex.com")
+        XCTAssertEqual(row?.isSite, true)
+        XCTAssertEqual(model.appMode(id), "auto")
+        model.setAppMode(id, "tap")                      // không phải cách gõ của trang web
+        XCTAssertEqual(model.appMode(id), "auto")
+        model.setAppMode(id, "passthrough")
+        XCTAssertEqual(model.appMode(id), "passthrough")
+        XCTAssertEqual(HostRules.mode(forHost: "a.test-site.viettelex.com", rules: AppState.shared.manualModes), "passthrough")
+        model.deleteRow(id)
+        XCTAssertFalse(model.visibleModeRows.contains { $0.id == id })
+        XCTAssertNil(AppState.shared.manualModes[id])
+        // Nhập từ YAML: cách gõ lạ cho trang web bị bỏ qua.
+        XCTAssertEqual(model.importManualModes(["@test-site.viettelex.com": "tap"]), 0)
+        XCTAssertEqual(model.importManualModes(["@Test-Site.viettelex.com": "marked"]), 1)
+        XCTAssertEqual(model.appMode(id), "marked")
     }
 
     func testAppNameResolution() {

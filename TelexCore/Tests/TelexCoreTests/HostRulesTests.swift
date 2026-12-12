@@ -33,6 +33,7 @@ final class HostRulesTests: XCTestCase {
         XCTAssertTrue(host("desktop.trinh.uk"))
         XCTAssertTrue(host("https://github.com/ptrinh"))
         XCTAssertTrue(host("localhost:8080"))
+        XCTAssertTrue(host("mail.example.org"))
         XCTAssertTrue(host("github.com"))
         XCTAssertTrue(host("@com.example"), "an explicit @ is always a website")
         XCTAssertFalse(host("com.apple.Terminal"))
@@ -41,6 +42,10 @@ final class HostRulesTests: XCTestCase {
         XCTAssertFalse(host("dev.warp.Warp-Stable"))
         XCTAssertFalse(host("org.mozilla.firefox"))
         XCTAssertFalse(host("someapp"), "no dot: not a host")
+        XCTAssertFalse(host("test.viettelex.added"), "does not end with a known TLD: stays a bundle id")
+        XCTAssertTrue(host("https://test.viettelex.added"), "…unless given as a URL")
+        XCTAssertTrue(host("192.168.1.10"))
+        XCTAssertTrue(host("localhost"))
         XCTAssertFalse(host("/Applications/Safari.app"))
     }
 

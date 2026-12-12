@@ -44,8 +44,8 @@ public enum HostRules {
         return s
     }
 
-    /// Reverse-DNS first labels of bundle ids ("com.apple.Terminal"). A host almost never
-    /// STARTS with one of these, a bundle id almost always does.
+    /// Common top-level domains. A bundle id ("com.apple.Terminal") STARTS with one of these,
+    /// a host ENDS with one.
     static let bundleIDLeads: Set<String> = [
         "com", "org", "net", "io", "dev", "app", "co", "me", "us", "uk", "de", "fr", "jp", "cn",
         "vn", "ai", "edu", "gov", "info", "tv", "eu", "ch", "nl", "se", "ru", "au", "ca", "it",
@@ -53,8 +53,10 @@ public enum HostRules {
     ]
 
     /// Is the text typed into "add a row" a WEBSITE rather than a bundle id? Both are dotted
-    /// names, so: a URL (scheme, path or port) is a site; an installed app's id is an app;
-    /// otherwise a name that starts with a reverse-DNS lead is an app and the rest are sites.
+    /// names, so: a URL (scheme, path or port) or an explicit `@` is a site; an installed
+    /// app's id is an app; otherwise it is a site only when it ENDS with a common top-level
+    /// domain and does not START with one (or is an IPv4 address / localhost). Anything
+    /// unclear stays a bundle id, as before — a site can always be given as a URL.
     public static func looksLikeHost(_ text: String, isInstalledApp: (String) -> Bool) -> Bool {
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if t.hasPrefix(prefix) { return normalize(t) != nil }
@@ -62,8 +64,11 @@ public enum HostRules {
         if t.contains("://") || t.contains("/") || t.contains(":") { return true }
         if isInstalledApp(t) { return false }
         if t != t.lowercased() { return false }            // bundle ids carry capitals, hosts do not
-        guard let lead = host.split(separator: ".").first else { return false }
-        return !bundleIDLeads.contains(String(lead))
+        let labels = host.split(separator: ".").map(String.init)
+        guard let lead = labels.first, let last = labels.last else { return false }
+        if host == "localhost" { return true }
+        if labels.count == 4, labels.allSatisfy({ UInt8($0) != nil }) { return true }   // IPv4
+        return bundleIDLeads.contains(last) && !bundleIDLeads.contains(lead)
     }
 
     /// The rule for `host`: the entry for the host itself or for the closest parent domain
