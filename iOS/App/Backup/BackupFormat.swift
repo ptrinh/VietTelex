@@ -71,7 +71,7 @@ enum BackupSettings {
         Spec(key: "numberRowFullHeight", kind: .bool(false)),   // chỉ iOS dùng
         Spec(key: "spaceSideKey", kind: .string("comma", ["comma", "period", "both", "at", "off"])),   // "Phím cạnh dấu cách" (SpaceSideKey)
         Spec(key: "symbolReturn", kind: .string("auto", ["auto", "always", "off"])),   // "Về bàn chữ sau ký hiệu" (SymbolReturn)
-        Spec(key: "emojiKeyPlacement", kind: .string("bottom", ["bottom", "top"])),   // "Nút emoji" (EmojiKeyPlacement)
+        Spec(key: "emojiKeyPlacement", kind: .string("bottom", ["bottom", "top", "hidden"])),   // "Nút emoji" (EmojiKeyPlacement)
         Spec(key: "largeKeys", kind: .bool(false)),   // "Phím to" (LargeKeys) — chỉ iOS dùng
         // "Giữ lịch sử clipboard" (ClipboardTTL) — cùng khoá + id Android.
         Spec(key: "clipboardTTL", kind: .string("1h", ["1h", "24h", "7d"])),

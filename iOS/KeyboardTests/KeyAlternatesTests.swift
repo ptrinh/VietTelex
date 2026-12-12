@@ -718,6 +718,16 @@ final class KeyAlternatesTests: XCTestCase {
         XCTAssertFalse(EmojiKeyPlacement.emojiInBar(.top, barShown: false, pad: false), "thanh ẩn ⇒ 😊 ở hàng đáy")
         XCTAssertFalse(EmojiKeyPlacement.emojiInBar(.top, barShown: true, pad: true), "iPad giữ hàng đáy stock")
         XCTAssertFalse(EmojiKeyPlacement.emojiInBar(.bottom, barShown: true, pad: false))
+        // "Ẩn" (góp ý 12/12/2026): không có 😊 ở hàng đáy lẫn trên thanh; iPad giữ hàng stock.
+        XCTAssertEqual(EmojiKeyPlacement.parse("hidden"), .hidden)
+        for bar in [true, false] {
+            XCTAssertTrue(EmojiKeyPlacement.dropsBottomKey(.hidden, barShown: bar, pad: false))
+            XCTAssertFalse(EmojiKeyPlacement.emojiInBar(.hidden, barShown: bar, pad: false))
+            XCTAssertFalse(EmojiKeyPlacement.dropsBottomKey(.hidden, barShown: bar, pad: true))
+            XCTAssertFalse(EmojiKeyPlacement.dropsBottomKey(.bottom, barShown: bar, pad: false))
+        }
+        XCTAssertTrue(EmojiKeyPlacement.dropsBottomKey(.top, barShown: true, pad: false))
+        XCTAssertFalse(EmojiKeyPlacement.dropsBottomKey(.top, barShown: false, pad: false))
         // Khung nút: ô cao trọn strip, sát mép phải (không còn ⌄) hoặc bên trái 📋.
         let e = KeyboardView.emojiZoneWidth, c = KeyboardView.clipZoneWidth
         XCTAssertEqual(KeyboardView.emojiBarFrame(width: 390, strip: 36, clip: false),

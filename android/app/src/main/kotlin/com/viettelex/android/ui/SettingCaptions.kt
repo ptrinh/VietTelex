@@ -64,7 +64,7 @@ internal object SettingCaption {
     const val iphoneBottomRow = "Bàn 123 bỏ dấu phẩy, dấu chấm cạnh phím cách; phím Enter rộng hơn." // l10n-key
     const val hapticSystem = "Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key
-    const val emojiKeyPlacement = "Thanh trên: nút emoji lên thanh gợi ý, phím cách rộng hơn." // l10n-key
+    const val emojiKeyPlacement = "Thanh trên: nút lên thanh gợi ý. Ẩn: bỏ hẳn nút. Phím cách rộng hơn." // l10n-key
     const val customSymbols = "Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji." // l10n-key
     const val keyLabelSize = "Lớn: chữ trên phím to hơn ~20%. Plus: chỉnh chi tiết ở Giao diện." // l10n-key
     const val longPressNumbers = "Giữ q … p để gõ 1 … 0 (số nhỏ ở góc phím)." // l10n-key

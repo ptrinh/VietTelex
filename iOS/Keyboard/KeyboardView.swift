@@ -782,6 +782,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var emojiInBar: Bool {
         EmojiKeyPlacement.emojiInBar(emojiKeyPlacement, barShown: suggestionsEnabled, pad: Self.isPad)
     }
+    /// Bàn chữ không có phím 😊 ở hàng đáy (Thanh trên đang có thanh, hoặc "Ẩn").
+    var emojiKeyDropped: Bool {
+        EmojiKeyPlacement.dropsBottomKey(emojiKeyPlacement, barShown: suggestionsEnabled, pad: Self.isPad)
+    }
 
     // MARK: giữ phím chữ ra ký tự phụ (KeyAlternates, issue #98)
     private var altNumbersSetting = true
@@ -3409,7 +3413,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             || builtNumberRowFull != numberRowFullHeight
             || builtSpaceSide != spaceSideKey
             || builtLargeKeys != largeKeys
-            || builtEmojiInBar != emojiInBar
+            || builtEmojiInBar != emojiKeyDropped
             || builtPressHighlight != keyPressHighlightEnabled
             || builtAlts != activeAlts
             || builtSplit != split
@@ -3460,7 +3464,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         builtNumberRowFull = numberRowFullHeight
         builtSpaceSide = spaceSideKey
         builtLargeKeys = largeKeys
-        builtEmojiInBar = emojiInBar
+        builtEmojiInBar = emojiKeyDropped
         builtPressHighlight = keyPressHighlightEnabled
         builtAlts = activeAlts
         builtSplit = split
@@ -4657,7 +4661,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // "Nút emoji" = Thanh trên (EmojiKeyPlacement): bàn CHỮ iPhone không có 😊 — nút nằm trên
         // thanh gợi ý; thanh không hiện ở ô này ⇒ giữ 😊 (emojiInBar false).
         let emojiBtn: KeyButton?
-        if planeKey == "123", !clearInsteadOfEmoji, plane == .letters, emojiInBar {
+        if planeKey == "123", !clearInsteadOfEmoji, plane == .letters, emojiKeyDropped {
             emojiBtn = nil
         } else if clearInsteadOfEmoji {
             let clear = controlButton(title: "") { [weak self] in

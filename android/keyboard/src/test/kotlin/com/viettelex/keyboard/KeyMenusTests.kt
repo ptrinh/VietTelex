@@ -49,7 +49,7 @@ class KeyMenusTests {
         assertEquals(EmojiKeyPlacement.BOTTOM, d.emojiKeyPlacement)
         assertEquals(KeyLabelSize.MEDIUM, d.keyLabelSize)
         assertEquals("emojiKeyPlacement", Keys.EMOJI_KEY_PLACEMENT)   // cùng tên iOS App Group
-        assertEquals(SettingKind.Choice("bottom", setOf("bottom", "top")),
+        assertEquals(SettingKind.Choice("bottom", setOf("bottom", "top", "hidden")),
             BackupSettings.all.first { it.key == Keys.EMOJI_KEY_PLACEMENT }.kind)
         assertEquals(SettingKind.Choice("medium", setOf("medium", "large")),
             BackupSettings.all.first { it.key == Keys.KEY_LABEL_SIZE }.kind)

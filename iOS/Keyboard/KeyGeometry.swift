@@ -709,10 +709,12 @@ enum LargeKeys {
 ///  • `.bottom` (mặc định): phím 😊 ở hàng đáy bàn chữ như cũ.
 ///  • `.top` ("Thanh trên"): bỏ 😊 khỏi hàng đáy bàn CHỮ iPhone (space ăn chỗ), nút 😊 lên thanh
 ///    gợi ý (sát mép phải, trái 📋). Thanh gợi ý không hiện ở ô này (tắt gợi ý,
-///    ô mật khẩu…) ⇒ giữ 😊 ở hàng đáy để emoji không bao giờ mất lối vào ([emojiInBar]).
+///    ô mật khẩu…) ⇒ giữ 😊 ở hàng đáy ([emojiInBar]).
+///  • `.hidden` ("Ẩn", góp ý 12/12/2026): bàn CHỮ iPhone không có 😊 ở đâu cả — người dùng tự chọn
+///    bỏ lối vào bảng emoji ([dropsBottomKey]). iPad giữ hàng đáy stock.
 /// iPad / bàn tách đôi / plane số, ký hiệu không đổi. Đọc lúc dựng hàng đáy — 0 chi phí mỗi phím.
 enum EmojiKeyPlacement: String, CaseIterable {
-    case bottom, top
+    case bottom, top, hidden
     static let key = "emojiKeyPlacement"
     static let defaultValue: EmojiKeyPlacement = .bottom
     static func parse(_ raw: Any?) -> EmojiKeyPlacement {
@@ -724,5 +726,10 @@ enum EmojiKeyPlacement: String, CaseIterable {
     /// gợi ý đang bật cho ô này, và iPhone (iPad giữ hàng đáy stock).
     static func emojiInBar(_ p: EmojiKeyPlacement, barShown: Bool, pad: Bool) -> Bool {
         p == .top && barShown && !pad
+    }
+
+    /// Bàn chữ iPhone bỏ phím 😊 ở hàng đáy: nút lên thanh ([emojiInBar]) hoặc chọn `.hidden`.
+    static func dropsBottomKey(_ p: EmojiKeyPlacement, barShown: Bool, pad: Bool) -> Bool {
+        (p == .hidden && !pad) || emojiInBar(p, barShown: barShown, pad: pad)
     }
 }

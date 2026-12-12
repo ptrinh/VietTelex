@@ -765,7 +765,8 @@ private fun StepButton(symbol: String, description: String, enabled: Boolean, on
 @Composable
 private fun EmojiPlacementRow() = ChoiceRow(Keys.EMOJI_KEY_PLACEMENT, Prefs.D.emojiKeyPlacement.id, tr("Nút emoji"),
     tr(SettingCaption.emojiKeyPlacement),
-    listOf(EmojiKeyPlacement.BOTTOM.id to tr("Hàng dưới"), EmojiKeyPlacement.TOP.id to tr("Thanh trên"))) { EmojiKeyPlacement.of(it).id }
+    listOf(EmojiKeyPlacement.BOTTOM.id to tr("Hàng dưới"), EmojiKeyPlacement.TOP.id to tr("Thanh trên"),
+        EmojiKeyPlacement.HIDDEN.id to tr("Ẩn"))) { EmojiKeyPlacement.of(it).id }
 
 /** "Cỡ chữ trên phím": Vừa (mặc định) / Lớn — [KeyLabelSize]. */
 @Composable

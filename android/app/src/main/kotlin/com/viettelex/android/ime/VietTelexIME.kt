@@ -904,8 +904,11 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val barOn = session.stripMode.shown
         // "Nút emoji" = Thanh trên: chỉ khi strip CÓ vẽ (barOn) — không thì 😊 ở lại hàng đáy.
         // TalkBack: strip không đọc được (importantForAccessibility NO) ⇒ giữ phím 😊 cho người dùng trợ năng.
-        val emojiInStrip = com.viettelex.keyboard.EmojiKeyPlacement.inStrip(settings.emojiKeyPlacement,
-            barOn && accessibility?.isTouchExplorationEnabled != true)
+        val talkBack = accessibility?.isTouchExplorationEnabled == true
+        val emojiInStrip = com.viettelex.keyboard.EmojiKeyPlacement.inStrip(settings.emojiKeyPlacement, barOn && !talkBack)
+        // "Ẩn": bàn chữ không có 😊 (trừ khi TalkBack bật — giữ lối vào cho người dùng trợ năng).
+        val emojiKeyDropped = !talkBack &&
+            com.viettelex.keyboard.EmojiKeyPlacement.dropsBottomKey(settings.emojiKeyPlacement, barOn)
         st.configure(barOn, settings.templatesEnabled,
             reserved = KeyLayout.stripReserved(settings.showSuggestions), emojiButton = emojiInStrip,
             slotSetting = settings.suggestionCount,
@@ -929,7 +932,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             th.dp(KeyLayout.keyAreaDp(th.tablet, th.landscape, settings.rowHeightAdjust, settings.numberRow,
                 settings.numberRowFullHeight, resources.configuration.screenHeightDp.toFloat())),
             field.numberSigned, field.numberDecimal, settings.numberRow, settings.numberRowFullHeight,
-            settings.spaceSideKey, emojiInStrip, settings.keyLabelSize, settings.splitKeyboard, settings.largeKeys,
+            settings.spaceSideKey, emojiKeyDropped, settings.keyLabelSize, settings.splitKeyboard, settings.largeKeys,
             settings.iphoneBottomRow)
         } finally { configuringKb = false }
         ImeTrace.end()

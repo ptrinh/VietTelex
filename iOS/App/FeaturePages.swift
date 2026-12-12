@@ -665,7 +665,7 @@ struct PhimPage: View {
     @AppStorage(SpaceSideKey.key, store: featureDefaults) private var spaceSideKey = SpaceSideKey.defaultValue.rawValue
     /// "Về bàn chữ sau ký hiệu": "auto" (mặc định) | "always" | "off" — bàn phím đọc lúc hiện (SymbolReturn).
     @AppStorage(SymbolReturn.key, store: featureDefaults) private var symbolReturn = SymbolReturn.defaultValue.rawValue
-    /// "Nút emoji": "bottom" (mặc định) | "top" — bàn phím đọc lúc hiện (EmojiKeyPlacement).
+    /// "Nút emoji": "bottom" (mặc định) | "top" | "hidden" — bàn phím đọc lúc hiện (EmojiKeyPlacement).
     @AppStorage(EmojiKeyPlacement.key, store: featureDefaults) private var emojiKeyPlacement = EmojiKeyPlacement.defaultValue.rawValue
     /// "Phím to" — mặc định TẮT (LargeKeys): "," "." hàng đáy và ⇧ / ⌫ hàng Z rộng hơn. Miễn phí.
     @AppStorage(LargeKeys.key, store: featureDefaults) private var largeKeys = LargeKeys.defaultValue
@@ -709,6 +709,7 @@ struct PhimPage: View {
                             set: { emojiKeyPlacement = $0 })) {
                             Text(L("Hàng dưới")).tag(EmojiKeyPlacement.bottom.rawValue)
                             Text(L("Thanh trên")).tag(EmojiKeyPlacement.top.rawValue)
+                            Text(L("Ẩn")).tag(EmojiKeyPlacement.hidden.rawValue)
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()

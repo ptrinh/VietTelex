@@ -732,11 +732,18 @@ class KeyLayoutTest {
         assertFalse(EmojiKeyPlacement.inStrip(EmojiKeyPlacement.BOTTOM, stripShown = true))
         assertFalse(EmojiKeyPlacement.inStrip(EmojiKeyPlacement.BOTTOM, stripShown = false))
         for (shown in listOf(true, false)) for (p in EmojiKeyPlacement.entries) {
-            val inStrip = EmojiKeyPlacement.inStrip(p, shown)
-            val hasKey = KeyLayout.build(cfg(emojiInStrip = inStrip)).any { it.kind == KeyKind.EMOJI }
-            assertEquals("$p shown=$shown", !inStrip, hasKey)
-            assertTrue("$p shown=$shown: 😊 luôn có lối vào", hasKey || shown)
+            val dropped = EmojiKeyPlacement.dropsBottomKey(p, shown)
+            val hasKey = KeyLayout.build(cfg(emojiInStrip = dropped)).any { it.kind == KeyKind.EMOJI }
+            assertEquals("$p shown=$shown", !dropped, hasKey)
+            // Hàng dưới / Thanh trên: 😊 luôn có lối vào. "Ẩn" là lựa chọn bỏ nút của người dùng.
+            if (p != EmojiKeyPlacement.HIDDEN) assertTrue("$p shown=$shown: 😊 luôn có lối vào", hasKey || EmojiKeyPlacement.inStrip(p, shown))
         }
+        // "Ẩn" (góp ý 12/12/2026): không có 😊 ở hàng đáy dù thanh có hiện hay không, cũng không lên thanh.
+        for (shown in listOf(true, false)) {
+            assertTrue(EmojiKeyPlacement.dropsBottomKey(EmojiKeyPlacement.HIDDEN, shown))
+            assertFalse(EmojiKeyPlacement.inStrip(EmojiKeyPlacement.HIDDEN, shown))
+        }
+        assertEquals(EmojiKeyPlacement.HIDDEN, EmojiKeyPlacement.of("hidden"))
     }
 
     /** Trần chiều cao hàng +18; trên +10 kẹp theo nửa màn hình, tới +10 không bao giờ kẹp. */

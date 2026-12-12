@@ -42,11 +42,13 @@ enum class SpaceSideKey(val id: String) {
  *  - [BOTTOM] (mặc định): phím 😊 ở hàng đáy bàn chữ như cũ.
  *  - [TOP] ("Thanh trên"): bỏ 😊 khỏi hàng đáy bàn chữ (space ăn chỗ), nút 😊 lên thanh gợi ý
  *    (cạnh ⌄, hiện cả khi có gợi ý lẫn khi thu gọn). Thanh không hiện ở ô này (tắt gợi ý / ô
- *    không có thanh) ⇒ 😊 vẫn ở hàng đáy — emoji không bao giờ mất lối vào.
+ *    không có thanh) ⇒ 😊 vẫn ở hàng đáy.
+ *  - [HIDDEN] ("Ẩn", góp ý 12/12/2026): không có nút 😊 ở đâu cả — người dùng tự chọn bỏ lối vào
+ *    bảng emoji. TalkBack bật ⇒ vẫn giữ phím (IME quyết, như [TOP]).
  * Đọc lúc dựng layout — 0 chi phí mỗi phím.
  */
 enum class EmojiKeyPlacement(val id: String) {
-    BOTTOM("bottom"), TOP("top");
+    BOTTOM("bottom"), TOP("top"), HIDDEN("hidden");
 
     companion object {
         val DEFAULT = BOTTOM
@@ -55,6 +57,10 @@ enum class EmojiKeyPlacement(val id: String) {
 
         /** 😊 lên thanh trên ⇔ chọn [TOP] VÀ thanh gợi ý đang hiện (có chỗ vẽ nút). */
         fun inStrip(p: EmojiKeyPlacement, stripShown: Boolean): Boolean = p == TOP && stripShown
+
+        /** Bàn chữ bỏ phím 😊 ở hàng đáy: nút lên thanh trên ([inStrip]) hoặc chọn [HIDDEN]. */
+        fun dropsBottomKey(p: EmojiKeyPlacement, stripShown: Boolean): Boolean =
+            p == HIDDEN || inStrip(p, stripShown)
     }
 }
 
