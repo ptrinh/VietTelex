@@ -257,6 +257,26 @@ class ReEditTests {
         }
     }
 
+    /**
+     * Mạng xã hội báo lỗi (12/12/2026): gõ "lam lúc ", đặt con trỏ lại sau "lam" rồi gõ dấu ⇒ "lắm".
+     * (Khi IME biết con trỏ đã dời — lỗi thật nằm ở SelectionTracker nhận nhầm cú chạm, xem
+     * SelectionTrackerTest.staleExpectedPositionDoesNotSwallowALaterTap.)
+     */
+    @Test fun toneAfterMovingBackToAnEarlierWord() {
+        fun at(keys: String): String {
+            val s = session(); val p = MockProxy()
+            s.typeKeys(p, "lam lucs ")
+            val full = p.text
+            p.sb.setLength(0); p.sb.append(full.substring(0, 3)); p.after = full.substring(3)
+            s.externalSelectionChange()
+            s.typeKeys(p, keys); return p.text + p.after
+        }
+        assertEquals("lắm lúc ", at("ws"))
+        assertEquals("lắm lúc ", at("sw"))
+        assertEquals("lăm lúc ", at("w"))
+        assertEquals("lám lúc ", at("s"))
+    }
+
     @Test fun midWordIsLiteral() {
         val s = session(); val p = MockProxy()
         p.sb.append("viet"); p.after = "nam"

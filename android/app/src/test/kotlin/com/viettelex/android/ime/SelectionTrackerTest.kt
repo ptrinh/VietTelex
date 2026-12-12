@@ -43,6 +43,35 @@ class SelectionTrackerTest {
         assertTrue(t.onUpdate(0, 0))
     }
 
+    /**
+     * Mạng xã hội báo lỗi (12/12/2026): gõ "lam lúc", chạm lại sau "lam" để thêm dấu thì phím dấu
+     * thành chữ. App bỏ sót update cho edit của mình ⇒ mốc cũ (3) nằm lại; cú chạm vài giây sau
+     * đúng vị trí đó không được nhận là của mình. Update đến kịp vẫn khớp như cũ.
+     */
+    @Test fun staleExpectedPositionDoesNotSwallowALaterTap() {
+        var now = 0L
+        val t = SelectionTracker { now }
+        t.reset(0, 0)
+        t.inserted(3)                       // "lam" — app không báo
+        t.inserted(1); t.inserted(3)        // " lúc" — app không báo
+        now = 150
+        assertFalse("update kịp của mình", t.onUpdate(7, 7))
+        t.inserted(1)                       // " " — app không báo
+        now = 5_000
+        assertTrue("chạm sau \"lam\" vài giây sau là đổi từ ngoài", t.onUpdate(3, 3))
+    }
+
+    @Test fun staleWildcardDoesNotSwallowALaterTap() {
+        var now = 0L
+        val t = SelectionTracker { now }
+        t.reset(5, 5)
+        t.unknown()                         // ENTER / KEYCODE_DEL — app không báo
+        now = 100
+        assertFalse(SelectionTracker { now }.also { it.reset(5, 5); it.unknown() }.onUpdate(9, 9))
+        now = 4_000
+        assertTrue(t.onUpdate(2, 2))
+    }
+
     @Test fun selectionIsExternal() {
         val t = SelectionTracker()
         t.reset(4, 4)

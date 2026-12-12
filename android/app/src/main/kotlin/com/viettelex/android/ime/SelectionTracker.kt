@@ -19,10 +19,17 @@ package com.viettelex.android.ime
  * báo cáo selection theo kịp edit của mình, [cursor] dùng được làm offset tuyệt đối
  * (setSelection) và bản sao văn bản (shadow) trong IcProxy tin được.
  *
+ * Mốc HẾT HẠN sau [STALE_MS]: app nào bỏ sót update cho edit của mình (gộp, hoặc không báo
+ * gì) để lại mốc cũ trong hàng đợi, rồi vài giây sau người dùng chạm đúng vị trí đó (gõ "lam lúc",
+ * chạm lại sau "lam") ⇒ bị nhận nhầm là của mình, engine không reset, phím dấu không sửa được từ
+ * cũ. WILDCARD cũ còn tệ hơn: khớp MỌI cú chạm. Update thật của mình về trong vài trăm ms.
+ *
  * THUẦN — pinned by SelectionTrackerTest.
  */
-class SelectionTracker {
+class SelectionTracker(private val clock: () -> Long = { System.nanoTime() / 1_000_000 }) {
     private val queue = IntArray(CAP)
+    /** Lúc đẩy từng mốc (ms, [clock]). */
+    private val queueAt = LongArray(CAP)
     /** Mốc là selection (vuốt ⌫ bôi đen): [queue] = đầu, [queueEnd] = cuối; mốc con trỏ ⇒ bằng nhau. */
     private val queueEnd = IntArray(CAP)
     private var n = 0
@@ -103,6 +110,7 @@ class SelectionTracker {
 
     /** @return true nếu đây là thay đổi từ NGOÀI (phải reset engine). */
     fun onUpdate(newSelStart: Int, newSelEnd: Int): Boolean {
+        dropStale()
         if (newSelStart < 0 || newSelEnd < 0) {
             // "Không biết" — không reset engine; mốc cũ vô nghĩa, nhận báo kế tiếp làm mốc.
             n = 0; cursor = -1; reliable = false
@@ -142,18 +150,30 @@ class SelectionTracker {
 
     private fun push(v: Int, end: Int = v) {
         if (n == CAP) drop(1)
-        queue[n] = v; queueEnd[n] = end; n++
+        queue[n] = v; queueEnd[n] = end; queueAt[n] = clock(); n++
+    }
+
+    /** Bỏ các mốc quá [STALE_MS] (cũ nhất ở đầu hàng đợi). */
+    private fun dropStale() {
+        if (n == 0) return
+        val now = clock()
+        var k = 0
+        while (k < n && now - queueAt[k] > STALE_MS) k++
+        if (k > 0) drop(k)
     }
 
     private fun drop(k: Int) {
         if (k >= n) { n = 0; return }
         System.arraycopy(queue, k, queue, 0, n - k)
         System.arraycopy(queueEnd, k, queueEnd, 0, n - k)
+        System.arraycopy(queueAt, k, queueAt, 0, n - k)
         n -= k
     }
 
     companion object {
         const val WILDCARD = Int.MIN_VALUE
+        /** Tuổi tối đa của một mốc chờ update (ms). */
+        const val STALE_MS = 2_000L
         private const val CAP = 32
     }
 }
