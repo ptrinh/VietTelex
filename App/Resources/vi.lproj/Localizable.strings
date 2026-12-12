@@ -110,7 +110,9 @@
 "not detected yet" = "Chưa nhận diện";
 "Missing Accessibility permission" = "Cần quyền Trợ năng";
 "Add recent app" = "Thêm ứng dụng vừa dùng";
-"…or a bundle id" = "…hoặc nhập mã ứng dụng";
+"…or a bundle id or website" = "…hoặc nhập mã ứng dụng, tên miền";
+"Website" = "Trang web";
+"Follows the browser" = "Theo trình duyệt";
 "Browse…" = "Chọn từ máy…";
 "Choose" = "Chọn";
 "Select an application to add" = "Chọn ứng dụng để thêm";

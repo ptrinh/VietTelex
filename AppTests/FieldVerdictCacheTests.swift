@@ -173,6 +173,42 @@ final class FieldWalkClassifierTests: XCTestCase {
 // hidden input self-reports a consistent caret. Field report 2026-07-30. The only
 // reliable signal is the web area's URL → force marked text (composition events,
 // which Docs handles correctly). Scope is pinned here: /document only.
+/// Quy tắc theo TRANG WEB của người dùng (Cài đặt → Ứng dụng, 13/12/2026): một host tự thêm quyết
+/// định thay các lớp URL dựng sẵn; không có quy tắc ⇒ giữ nguyên hành vi cũ.
+final class UserHostRuleVerdictTests: XCTestCase {
+    private func verdict(_ url: String, _ rules: [String: String]) -> [Bool] {
+        let v = FocusedFieldDetector.urlVerdict(URL(string: url), userRules: rules)
+        return [v.passthrough, v.marked, v.emptyReset]
+    }
+
+    func testUserRuleTurnsVietnameseOffForOneHost() {
+        let rules = ["@desktop.trinh.uk": "passthrough", "com.apple.Terminal": "tap"]
+        XCTAssertEqual(verdict("https://desktop.trinh.uk/vnc", rules), [true, false, false])
+        XCTAssertEqual(verdict("https://sub.desktop.trinh.uk/", rules), [true, false, false])
+        XCTAssertEqual(verdict("https://trinh.uk/", rules), [false, false, false])
+        XCTAssertEqual(verdict("https://github.com/", rules), [false, false, false])
+    }
+
+    func testUserRuleReplacesBuiltInClassForThatHost() {
+        // Sheets dựng sẵn là emptyReset, Docs là marked; quy tắc của người dùng thắng.
+        XCTAssertEqual(verdict("https://docs.google.com/spreadsheets/d/a/edit", [:]), [false, false, true])
+        XCTAssertEqual(verdict("https://docs.google.com/spreadsheets/d/a/edit", ["@docs.google.com": "marked"]),
+                       [false, true, false])
+        XCTAssertEqual(verdict("https://docs.google.com/document/d/a/edit", ["@google.com": "passthrough"]),
+                       [true, false, false])
+    }
+
+    func testNoRuleKeepsBuiltIns() {
+        XCTAssertEqual(verdict("https://docs.google.com/document/d/a/edit", [:]), [false, true, false])
+        XCTAssertEqual(verdict("https://remotedesktop.google.com/access", [:]), [true, false, false])
+        // Cách gõ không dành cho trang web ⇒ coi như không có quy tắc.
+        XCTAssertEqual(verdict("https://docs.google.com/document/d/a/edit", ["@docs.google.com": "tap"]),
+                       [false, true, false])
+        let v = FocusedFieldDetector.urlVerdict(nil, userRules: ["@a.b": "passthrough"])
+        XCTAssertFalse(v.passthrough || v.marked || v.emptyReset)
+    }
+}
+
 final class MarkedFieldURLTests: XCTestCase {
 
     func testGoogleDocsDocumentForcesMarked() {

@@ -1379,6 +1379,8 @@ enum FocusedFieldDetector {
         var marked = false
         var passthrough = false
         var emptyReset = false
+        // Quy tắc theo trang web của người dùng (Cài đặt → Ứng dụng) — chụp MỘT lần mỗi lượt quét.
+        let userRules = AppState.shared.manualModes
         // First web-area host seen — DIAGNOSTIC ONLY (never used for routing), so a
         // "stale caret" report names the actual site instead of just
         // "com.google.Chrome" (added after the 2026-08-06 unidentified-tab report).
@@ -1416,9 +1418,10 @@ enum FocusedFieldDetector {
                         if AXUIElementCopyAttributeValue(element, "AXURL" as CFString, &urlRef) == .success {
                             let url = urlRef as? URL
                             if host == nil { host = url?.host }
-                            if !passthrough { passthrough = Self.passthroughFieldURL(url) }
-                            if !marked { marked = Self.markedFieldURL(url) }
-                            if !emptyReset { emptyReset = Self.emptyResetFieldURL(url) }
+                            let v = Self.urlVerdict(url, userRules: userRules)
+                            passthrough = passthrough || v.passthrough
+                            marked = marked || v.marked
+                            emptyReset = emptyReset || v.emptyReset
                         }
                     }
                     if marked || passthrough || emptyReset { break }   // verdicts settled
@@ -1470,6 +1473,17 @@ enum FocusedFieldDetector {
         guard let url, let host = url.host?.lowercased() else { return false }
         guard host == "docs.google.com" else { return false }
         return url.path.hasPrefix("/spreadsheets")
+    }
+
+    /// Pure: verdict of ONE web-area URL. A website rule the user added (Settings → Ứng
+    /// dụng, `HostRules`) decides alone for that host, in place of the built-in URL classes.
+    /// Site modes are only "Vietnamese off" and "Underline". No user rule ⇒ built-ins.
+    static func urlVerdict(_ url: URL?, userRules: [String: String])
+        -> (passthrough: Bool, marked: Bool, emptyReset: Bool) {
+        if let mode = HostRules.mode(forHost: url?.host, rules: userRules) {
+            return (mode == "passthrough", mode == "marked", false)
+        }
+        return (passthroughFieldURL(url), markedFieldURL(url), emptyResetFieldURL(url))
     }
 
     /// Pure: does this web-area URL host a remote-desktop canvas that must NOT be

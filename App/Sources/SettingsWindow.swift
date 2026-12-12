@@ -507,7 +507,8 @@ final class SettingsModel: ObservableObject {
         ids.formUnion(ClientPolicy.forcePassthroughBundleIDs.filter(installed))
         ids.insert(Self.spotlightRowID)   // always listed; dedupes with learned entry
         modeRows = ids.map {
-            makeRow(id: $0, name: Self.appName(for: $0),
+            // Hàng TRANG WEB (`@host`, HostRules): tên là host, không tra LaunchServices.
+            makeRow(id: $0, name: HostRules.host(ofKey: $0) ?? Self.appName(for: $0),
                     learnedFallback: learnedFallback, learnedInPlace: learnedInPlace)
         }
         // Up to 10 recently-focused apps not yet in the table — quick add candidates.
@@ -538,8 +539,12 @@ final class SettingsModel: ObservableObject {
     func appMode(_ id: String) -> String { manualModes[id] ?? "auto" }
     func setAppMode(_ id: String, _ raw: String) {
         guard let mode = AppState.AppMode(rawValue: raw) else { return }
+        let site = HostRules.isHostKey(id)
+        // Trang web chỉ nhận Tự động / Tắt tiếng Việt / Gạch chân (HostRules.allowedModes).
+        if site, mode != .auto, !HostRules.allowedModes.contains(raw) { return }
         AppState.shared.setManualMode(mode, for: id)
         if mode != .auto { addedApps.remove(id) }   // pinned now — persisted for real
+        if site { FocusedFieldDetector.invalidate() }   // ô đang focus quét lại theo quy tắc mới
         reloadModeTable()
     }
 
@@ -607,6 +612,12 @@ final class SettingsModel: ObservableObject {
     private func makeRow(id: String, name: String,
                          learnedFallback: Set<String>,
                          learnedInPlace: Set<String>) -> AppModeRow {
+        if HostRules.isHostKey(id) {
+            // Trang web: "tự nhận diện" là cách gõ của chính trình duyệt đang mở trang đó.
+            return AppModeRow(id: id, name: name, detected: loc("Follows the browser"),
+                              manual: manualLabel(id), missingPermission: false,
+                              deletable: true, isSite: true)
+        }
         let hasUserData = manualModes[id] != nil
             || learnedFallback.contains(id)
             || learnedInPlace.contains(id)
@@ -673,6 +684,11 @@ final class SettingsModel: ObservableObject {
             // A path that is not a readable app must not be stored as a "bundle id".
             guard let bid = Self.extractBundleID(from: text) else { return showBundleIDError(text) }
             id = bid
+        } else if HostRules.looksLikeHost(text, isInstalledApp: {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }), let host = HostRules.normalize(text) {
+            // Tên miền / URL ⇒ hàng TRANG WEB (đặt Tắt tiếng Việt hoặc Gạch chân cho riêng trang đó).
+            id = HostRules.key(forHost: host)
         } else {
             id = text
         }
@@ -723,9 +739,16 @@ final class SettingsModel: ObservableObject {
         for (id, raw) in dict {
             guard let mode = AppState.AppMode(rawValue: raw), mode != .auto,
                   !id.trimmingCharacters(in: .whitespaces).isEmpty else { continue }
-            AppState.shared.setManualMode(mode, for: id)
+            if HostRules.isHostKey(id) {
+                // Quy tắc trang web: host hợp lệ + cách gõ trang web nhận được, không thì bỏ qua.
+                guard HostRules.allowedModes.contains(raw), let host = HostRules.normalize(id) else { continue }
+                AppState.shared.setManualMode(mode, for: HostRules.key(forHost: host))
+            } else {
+                AppState.shared.setManualMode(mode, for: id)
+            }
             applied += 1
         }
+        FocusedFieldDetector.invalidate()
         reloadModeTable()
         return applied
     }
@@ -786,6 +809,7 @@ struct AppModeRow: Identifiable {
     let manual: String            // localized Manual-column label (current pick)
     let missingPermission: Bool   // show the ⚠️ badge
     let deletable: Bool           // has user data (pin/learned/hand-added) to forget
+    var isSite = false            // a website rule (`@host`, HostRules), not an app
 }
 
 // MARK: - Root view
@@ -1408,7 +1432,9 @@ struct ModeTableTab: View {
                 TableColumn(model.loc("App"), value: \.name) { row in
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.name)
-                        if row.name != row.id {
+                        if row.isSite {
+                            Text(model.loc("Website")).font(.caption2).foregroundStyle(.tertiary)
+                        } else if row.name != row.id {
                             Text(row.id).font(.caption2).foregroundStyle(.tertiary)
                         }
                     }
@@ -1441,14 +1467,20 @@ struct ModeTableTab: View {
                     Picker("", selection: Binding(get: { model.appMode(row.id) },
                                                   set: { model.setAppMode(row.id, $0) })) {
                         Text(model.loc("Auto")).tag("auto")
-                        Text(model.loc(ModeNames.inPlace)).tag("inPlace")
-                        Text(axModeName(ModeNames.tap)).tag("tap")
-                        Text(model.loc(ModeNames.marked)).tag("marked")
-                        Divider()
-                        Text(axModeName(ModeNames.axDetect)).tag("axDetect")
-                        Text(axModeName(ModeNames.selection)).tag("selection")
-                        Text(axModeName(ModeNames.emptyReset)).tag("emptyReset")
-                        Text(model.loc(ModeNames.passthrough)).tag("passthrough")
+                        if row.isSite {
+                            // Trang web: chỉ hai cách gõ có nghĩa cho một trang (HostRules.allowedModes).
+                            Text(model.loc(ModeNames.passthrough)).tag("passthrough")
+                            Text(model.loc(ModeNames.marked)).tag("marked")
+                        } else {
+                            Text(model.loc(ModeNames.inPlace)).tag("inPlace")
+                            Text(axModeName(ModeNames.tap)).tag("tap")
+                            Text(model.loc(ModeNames.marked)).tag("marked")
+                            Divider()
+                            Text(axModeName(ModeNames.axDetect)).tag("axDetect")
+                            Text(axModeName(ModeNames.selection)).tag("selection")
+                            Text(axModeName(ModeNames.emptyReset)).tag("emptyReset")
+                            Text(model.loc(ModeNames.passthrough)).tag("passthrough")
+                        }
                     }
                     .labelsHidden()
                     .accessibilityLabel(row.name)
@@ -1491,7 +1523,7 @@ struct ModeTableTab: View {
                     }
                     .frame(maxWidth: 240)
                 }
-                TextField(model.loc("…or a bundle id"), text: $model.newModeAppID)
+                TextField(model.loc("…or a bundle id or website"), text: $model.newModeAppID)
                     .textFieldStyle(.roundedBorder)
                 Button { model.addApp() } label: { Label(model.loc("Add"), systemImage: "plus.circle") }
                     .disabled(model.newModeAppID.trimmingCharacters(in: .whitespaces).isEmpty)
