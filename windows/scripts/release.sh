@@ -46,6 +46,11 @@ done
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "--version X.Y.Z is required" >&2; exit 2; }
 V="_${VERSION//./_}"   # version-named TIP DLLs: VietTelexTIP_1_0_6.dll (cross-build.sh)
 
+# `… | grep -q PAT` under `set -o pipefail` is a race: grep -q exits at the first match, the
+# writer may then die of SIGPIPE and the whole pipeline reads as "no match" (CI 13/12/2026:
+# "tr: write error: Broken pipe … sequence missing RemoveRegistryValues" on a good MSI).
+# `has` reads its input to the end.
+has() { grep "$@" >/dev/null; }
 need() { command -v "$1" >/dev/null 2>&1 || { echo "missing tool: $1" >&2; exit 1; }; }
 for t in docker cmake wixl msibuild msiinfo shasum zip unzip; do need "$t"; done
 if [ "$UNSIGNED" = 0 ]; then for t in jsign osslsigncode; do need "$t"; done; fi
@@ -143,7 +148,7 @@ verify() {  # verify <file>... — read the signature back off the bytes, with t
       || { echo "$out" >&2; echo "no valid timestamp: $f" >&2; exit 1; }
     # Same name the shipped updater pins: if the certificate's CN ever changes, fail HERE
     # rather than ship MSIs every installed copy will refuse as "bad signature".
-    grep -F "Subject" <<<"$out" | grep -qF -- "CN=${VTX_EXPECTED_PUBLISHER}" \
+    grep -F "Subject" <<<"$out" | has -F -- "CN=${VTX_EXPECTED_PUBLISHER}" \
       || { echo "$out" >&2; echo "signer CN is not '$VTX_EXPECTED_PUBLISHER': $f" >&2; exit 1; }
   done
 }
@@ -248,20 +253,20 @@ build_msi() {  # build_msi <x64|arm64>
     || { echo "TipX86 is not a 32-bit component" >&2; fail=1; }
   table "$msi" Component | awk -F'\t' '$1=="TipReg86" && int($4/256)%2==0{ok=1} END{exit !ok}' \
     || { echo "TipReg86 is not a 32-bit component" >&2; fail=1; }
-  table "$msi" Shortcut | grep -q '\[INSTALLFOLDER\]VietTelex.exe' || { echo "no Start menu shortcut" >&2; fail=1; }
-  table "$msi" Upgrade | grep -q "^{$upgrade}	" || { echo "no Upgrade row" >&2; fail=1; }
-  table "$msi" Property | grep -q "^ProductVersion	$VERSION\$" || { echo "ProductVersion != $VERSION" >&2; fail=1; }
-  table "$msi" Property | grep -q "^ALLUSERS	1\$" || { echo "not per-machine" >&2; fail=1; }
+  table "$msi" Shortcut | has '\[INSTALLFOLDER\]VietTelex.exe' || { echo "no Start menu shortcut" >&2; fail=1; }
+  table "$msi" Upgrade | has "^{$upgrade}	" || { echo "no Upgrade row" >&2; fail=1; }
+  table "$msi" Property | has "^ProductVersion	$VERSION\$" || { echo "ProductVersion != $VERSION" >&2; fail=1; }
+  table "$msi" Property | has "^ALLUSERS	1\$" || { echo "not per-machine" >&2; fail=1; }
   local a
   for a in InstallFiles WriteRegistryValues RemoveRegistryValues CreateShortcuts RegisterProduct PublishProduct InstallFinalize; do
-    table "$msi" InstallExecuteSequence | grep -q "^$a	" || { echo "sequence missing $a" >&2; fail=1; }
+    table "$msi" InstallExecuteSequence | has "^$a	" || { echo "sequence missing $a" >&2; fail=1; }
   done
   local files="VietTelex.exe VietTelexTIP$V.dll"
   [ "$arch" = arm64 ] && files="$files VietTelexTIP_arm64$V.dll VietTelexTIP_x64$V.dll"
   for f in $files; do
-    table "$msi" File | grep -q "	$f	" || { echo "MSI lacks $f" >&2; fail=1; }
+    table "$msi" File | has "	$f	" || { echo "MSI lacks $f" >&2; fail=1; }
   done
-  msiinfo suminfo "$msi" | tr -d '\r' | grep -q "Template: $template;" || { echo "template is not $template" >&2; fail=1; }
+  msiinfo suminfo "$msi" | tr -d '\r' | has "Template: $template;" || { echo "template is not $template" >&2; fail=1; }
   rm -rf "$work"
   [ "$fail" = 0 ] || { echo "MSI checks failed for $arch" >&2; exit 1; }
   echo "  msi $(basename "$msi"): $template, registry rows match DllRegisterServer data"
