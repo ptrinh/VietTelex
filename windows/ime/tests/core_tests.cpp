@@ -400,6 +400,51 @@ TEST(shortcut_case_follows_typing) {
           u"ăâđêôơưàảãáạằẳẵắặầẩẫấậèẻẽéẹềểễếệìỉĩíịòỏõóọồổỗốộờởỡớợùủũúụừửữứựỳỷỹýỵ");
 }
 
+// Website rules (maintainer request 13/12/2026): "Vietnamese off" for one hostname.
+TEST(app_policy_website_rules) {
+    CHECK_EQ(normalizeHost("desktop.trinh.uk"), std::string("desktop.trinh.uk"));
+    CHECK_EQ(normalizeHost("  https://Desktop.Trinh.UK/vnc?x=1#a "), std::string("desktop.trinh.uk"));
+    CHECK_EQ(normalizeHost("http://user:pw@host.example.com:8443/path"), std::string("host.example.com"));
+    CHECK_EQ(normalizeHost("@example.com"), std::string("example.com"));
+    CHECK_EQ(normalizeHost("localhost:3000"), std::string("localhost"));
+    CHECK_EQ(normalizeHost("192.168.1.10"), std::string("192.168.1.10"));
+    for (const char* bad : {"", "   ", "intranet", "a..b", ".com", "exa mple.com", "a_b.com"})
+        CHECK_EQ(normalizeHost(bad), std::string(""));
+
+    CHECK(looksLikeHost("desktop.trinh.uk"));
+    CHECK(looksLikeHost("https://github.com/ptrinh"));
+    CHECK(looksLikeHost("@example.com"));
+    CHECK(!looksLikeHost("notepad.exe"));
+    CHECK(!looksLikeHost("Code.EXE"));
+    CHECK(!looksLikeHost("C:\\Program Files\\Foo\\foo.exe"));
+    CHECK(!looksLikeHost("someapp"));
+
+    std::map<std::string, AppMode> o;
+    CHECK(!hasHostRules(o));
+    o["notepad.exe"] = AppMode::Off;
+    o["zzz.exe"] = AppMode::Off;
+    CHECK(!hasHostRules(o));
+    CHECK(!hostIsOff("https://desktop.trinh.uk/", o));
+    o["@desktop.trinh.uk"] = AppMode::Off;
+    o["@example.com"] = AppMode::Off;
+    o["@kept.example.com"] = AppMode::InPlace;  // not Off: the closest rule wins and it says "on"
+    o["@uk"] = AppMode::Off;                    // a bare TLD never matches through a parent
+    CHECK(hasHostRules(o));
+    CHECK(hostIsOff("https://desktop.trinh.uk/vnc", o));
+    CHECK(hostIsOff("a.desktop.trinh.uk", o));
+    CHECK(hostIsOff("HTTPS://WWW.EXAMPLE.COM:8443/x", o));
+    CHECK(!hostIsOff("https://kept.example.com/", o));
+    CHECK(!hostIsOff("https://trinh.uk/", o));
+    CHECK(!hostIsOff("https://notexample.com/", o));
+    CHECK(!hostIsOff("https://example.com.evil.net/", o));
+    CHECK(!hostIsOff("https://github.com/", o));
+    CHECK(!hostIsOff("", o));
+    CHECK(!hostIsOff("about:blank", o));
+    // An exe rule is not a website rule, and a website key never resolves as an app.
+    CHECK(resolveAppMode("desktop.trinh.uk", o) == AppMode::InPlace);
+    CHECK_EQ(normalizeExeName("@desktop.trinh.uk"), std::string("@desktop.trinh.uk"));
+}
+
 TEST(app_policy_resolution) {
     CHECK_EQ(normalizeExeName("C:\\Program Files\\Foo\\Code.EXE"), std::string("code.exe"));
     CHECK_EQ(normalizeExeName("notepad.exe"), std::string("notepad.exe"));

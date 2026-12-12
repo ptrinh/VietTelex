@@ -50,6 +50,25 @@ inline bool propFromLiveApp(uintptr_t propValue, uintptr_t liveAppWindow) {
 // The hook (not the TIP) types for this mode.
 inline bool hookTypes(AppMode m) { return m == AppMode::HookFallback || m == AppMode::Direct; }
 
+// ---- Website rules (same table as the per-app modes, key "@host") -----------------------
+// "Vietnamese off" for one site inside a browser (a web remote desktop / terminal page that
+// must get the raw keys) — equivalent of macOS HostRules. The key is "@" + host so it can
+// never equal an exe name; the only mode a site takes is Off. A rule covers the host and
+// its subdomains ("example.com" also "a.example.com"); never a bare TLD through a parent.
+// The TIP reads the page URL from the text store at a word start (Chromium-family browsers
+// expose it) and lets the keys through when a rule matches.
+inline bool isHostKey(const std::string& key) { return !key.empty() && key[0] == '@'; }
+// Host out of what the user typed or a page URL: bare host, host:port or a whole URL.
+// Lowercase; "" when it is not a plausible host (needs a dot, or "localhost").
+std::string normalizeHost(const std::string& input);
+// Is the text typed into "add a row" a website rather than an executable name? A name
+// ending in ".exe" (or a path) is an app; a URL or a dotted host is a site.
+bool looksLikeHost(const std::string& text);
+// True when the table holds at least one website rule (so the URL is worth reading).
+bool hasHostRules(const std::map<std::string, AppMode>& overrides);
+// True when `urlOrHost` falls under a website rule set to Off.
+bool hostIsOff(const std::string& urlOrHost, const std::map<std::string, AppMode>& overrides);
+
 const char* appModeName(AppMode m);
 bool parseAppMode(const std::string& s, AppMode& out);
 

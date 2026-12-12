@@ -33,6 +33,59 @@ std::string normalizeExeName(const std::string& p) {
     return name;
 }
 
+std::string normalizeHost(const std::string& input) {
+    size_t b = 0, e = input.size();
+    while (b < e && (input[b] == ' ' || input[b] == '\t' || input[b] == '\r' || input[b] == '\n')) ++b;
+    while (e > b && (input[e - 1] == ' ' || input[e - 1] == '\t' || input[e - 1] == '\r' || input[e - 1] == '\n')) --e;
+    std::string s = input.substr(b, e - b);
+    for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    if (!s.empty() && s[0] == '@') s.erase(0, 1);
+    size_t scheme = s.find("://");
+    if (scheme != std::string::npos) s.erase(0, scheme + 3);
+    size_t cut = s.find_first_of("/?#");
+    if (cut != std::string::npos) s.erase(cut);
+    size_t at = s.rfind('@');  // user:pass@host
+    if (at != std::string::npos) s.erase(0, at + 1);
+    size_t colon = s.rfind(':');  // :port
+    if (colon != std::string::npos) s.erase(colon);
+    while (!s.empty() && s.back() == '.') s.pop_back();
+    if (s.empty() || s.size() > 253 || s[0] == '.' || s.find("..") != std::string::npos) return "";
+    for (char c : s)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '.')) return "";
+    if (s != "localhost" && s.find('.') == std::string::npos) return "";
+    return s;
+}
+
+bool looksLikeHost(const std::string& text) {
+    std::string t = text;
+    for (char& c : t)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    while (!t.empty() && (t.back() == ' ' || t.back() == '\t')) t.pop_back();
+    if (t.find('\\') != std::string::npos) return false;  // a Windows path
+    if (t.size() >= 4 && t.compare(t.size() - 4, 4, ".exe") == 0) return false;
+    return !normalizeHost(t).empty();
+}
+
+bool hasHostRules(const std::map<std::string, AppMode>& overrides) {
+    auto it = overrides.lower_bound("@");
+    return it != overrides.end() && isHostKey(it->first);
+}
+
+bool hostIsOff(const std::string& urlOrHost, const std::map<std::string, AppMode>& overrides) {
+    if (!hasHostRules(overrides)) return false;
+    std::string host = normalizeHost(urlOrHost);
+    while (!host.empty()) {
+        auto it = overrides.find("@" + host);
+        if (it != overrides.end()) return it->second == AppMode::Off;
+        size_t dot = host.find('.');
+        if (dot == std::string::npos) return false;
+        host.erase(0, dot + 1);
+        if (host != "localhost" && host.find('.') == std::string::npos) return false;  // never a bare TLD
+    }
+    return false;
+}
+
 namespace {
 struct Rule {
     const char* exe;

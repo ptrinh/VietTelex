@@ -121,7 +121,7 @@ const Pair kStrings[] = {
     {L"Xuất…", L"Export…"},
     {L"App gõ sai hoặc bị gạch chân? Đổi cách gõ cho app đó — không chắc thì để Mặc định.",
      L"App types wrong or underlines? Change its mode — if unsure, leave it on Default."},
-    {L"Tệp chạy (vd. notepad.exe)", L"Executable (e.g. notepad.exe)"},
+    {L"Tệp chạy (notepad.exe) hoặc tên miền", L"Executable (notepad.exe) or website"},
     {L"Chế độ", L"Mode"},
     {L"Gạch chân chữ đang gõ", L"Underline while typing"},
     {L"Mặc định (sửa thẳng trong ô)", L"Default (edit in the field)"},

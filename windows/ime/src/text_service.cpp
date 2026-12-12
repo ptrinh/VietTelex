@@ -864,6 +864,22 @@ bool TextService::fieldPolicyAtWordStart(ITfContext* ctx, TfEditCookie ec) {
     int buf[32];
     const UINT n = inputScopesAtSelection(ctx, ec, buf, 32);
     if (n > 0 && classifyInputScopes(buf, n) == FieldPolicy::Literal) return true;
+    // Website rule ("@host" = off in the per-app table): the page's URL says the user wants
+    // the raw keys on this site. Read only when a website rule exists (0 cost otherwise).
+    {
+        const std::shared_ptr<const Settings> s = config::snapshot();
+        if (hasHostRules(s->appModes)) {
+            std::string url;
+            if (pageUrlText(ctx, ec, url) && hostIsOff(url, s->appModes)) {
+                if (!hostOffLogged_) {
+                    hostOffLogged_ = true;
+                    config::log("website rule: Vietnamese off for this page's host -> keys pass as typed");
+                }
+                return true;
+            }
+            hostOffLogged_ = false;
+        }
+    }
     // Private window: the scopes cannot name the address bar, the store's URL attribute can.
     PageUrl pageUrl = PageUrl::Unknown;
     if (omniboxNeedsPageUrl(config::exeName(), buf, n)) {
@@ -934,6 +950,35 @@ PageUrl TextService::pageUrlAtSelection(ITfContext* ctx, TfEditCookie ec) {
     }
     prop->Release();
     return out;
+}
+
+// The page URL of the field at the selection (UTF-8); false unless the store answers a
+// non-empty string. For the website rules (app_policy.h hostIsOff).
+bool TextService::pageUrlText(ITfContext* ctx, TfEditCookie ec, std::string& out) {
+    ITfReadOnlyProperty* prop = nullptr;
+    if (FAILED(ctx->GetAppProperty(kPropUrl, &prop)) || !prop) return false;
+    bool ok = false;
+    TF_SELECTION sel;
+    ULONG fetched = 0;
+    if (SUCCEEDED(ctx->GetSelection(ec, TF_DEFAULT_SELECTION, 1, &sel, &fetched)) && fetched == 1) {
+        VARIANT v;
+        VariantInit(&v);
+        if (SUCCEEDED(prop->GetValue(ec, sel.range, &v)) && v.vt == VT_BSTR) {
+            const UINT len = SysStringLen(v.bstrVal);
+            // A URL's host is ASCII (IDN hosts arrive as punycode); anything else in the
+            // string becomes '?' and simply never matches a rule. Capped: only the host matters.
+            out.clear();
+            for (UINT i = 0; i < len && i < 2048; ++i) {
+                const wchar_t c = v.bstrVal[i];
+                out.push_back(c < 0x80 ? static_cast<char>(c) : '?');
+            }
+            ok = !out.empty();
+        }
+        VariantClear(&v);
+        sel.range->Release();
+    }
+    prop->Release();
+    return ok;
 }
 
 // Input scopes of the field at the selection (up to `cap`); 0 = none / unknown.

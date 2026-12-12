@@ -128,6 +128,8 @@ private:
     bool fieldPolicyAtWordStart(ITfContext* ctx, TfEditCookie ec);
     UINT inputScopesAtSelection(ITfContext* ctx, TfEditCookie ec, int* buf, UINT cap);
     PageUrl pageUrlAtSelection(ITfContext* ctx, TfEditCookie ec);
+    bool pageUrlText(ITfContext* ctx, TfEditCookie ec, std::string& out);
+    bool hostOffLogged_ = false;  // one debug-log line per run of "website rule" words
 
     // Công cụ văn bản (text_tool_ipc.h): a message-only window per thread manager that
     // VietTelex.exe asks for the selection; one pending request at a time.

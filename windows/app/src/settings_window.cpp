@@ -1910,7 +1910,17 @@ void onCommand(int id, int code, HWND ctl) {
         case IdScImport: importShortcuts(); break;
         case IdScExport: exportShortcuts(); break;
         case IdAppAdd: {
-            std::string exe = normalizeExeName(narrow(trim(windowText(g_edit1))));
+            // A website (host or URL) instead of an executable: the row is "@host" and the
+            // only mode a site takes is Off (app_policy.h website rules).
+            const std::string typed = narrow(trim(windowText(g_edit1)));
+            if (looksLikeHost(typed)) {
+                g_settings.appModes["@" + normalizeHost(typed)] = AppMode::Off;
+                changed();
+                fillList();
+                SetWindowTextW(g_edit1, L"");
+                break;
+            }
+            std::string exe = normalizeExeName(typed);
             int m = static_cast<int>(SendMessageW(g_combo, CB_GETCURSEL, 0, 0));
             if (exe.empty() || exe.find('.') == std::string::npos || m < 0 || m >= kModeCount) {
                 MessageBeep(MB_ICONWARNING);
