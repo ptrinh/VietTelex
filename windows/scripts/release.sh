@@ -75,6 +75,9 @@ if [ "$SKIP_BUILD" = 0 ]; then
   mkdir -p "$DIST"
   echo "-- cross-compiling in $IMAGE"
   docker run --rm -v "$ROOT:/src:ro" -v "$DIST:/out" "$IMAGE" sh /src/windows/scripts/cross-build.sh "$VERSION" "$VTX_EXPECTED_PUBLISHER"
+  # Docker on Linux (CI runner) writes the outputs as root; later steps sign and delete them in
+  # place, so hand them back to the calling user. Harmless where Docker already maps ownership.
+  docker run --rm -v "$DIST:/out" "$IMAGE" chown -R "$(id -u):$(id -g)" /out
 fi
 for f in x86/VietTelexTIP$V.dll x64/VietTelexTIP$V.dll x64/VietTelex.exe arm64/VietTelex.exe \
          x64/VietTelexSetupHelper.exe arm64/VietTelexSetupHelper.exe \
