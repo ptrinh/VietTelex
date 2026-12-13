@@ -36,6 +36,11 @@ on:
         required: false
         type: boolean
         default: false
+      resume:
+        description: "RESUME a publish that failed after the GitHub release was created: reuse the released installers, do not rebuild or re-sign"
+        required: false
+        type: boolean
+        default: false
       skip_store:
         description: "Do not submit to the Microsoft Store (e.g. a submission is still in certification)"
         required: false
@@ -60,13 +65,17 @@ jobs:
         env:
           VERSION: ${{ inputs.version }}
           PUBLISH: ${{ inputs.publish }}
+          RESUME: ${{ inputs.resume }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z"; exit 1; }
           python3 windows/tools/release_notes.py "$VERSION" --check
-          if [ "$PUBLISH" = "true" ] && gh release view "windows-v$VERSION" >/dev/null 2>&1; then
-            echo "::error::release windows-v$VERSION already exists"; exit 1
+          if [ "$RESUME" = "true" ]; then
+            [ "$PUBLISH" = "true" ] || { echo "::error::resume only makes sense with publish"; exit 1; }
+            gh release view "windows-v$VERSION" >/dev/null 2>&1 || { echo "::error::resume: release windows-v$VERSION does not exist yet"; exit 1; }
+          elif [ "$PUBLISH" = "true" ] && gh release view "windows-v$VERSION" >/dev/null 2>&1; then
+            echo "::error::release windows-v$VERSION already exists (resume=true finishes a half-published one)"; exit 1
           fi
         shell: bash
 
@@ -85,7 +94,16 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           ref: main
+      - name: Released installers (resume, nothing is rebuilt)
+        if: inputs.resume
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p windows/dist/release
+          gh release download "windows-v$VERSION" -D windows/dist/release
+          ( cd windows/dist/release && sha256sum -c SHA256SUMS --ignore-missing )
       - name: Tools (msitools, osslsigncode, jsign)
+        if: ${{ !inputs.resume }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -y -q msitools wixl osslsigncode cmake clang zip unzip
@@ -97,12 +115,14 @@ jobs:
           jsign --version | head -1
           for t in docker cmake wixl msibuild msiinfo shasum zip unzip osslsigncode; do command -v "$t" >/dev/null || { echo "::error::missing tool $t"; exit 1; }; done
       - name: Azure login (OIDC, no stored secret)
+        if: ${{ !inputs.resume }}
         uses: azure/login@8216e11d8cd9b42fe925c852af8e76311ff067ac # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
       - name: Build and sign (windows/scripts/release.sh)
+        if: ${{ !inputs.resume }}
         env:
           VTX_SIGN_ENDPOINT: ${{ secrets.VTX_SIGN_ENDPOINT }}
           VTX_SIGN_ACCOUNT: ${{ secrets.VTX_SIGN_ACCOUNT }}
@@ -115,6 +135,7 @@ jobs:
           windows/scripts/release.sh --version "$VERSION"
           ( cd windows/dist/release && cat SHA256SUMS )
       - name: Installers as a workflow artifact
+        if: ${{ !inputs.resume }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: viettelex-windows-${{ inputs.version }}
@@ -126,7 +147,7 @@ jobs:
           if-no-files-found: error
 
       - name: GitHub release (not Latest)
-        if: inputs.publish
+        if: ${{ inputs.publish && !inputs.resume }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

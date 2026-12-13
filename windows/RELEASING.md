@@ -58,3 +58,13 @@ az ad app federated-credential create --id <AZURE_CLIENT_ID> --parameters '{
 
 `windows/scripts/release.sh --version X.Y.Z` (cần Docker, msitools, jsign, osslsigncode, `az login`),
 rồi làm tay các bước nó in ra ở cuối.
+
+## Lượt phát hành hỏng giữa chừng
+
+Nếu lượt chạy hỏng **sau** khi GitHub release `windows-vX.Y.Z` đã được tạo (mirror R2,
+stable.json, Chocolatey, winget, Store), không build lại — bộ cài đã ký và đã công bố:
+
+    gh workflow run windows-release.yml --ref main -f version=X.Y.Z -f publish=true -f resume=true
+
+`resume=true` tải lại bộ cài từ release, đối chiếu SHA256SUMS rồi chạy tiếp các bước còn lại.
+Hỏng **trước** khi tạo release thì chạy lại bình thường (không `resume`).

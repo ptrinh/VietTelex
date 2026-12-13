@@ -16,7 +16,8 @@ for arch in x64 arm64; do
     npx -y wrangler r2 object put "viettelex-downloads/$f" --file "$f" \
       --content-type application/x-msi --remote
   fi
-  want=$(stat -f %z "$f" 2>/dev/null || stat -c %s "$f")
+  # Không dùng stat: `stat -f` trên Linux là "thông tin hệ tệp", in ra rác thay vì lỗi.
+  want=$(wc -c < "$f" | tr -d '[:space:]')
   got=$(curl -sSI "https://viettelex.com/download/$f" | tr -d '\r' | awk 'tolower($1)=="content-length:"{print $2}')
   [ "$got" = "$want" ] || { echo "MISMATCH $f: served $got, file $want" >&2; exit 1; }
   echo "ok $f ($got bytes)"
