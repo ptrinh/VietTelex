@@ -1334,7 +1334,7 @@ enum FocusedFieldDetector {
             if AXUIElementCopyAttributeValue(el, kAXRoleAttribute as CFString, &r) == .success,
                let role = r as? String {
                 roles.append(role)
-                if role == "AXWebArea" || role == "AXToolbar" { break }
+                if role == "AXWebArea" { break }
             } else {
                 roles.append("?")
             }
@@ -1376,6 +1376,7 @@ enum FocusedFieldDetector {
         // so after the first web area locks in-place, the walk CONTINUES upward and
         // any enclosing web area's URL may still prove Docs.
         var sawWebArea = false
+        var sawToolbar = false
         var marked = false
         var passthrough = false
         var emptyReset = false
@@ -1405,12 +1406,13 @@ enum FocusedFieldDetector {
             if AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleRef) == .success,
                let role = roleRef as? String, let verdict = Self.roleDecision(role) {
                 if verdict {
-                    // Toolbar: decisive only BEFORE any web area (an omnibox is never
-                    // inside page content — above one, it's just browser chrome).
-                    if !sawWebArea {
-                        return (selection: true, marked: false, passthrough: false,
-                                emptyReset: false, webArea: false, host: nil)
-                    }
+                    // Toolbar: chưa quyết ngay. Thanh địa chỉ nằm trong AXToolbar của
+                    // trình duyệt (phía trên không có web area nào), nhưng một trang web
+                    // cũng có toolbar riêng (ARIA role="toolbar" → AXToolbar): thanh tab
+                    // trang tính của Google Sheets — đổi tên trang tính bị coi là thanh
+                    // địa chỉ, "vieejt" ra "Viet" (#181, 13/12/2026). Đi tiếp lên trên:
+                    // gặp web area ⇒ nội dung trang; hết cây ⇒ thanh địa chỉ.
+                    if !sawWebArea { sawToolbar = true }
                 } else {
                     sawWebArea = true
                     if !marked || !passthrough || !emptyReset {
@@ -1440,7 +1442,7 @@ enum FocusedFieldDetector {
         // No decisive ancestor. A walk that DIED ON THE HOP BUDGET is page content, not
         // chrome (see exhaustedMeansPageContent); one that reached the top without a
         // web area is genuinely unknown → selection, the historical safe default.
-        return (selection: !Self.exhaustedMeansPageContent(hops: hops),
+        return (selection: sawToolbar || !Self.exhaustedMeansPageContent(hops: hops),
                 marked: false, passthrough: false, emptyReset: false, webArea: false, host: nil)
     }
 
@@ -1532,19 +1534,24 @@ enum FocusedFieldDetector {
         return nil
     }
 
-    /// Pure mirror of scan()'s walk over an already-collected role chain — first
-    /// decisive ancestor wins. An undecided chain falls back to selection (the safer
+    /// Pure mirror of scan()'s walk over an already-collected role chain — a web area
+    /// anywhere above wins (page content); a toolbar with no web area above it is the
+    /// browser chrome. An undecided chain falls back to selection (the safer
     /// default for the omnibox, where a missed detection breaks every word) UNLESS it
     /// filled the hop budget, which only page content can do (see
     /// `exhaustedMeansPageContent`).
     static func chainDecision<S: Sequence>(_ roles: S) -> Bool where S.Element == String {
         var hops = 0
+        var sawToolbar = false
         for role in roles {
             hops += 1
-            if let verdict = roleDecision(role) { return verdict }
+            if let verdict = roleDecision(role) {
+                if !verdict { return false }      // web area ⇒ nội dung trang, kể cả
+                sawToolbar = true                 // khi bên dưới có toolbar của trang
+            }
             if hops >= maxAncestorHops { break }
         }
-        return !exhaustedMeansPageContent(hops: hops)
+        return sawToolbar || !exhaustedMeansPageContent(hops: hops)
     }
 }
 

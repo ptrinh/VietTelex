@@ -57,6 +57,19 @@ final class SystemTextReplacementsTests: XCTestCase {
         XCTAssertFalse(fam([]))                                              // app Cocoa thuần
     }
 
+    /// #181 (13/12/2026): Zalo là app họ Chromium nhưng không chạy Thay thế văn bản
+    /// của macOS ⇒ VietTelex phải tự nở, không nhường.
+    func testAppsThatNeverSubstituteAreNotDeferredTo() {
+        XCTAssertFalse(SystemTextReplacements.appSubstitutes(
+            bundleID: "com.vng.zalo", chromiumFamily: true, web: nil, appKit: nil))
+        XCTAssertTrue(SystemTextReplacements.appSubstitutes(
+            bundleID: "com.example.chromiumapp", chromiumFamily: true, web: nil, appKit: nil))
+        XCTAssertFalse(SystemTextReplacements.appSubstitutes(
+            bundleID: "com.example.chromiumapp", chromiumFamily: true, web: false, appKit: false))
+        XCTAssertFalse(SystemTextReplacements.appSubstitutes(
+            bundleID: "com.example.cocoaapp", chromiumFamily: false, web: nil, appKit: nil))
+    }
+
     func testDeferOnlyForSystemKeyInSubstitutingApp() {
         let sys = SystemTextReplacements.parse(items)
         // #117: "h␣" ở Lark ⇒ để macOS nở, VietTelex không nở.

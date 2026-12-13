@@ -107,6 +107,17 @@ enum SystemTextReplacements {
         return false
     }
 
+    /// App họ Chromium nhưng KHÔNG chạy Thay thế văn bản của macOS (tắt kiểm tra chính
+    /// tả trong app) ⇒ nhường cho macOS là chữ không bao giờ nở. Zalo: #181, 13/12/2026
+    /// — nhật ký ghi "macOS expands" mà "ko" vẫn nguyên. Chỉ thêm khi có báo cáo thật.
+    static let appsWithoutSubstitution: Set<String> = ["com.vng.zalo"]
+
+    /// Thay thế văn bản của macOS có chạy ở app này không (đầu vào của `shouldDefer`).
+    static func appSubstitutes(bundleID: String, chromiumFamily: Bool, web: Bool?, appKit: Bool?) -> Bool {
+        chromiumFamily && !appsWithoutSubstitution.contains(bundleID)
+            && substitutionEnabled(web: web, appKit: appKit)
+    }
+
     /// Bỏ nở gõ tắt VietTelex để macOS tự nở: chữ TRÊN MÀN HÌNH sắp bị thay (từ đang soạn
     /// / cụm ký hiệu) là một khoá macOS, ở app họ Chromium đang bật thay thế văn bản.
     static func shouldDefer(onScreen: String, systemKeys: [String: String], appSubstitutes: Bool) -> Bool {
@@ -191,7 +202,8 @@ final class SystemReplacementGuard {
             lock.withLock { chromium[id] = v }
             return v
         }()
-        let on = family && SystemTextReplacements.substitutionEnabled(
+        let on = SystemTextReplacements.appSubstitutes(
+            bundleID: id, chromiumFamily: family,
             web: Self.bool("WebAutomaticTextReplacementEnabled", id),
             appKit: Self.bool("NSAutomaticTextReplacementEnabled", id))
         lock.withLock { enabled[id] = on }

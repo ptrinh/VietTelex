@@ -116,9 +116,22 @@ final class FieldWalkClassifierTests: XCTestCase {
         XCTAssertTrue(FocusedFieldDetector.chainDecision([String]()))
     }
 
-    func testFirstDecisiveAncestorWins() {
+    func testWebAreaAboveWins() {
         XCTAssertFalse(FocusedFieldDetector.chainDecision(["AXTextArea", "AXWebArea", "AXToolbar"]))
-        XCTAssertTrue(FocusedFieldDetector.chainDecision(["AXTextField", "AXToolbar", "AXWebArea"]))
+        // Thanh địa chỉ: toolbar của trình duyệt, phía trên không có web area.
+        XCTAssertTrue(FocusedFieldDetector.chainDecision(["AXTextField", "AXGroup", "AXToolbar", "AXWindow", "AXApplication"]))
+    }
+
+    /// #181 (13/12/2026): đổi tên trang tính trong Google Sheets — phần tử đang focus
+    /// nằm trong toolbar CỦA TRANG (AXPopUpButton → AXToolbar → … → AXWebArea). Trước
+    /// đây toolbar quyết ngay "thanh địa chỉ" ⇒ gõ "vieejt" ra "Viet".
+    func testToolbarInsideAPageIsPageContent() {
+        XCTAssertFalse(FocusedFieldDetector.chainDecision(
+            ["AXPopUpButton", "AXToolbar", "AXGroup", "AXGroup", "AXWebArea", "AXScrollArea", "AXWindow"]))
+        // Toolbar sâu trong một trang rất sâu mà hết lượt đi vẫn chưa thấy web area:
+        // giữ mặc định an toàn của thanh địa chỉ.
+        let deep = ["AXTextField", "AXToolbar"] + Array(repeating: "AXGroup", count: FocusedFieldDetector.maxAncestorHops)
+        XCTAssertTrue(FocusedFieldDetector.chainDecision(deep))
     }
 
     /// The exact 2026-07-30 hierarchy: AXTextArea under 11 AXGroups, AXWebArea at
