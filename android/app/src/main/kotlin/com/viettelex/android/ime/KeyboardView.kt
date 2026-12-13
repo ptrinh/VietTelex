@@ -224,6 +224,8 @@ class KeyboardView(
     private var flickPid = -1
     private var flickX0 = 0f
     private var flickY0 = 0f
+    /** Ô xem trước đang hiện ký tự phụ vì ngón đã vuốt xuống đủ quãng ([flickMove]). */
+    private var flickShown = false
     private var altHold: KeyAlternates.Hold? = null
     private var altPid = -1
     private var altKey: LaidKey? = null
@@ -1003,6 +1005,13 @@ class KeyboardView(
         rebuild()
     }
 
+    /**
+     * Thanh gợi ý đang hiện ⇒ bốn lệnh clipboard của bảng sửa nằm trên thanh (icon), lưới gọn lại.
+     * IME đặt mỗi lần vào ô, cùng lúc cấu hình thanh; thanh ẩn ⇒ false ⇒ lưới 4×4 đủ lệnh như cũ.
+     */
+    var editActionsOnStrip = false
+        set(v) { if (field != v) { field = v; if (plane == Plane.EDIT) rebuild() } }
+
     /** Icon con trỏ trên thanh gợi ý: mở / đóng bảng sửa văn bản. */
     fun toggleEditPanel() {
         setPlane(if (plane == Plane.EDIT) Plane.LETTERS else Plane.EDIT)
@@ -1061,7 +1070,7 @@ class KeyboardView(
     val splitActive: Boolean get() = splitNow
     /** Một tay thực dùng: tách đôi đã chia hai bên ⇒ một tay vô nghĩa (như iOS). */
     private val oneHandNow: OneHandSide get() = if (splitNow) OneHandSide.OFF else oneHand
-    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers|$searchInStrip"
+    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers|$searchInStrip|$editActionsOnStrip"
 
     private fun rebuild() {
         if (width == 0) return
@@ -1075,7 +1084,7 @@ class KeyboardView(
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
             spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow,
-            bigNumbers = bigNumbers, searchInStrip = searchInStrip)
+            bigNumbers = bigNumbers, searchInStrip = searchInStrip, editStrip = editActionsOnStrip)
         bigPadShown = KeyLayout.bigPadActive(cfg)
         keys = planeCache.getOrPut(plane) {
             ImeCost.layoutBuilds++
@@ -1767,6 +1776,7 @@ class KeyboardView(
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
                 val pid = e.getPointerId(i)
                 if (pid == altPid) altMove(e.getX(i), e.getY(i))
+                if (pid == flickPid) flickMove(pid, e.getX(i), e.getY(i))
                 if (pid == keyCmdPid) keyCmdMove(e.getX(i), e.getY(i))
                 if (pid == swipePid) swipeMove(e, i) else move(pid, e.getX(i), e.getY(i))
             }
@@ -2111,7 +2121,7 @@ class KeyboardView(
                 }
                 // "Vuốt phím xuống ra ký tự phụ": chưa thành giữ, nhấc ở dưới điểm chạm ⇒ cùng đường thay chữ.
                 if (pid == flickPid) {
-                    flickPid = -1
+                    flickPid = -1; flickShown = false
                     if (alt == null && kept && !cancelled &&
                         KeyAlternates.flickDownEnabled(flickDownSetting, swipeTyping, alts) &&
                         KeyAlternates.isFlickDown((x - flickX0) / d, (y - flickY0) / d)) {
@@ -2503,7 +2513,7 @@ class KeyboardView(
             }
             if (pid == swipePid) stopSwipeTracking()
             if (pid == altPid) dropAlt()
-            if (pid == flickPid) flickPid = -1
+            if (pid == flickPid) { flickPid = -1; flickShown = false }
             val k = ptrKey[pid]
             ptrKey[pid] = null
             ptrEdge[pid] = false
@@ -2549,13 +2559,33 @@ class KeyboardView(
         val alt = alts[k.label[0]] ?: return
         altHold = KeyAlternates.Hold(alt, x / d, y / d)
         altPid = pid; altKey = k; altShiftWas = shiftWas
-        flickPid = pid; flickX0 = x; flickY0 = y
+        flickPid = pid; flickX0 = x; flickY0 = y; flickShown = false
         removeCallbacks(altRun)
         postDelayed(altRun, KeyAlternates.HOLD_MS)
     }
 
     private fun altMove(x: Float, y: Float) {
         if (altHold?.move(x / d, y / d) == true) dropAlt()
+    }
+
+    /**
+     * "Vuốt phím xuống ra ký tự phụ": ngón kéo xuống đủ quãng ⇒ ô xem trước đổi sang ký tự phụ
+     * (kể cả khi tắt phóng to chữ, như giữ phím) — thấy là đã ăn trước khi nhấc tay; kéo ngược
+     * lại ⇒ trả về chữ. Đã thành giữ phím thì balloon đang hiện ký tự phụ rồi, không đụng.
+     */
+    private fun flickMove(pid: Int, x: Float, y: Float) {
+        val k = ptrKey[pid] ?: return
+        if (k.kind != KeyKind.LETTER || altHold?.fired == true || swiping) return
+        val alt = KeyAlternates.flickPreview(
+            KeyAlternates.flickDownEnabled(flickDownSetting, swipeTyping, alts),
+            alts[k.label[0]], (x - flickX0) / d, (y - flickY0) / d)
+        if ((alt != null) == flickShown) return
+        flickShown = alt != null
+        when {
+            alt != null -> showBalloon(k, alt)
+            keyPreview -> showBalloon(k, if (altShiftWas == Shift.OFF) k.label else k.upper)
+            else -> hideBalloon(k)
+        }
     }
 
     /** Hết giờ, ngón chưa trôi / chưa thành vuốt ⇒ balloon hiện ký tự phụ (kể cả khi tắt phóng to chữ). */

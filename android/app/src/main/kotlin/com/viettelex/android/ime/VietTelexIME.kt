@@ -919,7 +919,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             dismissButton = settings.keyboardDismissButton)
         st.swipeDownDismiss = settings.swipeDownDismiss && barOn   // "Vuốt xuống để ẩn bàn phím" (#193)
         applyFloating(settings.floatingKeyboard, settings)
-        kb.setEditHasSelection(info.initialSelStart >= 0 && info.initialSelStart != info.initialSelEnd)
+        (info.initialSelStart >= 0 && info.initialSelStart != info.initialSelEnd).let { kb.setEditHasSelection(it); st.editHasSelection = it }
+        // Bảng sửa văn bản: Chọn hết / Sao chép / Cắt / Dán lên thanh gợi ý khi thanh có vẽ (TalkBack: giữ trong lưới).
+        kb.editActionsOnStrip = barOn && !talkBack
         st.setExtras(clipButton = settings.clipboardHistory, open = false)
         kb.clipAvailable = settings.clipboardHistory
         kb.templatesAsList = settings.templatesAsList
@@ -1233,7 +1235,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         // Mình không dùng composing text: span còn (app/IME trước để sót) ⇒ chốt ở phím kế.
         if (candidatesStart != -1) proxy.finishComposingOnNextEdit()
         if (newSelStart < 0) proxy.invalidateShadow()   // "không biết": không reset engine, chỉ đọc lại chữ
-        keyboard?.setEditHasSelection(newSelStart >= 0 && newSelStart != newSelEnd)
+        (newSelStart >= 0 && newSelStart != newSelEnd).let { keyboard?.setEditHasSelection(it); strip?.editHasSelection = it }
         if (!tracker.onUpdate(newSelStart, newSelEnd)) {
             // Enter vừa gửi đã tới app: chữ đọc lúc nãy có thể còn thiếu "\n" ⇒ bỏ shadow, tính lại shift (#175).
             if (shiftRecheck.onOwnUpdate(tracker.hasPending) && newSelStart >= 0) {
@@ -2296,6 +2298,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     }
     override fun onEmojiButtonHoldMove(x: Float, y: Float) { keyboard?.stripEmojiMove(x + stripToKbDx(), y + stripToKbDy()) }
     override fun onEmojiButtonHoldEnd(cancel: Boolean) { keyboard?.stripEmojiRelease(cancel) }
+
+    override fun onStripEdit(action: EditAction) = onEditAction(action, false)
 
     override fun onEditAction(action: EditAction, selecting: Boolean) {
         clearSwipeUndo()

@@ -68,6 +68,28 @@ object EditPanel {
         listOf(EditAction.CLOSE, EditAction.UNDO, EditAction.REDO, EditAction.PASTE),
     )
 
+    /**
+     * Bốn lệnh clipboard hiện dạng icon trên thanh gợi ý khi bảng sửa mở và thanh đang hiện
+     * ([LayoutConfig.editStrip]; góp ý người dùng 13/12/2026) — theo thứ tự trái → phải.
+     */
+    val STRIP_ACTIONS: List<EditAction> =
+        listOf(EditAction.SELECT_ALL, EditAction.COPY, EditAction.CUT, EditAction.PASTE)
+
+    /** Lưới khi [STRIP_ACTIONS] đã lên thanh gợi ý: 12 ô còn lại, vẫn 4 cột (thẳng hàng công cụ), bớt một hàng. */
+    val GRID_COMPACT: List<List<EditAction>> = listOf(
+        listOf(EditAction.LINE_START, EditAction.UP, EditAction.LINE_END, EditAction.DELETE),
+        listOf(EditAction.LEFT, EditAction.SELECT, EditAction.RIGHT, EditAction.SELECT_WORD),
+        listOf(EditAction.CLOSE, EditAction.DOWN, EditAction.UNDO, EditAction.REDO),
+    )
+
+    fun grid(onStrip: Boolean): List<List<EditAction>> = if (onStrip) GRID_COMPACT else GRID
+
+    /** Ô icon thứ mấy (0…[STRIP_ACTIONS].size−1) dưới hoành độ [x] trong khoảng [l, r) của thanh; -1 = ngoài. */
+    fun stripIndex(x: Float, l: Float, r: Float): Int {
+        if (r <= l || x < l || x >= r) return -1
+        return minOf(STRIP_ACTIONS.size - 1, ((x - l) / ((r - l) / STRIP_ACTIONS.size)).toInt())
+    }
+
     /** insert của ô công cụ văn bản: TOOL_PREFIX + [TextTool.id]. */
     const val TOOL_PREFIX = "TOOL:"
 
@@ -145,7 +167,8 @@ object EditPanel {
         val gap = KeyLayout.KEY_SPACING * d
         val cells = toolCells(c.editTools, c.editTranslate)
         val toolRows = rowSizes(cells.size, COLS)
-        val rows = GRID.size + toolRows.size
+        val grid = grid(c.editStrip)
+        val rows = grid.size + toolRows.size
         val rowH = c.keyAreaPx / rows
         fun place(r: Int, items: List<Pair<String, String>>) {
             val n = items.size
@@ -158,10 +181,10 @@ object EditPanel {
                 x += w + gap
             }
         }
-        for ((r, row) in GRID.withIndex()) place(r, row.map { label(it) to it.name })
+        for ((r, row) in grid.withIndex()) place(r, row.map { label(it) to it.name })
         var i = 0
         for ((k, n) in toolRows.withIndex()) {
-            place(GRID.size + k, cells.subList(i, i + n))
+            place(grid.size + k, cells.subList(i, i + n))
             i += n
         }
     }

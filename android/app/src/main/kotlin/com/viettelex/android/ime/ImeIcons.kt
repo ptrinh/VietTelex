@@ -62,7 +62,11 @@ object ImeIcons {
     const val PIN_FILL = 37
     /** Ảnh (khung + núi + mặt trời) — thẻ "Dán ảnh" trên thanh gợi ý (#193). */
     const val IMAGE = 38
-    private const val COUNT = 39
+    /** Thanh gợi ý lúc bảng sửa văn bản mở: chọn hết / sao chép / cắt (dán dùng [CLIPBOARD]). */
+    const val SELECT_ALL = 39
+    const val COPY = 40
+    const val CUT = 41
+    private const val COUNT = 42
 
     /** Thứ tự icon category của plane emoji (clock → flag). */
     val CATEGORY = intArrayOf(CLOCK, FACE, HARE, FORK_KNIFE, SOCCER, CAR, BULB, HEART, FLAG)
@@ -272,6 +276,24 @@ object ImeIcons {
             addRoundRect(RectF(3.5f, 4.5f, 20.5f, 19.5f), 2.5f, 2.5f, Path.Direction.CW)
             addCircle(15.5f, 9.2f, 1.6f, Path.Direction.CW)
             moveTo(3.8f, 17f); lineTo(9f, 11.5f); lineTo(13.5f, 16f); lineTo(16f, 13.5f); lineTo(20.2f, 17.5f)
+        }
+        p(SELECT_ALL, 1.5f) {
+            moveTo(3.5f, 8f); lineTo(3.5f, 3.5f); lineTo(8f, 3.5f)
+            moveTo(16f, 3.5f); lineTo(20.5f, 3.5f); lineTo(20.5f, 8f)
+            moveTo(20.5f, 16f); lineTo(20.5f, 20.5f); lineTo(16f, 20.5f)
+            moveTo(8f, 20.5f); lineTo(3.5f, 20.5f); lineTo(3.5f, 16f)
+            addRoundRect(RectF(8f, 8f, 16f, 16f), 1.5f, 1.5f, Path.Direction.CW)
+        }
+        p(COPY, 1.5f) {
+            addRoundRect(RectF(4f, 8f, 15f, 21f), 2f, 2f, Path.Direction.CW)
+            moveTo(9f, 8f); lineTo(9f, 5f); quadTo(9f, 3f, 11f, 3f); lineTo(18f, 3f)
+            quadTo(20f, 3f, 20f, 5f); lineTo(20f, 14f); quadTo(20f, 16f, 18f, 16f); lineTo(15f, 16f)
+        }
+        p(CUT, 1.5f) {
+            addCircle(6.5f, 17.5f, 2.7f, Path.Direction.CW)
+            addCircle(17.5f, 17.5f, 2.7f, Path.Direction.CW)
+            moveTo(8.3f, 15.5f); lineTo(17.5f, 3.5f)
+            moveTo(15.7f, 15.5f); lineTo(6.5f, 3.5f)
         }
         p(DOCK, 1.8f) {
             moveTo(12f, 3.5f); lineTo(12f, 15f)

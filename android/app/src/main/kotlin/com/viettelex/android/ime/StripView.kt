@@ -36,6 +36,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         fun onRestoreDeleted()
         /** Icon con trỏ: mở/đóng bảng sửa văn bản. */
         fun onToggleEditPanel()
+        /** Icon lệnh clipboard trên thanh lúc bảng sửa mở ([EditPanel.STRIP_ACTIONS]). */
+        fun onStripEdit(action: EditAction) {}
         /** Giữ lâu icon con trỏ: bật/tắt chế độ một tay (chỉ khi [oneHandAvailable]). */
         fun onToggleOneHand()
         /** Nút 📋 (khi lịch sử clipboard bật): mở/đóng bảng lịch sử. */
@@ -67,9 +69,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
      */
     var onPasteOffer: ((Boolean) -> Unit)? = null
     private var pasteOfferOn = false
-    private fun notePasteOffer(on: Boolean = paste || (0 until chipCount).any { i ->
+    private fun notePasteOffer(on: Boolean = !editBar && (paste || (0 until chipCount).any { i ->
         slotPayload[i]?.let { it == SuggestionSet.PASTE_TOKEN || it.startsWith(SuggestionSet.CLIP_CHIP_PREFIX) } == true
-    }) {
+    })) {
         if (!on && on == pasteOfferOn) return
         pasteOfferOn = on
         onPasteOffer?.invoke(on)
@@ -129,8 +131,20 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         invalidate()
     }
     /** Cụm công cụ mép phải (📋 + 🎤): có nút nào không / bề ngang dp. */
-    private fun rightTools() = clipButton || voiceButton
-    private fun rightToolsW() = StripGeometry.rightToolsW(clipButton, voiceButton)
+    private fun rightTools() = clipFx || voiceFx
+    private fun rightToolsW() = StripGeometry.rightToolsW(clipFx, voiceFx)
+    /**
+     * Bảng sửa văn bản mở: phần giữa thanh là bốn icon lệnh clipboard ([EditPanel.STRIP_ACTIONS])
+     * thay gợi ý / thẻ Dán; 📋 và 🎤 nhường chỗ cho chúng (đóng bảng là hiện lại).
+     */
+    private val editBar get() = plane == Plane.EDIT
+    private val clipFx get() = clipButton && !editBar
+    private val voiceFx get() = voiceButton && !editBar
+    /** Ô đang có vùng chọn (IME báo) — icon Sao chép / Cắt sáng lên. */
+    var editHasSelection = false
+        set(v) { if (field != v) { field = v; if (editBar) invalidate() } }
+    private fun editSpanL() = theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W)
+    private fun editSpanR() = width - extraW()
     /** Nút 😊 sát mép phải ("Nút emoji" = Thanh trên) — luôn hiện (cả khi có gợi ý), StripGeometry.EMOJI_W. */
     var emojiButton = false; private set
     /** "Vuốt xuống để ẩn bàn phím" (mặc định TẮT; #193): vuốt xuống bắt đầu từ dải = ẩn bàn phím. Tắt ⇒ chạm y như cũ. */
@@ -300,10 +314,12 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         if (p == plane) return
         val before = tools()
         val dismissBefore = dismissShown()
+        val editBefore = editBar
         plane = p
         onBuddySlot?.invoke()
         if (p == Plane.EMOJI || p == Plane.EMOJI_SEARCH) { paste = false; notePasteOffer(false) }
-        if (tools() != before || dismissShown() != dismissBefore) { lastSet?.let { layoutSlots(it) }; layoutPaste() }
+        if (tools() != before || dismissShown() != dismissBefore || editBar != editBefore) { lastSet?.let { layoutSlots(it) }; layoutPaste() }
+        if (editBar != editBefore) notePasteOffer()     // thẻ Dán bị icon che / hiện lại
         invalidate()
     }
 
@@ -503,6 +519,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         statusText?.let { drawChip(c, it, alpha, TextUtils.TruncateAt.END); return }
         swipePreview?.let { drawChip(c, "⌫ " + it.replace('\n', ' '), alpha, TextUtils.TruncateAt.START); return }
         if (restoreOffer) { drawChip(c, restoreText, alpha, TextUtils.TruncateAt.END); return }
+        if (editBar) { drawEditActions(c, cy); return }
         actionPill?.let { drawChip(c, it.label, alpha, TextUtils.TruncateAt.END); return }
         if (paste) { drawPaste(c, alpha); return }
         val barCy = cyOpen
@@ -550,6 +567,26 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         }
     }
 
+    /** Bốn icon lệnh clipboard chia đều khoảng giữa thanh; Sao chép / Cắt mờ khi chưa chọn chữ. */
+    private fun drawEditActions(c: Canvas, cy: Float) {
+        val l = editSpanL(); val r = editSpanR()
+        val n = EditPanel.STRIP_ACTIONS.size
+        if (r <= l) return
+        val cell = (r - l) / n
+        for ((i, a) in EditPanel.STRIP_ACTIONS.withIndex()) {
+            val cx = l + cell * (i + 0.5f)
+            val on = !a.needsSelection || editHasSelection
+            if (on && pressed == T_EDIT_ACT && pressedIndex == i) c.drawCircle(cx, cy, minOf(theme.dp(18f), cell / 2), chipPaint)
+            iconPaint.color = theme.withAlpha(theme.barInk, if (on) 0.75f else 0.3f)
+            ImeIcons.draw(c, when (a) {
+                EditAction.SELECT_ALL -> ImeIcons.SELECT_ALL
+                EditAction.COPY -> ImeIcons.COPY
+                EditAction.CUT -> ImeIcons.CUT
+                else -> ImeIcons.CLIPBOARD
+            }, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
+        }
+    }
+
     /** ⌄ ẩn bàn phím canh giữa ô sát mép phải (icon bàn phím + mũi tên xuống, như phím ẩn hàng đáy tablet). */
     private fun drawDismiss(c: Canvas, w: Float, cy: Float) {
         val cx = w - dismissPx() / 2
@@ -584,14 +621,14 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             ImeIcons.draw(c, ImeIcons.FACE, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
             x -= theme.dp(StripGeometry.EMOJI_W)
         }
-        if (clipButton && tools()) {
+        if (clipFx && tools()) {
             val cx = x - theme.dp(CLIP_W) / 2
             if (clipOpen) c.drawCircle(cx, cy, theme.dp(18f), chipPaint)
             iconPaint.color = theme.withAlpha(theme.barInk, if (clipOpen) 1f else 0.75f)
             ImeIcons.draw(c, ImeIcons.CLIPBOARD, cx, cy, theme.dp(StripGeometry.iconDp(1f, delta = 1f)), iconPaint)
             x -= theme.dp(CLIP_W)
         }
-        if (voiceButton && tools()) {
+        if (voiceFx && tools()) {
             val cx = x - theme.dp(StripGeometry.MIC_W) / 2
             if (pressed == T_MIC) c.drawCircle(cx, cy, theme.dp(18f), chipPaint)
             iconPaint.color = theme.withAlpha(theme.barInk, 0.75f)
@@ -659,7 +696,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             MotionEvent.ACTION_DOWN -> {
                 target = findTarget(e.x, e.y)
                 downX = e.x; downY = e.y
-                if (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_BACK || target == T_PASTE_BTN) {
+                if (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_BACK || target == T_PASTE_BTN || target == T_EDIT_ACT) {
                     pressed = target; pressedIndex = targetIndex; invalidate()
                 }
                 // chốt từ đang HIỆN dưới ngón tay — gợi ý nền về trước lúc nhấc không được đổi nó
@@ -729,12 +766,18 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             return T_BUDDY
         val em = if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f
         if (emojiButton && x >= r - bd - em) return T_EMOJI_BTN
-        val cw = if (clipButton && tools) theme.dp(CLIP_W) else 0f
+        val cw = if (clipFx && tools) theme.dp(CLIP_W) else 0f
         if (cw > 0f && x >= r - bd - em - cw) return T_CLIP
-        if (voiceButton && tools && x >= r - bd - em - cw - theme.dp(StripGeometry.MIC_W)) return T_MIC
+        if (voiceFx && tools && x >= r - bd - em - cw - theme.dp(StripGeometry.MIC_W)) return T_MIC
         if (x >= w - extraW()) return T_NONE
         if (swipePreview != null || statusText != null) return T_NONE
         if (restoreOffer) return T_RESTORE
+        if (editBar) {
+            val i = EditPanel.stripIndex(x, editSpanL(), editSpanR())
+            if (i < 0) return T_NONE
+            targetIndex = i
+            return T_EDIT_ACT
+        }
         if (actionPill != null) return T_PILL
         if (paste) return T_PASTE
         for (i in 0 until emojiCount) if (x >= emojiL[i] && x < emojiR[i]) { targetIndex = i; return T_EMOJI }
@@ -757,6 +800,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             T_PASTE -> { feedback.click(Feedback.MODIFIER, this)
                 listener?.onSuggestion(if (pasteImage) SuggestionSet.PASTE_IMAGE_TOKEN else SuggestionSet.PASTE_TOKEN) }
             T_RESTORE -> { feedback.click(Feedback.MODIFIER, this); listener?.onRestoreDeleted() }
+            T_EDIT_ACT -> EditPanel.STRIP_ACTIONS.getOrNull(targetIndex)?.let { a ->
+                if (!a.needsSelection || editHasSelection) { feedback.click(Feedback.MODIFIER, this); listener?.onStripEdit(a) }
+            }
             T_PILL -> tap.up()?.let { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(it) }
             T_SLOT, T_EMOJI -> tap.up()?.let { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(it) }
         }
@@ -806,6 +852,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         private const val T_MIC = 13
         private const val T_BACK = 14
         private const val T_PASTE_BTN = 15
+        private const val T_EDIT_ACT = 16
         /** Bề ngang ô icon con trỏ (sau ô mẫu câu), dp. */
         const val STRIP_TOOL_W = StripGeometry.TOOL_W
         private const val LONG_MS = 450L

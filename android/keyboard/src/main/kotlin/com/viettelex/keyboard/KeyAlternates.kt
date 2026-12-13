@@ -71,6 +71,13 @@ object KeyAlternates {
     const val FLICK_DOWN_DP = 24f
     /** Nhấc tay: vuốt THẲNG xuống — đủ quãng và dọc gấp đôi ngang (kéo chéo sang hàng dưới không tính). */
     fun isFlickDown(dx: Float, dy: Float) = dy >= FLICK_DOWN_DP && dy >= 2 * kotlin.math.abs(dx)
+    /**
+     * Ngón còn trên phím: ô xem trước phải hiện gì lúc này — ký tự phụ khi quãng kéo đã là một
+     * cú vuốt xuống (nhấc tay bây giờ sẽ ra ký tự phụ), null = vẫn là chữ của phím. Cùng điều
+     * kiện với lúc nhấc tay ([isFlickDown]) nên thấy gì là ra đó. Giống iOS.
+     */
+    fun flickPreview(enabled: Boolean, alt: String?, dx: Float, dy: Float): String? =
+        if (enabled && alt != null && isFlickDown(dx, dy)) alt else null
 
     /**
      * Cùng công tắc: phím "," / "." cạnh dấu cách (hàng đáy bàn chữ) vuốt thẳng XUỐNG ra dấu còn

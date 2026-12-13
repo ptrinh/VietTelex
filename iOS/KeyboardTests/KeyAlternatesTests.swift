@@ -204,6 +204,15 @@ final class KeyAlternatesTests: XCTestCase {
         XCTAssertFalse(KeyAlternates.isFlickDown(dx: 0, dy: -40), "vuốt lên là lệnh, không phải ký tự phụ")
     }
 
+    /// Ô xem trước lúc ngón còn trên phím: đúng điều kiện nhấc tay ⇒ thấy gì ra đó (góp ý 13/12/2026).
+    func testFlickPreviewFollowsTheReleaseRule() {
+        XCTAssertEqual(KeyAlternates.flickPreview(enabled: true, alt: "#", dx: 0, dy: 24), "#")
+        XCTAssertNil(KeyAlternates.flickPreview(enabled: true, alt: "#", dx: 0, dy: 23), "chưa đủ quãng ⇒ vẫn là chữ")
+        XCTAssertNil(KeyAlternates.flickPreview(enabled: true, alt: "#", dx: 20, dy: 30), "kéo chéo")
+        XCTAssertNil(KeyAlternates.flickPreview(enabled: false, alt: "#", dx: 0, dy: 40), "công tắc tắt / đang bật gõ vuốt")
+        XCTAssertNil(KeyAlternates.flickPreview(enabled: true, alt: nil, dx: 0, dy: 40), "phím không có ký tự phụ")
+    }
+
     @MainActor func testFlickDownReplacesLetterWithAlternate() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPad có vuốt xuống riêng")
         var out: [String] = []

@@ -213,4 +213,13 @@ class KeyAlternatesTests {
         assertFalse("kéo chéo sang phím hàng dưới", KeyAlternates.isFlickDown(20f, 30f))
         assertFalse("vuốt lên là lệnh", KeyAlternates.isFlickDown(0f, -40f))
     }
+
+    /** Ô xem trước lúc ngón còn trên phím: đúng điều kiện nhấc tay ⇒ thấy gì ra đó (góp ý 13/12/2026). */
+    @Test fun flickPreviewFollowsTheReleaseRule() {
+        assertEquals("#", KeyAlternates.flickPreview(true, "#", 0f, 24f))
+        assertNull("chưa đủ quãng ⇒ vẫn là chữ", KeyAlternates.flickPreview(true, "#", 0f, 23f))
+        assertNull("kéo chéo", KeyAlternates.flickPreview(true, "#", 20f, 30f))
+        assertNull("công tắc tắt / đang bật gõ vuốt", KeyAlternates.flickPreview(false, "#", 0f, 40f))
+        assertNull("phím không có ký tự phụ", KeyAlternates.flickPreview(true, null, 0f, 40f))
+    }
 }

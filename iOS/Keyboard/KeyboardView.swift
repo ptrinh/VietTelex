@@ -7781,6 +7781,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if let kid = keyCmdTouchID {
             for t in touches where ObjectIdentifier(t) == kid { keyCommandMoved(to: t.location(in: self)) }
         }
+        if !Self.isPad, !routedStart.isEmpty {          // công tắc tắt ⇒ routedStart rỗng ⇒ 0 việc
+            for t in touches { flickPreviewMoved(ObjectIdentifier(t), to: t.location(in: self)) }
+        }
         guard let id = swipeTouchID else { return }     // tắt / không theo dõi ⇒ 0 việc
         for t in touches where ObjectIdentifier(t) == id {
             let samples = (event?.coalescedTouches(for: t) ?? [t]).lazy.map { ($0.location(in: self), $0.timestamp) }
@@ -7818,6 +7821,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let swiped = swipeUp(id, at: raw, time: time)
         let b = routedTouches.removeValue(forKey: id)
         let start = routedStart.removeValue(forKey: id)
+        if flickShownID == id { flickShownID = nil; hideBalloonAfterTap() }
         TouchLog.touchEnded(cancelled: cancelled, routed: b != nil)
         // Chữ HOÃN của chạm này (gõ vuốt bật / vuốt-lên-lệnh + vùng chọn) còn chờ — chưa bị ngón
         // khác chạm xuống chốt, chưa thành vuốt (beginSwipe đã bỏ). Thành lệnh ⇒ bỏ; không ⇒ chèn
@@ -7862,6 +7866,30 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
     private var routedStart: [ObjectIdentifier: CGPoint] = [:]
+    /// Ngón mà ô xem trước đang hiện ký tự phụ vì đã vuốt xuống đủ quãng (`flickPreviewMoved`).
+    private var flickShownID: ObjectIdentifier?
+
+    /// iPhone "Vuốt phím xuống ra ký tự phụ": ngón kéo xuống đủ quãng ⇒ ô xem trước đổi sang ký tự
+    /// phụ (kể cả khi tắt phóng to chữ, như giữ phím) — thấy là đã ăn trước khi nhấc tay; kéo
+    /// ngược lại ⇒ trả về chữ. Đã thành giữ phím thì ô đang hiện ký tự phụ rồi, không đụng.
+    private func flickPreviewMoved(_ id: ObjectIdentifier, to raw: CGPoint) {
+        guard let start = routedStart[id], flickDownActive else { return }
+        let down = KeyAlternates.isFlickDown(dx: raw.x - start.x, dy: raw.y - start.y)
+        guard down != (flickShownID == id) else { return }       // đường thường: hai phép so
+        if let h = altHold, h.id == id, h.hold.fired { return }
+        guard let b = routedTouches[id] else { return }
+        let alt = KeyAlternates.flickPreview(
+            enabled: true,
+            alt: letterKeys.first(where: { $0.button === b })?.base.first.flatMap { activeAlts[$0] },
+            dx: raw.x - start.x, dy: raw.y - start.y)
+        if let alt {
+            flickShownID = id
+            showBalloon(over: b, text: alt, force: true)
+        } else if flickShownID == id {
+            flickShownID = nil
+            if keyPreviewEnabled { showBalloon(over: b, text: b.currentTitle ?? "") } else { hideBalloon() }
+        }
+    }
     private var shiftBeforeLastLetter: ShiftState = .off
     fileprivate static let flickDistance: CGFloat = 18
 

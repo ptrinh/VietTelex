@@ -70,6 +70,12 @@ enum KeyAlternates {
     static func isFlickDown(dx: CGFloat, dy: CGFloat) -> Bool {
         dy >= flickDownDistance && dy >= 2 * abs(dx)
     }
+    /// Ngón còn trên phím: ô xem trước phải hiện gì lúc này — ký tự phụ khi quãng kéo đã là
+    /// một cú vuốt xuống (nhấc tay bây giờ sẽ ra ký tự phụ), nil = vẫn là chữ của phím. Cùng
+    /// điều kiện với lúc nhấc tay (`isFlickDown`) nên thấy gì là ra đó. Giống Android.
+    static func flickPreview(enabled: Bool, alt: String?, dx: CGFloat, dy: CGFloat) -> String? {
+        enabled && isFlickDown(dx: dx, dy: dy) ? alt : nil
+    }
 
     /// Bảng đang dùng. Hàng số bật ⇒ bỏ số (đã có phím riêng). iPad có ký tự phụ vuốt
     /// xuống riêng; VoiceOver/TalkBack: giữ phím là cử chỉ của trình đọc ⇒ tắt hết.

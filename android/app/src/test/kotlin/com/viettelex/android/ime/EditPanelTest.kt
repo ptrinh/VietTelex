@@ -36,6 +36,42 @@ class EditPanelTest {
         assertTrue(EditPanel.GRID.all { it.size == 4 })
     }
 
+    /**
+     * Góp ý 13/12/2026: Chọn hết / Sao chép / Cắt / Dán lên thanh gợi ý ⇒ lưới gọn còn 3 hàng × 4
+     * cột; lưới + thanh vẫn đủ mọi lệnh đúng một lần, mũi tên vẫn xếp chữ thập quanh "Chọn".
+     */
+    @Test fun compactGridPlusStripHasEveryActionOnce() {
+        val all = EditPanel.GRID_COMPACT.flatten() + EditPanel.STRIP_ACTIONS
+        assertEquals(EditAction.values().toSet(), all.toSet())
+        assertEquals(all.size, all.toSet().size)
+        assertTrue(EditPanel.GRID_COMPACT.all { it.size == EditPanel.COLS })
+        val g = EditPanel.GRID_COMPACT
+        assertEquals(EditAction.SELECT, g[1][1])
+        assertEquals(listOf(EditAction.UP, EditAction.LEFT, EditAction.RIGHT, EditAction.DOWN),
+            listOf(g[0][1], g[1][0], g[1][2], g[2][1]))
+    }
+
+    @Test fun editStripConfigDropsOneRowAndKeepsColumns() {
+        val W = 390f; val H = 224f
+        val full = KeyLayout.build(LayoutConfig(Plane.EDIT, W, H, 1f, editTools = true, editTranslate = true))
+        val compact = KeyLayout.build(LayoutConfig(Plane.EDIT, W, H, 1f, editTools = true, editTranslate = true, editStrip = true))
+        assertEquals(full.map { it.top }.toSet().size - 1, compact.map { it.top }.toSet().size)
+        assertEquals(full.size - EditPanel.STRIP_ACTIONS.size, compact.size)
+        assertTrue(compact.none { k -> EditPanel.STRIP_ACTIONS.any { it.name == k.insert } })
+        assertEquals(full.filter { it.top == full.first().top }.map { it.left to it.right },
+            compact.filter { it.top == compact.first().top }.map { it.left to it.right })
+        assertTrue(compact.maxOf { it.bottom } <= H + 0.01f)
+    }
+
+    @Test fun stripIndexSplitsTheSpanEvenly() {
+        assertEquals(-1, EditPanel.stripIndex(99f, 100f, 300f))
+        assertEquals(0, EditPanel.stripIndex(100f, 100f, 300f))
+        assertEquals(1, EditPanel.stripIndex(150f, 100f, 300f))
+        assertEquals(3, EditPanel.stripIndex(299.9f, 100f, 300f))
+        assertEquals(-1, EditPanel.stripIndex(300f, 100f, 300f))
+        assertEquals(-1, EditPanel.stripIndex(10f, 50f, 50f))
+    }
+
     @Test fun gridBuildsEditKeysInsideSpanWithOneHand() {
         val keys = KeyLayout.build(LayoutConfig(Plane.EDIT, 390f, 224f, 1f, oneHand = OneHandSide.LEFT))
         assertEquals(16, keys.size)
