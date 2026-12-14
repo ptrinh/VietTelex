@@ -10,8 +10,8 @@ final class InfoPlistStringsTests: XCTestCase {
         for lang in ["vi", "en"] {
             let url = resources.appendingPathComponent("\(lang).lproj/InfoPlist.strings")
             let dict = try XCTUnwrap(NSDictionary(contentsOf: url) as? [String: String], lang)
-            XCTAssertEqual(dict["CFBundleName"], "VietTelex", lang)
-            XCTAssertEqual(dict["CFBundleDisplayName"], "VietTelex", lang)
+            XCTAssertEqual(dict["CFBundleName"], "VTX", lang)
+            XCTAssertEqual(dict["CFBundleDisplayName"], "VTX", lang)
         }
     }
 }

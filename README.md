@@ -185,3 +185,13 @@ Gặp lỗi? Xem [hướng dẫn báo lỗi kèm cách lấy nhật ký gỡ l�
 Build, kiến trúc, benchmark: xem [`docs/CONTRIBUTE.md`](docs/CONTRIBUTE.md) · độ chính xác: [`docs/REGRESSION.md`](docs/REGRESSION.md) · latency: [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
 
 [MIT License](LICENSE) — © 2026 Phil Trinh. Tự do dùng/sửa/tích hợp (kể cả thương mại), miễn giữ lại thông báo bản quyền.
+
+## Bản VTX (fork này)
+
+Repo `xkhanhs/vtx` là bản macOS riêng dựng trên VietTelex, chỉ gõ Telex:
+
+- Hai nguồn nhập: **VTX Telex** (bố cục QWERTY) và **VTX Colemak** (bố cục DH-Việt). Mỗi nguồn chọn bố cục riêng trong Cài đặt.
+- Phím tắt tự ghi trong Cài đặt › Phím tắt: mặc định ⌃1 ABC, ⌃2 tiếng Anh trên DH-Việt, ⌃3 VTX Telex, ⌃4 VTX Colemak, ⌃\` đảo QWERTY ⇄ Colemak, ⌃⇧ chuyển Việt ⇄ Anh. Cần quyền Trợ năng.
+- Cửa sổ cài đặt có ba mục: Gõ phím, Phím tắt, Gợi ý. VNI, kiểm tra chính tả và gợi ý phép tính, số tiền, ngày giờ đã tắt sẵn.
+- Logo và icon nguồn nhập vẽ lại bằng [`Scripts/make-vtx-icons.sh`](Scripts/make-vtx-icons.sh).
+- Build, công chứng và cài: [`Scripts/notarize-install.sh`](Scripts/notarize-install.sh). Cài lần đầu cần đăng xuất rồi đăng nhập lại.

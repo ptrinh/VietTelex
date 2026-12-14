@@ -3389,7 +3389,8 @@ final class TerminalTapController {
         // ngoài main). Sự kiện flagsChanged luôn pass — mình chỉ quan sát, không sửa.
         if type == .flagsChanged {
             if let target = SwitchHotkey.targetFlags(for: AppState.shared.switchHotkey),
-               chordRecognizer.note(flags: event.flags, target: target) {
+               chordRecognizer.note(flags: event.flags, target: target),
+               !HotkeyRecorderState.isRecording {
                 DispatchQueue.main.async { SwitchHotkey.toggle() }
             }
             // Phím 🌐/Fn hoặc Caps Lock cũng là cách người dùng TỰ đổi bộ gõ (không có
@@ -3435,15 +3436,17 @@ final class TerminalTapController {
             return pass
         }
 
-        // ⌃1…⌃4 chọn thẳng input source (SwitchHotkey.directKeys). Chạy với MỌI source
-        // đang chọn, trước mọi gate imeActive, vì chiều ABC → VTX cần nó nhất. Nuốt
-        // keyDown (cả autorepeat khi giữ phím); chỉ lần nhấn đầu mới chuyển. Tap không
-        // nghe keyUp, nên app chỉ thấy một keyUp lẻ, thứ app bỏ qua. TIS chạy trên main.
-        if let slot = SwitchHotkey.directSlot(
+        // Phím tắt VTX tự ghi (HotkeyBindings: mặc định ⌃1…⌃4 chọn thẳng input source,
+        // ⌃` đảo QWERTY ⇄ Colemak). Chạy với MỌI source đang chọn, trước mọi gate
+        // imeActive, vì chiều ABC → VTX cần nó nhất. Nuốt keyDown (cả autorepeat khi giữ
+        // phím); chỉ lần nhấn đầu mới chạy. Tap không nghe keyUp, nên app chỉ thấy một
+        // keyUp lẻ, thứ app bỏ qua. TIS chạy trên main. Đang ghi phím trong Cài đặt thì
+        // để phím đi tới ô ghi.
+        if !HotkeyRecorderState.isRecording, let action = HotkeyBindings.action(
             keycode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) {
             if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
                 if !engine.isEmpty || engine.canReopenLastCommit { engine.reset() }
-                DispatchQueue.main.async { SwitchHotkey.selectDirect(slot: slot) }
+                DispatchQueue.main.async { HotkeyBindings.perform(action) }
             }
             return nil
         }

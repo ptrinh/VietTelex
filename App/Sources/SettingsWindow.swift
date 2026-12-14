@@ -85,16 +85,17 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     func buildWindowIfNeeded(tab: SettingsTab) {
         guard window == nil else { return }
         let model = SettingsModel(selected: tab)
-        let root = SettingsView().environmentObject(model)
+        // VTX: three-pane sidebar window (SimpleSettings.swift) instead of the five tabs.
+        let root = SimpleSettingsView().environmentObject(model)
         let hosting = NSHostingController(rootView: root)
         let win = NSWindow(contentViewController: hosting)
-        win.title = VTLocalized("VietTelex — Settings")
+        win.title = "VTX"
         win.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         // Height is a first-creation default — users who resized keep their own frame.
         // (660 dates from the old scroll-less About tab; its content now lives in the
         // scrolling General form, but the mode table still likes the room.)
-        win.setContentSize(NSSize(width: 680, height: 660))
-        win.contentMinSize = NSSize(width: 640, height: 500)
+        win.setContentSize(NSSize(width: 720, height: 500))
+        win.contentMinSize = NSSize(width: 640, height: 440)
         win.delegate = self
         win.isReleasedWhenClosed = false
         win.center() // only on first creation — later shows keep the user's position

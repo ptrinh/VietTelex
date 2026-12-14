@@ -33,7 +33,7 @@
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>MenuIcon.pdf</string>
+				<string>MenuIconList.pdf</string>
 				<key>tsInputModeAlternateMenuTitleStringKey</key>
 				<string>ViệtTelex Dev</string>
 				<key>tsInputModeCharacterRepertoireKey</key>
@@ -49,7 +49,7 @@
 				<key>tsInputModeMenuIconFileKey</key>
 				<string>MenuIcon.pdf</string>
 				<key>tsInputModePaletteIconFileKey</key>
-				<string>MenuIcon.pdf</string>
+				<string>MenuIconList.pdf</string>
 				<key>tsInputModePrimaryInScriptKey</key>
 				<true/>
 				<key>tsInputModeScriptKey</key>
@@ -62,7 +62,7 @@
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>MenuIconAlt.pdf</string>
+				<string>MenuIconAltList.pdf</string>
 				<key>tsInputModeAlternateMenuTitleStringKey</key>
 				<string>VTX Colemak Dev</string>
 				<key>tsInputModeCharacterRepertoireKey</key>
@@ -78,7 +78,7 @@
 				<key>tsInputModeMenuIconFileKey</key>
 				<string>MenuIconAlt.pdf</string>
 				<key>tsInputModePaletteIconFileKey</key>
-				<string>MenuIconAlt.pdf</string>
+				<string>MenuIconAltList.pdf</string>
 				<key>tsInputModePrimaryInScriptKey</key>
 				<false/>
 				<key>tsInputModeScriptKey</key>

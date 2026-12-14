@@ -60,7 +60,12 @@ enum SwitchHotkey {
         case "ctrl-shift": return [.maskControl, .maskShift]
         case "opt-shift":  return [.maskAlternate, .maskShift]
         case "cmd-shift":  return [.maskCommand, .maskShift]
-        default:           return nil
+        default:
+            // "mods:<raw>": a modifier-only chord recorded in VTX's Settings (two or more
+            // of ⌃⌥⇧⌘). One modifier alone would fire on every ordinary ⇧ tap.
+            guard choice.hasPrefix("mods:"), let raw = UInt64(choice.dropFirst(5)) else { return nil }
+            let flags = CGEventFlags(rawValue: raw).intersection(ModifierChordRecognizer.relevant)
+            return flags.rawValue.nonzeroBitCount >= 2 ? flags : nil
         }
     }
 

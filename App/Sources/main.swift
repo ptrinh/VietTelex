@@ -104,6 +104,9 @@ InputSourceCacheRefresher.start()
 // Icon menu bar user chọn: SelfUpdater tráo nguyên bundle mỗi lần cập nhật nên
 // MenuIcon.pdf quay về mặc định — áp lại lựa chọn đã lưu ở mỗi lần khởi động
 // (no-op khi nội dung đã đúng, tức bundle chỉ bị chạm khi user thật sự đổi icon).
+// VTX: tuỳ chọn đã bỏ khỏi Cài đặt (VNI, kiểm chính tả, chip toán/tiền/ngày, icon
+// menu bar) về đúng giá trị VTX dùng, trước khi áp icon. Xem VTXDefaults.swift.
+VTXDefaults.apply()
 MenuIconSwitcher.applyIfNeeded(choice: AppState.shared.menuIcon)
 
 // Phím tắt Thêm dấu + mở bảng Công cụ (mặc định tắt) + đồng bộ iCloud (mặc định tắt,
