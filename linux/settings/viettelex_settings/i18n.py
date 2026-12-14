@@ -375,6 +375,12 @@ EN = {
         "Updated to %s. Restart the input method and reopen this app to use the new version.",
     "Đã huỷ — chưa cập nhật (cần mật khẩu quản trị).":
         "Cancelled — not updated (an administrator password is required).",
+    "Chưa cập nhật: không xin được quyền quản trị. Phiên này không hiện được hộp hỏi mật khẩu "
+    "(thường gặp khi dùng máy từ xa), hoặc mật khẩu sai, hoặc tài khoản không có quyền quản trị.":
+        "Not updated: administrator rights were not granted. This session cannot show the "
+        "password prompt (common on remote desktops), or the password was wrong, or the account "
+        "is not an administrator.",
+    "Cập nhật bằng Terminal: %s": "Update from a terminal: %s",
     "Trình quản lý gói đang bận (Software Updater/apt khác đang chạy). Đợi xong rồi thử lại.":
         "The package manager is busy (Software Updater or another apt is running). "
         "Wait for it to finish, then try again.",

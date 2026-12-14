@@ -286,13 +286,29 @@ def tail(text, n=8):
     return "\n".join(lines[-n:])
 
 
-def result_message(code, output, version):
-    """(ok, chữ hiển thị) từ mã thoát helper/pkexec."""
+def manual_cmd(p):
+    """Lệnh terminal làm đúng việc của nút Cập nhật (chỉ khi máy đã có kho APT của VietTelex)."""
+    if p and p.get("kind") == "apt":
+        return "sudo apt update && sudo apt install --only-upgrade " + " ".join(p["packages"])
+    return None
+
+
+def result_message(code, output, version, manual=None):
+    """(ok, chữ hiển thị) từ mã thoát helper/pkexec. `manual`: lệnh terminal thay thế."""
     if code == EXIT_OK:
         return True, (_("Đã cập nhật lên %s. Khởi động lại bộ gõ và mở lại ứng dụng này "
                         "để dùng bản mới.") % version)
-    if code in (EXIT_PKEXEC_DISMISSED, EXIT_PKEXEC_NOAUTH):
+    if code == EXIT_PKEXEC_DISMISSED:
         return False, _("Đã huỷ — chưa cập nhật (cần mật khẩu quản trị).")
+    if code == EXIT_PKEXEC_NOAUTH:
+        # 127 = pkexec không lấy được quyền: KHÔNG phải người dùng bấm Huỷ (đó là 126). Thường
+        # là phiên không có hộp hỏi mật khẩu (máy từ xa, màn hình nền thiếu polkit agent).
+        msg = _("Chưa cập nhật: không xin được quyền quản trị. Phiên này không hiện được hộp hỏi "
+                "mật khẩu (thường gặp khi dùng máy từ xa), hoặc mật khẩu sai, hoặc tài khoản "
+                "không có quyền quản trị.")
+        if manual:
+            msg += "\n" + _("Cập nhật bằng Terminal: %s") % manual
+        return False, msg
     if code == EXIT_LOCK or "Could not get lock" in (output or "") \
             or "Unable to acquire the dpkg frontend lock" in (output or ""):
         return False, _("Trình quản lý gói đang bận (Software Updater/apt khác đang chạy). "
@@ -372,7 +388,7 @@ def run_update(lin, progress=lambda _t: None, allowed_prefix=None, helper=None):
             r = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
         except (OSError, subprocess.SubprocessError) as e:
             return False, _("Không chạy được pkexec: %s") % e, False
-        ok, msg = result_message(r.returncode, r.stdout + r.stderr, lin["version"])
+        ok, msg = result_message(r.returncode, r.stdout + r.stderr, lin["version"], manual_cmd(p))
         return ok, msg, False
     finally:
         if tmp:

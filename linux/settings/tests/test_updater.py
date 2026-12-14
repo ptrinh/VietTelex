@@ -166,10 +166,21 @@ class ChecksumAndResultTests(unittest.TestCase):
         self.assertTrue(ok)
         self.assertIn("1.0.4", m)
         self.assertIn("Khởi động lại bộ gõ", m)
-        for code in (126, 127):
-            ok, m = updater.result_message(code, "", "1.0.4")
-            self.assertFalse(ok)
-            self.assertIn("huỷ", m)
+        ok, m = updater.result_message(126, "", "1.0.4")
+        self.assertFalse(ok)
+        self.assertIn("huỷ", m)
+        # 127: pkexec không lấy được quyền (không có hộp hỏi mật khẩu) — không phải "Đã huỷ",
+        # và phải chỉ lệnh terminal khi máy cập nhật qua kho APT (báo lỗi 14/12/2026).
+        cmd = updater.manual_cmd({"kind": "apt", "packages": ["viettelex-fcitx5", "viettelex-settings"]})
+        self.assertEqual(cmd, "sudo apt update && sudo apt install --only-upgrade "
+                              "viettelex-fcitx5 viettelex-settings")
+        self.assertIsNone(updater.manual_cmd({"kind": "deb", "files": [], "packages": []}))
+        ok, m = updater.result_message(127, "", "1.0.4", cmd)
+        self.assertFalse(ok)
+        self.assertNotIn("huỷ", m)
+        self.assertIn("máy từ xa", m)
+        self.assertIn(cmd, m)
+        self.assertNotIn("Terminal", updater.result_message(127, "", "1.0.4")[1])
         self.assertIn("bận", updater.result_message(3, "", "1.0.4")[1])
         self.assertIn("bận", updater.result_message(
             4, "E: Could not get lock /var/lib/dpkg/lock-frontend", "1.0.4")[1])
