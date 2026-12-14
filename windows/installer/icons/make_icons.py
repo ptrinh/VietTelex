@@ -10,7 +10,8 @@
   Glyphs    windows/ime/res/glyph_<style>_<state>_<theme>.ico  (16 20 24 32 40 48)
             from the macOS menu-bar glyphs App/Resources/MenuIcon{1,2,3}.pdf
             (MenuIconSwitcher.swift: vt = MenuIcon1, star = MenuIcon2, flag = MenuIcon3),
-            rasterised by sips at each size (vector, no scaling blur).
+            rasterised by sips at each size; vt is drawn per size by vt_glyph.swift
+            (same geometry, border snapped to whole pixels so it stays sharp).
               theme  dark  = white glyph, for the dark taskbar
                      light = near-black glyph, for the light taskbar
               state  v = Vietnamese (full glyph)
@@ -118,11 +119,16 @@ def main():
     write_ico(os.path.join(RES, 'viettelex.ico'), entries)
     print('viettelex.ico', [s for s, _ in entries])
 
+    # vt: drawn per size with a whole-pixel border (vt_glyph.swift) — the scaled PDF's
+    # 1.25 / 1.5 px border came out soft on the taskbar.
+    subprocess.run(['swift', os.path.join(HERE, 'vt_glyph.swift'), tmp] + [str(s) for s in GLYPH_SIZES],
+                   check=True)
     for style, pdf in MENU.items():
         rasters = {}
         for s in GLYPH_SIZES:
             out = os.path.join(tmp, f'{style}{s}.png')
-            sips(os.path.join(REPO, 'App', 'Resources', pdf), out, s)
+            if style != 'vt':
+                sips(os.path.join(REPO, 'App', 'Resources', pdf), out, s)
             rasters[s] = png_decode(open(out, 'rb').read())
         for theme, rgb in THEMES.items():
             for state, opacity in STATES.items():
