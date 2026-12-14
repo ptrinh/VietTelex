@@ -4,10 +4,11 @@
 // records them; the session-wide tap (TerminalTap) swallows a match and runs the
 // action on main.
 //
-// A binding is one physical key plus a set of modifiers. Keycodes are physical, so a
-// binding fires on the same key whichever layout is active. The Việt ⇄ Anh key is not
-// here: it is modifier-only (released chord), lives in AppState.switchHotkey and is
-// recognised by ModifierChordRecognizer.
+// A binding is either one physical key plus modifiers (fires on keyDown; keycodes are
+// physical, so it fires on the same key whichever layout is active) or a modifier-only
+// chord of two or more modifiers (⌃⇧, ⌘⇧), which fires on release through
+// ModifierChordRecognizer, the same way the Việt ⇄ Anh key does. That key is not here:
+// it lives in AppState.switchHotkey.
 //
 // Stored in the settings suite under "hotkeyBindings" as [action: "keyCode:mods:label"].
 // A missing entry means the default; an empty string means the user cleared it.
@@ -19,6 +20,7 @@ import AppKit
 import Carbon.HIToolbox
 
 struct KeyCombo: Equatable {
+    /// `chordKeyCode` for a modifier-only chord.
     var keyCode: Int64
     /// Only the four relevant modifier bits (ModifierChordRecognizer.relevant).
     var modifiers: CGEventFlags
@@ -35,13 +37,26 @@ struct KeyCombo: Equatable {
         let parts = stored.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
         guard parts.count == 3, let code = Int64(parts[0]), let raw = UInt64(parts[1]) else { return nil }
         self.init(keyCode: code, modifiers: CGEventFlags(rawValue: raw), label: String(parts[2]))
-        guard !modifiers.isEmpty else { return nil }
+        guard !modifiers.isEmpty, !isChord || modifiers.rawValue.nonzeroBitCount >= 2 else { return nil }
     }
+
+    static let chordKeyCode: Int64 = -1
+
+    /// A modifier-only chord, fired on release. Two or more modifiers: one alone would
+    /// fire on every ordinary ⇧ or ⌘ tap.
+    static func chord(_ modifiers: CGEventFlags) -> KeyCombo {
+        KeyCombo(keyCode: chordKeyCode, modifiers: modifiers, label: "")
+    }
+
+    var isChord: Bool { keyCode == Self.chordKeyCode }
 
     var stored: String { "\(keyCode):\(modifiers.rawValue):\(label)" }
 
-    /// "⌃⌥ K" — modifiers in the order macOS menus print them.
-    var display: String { KeyCombo.symbols(modifiers) + " " + label }
+    /// "⌃⌥ K", or "⌃ ⇧" for a chord — modifiers in the order macOS menus print them.
+    var display: String {
+        isChord ? KeyCombo.symbols(modifiers).map(String.init).joined(separator: " ")
+                : KeyCombo.symbols(modifiers) + " " + label
+    }
 
     static func symbols(_ flags: CGEventFlags) -> String {
         var s = ""
@@ -158,8 +173,18 @@ enum HotkeyBindings {
         let held = flags.intersection(ModifierChordRecognizer.relevant)
         guard !held.isEmpty else { return nil }
         return lock.withLock {
-            table.first { $0.value.keyCode == keycode && $0.value.modifiers == held }?.key
+            table.first { !$0.value.isChord && $0.value.keyCode == keycode && $0.value.modifiers == held }?.key
         }
+    }
+
+    /// TAP THREAD: the modifier-only chords to feed ModifierChordRecognizer on flagsChanged.
+    static func chordTargets() -> [(action: HotkeyAction, flags: CGEventFlags)] {
+        lock.withLock { table.compactMap { $0.value.isChord ? ($0.key, $0.value.modifiers) : nil } }
+    }
+
+    /// MAIN. The action whose chord is exactly `flags`, if any (Settings: one chord, one job).
+    static func action(chord flags: CGEventFlags) -> HotkeyAction? {
+        lock.withLock { table.first { $0.value.isChord && $0.value.modifiers == flags }?.key }
     }
 
     /// MAIN. Runs a matched action.

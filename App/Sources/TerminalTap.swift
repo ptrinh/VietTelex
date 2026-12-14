@@ -2663,6 +2663,9 @@ final class TerminalTapController {
     /// Máy nhận diện chord hotkey chuyển bộ gõ — TAP-thread confined (mọi note/disarm
     /// đều từ callback), không cần lock. Xem SwitchHotkey.swift.
     private var chordRecognizer = ModifierChordRecognizer()
+    /// One recognizer per VTX binding that is a modifier-only chord (HotkeyBindings).
+    /// TAP-thread confined like chordRecognizer.
+    private var bindingChords: [HotkeyAction: ModifierChordRecognizer] = [:]
     /// Machine-speed key bursts (#118) — TAP-thread confined like chordRecognizer.
     private var machineTyping = MachineTypingDetector()
 
@@ -3393,6 +3396,13 @@ final class TerminalTapController {
                !HotkeyRecorderState.isRecording {
                 DispatchQueue.main.async { SwitchHotkey.toggle() }
             }
+            for (action, target) in HotkeyBindings.chordTargets() {
+                var r = bindingChords[action] ?? ModifierChordRecognizer()
+                if r.note(flags: event.flags, target: target), !HotkeyRecorderState.isRecording {
+                    DispatchQueue.main.async { HotkeyBindings.perform(action) }
+                }
+                bindingChords[action] = r
+            }
             // Phím 🌐/Fn hoặc Caps Lock cũng là cách người dùng TỰ đổi bộ gõ (không có
             // keyDown kèm modifier) — để lại dấu vết gesture như một chord.
             if event.flags.contains(.maskSecondaryFn)
@@ -3420,6 +3430,7 @@ final class TerminalTapController {
             if handoffKeys >= 0 { TapHandoff.clear(); handoffKeys = -1 }   // #110
             lastTapKeyWasDigit = false
             chordRecognizer.disarm(flags: event.flags)        // click giữa lúc giữ chord = không phải toggle
+            for k in bindingChords.keys { bindingChords[k]?.disarm(flags: event.flags) }
             // Sticky-source: click trong dải menu bar = user có thể đang tự đổi input
             // source bằng menu — dấu vết để KHÔNG giành lại (StickyInputSource).
             StickyInputSource.shared.noteClick(at: event.location)
@@ -3508,6 +3519,7 @@ final class TerminalTapController {
         // Phím thường (đã lọc synthetic ở trên) giữa lúc giữ chord = một shortcut
         // thật, không phải toggle bộ gõ — disarm. Tap-thread confined, plain store.
         chordRecognizer.disarm(flags: event.flags)
+        for k in bindingChords.keys { bindingChords[k]?.disarm(flags: event.flags) }
 
         var wakeWatchdog = false
         let (needsEngineReset, endWordPending): (Bool, Bool) = stateLock.withLock {

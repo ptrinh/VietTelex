@@ -217,14 +217,20 @@ private struct ShortcutsPane: View {
                 row(name: "QWERTY ⇄ Colemak", detail: "Giữ nguyên Việt hay Anh, chỉ đổi bố cục", action: .layoutToggle)
                 HStack {
                     SettingRowLabel(title: "Việt ⇄ Anh",
-                                    caption: "Nhấn rồi thả, chỉ gồm phím bổ trợ (⌃⇧, ⌥⇧…)")
+                                    caption: "Nhấn rồi thả, chỉ gồm phím bổ trợ (⌃⇧, ⌘⇧…)")
                     Spacer()
-                    HotkeyRecorder(text: chordText, modifierOnly: true) { rec in
+                    HotkeyRecorder(text: chordText, allowKey: false) { rec in
                         switch rec {
-                        case .chord(let flags): model.switchHotkey = "mods:\(flags.rawValue)"
+                        case .chord(let flags):
+                            if let other = HotkeyBindings.action(chord: flags) {
+                                HotkeyBindings.set(nil, for: other)
+                                notice = "\(KeyCombo.chord(flags).display) đã chuyển từ “\(Self.title(of: other))” sang Việt ⇄ Anh."
+                            } else { notice = nil }
+                            model.switchHotkey = "mods:\(flags.rawValue)"
                         case .cleared: model.switchHotkey = "off"
                         case .key: break
                         }
+                        revision += 1
                     }
                 }
             } header: {
@@ -233,7 +239,7 @@ private struct ShortcutsPane: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if let notice { Text(notice).foregroundStyle(.orange) }
                     HStack {
-                        Text("Bấm vào ô phím rồi nhấn tổ hợp mới. Esc để huỷ, ⌫ để bỏ phím.")
+                        Text("Bấm vào ô rồi nhấn tổ hợp mới, hoặc giữ hai phím bổ trợ (⌃⇧) rồi thả. Esc để huỷ, ⌫ để bỏ phím.")
                         Spacer()
                         Button("Đặt lại mặc định") {
                             HotkeyBindings.resetAll()
@@ -258,18 +264,29 @@ private struct ShortcutsPane: View {
         HStack {
             SettingRowLabel(title: name, caption: detail)
             Spacer()
-            HotkeyRecorder(text: HotkeyBindings.combo(for: action)?.display ?? "", modifierOnly: false) { rec in
+            HotkeyRecorder(text: HotkeyBindings.combo(for: action)?.display ?? "", allowKey: true) { rec in
                 switch rec {
-                case .key(let combo):
-                    if let other = HotkeyBindings.set(combo, for: action) {
-                        notice = "\(combo.display) đã chuyển từ “\(Self.title(of: other))” sang dòng này."
-                    } else { notice = nil }
+                case .key(let combo): assign(combo, to: action)
+                case .chord(let flags): assign(.chord(flags), to: action)
                 case .cleared:
                     HotkeyBindings.set(nil, for: action); notice = nil
-                case .chord: break
                 }
                 revision += 1
             }
+        }
+    }
+
+    /// One combination, one job: taking a combination from another row (or from
+    /// Việt ⇄ Anh) clears it there and says so.
+    private func assign(_ combo: KeyCombo, to action: HotkeyAction) {
+        if combo.isChord, SwitchHotkey.targetFlags(for: model.switchHotkey) == combo.modifiers {
+            model.switchHotkey = "off"
+            notice = "\(combo.display) đã chuyển từ “Việt ⇄ Anh” sang dòng này."
+        } else {
+            notice = nil
+        }
+        if let other = HotkeyBindings.set(combo, for: action) {
+            notice = "\(combo.display) đã chuyển từ “\(Self.title(of: other))” sang dòng này."
         }
     }
 
@@ -281,13 +298,14 @@ private struct ShortcutsPane: View {
 }
 
 /// A key-capture button: click it, press a combination, it reports the result.
-/// Esc cancels, ⌫ clears. `modifierOnly` records a released chord of 2+ modifiers
-/// (the Việt ⇄ Anh key); otherwise a key with at least one modifier.
+/// Esc cancels, ⌫ clears. Holding two or more modifiers and releasing them records a
+/// chord (⌃⇧, ⌘⇧); with `allowKey`, a key pressed with at least one modifier records
+/// that combination instead.
 struct HotkeyRecorder: View {
     enum Result { case key(KeyCombo), chord(CGEventFlags), cleared }
 
     let text: String
-    let modifierOnly: Bool
+    let allowKey: Bool
     let onRecord: (Result) -> Void
 
     @State private var recording = false
@@ -329,14 +347,13 @@ struct HotkeyRecorder: View {
         let flags = CGEventFlags(rawValue: UInt64(event.modifierFlags.rawValue))
             .intersection(ModifierChordRecognizer.relevant)
         if event.type == .flagsChanged {
-            if modifierOnly {
-                if flags.rawValue.nonzeroBitCount > peak.rawValue.nonzeroBitCount { peak = flags }
-                // Released after holding two or more modifiers: that is the chord.
-                if flags.isEmpty, peak.rawValue.nonzeroBitCount >= 2 {
-                    let chord = peak
-                    stop(); onRecord(.chord(chord)); return
-                }
+            if flags.rawValue.nonzeroBitCount > peak.rawValue.nonzeroBitCount { peak = flags }
+            // Released after holding two or more modifiers: that is the chord.
+            if flags.isEmpty, peak.rawValue.nonzeroBitCount >= 2 {
+                let chord = peak
+                stop(); onRecord(.chord(chord)); return
             }
+            if flags.isEmpty { peak = [] }
             held = KeyCombo.symbols(flags)
             return
         }
@@ -345,7 +362,7 @@ struct HotkeyRecorder: View {
         case kVK_Delete, kVK_ForwardDelete: stop(); onRecord(.cleared); return
         default: break
         }
-        if modifierOnly { held = "Chỉ phím bổ trợ"; return }
+        if !allowKey { held = "Chỉ phím bổ trợ"; peak = []; return }
         guard !flags.isEmpty else { held = "Cần ⌃ ⌥ ⇧ hoặc ⌘"; return }
         let label = KeyCombo.label(keyCode: Int(event.keyCode), characters: event.charactersIgnoringModifiers)
         let combo = KeyCombo(keyCode: Int64(event.keyCode), modifiers: flags, label: label)

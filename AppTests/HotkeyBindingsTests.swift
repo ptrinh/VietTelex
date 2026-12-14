@@ -19,6 +19,17 @@ final class HotkeyBindingsTests: XCTestCase {
         XCTAssertNil(KeyCombo(stored: "garbage"))
     }
 
+    func testModifierOnlyChordBindings() {
+        let ctrlShift = KeyCombo.chord([.maskControl, .maskShift])
+        XCTAssertTrue(ctrlShift.isChord)
+        XCTAssertEqual(KeyCombo(stored: ctrlShift.stored), ctrlShift)
+        XCTAssertEqual(ctrlShift.display, "⌃ ⇧")
+        XCTAssertNil(KeyCombo(stored: KeyCombo.chord(.maskCommand).stored),
+                     "one modifier alone would fire on every ⌘ tap")
+        let table = HotkeyBindings.resolve(stored: ["layoutToggle": ctrlShift.stored])
+        XCTAssertEqual(table[.layoutToggle], ctrlShift)
+    }
+
     func testResolveUsesDefaultsAndHonoursCleared() {
         let table = HotkeyBindings.resolve(stored: ["slot2": "", "layoutToggle": "40:524288:K"])
         XCTAssertEqual(table[.slot1], HotkeyAction.slot1.defaultCombo)
