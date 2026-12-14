@@ -43,7 +43,7 @@ import TelexCore
 enum OwnBundle {
     static let id: String = {
         let id = Bundle.main.bundleIdentifier ?? ""
-        return id.isEmpty ? "com.viettelex.inputmethod.telex" : id
+        return id.isEmpty ? "com.vtx.inputmethod.telex" : id
     }()
 }
 
@@ -3433,6 +3433,19 @@ final class TerminalTapController {
         if SyntheticKeyboard.isSynthetic(event) {
             SyntheticKeyboard.noteObservedSynthetic()
             return pass
+        }
+
+        // ⌃1…⌃4 chọn thẳng input source (SwitchHotkey.directKeys). Chạy với MỌI source
+        // đang chọn, trước mọi gate imeActive, vì chiều ABC → VTX cần nó nhất. Nuốt
+        // keyDown (cả autorepeat khi giữ phím); chỉ lần nhấn đầu mới chuyển. Tap không
+        // nghe keyUp, nên app chỉ thấy một keyUp lẻ, thứ app bỏ qua. TIS chạy trên main.
+        if let slot = SwitchHotkey.directSlot(
+            keycode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags) {
+            if event.getIntegerValueField(.keyboardEventAutorepeat) == 0 {
+                if !engine.isEmpty || engine.canReopenLastCommit { engine.reset() }
+                DispatchQueue.main.async { SwitchHotkey.selectDirect(slot: slot) }
+            }
+            return nil
         }
 
         // #163: one-key memories — consumed by THIS key, so any key in between

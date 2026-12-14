@@ -16,7 +16,7 @@ import XCTest
 // literal would still pass. Exact bundle/mode matching keeps sibling Debug IDs apart.
 final class OwnBundleIdentityTests: XCTestCase {
 
-    private let ship = "com.viettelex.inputmethod.telex"
+    private let ship = "com.vtx.inputmethod.telex"
     private let dev = "com.viettelex.inputmethod.viettelexdev"
 
     /// The regression itself: a dev build asking the SHIP prefix disowns its own input
@@ -81,7 +81,7 @@ final class OwnBundleIdentityTests: XCTestCase {
         #if DEBUG
         XCTAssertEqual(info["CFBundleDisplayName"] as? String, "VietTelex Dev")
         #else
-        XCTAssertEqual(info["CFBundleDisplayName"] as? String, "VietTelex")
+        XCTAssertEqual(info["CFBundleDisplayName"] as? String, "VTX")
         #endif
         XCTAssertEqual(info["TISInputSourceID"] as? String, expected)
         XCTAssertEqual(info["InputMethodConnectionName"] as? String, expected + "_Connection")
@@ -91,8 +91,9 @@ final class OwnBundleIdentityTests: XCTestCase {
         let mode = try! XCTUnwrap(modes[expected + ".vi"] as? [String: Any],
                                   "available mode ids: \(modes.keys.sorted())")
         XCTAssertEqual(mode["TISInputSourceID"] as? String, expected + ".vi")
+        // Two modes: "VTX Telex" (.vi) and "VTX Colemak" (.vi-colemak), see InputMode.
         XCTAssertEqual(component["tsVisibleInputModeOrderedArrayKey"] as? [String],
-                       [expected + ".vi"])
+                       [expected + ".vi", expected + ".vi-colemak"])
     }
 
     /// The bundle id itself and its `.vi` input mode both match; a sibling id that
@@ -140,7 +141,7 @@ final class OwnBundleIdentityTests: XCTestCase {
         }
         func normalize(_ xml: String) throws -> NSDictionary {
             let data = Data(xml.replacingOccurrences(of: dev,
-                                                     with: "com.viettelex.inputmethod.telex").utf8)
+                                                     with: "com.vtx.inputmethod.telex").utf8)
             let plist = try PropertyListSerialization.propertyList(from: data, format: nil)
             let d = try XCTUnwrap(plist as? [String: Any])
             var out = d

@@ -16,11 +16,11 @@ extension Notification.Name {
 final class AppState: @unchecked Sendable {
     static let shared = AppState()
 
-    static let stableBundleIdentifier = "com.viettelex.inputmethod.telex"
+    static let stableBundleIdentifier = "com.vtx.inputmethod.telex"
     static let developmentBundleIdentifier = "com.viettelex.inputmethod.viettelexdev"
     static let developmentInputSourceIdentifier = "com.viettelex.inputmethod.viettelexdev.vi"
     static let developmentConnectionName = "com.viettelex.inputmethod.viettelexdev_Connection"
-    static let stableSettingsSuiteName = "com.viettelex.settings"
+    static let stableSettingsSuiteName = "com.vtx.settings"
     static let developmentSettingsSuiteName = "com.viettelex.settings.dev"
     static let testSettingsSuiteName = "com.viettelex.settings.tests"
 
@@ -77,6 +77,7 @@ final class AppState: @unchecked Sendable {
         static let probedApps = "probedApps"          // learned: verified good
         static let manualModes = "manualAppModes"     // user override: bundleID -> AppMode
         static let keyboardLayout = "keyboardLayoutID" // ASCII layout Telex composes on
+        static let altKeyboardLayout = "altKeyboardLayoutID" // layout of the "VTX Colemak" input mode
         static let bracketVowels = "bracketVowels"    // [ → ơ, ] → ư (bracket-key habit)
     }
 
@@ -185,6 +186,7 @@ final class AppState: @unchecked Sendable {
         _debugLogging = (defaults.object(forKey: "debugLogging") as? Bool) ?? false
         _safeUnknownApps = (defaults.object(forKey: "safeUnknownApps") as? Bool) ?? true
         _keyboardLayoutID = (defaults.object(forKey: Key.keyboardLayout) as? String) ?? ""
+        _altKeyboardLayoutID = (defaults.object(forKey: Key.altKeyboardLayout) as? String) ?? ""
         _bracketVowels = (defaults.object(forKey: Key.bracketVowels) as? Bool) ?? false
         _switchHotkey = (defaults.object(forKey: "switchHotkey") as? String) ?? "off"
         shortcutsCache = (defaults.dictionary(forKey: Key.shortcuts) as? [String: String]) ?? [:]
@@ -463,6 +465,16 @@ final class AppState: @unchecked Sendable {
     /// are inert on macOS 26 — measured by the VTX fork, ported with credit).
     ///
     /// Read on activateServer (focus changes), never on the keystroke path.
+    /// Same, for the second input mode ("VTX Colemak"). Empty means "not chosen yet":
+    /// InputMode resolves it to the installed DH-Việt / Colemak DH, so a fresh install
+    /// does the obvious thing without hardcoding a third-party layout id.
+    private var _altKeyboardLayoutID: String = ""
+    var altKeyboardLayoutID: String {
+        get { lock.withLock { _altKeyboardLayoutID } }
+        set { lock.withLock { _altKeyboardLayoutID = newValue }
+              defaults.set(newValue, forKey: Key.altKeyboardLayout) }
+    }
+
     private var _keyboardLayoutID: String = ""
     var keyboardLayoutID: String {
         get { lock.withLock { _keyboardLayoutID } }

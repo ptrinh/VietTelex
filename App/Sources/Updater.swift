@@ -106,7 +106,7 @@ enum UpdateCheck {
     }
 
     /// Canonical repo (matches the git remote). GitHub redirects other casings.
-    static let repo = "ptrinh/VietTelex"
+    static let repo = "xkhanhs/vtx"
 
     enum Outcome {
         case upToDate(String)                       // current == latest
@@ -130,10 +130,9 @@ enum UpdateCheck {
     /// `http://viettelex.com` and is refused by App Transport Security — one hard-coded
     /// host was a single point of failure for every installed copy (issue #120).
     /// Every entry must stay https end to end, redirects included.
-    static let stableManifestURLs = [
-        "https://viettelex.com/stable.json",
-        "https://raw.githubusercontent.com/ptrinh/viettelex/main/docs/stable.json",
-    ]
+    /// VTX (bản fork) không có kênh stable: để trống thì kiểm tra tự động hằng tuần chỉ
+    /// ghi một dòng "failed" vào log, không bao giờ đề nghị cài bản VietTelex gốc đè lên.
+    static let stableManifestURLs: [String] = []
 
     static func checkStable() async -> Outcome {
         var lastFailure = Outcome.failed("URL")
@@ -471,7 +470,7 @@ enum SelfUpdater {
         // spliced into a URL. Refuse rather than force-unwrap.
         guard UpdateCheck.isValidVersion(version),
               let zipURL = URL(string:
-                "https://github.com/ptrinh/viettelex/releases/download/v\(version)/VietTelex-\(version).app.zip")
+                "https://github.com/\(UpdateCheck.repo)/releases/download/v\(version)/VTX-\(version).app.zip")
         else {
             DispatchQueue.main.async { onFailure?() }
             return
@@ -491,7 +490,7 @@ enum SelfUpdater {
                 try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
 
                 try runTool("/usr/bin/ditto", ["-xk", tmp.path, work.path])
-                let newApp = work.appendingPathComponent("VietTelex.app")
+                let newApp = work.appendingPathComponent("VTX.app")
                 guard FileManager.default.fileExists(atPath: newApp.path) else {
                     throw NSError(domain: "SelfUpdater", code: 2,
                                   userInfo: [NSLocalizedDescriptionKey: "app missing in zip"])
@@ -516,7 +515,7 @@ enum SelfUpdater {
                                   userInfo: [NSLocalizedDescriptionKey: reason])
                 }
 
-                let dest = ("~/Library/Input Methods/VietTelex.app" as NSString).expandingTildeInPath
+                let dest = ("~/Library/Input Methods/VTX.app" as NSString).expandingTildeInPath
                 // Stop the event tap BEFORE the bundle under us is replaced. Apple's
                 // update guidance (and Quinn in forums/thread/703188) is to quit the code
                 // whose bundle you are about to swap: TCC identifies us by code signature,
@@ -564,7 +563,7 @@ enum SelfUpdater {
                     fail.window.level = .floating
                     fail.window.orderFrontRegardless()
                     if fail.runModal() == .alertFirstButtonReturn,
-                       let u = URL(string: "https://github.com/ptrinh/viettelex/releases/latest") {
+                       let u = URL(string: "https://github.com/\(UpdateCheck.repo)/releases/latest") {
                         NSWorkspace.shared.open(u)
                     }
                 }
@@ -613,7 +612,7 @@ enum SelfUpdater {
     static func installBundle(from newApp: URL, to dest: URL) throws {
         if FileManager.default.fileExists(atPath: dest.path) {
             _ = try FileManager.default.replaceItemAt(dest, withItemAt: newApp,
-                                                      backupItemName: "VietTelex.app.bak")
+                                                      backupItemName: "VTX.app.bak")
         } else {
             try FileManager.default.createDirectory(at: dest.deletingLastPathComponent(),
                                                     withIntermediateDirectories: true)
@@ -628,10 +627,10 @@ enum SelfUpdater {
     /// across a shell script and a Swift app; `testExpectedRequirementStringMatchesReleaseScript`
     /// asserts the two stay byte-identical.
     static let expectedRequirementString =
-        "identifier \"com.viettelex.inputmethod.telex\" and anchor apple generic " +
+        "identifier \"com.vtx.inputmethod.telex\" and anchor apple generic " +
         "and certificate 1[field.1.2.840.113635.100.6.2.6] /* exists */ " +
         "and certificate leaf[field.1.2.840.113635.100.6.1.13] /* exists */ " +
-        "and certificate leaf[subject.OU] = \"84T567KMYD\""
+        "and certificate leaf[subject.OU] = \"CT94G6J3TH\""
 
     /// Throws unless `url` satisfies `expectedRequirementString` via
     /// `SecStaticCodeCheckValidity` — the OS's own designated-requirement evaluator,

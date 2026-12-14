@@ -604,15 +604,18 @@ final class SecureInputMonitor {
     static func reselectVietTelex() -> Bool {
         guard let list = TISCreateInputSourceList(nil, false)?
             .takeRetainedValue() as? [TISInputSource] else { return false }
+        var ours: [(id: String, source: TISInputSource)] = []
         for source in list {
             guard let ptr = TISGetInputSourceProperty(source, kTISPropertyInputSourceID)
             else { continue }
             let id = Unmanaged<CFString>.fromOpaque(ptr).takeUnretainedValue() as String
-            if TelexInputController.inputSourceIsOurs(id) {
-                return TISSelectInputSource(source) == noErr
-            }
+            if TelexInputController.inputSourceIsOurs(id) { ours.append((id, source)) }
         }
-        return false
+        // Ưu tiên ĐÚNG mode đang dùng (VTX Telex / VTX Colemak): lấy cái đầu danh sách thì
+        // người gõ Colemak bị trả về Telex sau mỗi ô mật khẩu, đổi bố cục giữa chừng.
+        let wanted = InputModeState.current.rawValue
+        guard let pick = ours.first(where: { $0.id == wanted }) ?? ours.first else { return false }
+        return TISSelectInputSource(pick.source) == noErr
     }
 
     // MARK: - Thủ phạm từ IOKit

@@ -193,6 +193,8 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 
 /* Keyboard layout (bố cục bàn phím Telex đọc) */
 "Keyboard layout" = "Bố cục bàn phím";
+"“VTX Colemak” layout" = "Bố cục của “VTX Colemak”";
+"Layout of the second input source. ⌃3 picks VTX Telex, ⌃4 VTX Colemak." = "Bố cục của nguồn nhập thứ hai. ⌃3 chọn VTX Telex, ⌃4 chọn VTX Colemak.";
 "Follow the previous input source" = "Theo nguồn nhập trước đó";
 "FAQ" = "Câu hỏi thường gặp";
 "Bracket vowels: [ types ơ, ] types ư (experimental)" = "Phím ngoặc: [ ra ơ, ] ra ư (thử nghiệm)";

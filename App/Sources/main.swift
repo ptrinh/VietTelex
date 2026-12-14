@@ -23,7 +23,7 @@ var inputSourceObserver: NSObjectProtocol?
 // clients: WhatsApp (MAS) could never connect — no activateServer, no menu section,
 // every keystroke swallowed — while non-sandboxed apps (Terminal, Chrome) worked.
 let bundleID = Bundle.main.bundleIdentifier.flatMap { $0.isEmpty ? nil : $0 }
-    ?? "com.viettelex.inputmethod.telex"
+    ?? "com.vtx.inputmethod.telex"
 let connectionName = (Bundle.main.infoDictionary?["InputMethodConnectionName"] as? String)
     ?? "\(bundleID)_Connection"
 

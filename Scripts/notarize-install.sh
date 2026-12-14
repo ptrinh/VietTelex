@@ -5,14 +5,14 @@
 # One-time setup (run yourself, interactive, so the secret never passes through
 # the agent). First create an app-specific password at appleid.apple.com
 # (Sign-In and Security → App-Specific Passwords), then:
-#   xcrun notarytool store-credentials VietTelexNotary \
-#         --apple-id <your-apple-id-email> --team-id 84T567KMYD
+#   xcrun notarytool store-credentials VTXNotary \
+#         --apple-id <your-apple-id-email> --team-id CT94G6J3TH
 #   (paste the app-specific password when prompted)
 set -e
 cd "$(dirname "$0")/.."
 
-SIGN_ID="Developer ID Application: SENPRINTS LLC (84T567KMYD)"
-PROFILE="VietTelexNotary"
+SIGN_ID="Developer ID Application: Khanh Nguyen (CT94G6J3TH)"
+PROFILE="VTXNotary"
 # Notarize with an App Store Connect API key when one is given (ASC_KEY_PATH, ASC_KEY_ID, ASC_ISSUER_ID; e.g.
 # touchenv run --intent "<why>" ASC_KEY_PATH:file -- <this script>, which also works with the screen locked after a
 # touchenv grant), else with the notarytool keychain profile (readable only while the screen is unlocked).
@@ -20,11 +20,11 @@ NOTARY_AUTH=(--keychain-profile "$PROFILE")
 if [ -n "${ASC_KEY_PATH:-}" ] && [ -n "${ASC_KEY_ID:-}" ] && [ -n "${ASC_ISSUER_ID:-}" ]; then
     NOTARY_AUTH=(--key "$ASC_KEY_PATH" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER_ID")
 fi
-DEST="$HOME/Library/Input Methods/VietTelex.app"
-SCRATCH="${TMPDIR:-/tmp}/viettelex-notarize"
+DEST="$HOME/Library/Input Methods/VTX.app"
+SCRATCH="${TMPDIR:-/tmp}/vtx-notarize"
 LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
 
-# Mỗi vòng xcodebuild build/test đăng ký thêm một VietTelex.app CÙNG bundle id với
+# Mỗi vòng xcodebuild build/test đăng ký thêm một VTX.app CÙNG bundle id với
 # LaunchServices (xoá thư mục KHÔNG huỷ đăng ký — đo 13/09/2026: 4 bản ghi trong khi
 # mdfind thấy 1). Khi IMK relaunch input method nó có thể chọn bản thừa: 23/09/2026
 # một bản Debug cũ trong DerivedData được khởi động và chiếm luôn IMK connection của
@@ -32,7 +32,7 @@ LSREG=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchService
 # ngoài $DEST, kể cả khi script fail giữa chừng (trap EXIT) — chính ca fail sau build
 # để lại bản ghi mới. -u chỉ xoá bản ghi LaunchServices, không đụng file.
 unregister_stray_copies() {
-  "$LSREG" -dump 2>/dev/null | grep -E '^path:.*/VietTelex\.app \(0x' \
+  "$LSREG" -dump 2>/dev/null | grep -E '^path:.*/VTX\.app \(0x' \
     | sed -E 's/^path: *//; s/ \(0x[0-9a-f]+\)$//' \
     | while IFS= read -r reg; do
         [ "$reg" = "$DEST" ] && continue
@@ -46,8 +46,8 @@ xcodegen generate >/dev/null 2>&1 || true
 # Explicit derivedDataPath: multiple stale DerivedData dirs made the old
 # `ls | head -1` pick an OUTDATED build (shipped old icons/name once). Build
 # and install from ONE deterministic location.
-DERIVED="${TMPDIR:-/tmp}/viettelex-derived"
-APP="$DERIVED/Build/Products/Release/VietTelex.app"
+DERIVED="${TMPDIR:-/tmp}/vtx-derived"
+APP="$DERIVED/Build/Products/Release/VTX.app"
 # Remove the previous product FIRST: with the old `| grep … || true` a FAILED build
 # still found last run's app here and signed/notarized/installed it as if new.
 rm -rf "$DERIVED/Build/Products/Release"
@@ -79,7 +79,7 @@ if [ -f "$APP/Contents/CodeResources" ]; then
 
 echo "→ zipping + submitting to Apple notary (waits for result)"
 mkdir -p "$SCRATCH"
-ZIP="$SCRATCH/VietTelex.zip"
+ZIP="$SCRATCH/VTX.zip"
 /usr/bin/ditto -c -k --keepParent "$APP" "$ZIP"
 xcrun notarytool submit "$ZIP" "${NOTARY_AUTH[@]}" --wait
 
@@ -88,7 +88,7 @@ xcrun stapler staple "$APP"
 xcrun stapler validate "$APP"
 
 echo "→ installing to $DEST"
-pkill -x VietTelex 2>/dev/null || true
+pkill -x VTX 2>/dev/null || true
 rm -rf "$DEST"
 /usr/bin/ditto "$APP" "$DEST"
 "$LSREG" -f "$DEST"
@@ -100,8 +100,8 @@ spctl -a -t exec -vv "$DEST" 2>&1 | head -2
 # valid. When macOS does wedge the grant anyway, the app now DETECTS it
 # (trusted but tap-create refused) and walks the user through remove+re-add
 # via the menu status line — see TerminalTapController.trustLooksStale.
-pkill -x VietTelex 2>/dev/null || true
+pkill -x VTX 2>/dev/null || true
 
-echo "Done. Log out / log in ONCE (first install only), then add it: Keyboard → Input Sources → + → Vietnamese → Tiếng Việt (VietTelex)."
+echo "Done. Log out / log in ONCE (first install only), then add it: Keyboard → Input Sources → + → Vietnamese → VTX Telex / VTX Colemak."
 echo "If Terminal/Chromium typing stops after this install, the IME menu will show"
 echo "a 'permission stuck' status line (Trợ năng/Accessibility; macOS 27: Điều khiển thiết bị và truy cập dữ liệu) with one-click repair."

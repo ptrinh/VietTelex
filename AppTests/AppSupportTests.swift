@@ -446,6 +446,9 @@ final class AppSupportTests: XCTestCase {
     // MARK: Updater — network paths via a URLProtocol stub
 
     func testCheckPathsAgainstStubbedNetwork() async {
+        // VTX ships no stable manifest (stableManifestURLs is empty), so the parser is
+        // exercised through an explicit stub URL instead of the built-in list.
+        let stubStable = URL(string: "https://example.com/stable.json")!
         URLProtocol.registerClass(StubURLProtocol.self)
         defer { URLProtocol.unregisterClass(StubURLProtocol.self) }
 
@@ -464,7 +467,7 @@ final class AppSupportTests: XCTestCase {
             }
             return (200, #"{"tag_name":"v99.0.0","html_url":"https://example.com/gh","body":"- from latest"}"#)
         }
-        if case let .update(latest, url, notes) = await UpdateCheck.checkStable() {
+        if case let .update(latest, url, notes) = await UpdateCheck.checkStable(at: stubStable) {
             XCTAssertEqual(latest, "99.0.0")
             XCTAssertEqual(url.absoluteString, "https://example.com/rel")
             XCTAssertEqual(notes, "## Heading\n- from the tag")
@@ -480,7 +483,7 @@ final class AppSupportTests: XCTestCase {
                 ? (200, #"{"version":"99.0.0","url":"https://example.com/rel"}"#)
                 : (200, #"{"tag_name":"v99.0.0"}"#)
         }
-        if case let .update(_, _, notes) = await UpdateCheck.checkStable() {
+        if case let .update(_, _, notes) = await UpdateCheck.checkStable(at: stubStable) {
             XCTAssertNil(notes)
         } else { XCTFail("bodyless release must still be .update") }
 
@@ -492,7 +495,7 @@ final class AppSupportTests: XCTestCase {
                 ? (200, #"{"version":"99.0.0","url":"https://example.com/rel"}"#)
                 : (404, #"{"message":"Not Found"}"#)
         }
-        if case let .update(latest, _, notes) = await UpdateCheck.checkStable() {
+        if case let .update(latest, _, notes) = await UpdateCheck.checkStable(at: stubStable) {
             XCTAssertEqual(latest, "99.0.0")
             XCTAssertNil(notes)
         } else { XCTFail("a failed notes fetch must not fail the update check") }
@@ -504,15 +507,15 @@ final class AppSupportTests: XCTestCase {
                 ? (200, #"{"version":"\#(cur)"}"#)
                 : (200, #"{"tag_name":"v\#(cur)"}"#)
         }
-        if case .upToDate = await UpdateCheck.checkStable() {} else { XCTFail("stable upToDate") }
+        if case .upToDate = await UpdateCheck.checkStable(at: stubStable) {} else { XCTFail("stable upToDate") }
         if case .upToDate = await UpdateCheck.check() {} else { XCTFail("latest upToDate") }
 
         // HTTP error and junk payload → .failed, never a crash.
         StubURLProtocol.responder = { _ in (500, "boom") }
-        if case .failed = await UpdateCheck.checkStable() {} else { XCTFail("stable failed") }
+        if case .failed = await UpdateCheck.checkStable(at: stubStable) {} else { XCTFail("stable failed") }
         if case .failed = await UpdateCheck.check() {} else { XCTFail("latest failed") }
         StubURLProtocol.responder = { _ in (200, "not json at all") }
-        if case .failed = await UpdateCheck.checkStable() {} else { XCTFail("stable junk") }
+        if case .failed = await UpdateCheck.checkStable(at: stubStable) {} else { XCTFail("stable junk") }
         if case .failed = await UpdateCheck.check() {} else { XCTFail("latest junk") }
     }
 
@@ -591,27 +594,13 @@ final class AppSupportTests: XCTestCase {
         XCTAssertEqual(s.lastAutoUpdateAttemptAt, 0)
     }
 
-    func testStableManifestFallsBackPastABrokenHost() async {
-        URLProtocol.registerClass(StubURLProtocol.self)
-        defer { URLProtocol.unregisterClass(StubURLProtocol.self) }
-        // Every manifest URL is https (ATS refuses http, redirects included) and none is
-        // the github.io address whose 301 goes through http:// — the 1.7.8 failure.
-        XCTAssertGreaterThanOrEqual(UpdateCheck.stableManifestURLs.count, 2)
-        for u in UpdateCheck.stableManifestURLs {
-            XCTAssertTrue(u.hasPrefix("https://"), u)
-            XCTAssertFalse(u.contains("github.io"), u)
+    /// VTX is a fork with no stable channel: the weekly auto-check must never reach a
+    /// manifest, so it can never offer to install the upstream VietTelex over VTX.
+    func testForkHasNoStableChannel() async {
+        XCTAssertTrue(UpdateCheck.stableManifestURLs.isEmpty)
+        if case .failed = await UpdateCheck.checkStable() {} else {
+            XCTFail("no manifest URL ⇒ the stable check must fail, never report an update")
         }
-        let primary = UpdateCheck.stableManifestURLs[0]
-        StubURLProtocol.responder = { url in
-            if url.absoluteString == primary { return (503, "cdn down") }
-            if url.absoluteString.contains("stable.json") {
-                return (200, #"{"version":"99.0.0","url":"https://example.com/rel"}"#)
-            }
-            return (404, "{}")
-        }
-        if case let .update(latest, _, _) = await UpdateCheck.checkStable() {
-            XCTAssertEqual(latest, "99.0.0")
-        } else { XCTFail("fallback manifest must be used when the primary host fails") }
     }
 
     func testLiveManifestShapeIsNewerThan178() {
@@ -805,9 +794,9 @@ final class AppSupportTests: XCTestCase {
     /// the gate isn't so strict it rejects the app's OWN legitimate signature.
     func testVerifyDesignatedRequirementAcceptsOurOwnSignedApp() throws {
         let installed = URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/Input Methods/VietTelex.app")
+            .appendingPathComponent("Library/Input Methods/VTX.app")
         guard FileManager.default.fileExists(atPath: installed.path) else {
-            throw XCTSkip("no installed VietTelex.app on this machine")
+            throw XCTSkip("no installed VTX.app on this machine")
         }
         try SelfUpdater.verifyDesignatedRequirement(at: installed)   // must not throw
     }

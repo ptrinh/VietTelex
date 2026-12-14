@@ -110,6 +110,54 @@ enum SwitchHotkey {
         }
     }
 
+    // MARK: - ⌃1…⌃4: chọn THẲNG một input source
+
+    /// ⌃+số chọn thẳng một input source, không qua HUD của ⌃Space (giữ lâu là HUD hiện
+    /// và lựa chọn chỉ chốt khi nhả ⌃, nên thỉnh thoảng không chuyển). Keycode VẬT LÝ
+    /// hàng số (ANSI), nên đúng phím dù đang ở bố cục nào.
+    ///   ⌃1 ABC · ⌃2 bố cục của "VTX Colemak" (DH-Việt) để gõ tiếng Anh
+    ///   ⌃3 VTX Telex · ⌃4 VTX Colemak
+    static let directKeys: [Int64: Int] = [
+        Int64(kVK_ANSI_1): 1, Int64(kVK_ANSI_2): 2, Int64(kVK_ANSI_3): 3, Int64(kVK_ANSI_4): 4,
+    ]
+
+    /// TAP THREAD, thuần: keyDown này có phải ⌃+số của bảng trên không. Chỉ ĐÚNG ⌃ —
+    /// ⌃⇧2, ⌃⌥2, ⌘⌃2 là shortcut khác, để app nhận.
+    static func directSlot(keycode: Int64, flags: CGEventFlags) -> Int? {
+        guard flags.intersection(ModifierChordRecognizer.relevant) == .maskControl
+        else { return nil }
+        return directKeys[keycode]
+    }
+
+    /// MAIN thread: ô số → id input source. ⌃2 đọc bố cục mode hai lúc bấm, nên đổi bố
+    /// cục trong Cài đặt thì ⌃2 đi theo luôn.
+    static func directSourceID(slot: Int) -> String? {
+        switch slot {
+        case 1: return fallbackOtherID
+        case 2: let id = InputMode.altLayout.pinnedLayoutID; return id.isEmpty ? nil : id
+        case 3: return InputMode.telex.rawValue
+        case 4: return InputMode.altLayout.rawValue
+        default: return nil
+        }
+    }
+
+    /// MAIN thread only. Nguồn chưa bật trong Input Sources → FAILED trong log, không
+    /// tự bật lại.
+    static func selectDirect(slot: Int) {
+        // keyDown ⌃+số bị tap nuốt nên StickyInputSource không thấy gesture — stamp tay
+        // để nó không giành ngược lại ngay sau khi mình chuyển.
+        StickyInputSource.shared.noteUserModifierChord()
+        guard let id = directSourceID(slot: slot) else {
+            DebugLog.log("switch-hotkey: direct ⌃\(slot) → no source configured")
+            return
+        }
+        let ok = selectInputSource(id: id)
+        DebugLog.log("switch-hotkey: direct ⌃\(slot) → \(id) \(ok ? "ok" : "FAILED")")
+        if !ok {
+            Signposts.log.notice("switch-hotkey direct FAILED \(id, privacy: .public)")
+        }
+    }
+
     /// Chọn input source theo đúng kTISPropertyInputSourceID. Chỉ nguồn đang enabled
     /// (danh sách mặc định của TISCreateInputSourceList) — không tự bật nguồn user đã gỡ.
     static func selectInputSource(id: String) -> Bool {

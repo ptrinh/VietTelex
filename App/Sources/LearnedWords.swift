@@ -30,7 +30,7 @@ final class LearnedWords {
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
-        let id = Bundle.main.bundleIdentifier ?? "com.viettelex.inputmethod.telex"
+        let id = Bundle.main.bundleIdentifier ?? "com.vtx.inputmethod.telex"
         return base.appendingPathComponent(id, isDirectory: true).appendingPathComponent(LearnedModel.fileName)
     }
 

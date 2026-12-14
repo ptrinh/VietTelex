@@ -294,6 +294,25 @@ enum KeyboardLayoutOverride {
     /// True when `id` names a layout that is still installed. Guards the Settings
     /// picker against a stale preference (layout removed by a system update) showing
     /// an empty selection.
+    /// What the second input mode ("VTX Colemak") composes on before the user picks
+    /// anything: the installed DH-Việt, then Colemak DH ANSI, any Colemak DH, any
+    /// Colemak. systemDefault when none is installed — the mode then types like the
+    /// first one, which is visibly wrong in the way that says "go pick a layout".
+    /// A NAME match: third-party bundles choose their own input-source ids.
+    static func defaultAltLayoutID() -> String {
+        let layouts = installed()
+        let ranks: [(String) -> Bool] = [
+            { $0.contains("dh-việt") || $0.contains("dh-viet") },
+            { $0.contains("colemak dh") && $0.contains("ansi") },
+            { $0.contains("colemak dh") },
+            { $0.contains("colemak") },
+        ]
+        for matches in ranks {
+            if let hit = layouts.first(where: { matches($0.name.lowercased()) }) { return hit.id }
+        }
+        return systemDefault
+    }
+
     static func isInstalled(_ id: String) -> Bool {
         id == systemDefault || source(for: id) != nil
     }

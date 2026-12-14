@@ -55,10 +55,40 @@
 				<key>tsInputModeScriptKey</key>
 				<string>smUnicodeScript</string>
 			</dict>
+			<key>com.viettelex.inputmethod.viettelexdev.vi-colemak</key>
+			<dict>
+				<key>TISInputSourceID</key>
+				<string>com.viettelex.inputmethod.viettelexdev.vi-colemak</string>
+				<key>TISIntendedLanguage</key>
+				<string>vi</string>
+				<key>tsInputModeAlternateMenuIconFileKey</key>
+				<string>MenuIconAlt.pdf</string>
+				<key>tsInputModeAlternateMenuTitleStringKey</key>
+				<string>VTX Colemak Dev</string>
+				<key>tsInputModeCharacterRepertoireKey</key>
+				<array>
+					<string>Latn</string>
+				</array>
+				<key>tsInputModeDefaultStateKey</key>
+				<false/>
+				<key>tsInputModeIsVisibleKey</key>
+				<true/>
+				<key>tsInputModeKeyEquivalentModifiersKey</key>
+				<integer>0</integer>
+				<key>tsInputModeMenuIconFileKey</key>
+				<string>MenuIconAlt.pdf</string>
+				<key>tsInputModePaletteIconFileKey</key>
+				<string>MenuIconAlt.pdf</string>
+				<key>tsInputModePrimaryInScriptKey</key>
+				<false/>
+				<key>tsInputModeScriptKey</key>
+				<string>smUnicodeScript</string>
+			</dict>
 		</dict>
 		<key>tsVisibleInputModeOrderedArrayKey</key>
 		<array>
 			<string>com.viettelex.inputmethod.viettelexdev.vi</string>
+			<string>com.viettelex.inputmethod.viettelexdev.vi-colemak</string>
 		</array>
 	</dict>
 	<key>InputMethodConnectionName</key>

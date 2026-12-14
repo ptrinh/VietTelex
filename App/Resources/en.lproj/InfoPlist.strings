@@ -1,6 +1,7 @@
-"CFBundleName" = "VietTelex";
-"CFBundleDisplayName" = "VietTelex";
-"com.viettelex.inputmethod.telex" = "ViệtTelex";
-"com.viettelex.inputmethod.telex.vi" = "ViệtTelex";
+"CFBundleName" = "VTX";
+"CFBundleDisplayName" = "VTX";
+"com.vtx.inputmethod.telex" = "VTX";
+"com.vtx.inputmethod.telex.vi" = "VTX Telex";
+"com.vtx.inputmethod.telex.vi-colemak" = "VTX Colemak";
 "com.viettelex.inputmethod.viettelexdev" = "VietTelex Dev";
 "com.viettelex.inputmethod.viettelexdev.vi" = "Vietnamese (VietTelex Dev)";

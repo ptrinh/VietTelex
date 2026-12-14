@@ -7,10 +7,10 @@ import XCTest
 final class InputSourceCacheRefresherTests: XCTestCase {
 
     private typealias R = InputSourceCacheRefresher
-    private let marker = "com.viettelex.inputmethod.telex"
+    private let marker = "com.vtx.inputmethod.telex"
 
     func testStaleMeansOurInputSourceIsMissing() {
-        let fresh = Data("xx com.apple.keylayout.ABC yy com.viettelex.inputmethod.telex.vi zz".utf8)
+        let fresh = Data("xx com.apple.keylayout.ABC yy com.vtx.inputmethod.telex.vi zz".utf8)
         let stale = Data("xx com.apple.keylayout.ABC yy com.apple.inputmethod.Kotoeri zz".utf8)
         XCTAssertFalse(R.cacheIsStale(fresh, marker: marker))
         XCTAssertTrue(R.cacheIsStale(stale, marker: marker))

@@ -1,4 +1,5 @@
 import XCTest
+import Carbon.HIToolbox
 @testable import VietTelex
 
 // Hotkey chuyển bộ gõ chỉ-gồm-modifier (17/08/2026, tiếp nối issue #54). Máy nhận
@@ -153,5 +154,33 @@ final class SwitchHotkeyTests: XCTestCase {
         SwitchHotkey.noteSelection(isVietTelex: false, currentID: "com.apple.inputmethod.SCIM.ITABC", latin: false)
         SwitchHotkey.noteSelection(isVietTelex: true, currentID: "com.viettelex.inputmethod.telex.vi")
         XCTAssertEqual(SwitchHotkey.lastOtherSourceID, "com.apple.keylayout.US")
+    }
+
+    // MARK: - ⌃1…⌃4 chọn thẳng input source
+
+    func testDirectSlotOnlyForPlainControlDigit() {
+        let one = Int64(kVK_ANSI_1), four = Int64(kVK_ANSI_4)
+        XCTAssertEqual(SwitchHotkey.directSlot(keycode: one, flags: .maskControl), 1)
+        XCTAssertEqual(SwitchHotkey.directSlot(keycode: four, flags: .maskControl), 4)
+        // Shortcut khác (⌃⇧4, ⌘⌃4, ⌃⌥4) và phím số trần thuộc về app.
+        XCTAssertNil(SwitchHotkey.directSlot(keycode: four, flags: [.maskControl, .maskShift]))
+        XCTAssertNil(SwitchHotkey.directSlot(keycode: four, flags: [.maskControl, .maskCommand]))
+        XCTAssertNil(SwitchHotkey.directSlot(keycode: four, flags: [.maskControl, .maskAlternate]))
+        XCTAssertNil(SwitchHotkey.directSlot(keycode: four, flags: []))
+        XCTAssertNil(SwitchHotkey.directSlot(keycode: Int64(kVK_ANSI_5), flags: .maskControl))
+    }
+
+    func testDirectSlotsMapToBothVTXModes() {
+        XCTAssertEqual(SwitchHotkey.directSourceID(slot: 1), "com.apple.keylayout.ABC")
+        XCTAssertEqual(SwitchHotkey.directSourceID(slot: 3), "com.vtx.inputmethod.telex.vi")
+        XCTAssertEqual(SwitchHotkey.directSourceID(slot: 4), "com.vtx.inputmethod.telex.vi-colemak")
+        XCTAssertNil(SwitchHotkey.directSourceID(slot: 9))
+    }
+
+    func testBothInputModesCountAsOurs() {
+        let ship = "com.vtx.inputmethod.telex"
+        XCTAssertTrue(TelexInputController.inputSourceIsOurs(ship + ".vi", own: ship))
+        XCTAssertTrue(TelexInputController.inputSourceIsOurs(ship + ".vi-colemak", own: ship))
+        XCTAssertFalse(TelexInputController.inputSourceIsOurs("com.viettelex.inputmethod.telex.vi", own: ship))
     }
 }

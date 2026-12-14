@@ -217,7 +217,16 @@ final class SettingsModel: ObservableObject {
     @Published var keyboardLayoutID: String {
         didSet {
             AppState.shared.keyboardLayoutID = keyboardLayoutID
-            KeyboardLayoutOverride.apply(keyboardLayoutID)
+            // Re-pin the CURRENT mode's layout: applying this one directly while the user
+            // sits on "VTX Colemak" would retarget a mode they are not editing.
+            InputModeState.reapply()
+        }
+    }
+    /// Layout of the second input mode ("VTX Colemak"), same live-apply rule.
+    @Published var altKeyboardLayoutID: String {
+        didSet {
+            AppState.shared.altKeyboardLayoutID = altKeyboardLayoutID
+            InputModeState.reapply()
         }
     }
     @Published var safeUnknownApps: Bool { didSet { AppState.shared.safeUnknownApps = safeUnknownApps } }
@@ -310,6 +319,11 @@ final class SettingsModel: ObservableObject {
         let savedLayout = AppState.shared.keyboardLayoutID
         keyboardLayoutID = KeyboardLayoutOverride.isInstalled(savedLayout)
             ? savedLayout : KeyboardLayoutOverride.systemDefault
+        // Second mode: never chosen (or uninstalled since) ⇒ show the DH-Việt / Colemak DH
+        // it already composes on. Shown, not persisted: opening Settings must not pin it.
+        let savedAlt = InputMode.altLayout.pinnedLayoutID
+        altKeyboardLayoutID = KeyboardLayoutOverride.isInstalled(savedAlt)
+            ? savedAlt : KeyboardLayoutOverride.systemDefault
         safeUnknownApps = AppState.shared.safeUnknownApps
         debugLogging = AppState.shared.debugLogging
         endWordSignal = AppState.shared.endWordSignal
@@ -942,6 +956,7 @@ struct TypingTab: View {
         static let bracket = "[ types ơ, ] types ư (th[ → thơ). Leave off if you write code."
         static let reEdit = "Add a tone to a word already typed: toan + s → toán."
         static let layout = "Physical layout Telex reads (Colemak, Dvorak…)."
+        static let altLayout = "Layout of the second input source. ⌃3 picks VTX Telex, ⌃4 VTX Colemak."
         static let autoRestore = "Words that aren’t Vietnamese go back to what you typed (google, github)."
         static let collisionVi = "e.g. list → lít. To keep English, double the tone key: lisst → list."
         static let collisionEn = "e.g. list stays list. For Vietnamese, type the tone last: lits → lít."
@@ -1034,6 +1049,17 @@ struct TypingTab: View {
                 }
             } label: {
                 rowLabel("Keyboard layout", model.loc(C.layout))
+            }
+        case .altLayout:
+            Picker(selection: $model.altKeyboardLayoutID) {
+                Text(model.loc("Follow the previous input source"))
+                    .tag(KeyboardLayoutOverride.systemDefault)
+                Divider()
+                ForEach(model.keyboardLayouts) { layout in
+                    Text(layout.name).tag(layout.id)
+                }
+            } label: {
+                rowLabel("“VTX Colemak” layout", model.loc(C.altLayout))
             }
         }
     }
