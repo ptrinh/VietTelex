@@ -4,7 +4,7 @@
 // with no switch to turn it back.
 //
 // Only behaviour the user dropped on purpose is pinned: VNI (VTX is Telex-only), live
-// spell-check, the first-run onboarding window, and the maths / money / date suggestion chips (suggestions are typo
+// spell-check, the mixed-typing card, and the maths / money / date suggestion chips (suggestions are typo
 // fixes and tone hints only). Everything else hidden from the window keeps its
 // upstream default and is left alone.
 
@@ -19,12 +19,8 @@ enum VTXDefaults {
         if s.dateHints { s.dateHints = false }
         // Việt ⇄ Anh starts on ⌃⇧ (upstream ships it off) until the user records another.
         if s.defaults.object(forKey: "switchHotkey") == nil { s.switchHotkey = "ctrl-shift" }
-        // VietTelex's first-run "How do you usually type?" window points at the mixed
-        // English group the simplified window dropped, and its result card would too.
-        // Mark it done so it never opens; the mixed-typing switches keep their defaults.
-        if s.defaults.object(forKey: OnboardingLogic.doneKey) as? Bool != true {
-            OnboardingLogic.finish(s.defaults)
-        }
+        // The full UI's "try the mixed English group" card has no place in the simplified
+        // window; the first-run window itself stays (Onboarding.swift, VTX copy).
         OnboardingLogic.dismissCard(s.defaults)
         // The icon picker is gone: the menu bar always shows the VI badge (MenuIcon1).
         if s.menuIcon != MenuIconSwitcher.defaultChoice { s.menuIcon = MenuIconSwitcher.defaultChoice }

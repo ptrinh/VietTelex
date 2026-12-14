@@ -235,7 +235,7 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
             let model = OnboardingModel { [weak self] in self?.window?.close() }
             let hosting = NSHostingController(rootView: OnboardingView().environmentObject(model))
             let win = NSWindow(contentViewController: hosting)
-            win.title = VTLocalized("Welcome to VietTelex")
+            win.title = "Chào mừng đến với VTX"
             win.styleMask = [.titled, .closable]
             win.setContentSize(NSSize(width: 560, height: 560))
             win.delegate = self
@@ -266,8 +266,9 @@ final class OnboardingWindowController: NSObject, NSWindowDelegate {
 }
 
 final class OnboardingModel: ObservableObject {
-    enum Step { case question, tryIt }
-    @Published var step: Step = .question
+    enum Step { case layout, question, tryIt }
+    /// VTX: the first screen asks which keyboard layout the user types on.
+    @Published var step: Step = .layout
     @Published var profile: TypingProfile?
     @Published var trial = ""
     /// Giá trị công tắc đang hiện ở màn Gõ thử (key → bật/tắt); ghi thẳng vào AppState.
@@ -277,6 +278,15 @@ final class OnboardingModel: ObservableObject {
     init(close: @escaping () -> Void) { self.close = close }
 
     func loc(_ key: String) -> String { VTLocalized(key) }
+
+    /// VTX: switch to the input source that composes on the chosen layout — VTX Telex
+    /// (QWERTY) or VTX Colemak (DH-Việt) — then ask the mixed-typing question. A source
+    /// the user has not added yet just fails to select; the log says so.
+    func chooseLayout(_ mode: InputMode) {
+        let ok = SwitchHotkey.selectInputSource(id: mode.rawValue)
+        DebugLog.log("onboarding: layout \(mode.rawValue) \(ok ? "selected" : "not enabled")")
+        step = .question
+    }
 
     func choose(_ p: TypingProfile) {
         let state = AppState.shared
@@ -314,6 +324,7 @@ struct OnboardingView: View {
     var body: some View {
         Group {
             switch model.step {
+            case .layout: layout
             case .question: question
             case .tryIt: tryIt
             }
@@ -322,10 +333,26 @@ struct OnboardingView: View {
         .frame(width: 560)
     }
 
+    private var layout: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Bạn gõ bố cục nào?").font(.title2.weight(.semibold))
+            Text("VTX chuyển sang nguồn nhập hợp với bố cục đó. Đổi qua lại bất cứ lúc nào bằng ⌃3 / ⌃4 hoặc phím đảo QWERTY ⇄ Colemak.")
+                .font(.callout).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            choiceCard(title: "QWERTY", detail: "Bố cục quen thuộc · dùng VTX Telex") { model.chooseLayout(.telex) }
+            choiceCard(title: "Colemak (DH-Việt)", detail: "Dùng VTX Colemak") { model.chooseLayout(.altLayout) }
+            HStack {
+                Spacer()
+                Button(model.loc("Skip")) { model.close() }
+                    .keyboardShortcut(.cancelAction)
+            }
+        }
+    }
+
     private var question: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(model.loc("How do you usually type?")).font(.title2.weight(.semibold))
-            Text(model.loc("Pick the closest one — it only sets a few switches, which you can change any time in Settings → Typing → Mixed Vietnamese/English typing."))
+            Text("Chọn cách gần nhất: lựa chọn chỉ bật tắt vài công tắc, đổi lại lúc nào cũng được trong Cài đặt → Gõ phím.")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             ForEach(TypingProfile.allCases, id: \.self) { p in
@@ -340,10 +367,14 @@ struct OnboardingView: View {
     }
 
     private func card(_ p: TypingProfile, title: String, example: String) -> some View {
-        Button { model.choose(p) } label: {
+        choiceCard(title: model.loc(title), detail: "“\(example)”") { model.choose(p) }
+    }
+
+    private func choiceCard(title: String, detail: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(model.loc(title)).font(.headline)
-                Text("“\(example)”").font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: title).font(.headline)
+                Text(verbatim: detail).font(.callout).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
@@ -367,7 +398,7 @@ struct OnboardingView: View {
     private var tryIt: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(model.loc("Try typing")).font(.title2.weight(.semibold))
-            Text(model.loc("Type one of these sentences below, using VietTelex as you would in any app:"))
+            Text("Gõ thử một câu dưới đây bằng VTX, như khi gõ trong mọi app:")
                 .font(.callout).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 2) {
