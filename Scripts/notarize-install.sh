@@ -94,6 +94,15 @@ rm -rf "$DEST"
 "$LSREG" -f "$DEST"
 unregister_stray_copies
 spctl -a -t exec -vv "$DEST" 2>&1 | head -2
+# Shortcut in /Applications so VTX is found there; opening it shows Settings
+# (ReopenDelegate in main.swift). A symlink, never a copy: a second VTX.app bundle
+# would register the same input-source ids twice.
+APPS_LINK=/Applications/VTX.app
+if [ -e "$APPS_LINK" ] && [ ! -L "$APPS_LINK" ]; then
+    echo "  ⚠️  $APPS_LINK is a real bundle, not our link — left alone (remove it to get the link)"
+else
+    ln -sfn "$DEST" "$APPS_LINK" && echo "  linked $APPS_LINK → $DEST"
+fi
 # DO NOT blanket-reset the Accessibility grant here (it used to, forcing a
 # re-grant on EVERY install). The designated requirement is identity-based
 # (identifier + team), so a same-identity re-sign normally keeps the grant

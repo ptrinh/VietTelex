@@ -30,6 +30,11 @@
 			<dict>
 				<key>TISInputSourceID</key>
 				<string>com.vtx.inputmethod.telex.vi</string>
+				<key>TISIconLabels</key>
+				<dict>
+					<key>Primary</key>
+					<string>VI</string>
+				</dict>
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
@@ -59,6 +64,11 @@
 			<dict>
 				<key>TISInputSourceID</key>
 				<string>com.vtx.inputmethod.telex.vi-colemak</string>
+				<key>TISIconLabels</key>
+				<dict>
+					<key>Primary</key>
+					<string>CM</string>
+				</dict>
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
