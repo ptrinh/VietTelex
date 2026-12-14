@@ -178,7 +178,7 @@ private struct TypingPane: View {
     }
 }
 
-/// The filled VI / CM box used in lists — same look as MenuIconList.pdf.
+/// The filled VI / CM box used in lists — same look as MenuIcon.pdf.
 struct SourceBadge: View {
     let text: String
     var body: some View {

@@ -30,15 +30,10 @@
 			<dict>
 				<key>TISInputSourceID</key>
 				<string>com.vtx.inputmethod.telex.vi</string>
-				<key>TISIconLabels</key>
-				<dict>
-					<key>Primary</key>
-					<string>VI</string>
-				</dict>
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>MenuIconList.pdf</string>
+				<string>MenuIcon.pdf</string>
 				<key>tsInputModeAlternateMenuTitleStringKey</key>
 				<string>VTX Telex</string>
 				<key>tsInputModeCharacterRepertoireKey</key>
@@ -54,7 +49,7 @@
 				<key>tsInputModeMenuIconFileKey</key>
 				<string>MenuIcon.pdf</string>
 				<key>tsInputModePaletteIconFileKey</key>
-				<string>MenuIconList.pdf</string>
+				<string>MenuIcon.pdf</string>
 				<key>tsInputModePrimaryInScriptKey</key>
 				<true/>
 				<key>tsInputModeScriptKey</key>
@@ -64,15 +59,10 @@
 			<dict>
 				<key>TISInputSourceID</key>
 				<string>com.vtx.inputmethod.telex.vi-colemak</string>
-				<key>TISIconLabels</key>
-				<dict>
-					<key>Primary</key>
-					<string>CM</string>
-				</dict>
 				<key>TISIntendedLanguage</key>
 				<string>vi</string>
 				<key>tsInputModeAlternateMenuIconFileKey</key>
-				<string>MenuIconAltList.pdf</string>
+				<string>MenuIconAlt.pdf</string>
 				<key>tsInputModeAlternateMenuTitleStringKey</key>
 				<string>VTX Colemak</string>
 				<key>tsInputModeCharacterRepertoireKey</key>
@@ -88,7 +78,7 @@
 				<key>tsInputModeMenuIconFileKey</key>
 				<string>MenuIconAlt.pdf</string>
 				<key>tsInputModePaletteIconFileKey</key>
-				<string>MenuIconAltList.pdf</string>
+				<string>MenuIconAlt.pdf</string>
 				<key>tsInputModePrimaryInScriptKey</key>
 				<false/>
 				<key>tsInputModeScriptKey</key>

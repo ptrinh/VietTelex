@@ -31,12 +31,10 @@ with open('App/Resources/AppIcon.icns', 'wb') as f:
     f.write(b'icns' + struct.pack('>I', len(body) + 8) + body)
 PY
 
-# Menu bar: letters in an outlined box. Input-source list and palette: filled box.
-# MenuIcon1.pdf is MenuIconSwitcher's default source; it copies it over MenuIcon.pdf
-# at launch, so the two must match.
-cp "$work/VI-outline.pdf" App/Resources/MenuIcon.pdf
-cp "$work/VI-outline.pdf" App/Resources/MenuIcon1.pdf
-cp "$work/VI-filled.pdf"  App/Resources/MenuIconList.pdf
-cp "$work/CM-outline.pdf" App/Resources/MenuIconAlt.pdf
-cp "$work/CM-filled.pdf"  App/Resources/MenuIconAltList.pdf
+# One solid badge per mode, used for the menu bar, the input-source list and the
+# palette. MenuIcon1.pdf is MenuIconSwitcher's default source; it copies it over
+# MenuIcon.pdf at launch, so the two must match.
+cp "$work/VI.pdf" App/Resources/MenuIcon.pdf
+cp "$work/VI.pdf" App/Resources/MenuIcon1.pdf
+cp "$work/CM.pdf" App/Resources/MenuIconAlt.pdf
 echo "icons regenerated"

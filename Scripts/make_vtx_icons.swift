@@ -4,9 +4,8 @@
 // Writes:
 //   logo-1024.png      app icon: navy rounded square, "VT" white + "X" orange
 //   logo-small.png     the same square with only the orange X, for 16/32 px slices
-//   VI-outline.pdf     menu-bar icon of "VTX Telex" (template, letters in an outlined box)
-//   VI-filled.pdf      list/palette icon of "VTX Telex" (template, letters knocked out of a filled box)
-//   CM-outline.pdf, CM-filled.pdf   the same for "VTX Colemak"
+//   VI.pdf             icon of "VTX Telex" (template, letters knocked out of a solid box)
+//   CM.pdf             the same for "VTX Colemak"
 // Scripts/make-vtx-icons.sh turns these into Assets.xcassets, AppIcon.icns and the PDFs Info.plist names.
 
 import AppKit
@@ -98,43 +97,34 @@ func textPath(_ text: String, font f: NSFont, in rect: CGRect, kern: CGFloat) ->
     return path
 }
 
-/// 21×16 pt template PDF: black + alpha only (TextInputMenuAgent drops colour). macOS
-/// fits the icon to the menu bar's ~16 pt icon height, so the box fills the whole height
-/// (a 16×16 page with a 12 pt box drew noticeably smaller than the system's ABC badge)
-/// and is wider than tall like that badge, which leaves room around two letters.
-func badge(_ name: String, text: String, filled: Bool) {
+/// 20×16 pt template PDF: black + alpha only (TextInputMenuAgent drops colour), one
+/// image for the menu bar and the input-source list alike (macOS ignores TISIconLabels
+/// for third-party input methods, so it cannot draw a hollow and a filled variant).
+/// Full-bleed solid box with the letters knocked out, like the system's "A" badge:
+/// macOS fits the page to the row height, so any inset only makes the badge smaller,
+/// and the page is wider than tall so two letters fit at a readable size.
+func badge(_ name: String, text: String) {
     let url = out.appendingPathComponent(name) as CFURL
-    var box = CGRect(x: 0, y: 0, width: 21, height: 16)
+    var box = CGRect(x: 0, y: 0, width: 20, height: 16)
     let ctx = CGContext(url, mediaBox: &box, nil)!
     ctx.beginPDFPage(nil)
-    NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-    let frame = CGRect(x: 0.5, y: 0.75, width: 20, height: 14.5)
-    // Wide letter pairs (CM) shrink until 3.5 pt of air is left inside each side of the box.
-    var f = font(9, .heavy)
-    while f.pointSize > 6,
-          (text as NSString).size(withAttributes: [.font: f, .kern: 0.2]).width > frame.width - 7 {
-        f = font(f.pointSize - 0.25, .heavy)
+    // Largest heavy weight whose ink stays within 74% of the width and 56% of the
+    // height, which keeps CM's outer strokes well clear of the rounded edge.
+    var f = font(14, .heavy)
+    while f.pointSize > 6 {
+        let b = textPath(text, font: f, in: box, kern: 0.3).boundingBox
+        if b.width <= box.width * 0.74 && b.height <= box.height * 0.56 { break }
+        f = font(f.pointSize - 0.1, .heavy)
     }
-    if filled {
-        // Letters knocked out of the box: one even-odd fill of the box plus the glyph
-        // outlines (a clear blend mode does nothing in a PDF context).
-        let path = CGMutablePath()
-        path.addPath(CGPath(roundedRect: frame, cornerWidth: 3.6, cornerHeight: 3.6, transform: nil))
-        path.addPath(textPath(text, font: f, in: frame, kern: 0.2))
-        ctx.addPath(path)
-        ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath(using: .evenOdd)
-    } else {
-        let stroke = frame.insetBy(dx: 0.7, dy: 0.7)
-        ctx.addPath(CGPath(roundedRect: stroke, cornerWidth: 3, cornerHeight: 3, transform: nil))
-        ctx.setStrokeColor(NSColor.black.cgColor); ctx.setLineWidth(1.4); ctx.strokePath()
-        drawCentered([(text, .black)], font: f, in: frame, kern: 0.2, ctx: ctx)
-    }
+    let path = CGMutablePath()
+    path.addPath(CGPath(roundedRect: box, cornerWidth: 4.2, cornerHeight: 4.2, transform: nil))
+    path.addPath(textPath(text, font: f, in: box, kern: 0.3))
+    ctx.addPath(path)
+    ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath(using: .evenOdd)
     ctx.endPDFPage()
     ctx.closePDF()
 }
 
-badge("VI-outline.pdf", text: "VI", filled: false)
-badge("VI-filled.pdf", text: "VI", filled: true)
-badge("CM-outline.pdf", text: "CM", filled: false)
-badge("CM-filled.pdf", text: "CM", filled: true)
+badge("VI.pdf", text: "VI")
+badge("CM.pdf", text: "CM")
 print("wrote icons to \(out.path)")

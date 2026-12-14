@@ -117,9 +117,7 @@ targets:
         buildPhase: resources
       # Bản khung đặc của hai icon trên, cho danh sách nguồn nhập (Info.plist: palette và
       # alternate). Thanh menu dùng bản khung rỗng.
-      - path: App/Resources/MenuIconList.pdf
         buildPhase: resources
-      - path: App/Resources/MenuIconAltList.pdf
         buildPhase: resources
       - path: App/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
