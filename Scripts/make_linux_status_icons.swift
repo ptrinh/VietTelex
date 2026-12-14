@@ -5,7 +5,7 @@
 // Xuất SVG vector (đường glyph từ CoreText): bản thường màu trắng như menu bar macOS (khay
 // hệ thống Linux gần như luôn tối; Plasma tô lại theo theme qua lớp ColorScheme-Text) + bản
 // -symbolic #2e3436 (GNOME tự tô màu theo theme).
-// Hộp lùi vào 1/16 mỗi cạnh để viền không chạm mép ô khay, viền dày 1,3/16 cho rõ nét.
+// Hộp lùi vào 1/16 mỗi cạnh để viền không chạm mép ô khay, viền dày 1/16 cạnh hộp như icon macOS.
 //
 // Usage: swift Scripts/make_linux_status_icons.swift        (chạy từ gốc repo)
 import AppKit
@@ -54,13 +54,13 @@ func svgPath(_ p: CGPath) -> String {
 func svg(main: Character, sub: Character?, color: String, themed: Bool) -> String? {
     let S: CGFloat = 16
     let inset: CGFloat = 1.0
-    let borderWidth: CGFloat = 1.3
+    let borderWidth: CGFloat = (S - 2 * inset) / 16   // cùng tỉ lệ viền với MenuIcon macOS
     let box = CGRect(x: inset + borderWidth / 2, y: inset + borderWidth / 2,
                      width: S - 2 * inset - borderWidth, height: S - 2 * inset - borderWidth)
     let radius = box.height * 0.28
     guard let vProbe = glyphPath("V", weight: .bold, size: 20, baselineY: 0, leftX: 0) else { return nil }
     let capPerPt = vProbe.path.boundingBox.height / 20
-    let mSize = (S - 2 * inset) * 0.55 / capPerPt
+    let mSize = (S - 2 * inset) * 0.53 / capPerPt
     let tSize = mSize * 0.4
     let gap = -mSize * 0.05
     guard let mW = glyphPath(main, weight: .bold, size: mSize, baselineY: 0, leftX: 0) else { return nil }
