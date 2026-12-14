@@ -805,6 +805,8 @@ private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen:
                 tr(SettingCaption.iphoneBottomRow))
             RowDivider()
         }
+        BoolToggle(Keys.BIG_PAD_KEY, Prefs.D.bigPadKey, tr("Phím bàn số lớn"), tr(SettingCaption.bigPadKey))
+        RowDivider()
         EmojiPlacementRow()
         RowDivider()
         // "Ký tự của tôi" — nhóm đầu tab ký tự đặc biệt của bảng emoji (cạnh "Nút emoji").

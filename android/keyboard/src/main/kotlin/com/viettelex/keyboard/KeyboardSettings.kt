@@ -159,6 +159,8 @@ data class KeyboardSettings(
     var largeKeys: Boolean = false,
     /** "Hàng đáy kiểu iPhone" ([Keys.IPHONE_BOTTOM_ROW]) — mặc định TẮT. */
     var iphoneBottomRow: Boolean = false,
+    /** "Phím bàn số lớn" ([Keys.BIG_PAD_KEY]) — mặc định BẬT. */
+    var bigPadKey: Boolean = true,
     /** "Rung theo hệ thống" ([Keys.HAPTIC_SYSTEM]) — mặc định TẮT. */
     var hapticSystem: Boolean = false,
     /** Nút 😊: hàng đáy (mặc định) / thanh gợi ý ([EmojiKeyPlacement]). */
@@ -276,6 +278,7 @@ data class KeyboardSettings(
             s.symbolReturn = SymbolReturn.of(get(Keys.SYMBOL_RETURN))
             s.largeKeys = b(Keys.LARGE_KEYS, s.largeKeys)
             s.iphoneBottomRow = b(Keys.IPHONE_BOTTOM_ROW, s.iphoneBottomRow)
+            s.bigPadKey = b(Keys.BIG_PAD_KEY, s.bigPadKey)
             s.hapticSystem = b(Keys.HAPTIC_SYSTEM, s.hapticSystem)
             s.suggestionBarHeight = SuggestionBarHeight.of(get(Keys.SUGGESTION_BAR_HEIGHT))
             s.suggestionInk = SuggestionInk.of(get(Keys.SUGGESTION_INK))

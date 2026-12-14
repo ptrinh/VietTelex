@@ -572,6 +572,8 @@ object L10nTable {
         put("Gõ thử", "Try it")
         put("Gõ thử ở đây…", "Try typing here…")
         put("Hàng đáy kiểu iPhone", "iPhone-style bottom row")
+        put("Phím bàn số lớn", "Large number pad key")
+        put("Phím ▦ trên bàn 123 mở bàn số lớn. Tắt: bỏ phím, phím ký hiệu cạnh nó rộng hơn.", "The ▦ key on the 123 layout opens a large number pad. Off: no key, wider symbol keys.")
         put("Bàn 123 bỏ dấu phẩy, dấu chấm cạnh phím cách; phím Enter rộng hơn.", "The 123 layout drops comma and period beside space; the Enter key is wider.")
         put("Rung theo hệ thống", "Use system haptics")
         put("Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy.", "Uses the phone's own keyboard haptic; strength follows the phone's vibration settings.")
