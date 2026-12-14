@@ -381,6 +381,7 @@ EN = {
         "password prompt (common on remote desktops), or the password was wrong, or the account "
         "is not an administrator.",
     "Cập nhật bằng Terminal: %s": "Update from a terminal: %s",
+    "Mở Terminal": "Open Terminal",
     "Trình quản lý gói đang bận (Software Updater/apt khác đang chạy). Đợi xong rồi thử lại.":
         "The package manager is busy (Software Updater or another apt is running). "
         "Wait for it to finish, then try again.",

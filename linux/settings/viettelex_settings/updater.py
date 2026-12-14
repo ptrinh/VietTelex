@@ -293,6 +293,23 @@ def manual_cmd(p):
     return None
 
 
+# Trình terminal hay gặp và cờ "chạy lệnh này" của từng cái.
+TERMINALS = (("x-terminal-emulator", "-e"), ("gnome-terminal", "--"), ("ptyxis", "--"),
+             ("kgx", "--"), ("konsole", "-e"), ("xfce4-terminal", "-x"), ("mate-terminal", "-x"),
+             ("lxterminal", "-e"), ("xterm", "-e"))
+
+
+def terminal_argv(cmd, which=shutil.which):
+    """argv mở một cửa sổ terminal chạy `cmd` rồi chờ Enter (để đọc kết quả); None nếu máy
+    không có trình terminal nào trong TERMINALS. sudo hỏi mật khẩu ngay trong terminal nên
+    dùng được cả ở phiên không có hộp hỏi mật khẩu của polkit (máy từ xa)."""
+    script = cmd + '; echo; printf "%s " "[Enter]"; read _'
+    for name, flag in TERMINALS:
+        if which(name):
+            return [name, flag, "sh", "-c", script]
+    return None
+
+
 def result_message(code, output, version, manual=None):
     """(ok, chữ hiển thị) từ mã thoát helper/pkexec. `manual`: lệnh terminal thay thế."""
     if code == EXIT_OK:
@@ -346,7 +363,8 @@ def machine():
 
 
 def run_update(lin, progress=lambda _t: None, allowed_prefix=None, helper=None):
-    """Cập nhật một chạm. Trả (ok, chữ hiển thị, nên mở trang tải thay thế?)."""
+    """Cập nhật một chạm. Trả (ok, chữ hiển thị, lối thay thế): True = mở trang tải, một chuỗi =
+    lệnh nên chạy trong terminal (pkexec không xin được quyền), False = thử lại."""
     helper = helper or HELPER
     hint = manual_update_hint(install_method())
     if hint:
@@ -388,8 +406,10 @@ def run_update(lin, progress=lambda _t: None, allowed_prefix=None, helper=None):
             r = subprocess.run(argv, capture_output=True, text=True, timeout=1800)
         except (OSError, subprocess.SubprocessError) as e:
             return False, _("Không chạy được pkexec: %s") % e, False
-        ok, msg = result_message(r.returncode, r.stdout + r.stderr, lin["version"], manual_cmd(p))
-        return ok, msg, False
+        manual = manual_cmd(p)
+        ok, msg = result_message(r.returncode, r.stdout + r.stderr, lin["version"], manual)
+        # Không xin được quyền ⇒ trả kèm lệnh để giao diện mời "Mở Terminal" thay cho "Thử lại".
+        return ok, msg, (manual if r.returncode == EXIT_PKEXEC_NOAUTH and manual else False)
     finally:
         if tmp:
             shutil.rmtree(tmp, ignore_errors=True)

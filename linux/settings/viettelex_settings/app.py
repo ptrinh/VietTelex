@@ -1349,7 +1349,9 @@ class SettingsWindow(Adw.PreferencesWindow):
         self.update_row.set_subtitle(esc(msg))
         if ok:
             self._set_update_action(_("Khởi động lại bộ gõ"), self.restart_after_update)
-        elif fallback:
+        elif isinstance(fallback, str) and updater.terminal_argv(fallback):
+            self._set_update_action(_("Mở Terminal"), lambda: spawn(updater.terminal_argv(fallback)))
+        elif fallback is True:
             self._set_update_action(_("Mở trang tải"), lambda: open_uri(lin.get("url") or RELEASES_URL))
         else:
             self._set_update_action(_("Thử lại"), lambda: self.run_update(lin))

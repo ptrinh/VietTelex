@@ -181,6 +181,11 @@ class ChecksumAndResultTests(unittest.TestCase):
         self.assertIn("máy từ xa", m)
         self.assertIn(cmd, m)
         self.assertNotIn("Terminal", updater.result_message(127, "", "1.0.4")[1])
+        # Lối thay thế: mở terminal chạy đúng lệnh đó (sudo hỏi mật khẩu trong terminal).
+        argv = updater.terminal_argv(cmd, which=lambda n: "/usr/bin/" + n if n == "konsole" else None)
+        self.assertEqual(argv[:4], ["konsole", "-e", "sh", "-c"])
+        self.assertTrue(argv[4].startswith(cmd + ";"))
+        self.assertIsNone(updater.terminal_argv(cmd, which=lambda n: None))
         self.assertIn("bận", updater.result_message(3, "", "1.0.4")[1])
         self.assertIn("bận", updater.result_message(
             4, "E: Could not get lock /var/lib/dpkg/lock-frontend", "1.0.4")[1])
