@@ -98,27 +98,35 @@ func textPath(_ text: String, font f: NSFont, in rect: CGRect, kern: CGFloat) ->
     return path
 }
 
-/// 16×16 pt template PDF: black + alpha only (TextInputMenuAgent drops colour).
+/// 21×16 pt template PDF: black + alpha only (TextInputMenuAgent drops colour). macOS
+/// fits the icon to the menu bar's ~16 pt icon height, so the box fills the whole height
+/// (a 16×16 page with a 12 pt box drew noticeably smaller than the system's ABC badge)
+/// and is wider than tall like that badge, which leaves room around two letters.
 func badge(_ name: String, text: String, filled: Bool) {
     let url = out.appendingPathComponent(name) as CFURL
-    var box = CGRect(x: 0, y: 0, width: 16, height: 16)
+    var box = CGRect(x: 0, y: 0, width: 21, height: 16)
     let ctx = CGContext(url, mediaBox: &box, nil)!
     ctx.beginPDFPage(nil)
     NSGraphicsContext.current = NSGraphicsContext(cgContext: ctx, flipped: false)
-    let frame = CGRect(x: 0.5, y: 2, width: 15, height: 12)
-    let f = font(text.count > 1 ? 7.2 : 9, .heavy)
+    let frame = CGRect(x: 0.5, y: 0.75, width: 20, height: 14.5)
+    // Wide letter pairs (CM) shrink until 3.5 pt of air is left inside each side of the box.
+    var f = font(9, .heavy)
+    while f.pointSize > 6,
+          (text as NSString).size(withAttributes: [.font: f, .kern: 0.2]).width > frame.width - 7 {
+        f = font(f.pointSize - 0.25, .heavy)
+    }
     if filled {
         // Letters knocked out of the box: one even-odd fill of the box plus the glyph
         // outlines (a clear blend mode does nothing in a PDF context).
         let path = CGMutablePath()
-        path.addPath(CGPath(roundedRect: frame, cornerWidth: 3, cornerHeight: 3, transform: nil))
+        path.addPath(CGPath(roundedRect: frame, cornerWidth: 3.6, cornerHeight: 3.6, transform: nil))
         path.addPath(textPath(text, font: f, in: frame, kern: 0.2))
         ctx.addPath(path)
         ctx.setFillColor(NSColor.black.cgColor); ctx.fillPath(using: .evenOdd)
     } else {
-        let stroke = frame.insetBy(dx: 0.6, dy: 0.6)
-        ctx.addPath(CGPath(roundedRect: stroke, cornerWidth: 2.6, cornerHeight: 2.6, transform: nil))
-        ctx.setStrokeColor(NSColor.black.cgColor); ctx.setLineWidth(1.2); ctx.strokePath()
+        let stroke = frame.insetBy(dx: 0.7, dy: 0.7)
+        ctx.addPath(CGPath(roundedRect: stroke, cornerWidth: 3, cornerHeight: 3, transform: nil))
+        ctx.setStrokeColor(NSColor.black.cgColor); ctx.setLineWidth(1.4); ctx.strokePath()
         drawCentered([(text, .black)], font: f, in: frame, kern: 0.2, ctx: ctx)
     }
     ctx.endPDFPage()
