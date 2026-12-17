@@ -24,6 +24,7 @@
 #include "viettelex/switch_sound.h"
 #include "viettelex/text_tools.h"
 #include "viettelex/watcher.h"
+#include "viettelex/x11_key_edit.h"
 
 #include <fcitx-config/configuration.h>
 #include <fcitx-config/iniparser.h>
@@ -57,12 +58,13 @@
 #include <array>
 #include <cstdlib>
 #include <dlfcn.h>
-#include <unordered_map>
 #include <vector>
 #include <chrono>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
+#include <type_traits>
 
 // Fcitx5 clipboard addon (fcitx5-modules-dev): PRIMARY selection without external tools.
 #if defined(VT_HAVE_FCITX_CLIPBOARD)
@@ -98,95 +100,199 @@ FCITX_CONFIGURATION(
     fcitx::ExternalOption advanced{this, "Advanced", "Cài đặt nâng cao…", "viettelex-settings"};);
 
 class VietTelexEngine;
+VietTelexEngine *g_engine = nullptr;  // the one engine instance (X11 key-edit lookups)
 
 // Settings::preeditUnderline, refreshed with every settings load (one Fcitx5 process).
 bool g_preeditUnderline = false;
 
-// ---- SPIKE (X11 no-underline, measurement only) -------------------------------------------
-// VT_X11_MECH = fwdall | fwdcommit | fwdsentinel | xtest (default fwdcommit).
-enum class X11Mech { FwdAll, FwdCommit, FwdSentinel, XTest, DelSur };
-X11Mech g_x11Mech = X11Mech::FwdCommit;
-bool g_x11Debug = false;
-unsigned g_sentinelCode = 0;
-int g_x11TimeoutMs = 0;
-int g_x11Sentinels = 1;  // round trips through the X server before the commit  // 0 = never give up on time (ordered channel: echoes come late, never not)
-
-struct XApi {
-    bool tried = false, ok = false;
-    void *dpy = nullptr;
-    void *(*openDisplay)(const char *) = nullptr;
-    int (*fakeKey)(void *, unsigned, int, unsigned long) = nullptr;
-    int (*flush)(void *) = nullptr;
-    int (*displayKeycodes)(void *, int *, int *) = nullptr;
-    unsigned long *(*getMapping)(void *, unsigned char, int, int *) = nullptr;
-    int (*xfree)(void *) = nullptr;
-} g_x;
-
-void x11Log(const std::string &s) {
-    if (g_x11Debug) FCITX_INFO() << "X11SPIKE " << s;
-}
-
-void x11InitMech() {
-    const char *m = std::getenv("VT_X11_MECH");
-    std::string v = m ? m : "";
-    g_x11Mech = v == "fwdall" ? X11Mech::FwdAll
-                : v == "fwdsentinel" ? X11Mech::FwdSentinel
-                : v == "xtest" ? X11Mech::XTest
-                : v == "delsur" ? X11Mech::DelSur
-                               : X11Mech::FwdCommit;
-    g_x11Debug = std::getenv("VT_X11_DEBUG") != nullptr;
-    if (const char *c = std::getenv("VT_X11_SENTINEL")) g_sentinelCode = unsigned(std::atoi(c));
-    if (const char *t = std::getenv("VT_X11_TIMEOUT_MS")) g_x11TimeoutMs = std::atoi(t);
-    if (const char *t = std::getenv("VT_X11_SENTINELS")) g_x11Sentinels = std::max(1, std::atoi(t));
-}
-
-bool xapi() {
-    if (g_x.tried) return g_x.ok;
-    g_x.tried = true;
-    void *x11 = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
-    void *xt = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
-    if (!x11 || !xt) return false;
-    g_x.openDisplay = reinterpret_cast<void *(*)(const char *)>(dlsym(x11, "XOpenDisplay"));
-    g_x.flush = reinterpret_cast<int (*)(void *)>(dlsym(x11, "XFlush"));
-    g_x.displayKeycodes = reinterpret_cast<int (*)(void *, int *, int *)>(dlsym(x11, "XDisplayKeycodes"));
-    g_x.getMapping =
-        reinterpret_cast<unsigned long *(*)(void *, unsigned char, int, int *)>(dlsym(x11, "XGetKeyboardMapping"));
-    g_x.xfree = reinterpret_cast<int (*)(void *)>(dlsym(x11, "XFree"));
-    g_x.fakeKey = reinterpret_cast<int (*)(void *, unsigned, int, unsigned long)>(dlsym(xt, "XTestFakeKeyEvent"));
-    if (!g_x.openDisplay || !g_x.flush || !g_x.fakeKey || !g_x.displayKeycodes || !g_x.getMapping) return false;
-    g_x.dpy = g_x.openDisplay(nullptr);
-    if (!g_x.dpy) return false;
-    if (!g_sentinelCode) {  // first keycode with no keysym at all
-        int lo = 8, hi = 255;
-        g_x.displayKeycodes(g_x.dpy, &lo, &hi);
-        int per = 0;
-        unsigned long *map = g_x.getMapping(g_x.dpy, (unsigned char)lo, hi - lo + 1, &per);
-        for (int k = hi; map && k >= lo && !g_sentinelCode; --k) {
-            bool none = true;
-            for (int j = 0; j < per; ++j) none = none && map[(k - lo) * per + j] == 0;
-            if (none) g_sentinelCode = unsigned(k);
-        }
-        if (map) g_x.xfree(map);
+// ---- X11 key edits: [experimental] no_underline = "forward-keys" on X11 (x11_key_edit.h) ----
+// libX11 + libXtst through dlopen (no build dependency; missing = the feature stays off). One
+// connection per X display, used only for XTest key injection and a few queries; Xlib errors
+// never reach the default handlers (those exit the process).
+class X11Keys {
+public:
+    // InputContext::display() of an X11 client ("x11::0") → the injector for that display, or
+    // null (not X11, libraries / XTEST / a free keycode missing, connection lost).
+    static X11Keys *forDisplay(const std::string &icDisplay) {
+        if (icDisplay.rfind("x11:", 0) != 0) return nullptr;
+        static std::map<std::string, std::unique_ptr<X11Keys>> all;
+        const std::string name = icDisplay.substr(4);
+        auto &slot = all[name];
+        if (!slot) slot.reset(new X11Keys(name));
+        return slot->ok() ? slot.get() : nullptr;
     }
-    x11Log("xtest ok sentinel=" + std::to_string(g_sentinelCode));
-    g_x.ok = true;
-    return true;
-}
+    int sentinel() const { return int(sentinel_); }
+    // n BackSpace presses + releases, then the sentinel, in one flush.
+    bool edit(int backspaces) {
+        if (!ok()) return false;
+        for (int i = 0; i < backspaces; ++i) tap(bs_);
+        tap(sentinel_);
+        return flush();
+    }
+    // A held key the Session did not take, typed again through the server.
+    bool replay(int code) {
+        if (!ok() || code <= 0 || code > 255) return false;
+        tap(unsigned(code));
+        return flush();
+    }
+    // Process of the window holding the X input focus (_NET_WM_PID of it or an ancestor); 0 =
+    // unknown. Called once per focus change, only where the feature could apply.
+    long focusPid() {
+        if (!ok()) return 0;
+        Guard g(this);
+        unsigned long w = 0;
+        int revert = 0;
+        a().getInputFocus(dpy_, &w, &revert);
+        const unsigned long pidAtom = a().internAtom(dpy_, "_NET_WM_PID", 1);
+        for (int depth = 0; depth < 16 && w > 1 && pidAtom && !g.failed(); ++depth) {
+            unsigned long type = 0, nitems = 0, after = 0;
+            int format = 0;
+            unsigned char *prop = nullptr;
+            if (a().getWindowProperty(dpy_, w, pidAtom, 0, 1, 0, 6 /* XA_CARDINAL */, &type, &format, &nitems,
+                                      &after, &prop) == 0 &&
+                prop) {
+                long pid = (format == 32 && nitems == 1) ? *reinterpret_cast<long *>(prop) : 0;
+                a().xfree(prop);
+                if (pid > 0) return pid;
+            }
+            unsigned long root = 0, parent = 0;
+            unsigned long *children = nullptr;
+            unsigned int n = 0;
+            if (!a().queryTree(dpy_, w, &root, &parent, &children, &n)) break;
+            if (children) a().xfree(children);
+            if (parent == root) break;
+            w = parent;
+        }
+        return 0;
+    }
 
-struct X11Pending {
-    bool on = false;      // policy.x11KeyEdit for this context
-    bool active = false;  // waiting for the sentinel
-    std::string text;     // committed when the sentinel comes back
-    int bsLeft = 0;       // own BackSpace presses still to pass through
-    int sentLeft = 0;     // sentinels still to come back
-    std::chrono::steady_clock::time_point since;
-    std::vector<std::pair<fcitx::Key, bool>> held;  // user keys typed while waiting (key, release)
-    std::vector<int> replay;                         // re-injected held keys (keycodes) to pass, in order
-    bool busy() const { return active || !replay.empty(); }
-    int stats[4] = {0, 0, 0, 0};                     // edits, held keys, timeouts, stray
+private:
+    struct Api {
+        bool ok = false;
+        void *(*openDisplay)(const char *) = nullptr;
+        int (*flush)(void *) = nullptr;
+        int (*sync)(void *, int) = nullptr;
+        int (*displayKeycodes)(void *, int *, int *) = nullptr;
+        unsigned long *(*getMapping)(void *, unsigned char, int, int *) = nullptr;
+        unsigned char (*keysymToKeycode)(void *, unsigned long) = nullptr;
+        int (*xfree)(void *) = nullptr;
+        int (*queryExtension)(void *, const char *, int *, int *, int *) = nullptr;
+        int (*getInputFocus)(void *, unsigned long *, int *) = nullptr;
+        int (*queryTree)(void *, unsigned long, unsigned long *, unsigned long *, unsigned long **,
+                         unsigned int *) = nullptr;
+        unsigned long (*internAtom)(void *, const char *, int) = nullptr;
+        int (*getWindowProperty)(void *, unsigned long, unsigned long, long, long, int, unsigned long,
+                                 unsigned long *, int *, unsigned long *, unsigned long *, unsigned char **) = nullptr;
+        using ErrorHandler = int (*)(void *, void *);
+        ErrorHandler (*setErrorHandler)(ErrorHandler) = nullptr;
+        void (*setIOErrorExitHandler)(void *, void (*)(void *, void *), void *) = nullptr;
+        int (*fakeKey)(void *, unsigned, int, unsigned long) = nullptr;
+    };
+    static Api &a() {
+        static Api api = [] {
+            Api r;
+            void *x = dlopen("libX11.so.6", RTLD_NOW | RTLD_LOCAL);
+            void *t = dlopen("libXtst.so.6", RTLD_NOW | RTLD_LOCAL);
+            if (!x || !t) return r;
+            auto sym = [](void *h, const char *n, auto &fp) { fp = reinterpret_cast<std::decay_t<decltype(fp)>>(dlsym(h, n)); };
+            sym(x, "XOpenDisplay", r.openDisplay);
+            sym(x, "XFlush", r.flush);
+            sym(x, "XSync", r.sync);
+            sym(x, "XDisplayKeycodes", r.displayKeycodes);
+            sym(x, "XGetKeyboardMapping", r.getMapping);
+            sym(x, "XKeysymToKeycode", r.keysymToKeycode);
+            sym(x, "XFree", r.xfree);
+            sym(x, "XQueryExtension", r.queryExtension);
+            sym(x, "XGetInputFocus", r.getInputFocus);
+            sym(x, "XQueryTree", r.queryTree);
+            sym(x, "XInternAtom", r.internAtom);
+            sym(x, "XGetWindowProperty", r.getWindowProperty);
+            sym(x, "XSetErrorHandler", r.setErrorHandler);
+            sym(x, "XSetIOErrorExitHandler", r.setIOErrorExitHandler);  // libX11 >= 1.7
+            sym(t, "XTestFakeKeyEvent", r.fakeKey);
+            r.ok = r.openDisplay && r.flush && r.sync && r.displayKeycodes && r.getMapping && r.keysymToKeycode &&
+                   r.xfree && r.queryExtension && r.getInputFocus && r.queryTree && r.internAtom &&
+                   r.getWindowProperty && r.setErrorHandler && r.setIOErrorExitHandler && r.fakeKey;
+            return r;
+        }();
+        return api;
+    }
+    // Errors of our own requests are noted, never fatal.
+    static bool &errorFlag() {
+        static bool f = false;
+        return f;
+    }
+    struct Guard {
+        explicit Guard(X11Keys *k) : k_(k) {
+            errorFlag() = false;
+            prev_ = a().setErrorHandler([](void *, void *) -> int {
+                errorFlag() = true;
+                return 0;
+            });
+        }
+        ~Guard() {
+            a().sync(k_->dpy_, 0);  // collect errors of this batch while our handler is in place
+            a().setErrorHandler(prev_);
+        }
+        bool failed() const { return errorFlag(); }
+        X11Keys *k_;
+        Api::ErrorHandler prev_;
+    };
+
+    explicit X11Keys(const std::string &name) {
+        if (!a().ok) return;
+        dpy_ = a().openDisplay(name.c_str());
+        if (!dpy_) return;
+        a().setIOErrorExitHandler(dpy_, [](void *, void *self) { static_cast<X11Keys *>(self)->dead_ = true; }, this);
+        Guard g(this);
+        int op = 0, ev = 0, err = 0;
+        if (!a().queryExtension(dpy_, "XTEST", &op, &ev, &err)) return;
+        bs_ = a().keysymToKeycode(dpy_, 0xff08);
+        // Sentinel: the highest keycode with no keysym at all — the app ignores it if it ever
+        // gets one, and no real key sends it.
+        int lo = 8, hi = 255, per = 0;
+        a().displayKeycodes(dpy_, &lo, &hi);
+        if (unsigned long *map = a().getMapping(dpy_, static_cast<unsigned char>(lo), hi - lo + 1, &per)) {
+            for (int k = hi; k >= lo && !sentinel_; --k) {
+                bool none = true;
+                for (int j = 0; j < per; ++j) none = none && map[(k - lo) * per + j] == 0;
+                if (none) sentinel_ = unsigned(k);
+            }
+            a().xfree(map);
+        }
+        ready_ = bs_ && sentinel_ && !g.failed();
+    }
+    bool ok() const { return ready_ && !dead_; }
+    void tap(unsigned code) {
+        a().fakeKey(dpy_, code, 1, 0);
+        a().fakeKey(dpy_, code, 0, 0);
+    }
+    bool flush() {
+        a().flush(dpy_);
+        return !dead_;
+    }
+
+    void *dpy_ = nullptr;
+    unsigned bs_ = 0, sentinel_ = 0;
+    bool ready_ = false, dead_ = false;
 };
-std::unordered_map<fcitx::InputContext *, X11Pending> g_x11;
-// ---- end SPIKE --------------------------------------------------------------------------
+
+// The X11 key-edit queue of a context while its field uses it (set by the engine), else null.
+vt::x11edit::Queue *(*g_x11Queue)(fcitx::InputContext *) = [](fcitx::InputContext *) -> vt::x11edit::Queue * {
+    return nullptr;
+};
+
+// Our injected keys still travelling after their field lost focus (x11edit::Orphans).
+vt::x11edit::Orphans g_x11Orphans;
+
+// /proc/<pid>/environ of the focused X client: fcitx5-gtk in sync mode?
+bool x11ClientSyncMode(long pid) {
+    if (pid <= 0) return false;
+    std::string env;
+    if (!vt::readFile("/proc/" + std::to_string(pid) + "/environ", env)) return false;
+    return vt::x11edit::syncModeFromEnviron(env);
+}
+// ---- end X11 key edits ------------------------------------------------------------------------
 
 // The word prediction clicked in the candidate window (the engine applies it).
 std::function<void(fcitx::InputContext *)> g_pickCandidate;
@@ -211,7 +317,7 @@ public:
     // (false = no addon); anchorSeen: VietTelexState::anchorSeen (null = do not learn).
     using CachedPrimary = std::function<bool(std::string &)>;
     explicit FcitxClient(fcitx::InputContext *ic, CachedPrimary cachedPrimary = {}, bool *anchorSeen = nullptr)
-        : ic_(ic), cachedPrimary_(std::move(cachedPrimary)), anchorSeen_(anchorSeen) {}
+        : ic_(ic), cachedPrimary_(std::move(cachedPrimary)), anchorSeen_(anchorSeen), x11_(g_x11Queue(ic)) {}
 
     void setPreedit(const std::string &s, bool misspelled) override {
         fcitx::Text text;
@@ -260,11 +366,7 @@ public:
     // its fallback IM context, so they stay in order. commitString would be applied at once,
     // ahead of the queued BackSpaces. Forwarded keys never pass through engines again.
     void directReplace(int backspaces, const std::string &s) override {
-        auto it = g_x11.find(ic_);
-        if (it != g_x11.end() && it->second.on && g_x11Mech != X11Mech::FwdAll) {
-            x11Replace(it->second, backspaces, s);
-            return;
-        }
+        if (x11_ && x11Edit(backspaces, s)) return;
         const fcitx::Key bs(FcitxKey_BackSpace);
         for (int i = 0; i < backspaces; ++i) {
             ic_->forwardKey(bs, false);
@@ -281,56 +383,17 @@ public:
             ic_->forwardKey(key, true);
         }
     }
-    void x11Replace(X11Pending &p, int n, const std::string &s) {
-        const fcitx::Key bs(FcitxKey_BackSpace, fcitx::KeyStates(), 22);
-        if (n <= 0) {
+    // no_underline = "forward-keys" on X11 (AppPolicy::x11KeyEdit): text is committed; a change
+    // before the caret is injected BackSpaces + sentinel, the commit waits for the sentinel.
+    bool x11Edit(int backspaces, const std::string &s) {
+        if (backspaces <= 0) {
             ic_->commitString(s);
-            return;
+            return true;
         }
-        p.stats[0]++;
-        switch (g_x11Mech) {
-        case X11Mech::DelSur:
-            ic_->deleteSurroundingText(-n, unsigned(n));
-            ic_->commitString(s);
-            return;
-        case X11Mech::FwdCommit:
-            for (int i = 0; i < n; ++i) {
-                ic_->forwardKey(bs, false);
-                ic_->forwardKey(bs, true);
-            }
-            ic_->commitString(s);
-            return;
-        case X11Mech::FwdSentinel: {
-            for (int i = 0; i < n; ++i) {
-                ic_->forwardKey(bs, false);
-                ic_->forwardKey(bs, true);
-            }
-            const fcitx::Key sk(FcitxKey_VoidSymbol, fcitx::KeyStates(), int(g_sentinelCode));
-            ic_->forwardKey(sk, false);
-            ic_->forwardKey(sk, true);
-            break;
-        }
-        case X11Mech::XTest:
-            if (!xapi()) {
-                ic_->commitString(s);  // cannot inject: measurement shows it
-                return;
-            }
-            for (int i = 0; i < n; ++i) {
-                g_x.fakeKey(g_x.dpy, 22, 1, 0);
-                g_x.fakeKey(g_x.dpy, 22, 0, 0);
-            }
-            g_x.fakeKey(g_x.dpy, g_sentinelCode, 1, 0);
-            g_x.fakeKey(g_x.dpy, g_sentinelCode, 0, 0);
-            g_x.flush(g_x.dpy);
-            break;
-        default: return;
-        }
-        p.active = true;
-        p.text = s;
-        p.bsLeft = n;
-        p.sentLeft = g_x11Sentinels;
-        p.since = std::chrono::steady_clock::now();
-        x11Log("edit bs=" + std::to_string(n) + " len=" + std::to_string(s.size()));
+        X11Keys *keys = X11Keys::forDisplay(ic_->display());
+        if (!keys || !keys->edit(backspaces)) return false;  // cannot inject: Direct's own path
+        x11_->begin(backspaces, s);
+        return true;
     }
     // [experimental] no_underline = "forward-keys" (Chromium/Electron on KWin Wayland, the
     // "wayland" frontend, or on GNOME Wayland through the "ibus" frontend serving gnome-shell
@@ -436,6 +499,7 @@ private:
     fcitx::InputContext *ic_;
     CachedPrimary cachedPrimary_;
     bool *anchorSeen_;
+    vt::x11edit::Queue *x11_;  // non-null while this field uses X11 key edits
 };
 
 class VietTelexState final : public fcitx::InputContextProperty {
@@ -451,6 +515,11 @@ public:
     // probe before reach-backs (vt::selectionAtCaretProbe). Cleared at activation.
     bool anchorSeen = false;
     vt::PolicyCache policy;     // inputs of the field policy last applied (refreshFieldFlags)
+    // no_underline = "forward-keys" on X11: the focused client runs fcitx5-gtk in sync mode
+    // (checked once per focus), the policy chose key edits, and their ordering queue.
+    bool x11Sync = false;
+    bool x11On = false;
+    vt::x11edit::Queue x11;
     // Text tool result that arrived while this context had no focus (the tray menu took
     // it): committed on the next activation if still fresh.
     std::string pendingResult;
@@ -538,7 +607,12 @@ public:
             } catch (...) {
             }
         };
-        x11InitMech();
+        waylandSession_ = std::getenv("WAYLAND_DISPLAY") != nullptr;
+        g_engine = this;
+        g_x11Queue = [](fcitx::InputContext *ic) -> vt::x11edit::Queue * {
+            auto *st = g_engine ? g_engine->state(ic) : nullptr;
+            return st && st->x11On ? &st->x11 : nullptr;
+        };
         gnomeSession_ = vt::gnome::isGnomeWaylandSession();
         // Watch focus changes from the start: gnome-shell refuses our own
         // GetRunningApplications (GNOME ≥ 41), so the monitor learns the focused app only from
@@ -551,6 +625,7 @@ public:
 
     ~VietTelexEngine() override {
         g_pickCandidate = nullptr;
+        g_engine = nullptr;
         if (gnome_) gnome_->stop();  // joins; no callback runs after this
     }
 
@@ -608,111 +683,94 @@ public:
         return ev;
     }
 
-    // SPIKE: while an X11 key edit waits for its sentinel, own BackSpaces pass, the sentinel
-    // commits the new text, user keys are held and replayed after it.
+    static vt::x11edit::Key x11Key(const fcitx::KeyEvent &event) {
+        vt::x11edit::Key k;
+        k.sym = uint32_t(event.rawKey().sym());
+        k.code = event.rawKey().code();
+        k.states = uint32_t(event.rawKey().states());
+        k.release = event.isRelease();
+        return k;
+    }
+
+    // X11 key edits: our injected keys coming back, and user keys typed while they travel.
+    // True = the key is dealt with (filtered or deliberately passed).
     bool x11Intercept(VietTelexState *st, fcitx::KeyEvent &event) {
-        auto it = g_x11.find(st->ic);
-        if (it == g_x11.end() || !it->second.on) return false;
-        X11Pending &p = it->second;
-        const fcitx::Key &raw = event.rawKey();
-        const bool rel = event.isRelease();
-        if (g_x11Debug)
-            x11Log(std::string("key sym=") + std::to_string(int(raw.sym())) + " code=" + std::to_string(raw.code()) +
-                   (rel ? " up" : " down") + (p.active ? " [pending]" : ""));
-        const bool sentinel = g_sentinelCode && raw.code() == int(g_sentinelCode);
-        if (!p.busy()) {
-            if (sentinel) {  // a late sentinel (after a timeout): swallow
-                p.stats[3]++;
+        const vt::x11edit::Key k = x11Key(event);
+        if (!g_x11Orphans.empty()) {
+            X11Keys *keys = X11Keys::forDisplay(st->ic->display());
+            if (g_x11Orphans.take(k, keys ? keys->sentinel() : 0)) {
                 event.filterAndAccept();
                 return true;
             }
-            return false;
         }
-        if (sentinel && p.active) {
-            event.filterAndAccept();
-            if (rel) return true;
-            if (--p.sentLeft > 0 && xapi()) {  // one more trip through the X server
-                g_x.fakeKey(g_x.dpy, g_sentinelCode, 1, 0);
-                g_x.fakeKey(g_x.dpy, g_sentinelCode, 0, 0);
-                g_x.flush(g_x.dpy);
-                return true;
-            }
-            st->ic->commitString(p.text);
-            p.active = false;
-            p.text.clear();
-            replayHeld(st, p);
-            return true;
-        }
-        if (p.active && raw.sym() == FcitxKey_BackSpace && (rel || p.bsLeft > 0)) {
-            if (!rel) p.bsLeft--;
-            return true;  // not filtered: the app deletes
-        }
-        if (!p.active && !p.replay.empty() && raw.code() == p.replay.front()) {
-            if (rel) return true;
-            p.replay.erase(p.replay.begin());  // our re-injected key: the app handles it
-            if (p.replay.empty()) {
-                // keys held behind it go on after this one (dispatch after we return)
-                dispatcher_.schedule([this, ic = st->ic->watch()]() {
-                    auto *c = ic.get();
-                    if (!c) return;
-                    auto it2 = g_x11.find(c);
-                    if (it2 != g_x11.end() && !it2->second.busy()) replayHeld(state(c), it2->second);
+        if (!st->x11On && !st->x11.busy()) return false;
+        X11Keys *keys = X11Keys::forDisplay(st->ic->display());
+        using V = vt::x11edit::Queue::Verdict;
+        switch (st->x11.onKey(k, keys ? keys->sentinel() : 0)) {
+        case V::NotMine: return false;
+        case V::Pass:
+            // the last replayed key went through: keys held behind it follow, after this one
+            if (!st->x11.busy() && st->x11.heldCount() > 0) {
+                dispatcher_.schedule([this, ref = st->ic->watch()]() {
+                    try {
+                        if (auto *ic = ref.get()) x11Drain(state(ic));
+                    } catch (...) {
+                    }
                 });
             }
             return true;
+        case V::Commit:
+            event.filterAndAccept();
+            st->ic->commitString(st->x11.takeText());
+            x11Drain(st);
+            return true;
+        case V::Swallow:
+        case V::Hold: event.filterAndAccept(); return true;
         }
-        // safety net for the spike: nothing back within 500 ms → give up waiting
-        if (g_x11TimeoutMs > 0 && std::chrono::steady_clock::now() - p.since > std::chrono::milliseconds(g_x11TimeoutMs)) {
-            p.stats[2]++;
-            x11Log("timeout");
-            if (p.active) st->ic->commitString(p.text);
-            p.active = false;
-            p.text.clear();
-            p.replay.clear();
-            replayHeld(st, p);
-            if (p.busy()) {
-                p.held.emplace_back(raw, rel);
-                event.filterAndAccept();
-                return true;
-            }
-            return false;
-        }
-        p.stats[1]++;
-        p.held.emplace_back(raw, rel);
-        event.filterAndAccept();
-        return true;
+        return false;
     }
 
-    void replayHeld(VietTelexState *st, X11Pending &p) {
-        while (!p.busy() && !p.held.empty()) {
-            auto [key, rel] = p.held.front();
-            p.held.erase(p.held.begin());
-            if (rel) continue;
+    // Held user keys, in order, until one starts something new that has to come back first.
+    void x11Drain(VietTelexState *st) {
+        vt::x11edit::Key k;
+        while (st->x11.nextHeld(k)) {
+            const fcitx::Key key(fcitx::KeySym(k.sym), fcitx::KeyStates(k.states), k.code);
+            const fcitx::Key norm = key.normalize();
             vt::KeyEvent ev;
-            const fcitx::Key k = key.normalize();
-            ev.keysym = uint32_t(k.sym());
-            ev.unicode = fcitx::Key::keySymToUnicode(k.sym());
-            auto states = k.states();
+            ev.keysym = uint32_t(norm.sym());
+            ev.unicode = fcitx::Key::keySymToUnicode(norm.sym());
+            auto states = norm.states();
             if (states.test(fcitx::KeyState::Shift)) ev.mods |= vt::VT_MOD_SHIFT;
             if (states.test(fcitx::KeyState::Ctrl)) ev.mods |= vt::VT_MOD_CTRL;
             if (states.test(fcitx::KeyState::Alt)) ev.mods |= vt::VT_MOD_ALT;
+            if (states.test(fcitx::KeyState::Super) || states.test(fcitx::KeyState::Super2)) ev.mods |= vt::VT_MOD_SUPER;
             FcitxClient client(st->ic);
             if (st->session.processKey(ev, client)) continue;
-            // not taken by the Session: hand it to the app ourselves
-            if (ev.unicode >= 0x20 && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT))) {
+            // Not taken: the app must still get it, behind everything before it.
+            if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
                 st->ic->commitString(fcitx::utf8::UCS4ToUTF8(ev.unicode));
-            } else if (g_x11Mech == X11Mech::XTest && xapi() && key.code() > 0) {
-                // re-inject: it reaches the app through the same path as a real key, in order
-                g_x.fakeKey(g_x.dpy, unsigned(key.code()), 1, 0);
-                g_x.fakeKey(g_x.dpy, unsigned(key.code()), 0, 0);
-                g_x.flush(g_x.dpy);
-                p.replay.push_back(key.code());
-                p.since = std::chrono::steady_clock::now();
-            } else {
-                st->ic->forwardKey(key, false);
-                st->ic->forwardKey(key, true);
+            } else if (X11Keys *keys = X11Keys::forDisplay(st->ic->display()); keys && keys->replay(k.code)) {
+                st->x11.replayInjected(k.code);  // the rest waits until it is back
             }
         }
+    }
+
+    // Focus moved / field reset while keys are on their way: see Queue::abandon.
+    void x11Abandon(VietTelexState *st) {
+        if (!st->x11.busy()) return;
+        std::string text = st->x11.abandon(g_x11Orphans);
+        if (!text.empty()) st->ic->commitString(text);
+    }
+
+    // Once per focus, only where no_underline = "forward-keys" could use X11 key edits.
+    void x11CheckClient(VietTelexState *st) {
+        st->x11Sync = false;
+        if (settings().noUnderline != vt::NoUnderline::ForwardKeys || waylandSession_) return;
+        const char *fe = st->ic->frontend();
+        if (!fe || std::string(fe) != "dbus" ||
+            !st->ic->capabilityFlags().test(fcitx::CapabilityFlag::KeyEventOrderFix) || !vt::isChromiumApp(st->appId))
+            return;
+        if (X11Keys *keys = X11Keys::forDisplay(st->ic->display())) st->x11Sync = x11ClientSyncMode(keys->focusPid());
     }
 
     // MARK: InputMethodEngine
@@ -794,15 +852,7 @@ public:
             bool alreadyCommitted =
                 (event.type() == fcitx::EventType::InputContextFocusOut && clientPreedit) ||
                 (event.type() == fcitx::EventType::InputContextReset && clientCommits);
-            auto xit = g_x11.find(ic);
-            if (xit != g_x11.end() && xit->second.on)
-                FCITX_INFO() << "X11SPIKE stats edits=" << xit->second.stats[0] << " held=" << xit->second.stats[1]
-                             << " timeouts=" << xit->second.stats[2] << " stray=" << xit->second.stats[3];
-            if (xit != g_x11.end() && xit->second.active) {  // SPIKE: never lose the pending text
-                ic->commitString(xit->second.text);
-                xit->second.active = false;
-                xit->second.held.clear();
-            }
+            x11Abandon(st);
             st->session.finish(client, !alreadyCommitted);
         } catch (...) {
         }
@@ -895,6 +945,7 @@ private:
         bool vi = s.perAppState ? appState_.vietnamese(st->appId, s.defaultVietnamese) : s.defaultVietnamese;
         st->session.setVietnamese(vi, client);
         st->policy.invalidate();  // new focus: resolve and apply the policy once more
+        x11CheckClient(st);
         refreshFieldFlags(st, client);
     }
 
@@ -954,6 +1005,7 @@ private:
         field.numeric = caps.test(fcitx::CapabilityFlag::Digit) || caps.test(fcitx::CapabilityFlag::Number) ||
                         caps.test(fcitx::CapabilityFlag::Dialable);
         field.sensitive = caps.test(fcitx::CapabilityFlag::Sensitive);
+        field.x11SyncClient = st->x11Sync;
         // "ibus" frontend: gnome-shell's own context (GNOME Wayland) vs any other IBus client.
         field.host = vt::fcitxClientHost(st->ic->frontend() ? st->ic->frontend() : "",
                                          caps.test(fcitx::CapabilityFlag::KeyEventOrderFix), st->ic->program(),
@@ -967,11 +1019,8 @@ private:
         st->session.setPassthrough(password || policy.off || policy.passthrough, client);
         st->session.setDisplayMode(policy.mode, client);
         st->session.setDeleteWithKeys(policy.deleteWithKeys);
-        {
-            auto &xp = g_x11[st->ic];
-            xp.on = policy.x11KeyEdit;
-            if (vt::debuglog::enabled() || g_x11Debug) x11Log("field x11KeyEdit=" + std::to_string(int(xp.on)));
-        }
+        st->x11On = policy.x11KeyEdit;
+        if (!st->x11On) x11Abandon(st);
         st->session.setSurroundingEdits(policy.allowSurroundingEdits);
         // Auto text (period / capitals / quotes / prediction): never in terminals, code
         // editors, URL / e-mail fields; text start counts as a sentence start only multi-line.
@@ -990,7 +1039,8 @@ private:
                             " keysDropped=" + std::to_string(int(field.forwardedKeysDropped)) +
                             " term=" + std::to_string(int(field.terminal)) + " url=" +
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
-                            " delKeys=" + std::to_string(int(policy.deleteWithKeys)));
+                            " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
+                            " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)));
         }
     }
 
@@ -1157,6 +1207,7 @@ private:
     std::unique_ptr<fcitx::HandlerTableEntry<fcitx::EventHandler>> hotkeyWatcher_;
     VietTelexConfig config_;
     bool gnomeSession_ = false;
+    bool waylandSession_ = false;  // X11 key edits only on an X11 session
     fcitx::EventDispatcher dispatcher_;               // declared before gnome_: outlives it
     std::unique_ptr<vt::GnomeAppMonitor> gnome_;
     vt::TextToolRunner runner_;                       // after dispatcher_: destroyed before it

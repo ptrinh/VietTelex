@@ -106,6 +106,10 @@ struct FieldHints {
     // The compositor drops the keys the IM forwards (gnome::mutterDeliversForwardedKeys:
     // mutter 50, or GNOME Shell's version not known yet) → no_underline "forward-keys" is off.
     bool forwardedKeysDropped = false;
+    // X11 session, and the focused client runs the fcitx5-gtk module in sync mode
+    // (x11edit::syncModeFromEnviron of the window's process) → no_underline "forward-keys" may
+    // use injected keys (x11_key_edit.h).
+    bool x11SyncClient = false;
 };
 
 struct AppPolicy {
@@ -120,8 +124,9 @@ struct AppPolicy {
     // [experimental] no_underline = "forward-keys": mode is Surrounding, but every delete is
     // sent as forwarded BackSpace keys (Session::setDeleteWithKeys). Never re-edit / reopen.
     bool deleteWithKeys = false;
-    // SPIKE (X11): Chromium on the Fcitx5 D-Bus frontend with KeyEventOrderFix, no_underline
-    // = "forward-keys": mode is Direct and the frontend picks the X11 key-edit mechanism.
+    // no_underline = "forward-keys" on X11 (FieldHints::x11SyncClient): mode is Direct, and the
+    // frontend sends every change before the caret as BackSpace + sentinel keys through the X
+    // server, committing the new text when the sentinel is back (x11edit::Queue).
     bool x11KeyEdit = false;
 };
 

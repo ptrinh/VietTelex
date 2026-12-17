@@ -280,10 +280,14 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
         p.deleteWithKeys = true;
         p.allowSurroundingEdits = false;  // no re-edit / ⌫ reopen: in-word edits only
     }
-    // SPIKE (X11): Chromium through fcitx5-gtk (D-Bus + KeyEventOrderFix), no surrounding text.
+    // Same setting on an X11 session (docs/NO-UNDERLINE-SPIKE.md §5.3): Chromium / Electron through
+    // fcitx5-gtk (D-Bus + KeyEventOrderFix) gives no surrounding text, and a BackSpace the IM
+    // forwards lands behind later commits. Only when the client runs the module in sync mode
+    // (field.x11SyncClient) are keys injected through the X server applied in order: Direct mode,
+    // every change before the caret = injected BackSpaces, the commit when they are back.
     if (s.noUnderline == NoUnderline::ForwardKeys && mode == DisplayMode::Preedit && !pinned && !unknown &&
         !p.off && !p.passthrough && !field.terminal && !field.urlOrEmail && isChromiumApp(id) &&
-        (field.host == ClientHost::FcitxOrdered || field.host == ClientHost::FcitxXim)) {
+        field.host == ClientHost::FcitxOrdered && field.x11SyncClient) {
         mode = DisplayMode::Direct;
         p.x11KeyEdit = true;
         p.allowSurroundingEdits = false;
