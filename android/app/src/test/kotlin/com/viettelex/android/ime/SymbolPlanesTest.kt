@@ -39,11 +39,16 @@ class SymbolPlanesTest {
         cfg(plane, iphone = v[0], numberRow = v[1], tablet = v[2], split = v[3], big = big,
             wDp = if (v[3]) 900f else 411f)
 
-    /** Mỗi ký tự đúng MỘT phím trên một trang (lưới + hàng 3 + hàng đáy), mọi biến thể hàng đáy. */
+    /**
+     * Mỗi ký tự đúng MỘT phím trên một trang (lưới + hàng 3 + hàng đáy), mọi biến thể hàng đáy — trừ
+     * "," "." của bàn 123: hàng 3 giữ đủ 5 phím như bàn phím gốc dù hàng đáy cũng có hai dấu đó.
+     */
     @Test fun noDuplicateWithinAPage() {
         for (v in variants) for (plane in listOf(Plane.NUMBERS, Plane.SYMBOLS)) for (big in listOf(false, true)) {
             val t = typed(cfgOf(v, plane, big))
-            assertEquals("$v $plane big=$big: $t", t.size, t.toSet().size)
+            val dup = t.groupingBy { it }.eachCount().filter { it.value > 1 }
+            val allowed = if (plane == Plane.NUMBERS && !big) setOf(",", ".") else emptySet()
+            assertTrue("$v $plane big=$big lặp: $dup", dup.keys.all { it in allowed } && dup.values.all { it == 2 })
         }
     }
 

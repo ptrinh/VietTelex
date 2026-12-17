@@ -345,8 +345,8 @@ class KeyLayoutTest {
         assertEquals("ABC", n.first { it.kind == KeyKind.PLANE }.insert)
         assertEquals("#+=", n.first { it.kind == KeyKind.MORE }.insert)
         assertEquals("123", build(Plane.SYMBOLS).first { it.kind == KeyKind.MORE }.insert)
-        // #195: "." MỘT chỗ — hàng đáy (PUNCT); hàng 3 không lặp lại.
-        assertEquals(listOf(KeyKind.PUNCT), n.filter { it.insert == "." }.map { it.kind })
+        // "." hàng đáy là PUNCT; hàng 3 (đủ 5 phím như bàn phím gốc) có thêm một "." kiểu CHAR.
+        assertEquals(listOf(KeyKind.CHAR, KeyKind.PUNCT), n.filter { it.insert == "." }.map { it.kind }.sorted())
         assertTrue(PlanePolicy.reevaluatesShift(Plane.LETTERS))
         assertTrue(!PlanePolicy.reevaluatesShift(Plane.NUMBERS) && !PlanePolicy.reevaluatesShift(Plane.SYMBOLS))
     }
