@@ -148,7 +148,6 @@ class KeyboardView(
         /** Rail / nút một tay đổi chế độ — IME lưu prefs rồi gọi lại [setOneHand]. */
         fun onOneHandChange(side: OneHandSide)
         /** Đổi dạng plane 123 (thường ⇄ bàn số lớn, #195) — IME lưu để lần sau mở đúng dạng. */
-        fun onBigNumbersChange(on: Boolean) {}
         /** Shift/Caps Lock vừa đổi (tay, đầu câu, nhả sau một chữ, rời plane chữ…) — bar gợi ý theo Shift. */
         fun onShiftChanged() {}
     }
@@ -549,6 +548,14 @@ class KeyboardView(
     private val slop = theme.dp(10f)   // allowableMovement của UILongPressGestureRecognizer
 
     private val spaceHoldRun = Runnable { beginTrackpad() }
+    /** Giữ phím 123 (bàn chữ) ⇒ bàn số lớn ([KeyLayout.holdOpensBigPad]); trượt-để-chèn vẫn chạy tiếp. */
+    private val bigPadHoldRun = Runnable {
+        if (planeSlidePid >= 0 && plane == Plane.NUMBERS && !bigNumbers &&
+            KeyLayout.holdOpensBigPad(inputKind, planeSlide?.over != null)) {
+            feedback.longPress(this)
+            setBigNumbers(true)
+        }
+    }
     private val bsStartRun = Runnable {
         ptrKey.getOrNull(bsPtr)?.let { commits.release(it) }   // ⌫ chạm ở mép: giữ lâu ⇒ chốt lần đầu
         bsRepeating = true; bsHoldStart = SystemClock.uptimeMillis(); bsTick = 0
@@ -982,11 +989,10 @@ class KeyboardView(
      * Dạng plane 123 (#195): IME khôi phục lúc hiện ([notify] false), phím đổi dạng thì báo IME lưu.
      * Chạm phím đổi dạng ⇒ dựng lại ngay plane 123.
      */
-    fun setBigNumbers(on: Boolean, notify: Boolean = false) {
+    fun setBigNumbers(on: Boolean) {
         if (on == bigNumbers) return
         bigNumbers = on
-        if (notify) listener?.onBigNumbersChange(on)
-        if (notify && plane == Plane.NUMBERS) rebuild()   // khôi phục: configure dựng lại sau đó
+        if (plane == Plane.NUMBERS) rebuild()
     }
 
     /** Một tay: dựng lại plane ở bề ngang hẹp (planeCache theo chữ ký). */
@@ -2030,6 +2036,8 @@ class KeyboardView(
                     planeSlidePid = pid
                     planeSlide = PlaneSlide()
                     controlAction(k)
+                    removeCallbacks(bigPadHoldRun)
+                    postDelayed(bigPadHoldRun, KeyLayout.BIG_PAD_HOLD_MS)
                 } else press(k)   // ABC / TalkBack: hành động lúc nhấc như cũ
             }
             else -> {   // MORE, EMOJI, CLEAR, DISMISS: hành động lúc nhấc
@@ -2246,6 +2254,7 @@ class KeyboardView(
         val s = planeSlide ?: return
         val pid = planeSlidePid
         planeSlide = null; planeSlidePid = -1
+        removeCallbacks(bigPadHoldRun)
         s.over?.let { pressUp(pid); hideBalloon(it); it.pressed = false; invalidateKey(it) }
         val k = PlaneSlide.lift(if (cancelled) null else slideInsertKey(x, y), cancelled) ?: return
         // Đúng đường chạm thường của phím CHAR: âm/rung, hiệu ứng, KeyCommitQueue, emit (PlanePolicy).
@@ -2266,10 +2275,13 @@ class KeyboardView(
 
     private fun controlAction(k: LaidKey) {
         when (k.kind) {
-            KeyKind.PLANE -> setPlane(if (plane == Plane.LETTERS || plane == Plane.EMOJI_SEARCH) Plane.NUMBERS
-                                      else inputKind.padPlane ?: Plane.LETTERS)
+            KeyKind.PLANE -> {
+                val toNumbers = plane == Plane.LETTERS || plane == Plane.EMOJI_SEARCH
+                if (toNumbers) setBigNumbers(false)   // chạm 123 luôn ra bàn 123 thường; GIỮ mới ra bàn số lớn
+                setPlane(if (toNumbers) Plane.NUMBERS else inputKind.padPlane ?: Plane.LETTERS)
+            }
             KeyKind.MORE -> when (k.insert) {
-                KeyLayout.TO_BIG_PAD, KeyLayout.TO_SYMBOL_PAD -> setBigNumbers(KeyLayout.bigNumbersAfter(k.insert, bigNumbers), notify = true)
+                KeyLayout.TO_BIG_PAD, KeyLayout.TO_SYMBOL_PAD -> setBigNumbers(KeyLayout.bigNumbersAfter(k.insert, bigNumbers))
                 else -> setPlane(if (plane == Plane.NUMBERS) Plane.SYMBOLS else Plane.NUMBERS)
             }
             KeyKind.EMOJI -> setPlane(Plane.EMOJI)

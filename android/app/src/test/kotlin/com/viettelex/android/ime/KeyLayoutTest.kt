@@ -244,7 +244,7 @@ class KeyLayoutTest {
 
     /**
      * #165: bàn 123 GIỐNG HỆT iOS — hàng ký tự = iOS phoneNumberRows (đọc thẳng file Swift, lệch là
-     * đỏ). Hàng 3 = [#+=][bàn số lớn] . , ? ! ' [⌫] — đủ 5 phím như bàn phím gốc.
+     * đỏ). Hàng 3 = [#+=] . , ? ! ' [⌫] — đủ 5 phím như bàn phím gốc.
      */
     @Test fun numbersPlaneMatchesIos() {
         val n = build(Plane.NUMBERS)
@@ -253,11 +253,10 @@ class KeyLayoutTest {
         assertEquals(IosPlanes.numberRows[1], r2.map { it.label })
         assertEquals("1 2 3 4 5 6 7 8 9 0".split(" "), r1.map { it.label })
         assertEquals(listOf("-", "/", ":", ";", "(", ")", "\$", "&", "@", "\""), r2.map { it.label })
-        assertEquals(listOf("#+=", "", ".", ",", "?", "!", "'", ""), r3.map { it.label })
+        assertEquals(listOf("#+=", ".", ",", "?", "!", "'", ""), r3.map { it.label })
         assertEquals(IosPlanes.moreOnNumbers, r3.first().label)
         assertEquals(KeyKind.MORE, r3.first().kind); assertEquals(KeyKind.BACKSPACE, r3.last().kind)
-        assertEquals(KeyKind.MORE, r3[1].kind); assertEquals(KeyLayout.TO_BIG_PAD, r3[1].insert)
-        assertTrue(r3.subList(2, r3.size - 1).all { it.kind == KeyKind.CHAR })
+        assertTrue(r3.subList(1, r3.size - 1).all { it.kind == KeyKind.CHAR })
         assertTrue((r1 + r2).all { it.kind == KeyKind.CHAR })
         assertEquals(listOf(KeyKind.PLANE, KeyKind.PUNCT, KeyKind.EMOJI, KeyKind.SPACE, KeyKind.PUNCT, KeyKind.RETURN),
             bottom.map { it.kind })

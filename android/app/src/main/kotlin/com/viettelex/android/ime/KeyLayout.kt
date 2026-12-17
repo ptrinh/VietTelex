@@ -346,7 +346,15 @@ object KeyLayout {
     fun bigPadActive(c: LayoutConfig): Boolean = c.bigNumbers && bigPadAllowed(c)
 
     /**
-     * Dạng nhớ sau khi chạm phím MORE có [insert] (đang nhớ [current]): phím đổi dạng ⇒ dạng đó (IME
+     * GIỮ phím 123 ở bàn chữ đủ [BIG_PAD_HOLD_MS] ⇒ mở bàn số lớn (thay phím ▦ cũ, 18/12/2026): chỉ ô
+     * thường (ô số / điện thoại đã có bàn số riêng) và khi ngón CHƯA trượt sang phím ký tự nào
+     * ([slidOverKey] — đang trượt-để-chèn #171 thì không đổi bàn dưới ngón). Chạm thường ⇒ bàn 123 thường.
+     */
+    fun holdOpensBigPad(kind: InputKind, slidOverKey: Boolean): Boolean = kind.padPlane == null && !slidOverKey
+    const val BIG_PAD_HOLD_MS = 500L
+
+    /**
+     * Dạng sau khi chạm phím MORE có [insert] (đang nhớ [current]): phím đổi dạng ⇒ dạng đó (IME
      * lưu lại, lần sau chữ → 123 mở đúng dạng); phím khác (#+= / 123) ⇒ giữ nguyên.
      */
     fun bigNumbersAfter(insert: String, current: Boolean): Boolean = when (insert) {
@@ -520,11 +528,9 @@ object KeyLayout {
             val more = moreKeyLabel(c.plane)
             out += LaidKey(KeyKind.MORE, more, more, more, x, t, x + side, b); x += side + gap
             val row = thirdChars(c.plane == Plane.NUMBERS)
-            // Plane 123 ô thường: phím sang bàn số lớn ngay sau #+= (#195), cùng cỡ phím ký tự.
-            val toBig = bigPadAllowed(c)
-            val n = row.size + if (toBig) 1 else 0
+            // Không còn phím ▦ sang bàn số lớn (18/12/2026): GIỮ phím 123 ở bàn chữ mở bàn số lớn.
+            val n = row.size
             val p = (inner - 2 * side - (n + 1) * gap) / n
-            if (toBig) { out += LaidKey(KeyKind.MORE, "", "", TO_BIG_PAD, x, t, x + p, b); x += p + gap }
             for (s in row) { out += LaidKey(KeyKind.CHAR, s, s, s, x, t, x + p, b); x += p + gap }
         }
         out += LaidKey(KeyKind.BACKSPACE, "", "", "", x, t, c.widthPx - m, b)
@@ -933,11 +939,7 @@ object KeyLayout {
             val t = keyTop(2, u, d, y0); val b = keyBottom(2, u, d, y0)
             val more = moreKeyLabel(c.plane)
             val leftX = xl + (5 - l3.size) * p
-            if (bigPadAllowed(c)) {
-                val mid = xl + (leftX - xl) / 2
-                out += LaidKey(KeyKind.MORE, more, more, more, xl, t, mid - KEY_SPACING * d, b)
-                out += LaidKey(KeyKind.MORE, "", "", TO_BIG_PAD, mid, t, leftX - KEY_SPACING * d, b)
-            } else out += LaidKey(KeyKind.MORE, more, more, more, xl, t, leftX - KEY_SPACING * d, b)
+            out += LaidKey(KeyKind.MORE, more, more, more, xl, t, leftX - KEY_SPACING * d, b)
             keys(l3, KeyKind.CHAR, leftX, t, b)
             keys(r3, KeyKind.CHAR, xr + 0.5f * p, t, b)
             out += LaidKey(KeyKind.BACKSPACE, "", "", "", xr + (0.5f + r3.size) * p, t, xr + m.half, b)
