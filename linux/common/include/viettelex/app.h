@@ -64,6 +64,9 @@ bool fcitxIBusIsGnomeShell(const std::string &rawProgram, bool gnomeWaylandSessi
 ClientHost fcitxClientHost(const std::string &frontendName, bool keyEventOrderFix,
                            const std::string &rawProgram = std::string(), bool gnomeWaylandSession = false);
 bool hostSupportsDirect(ClientHost h);
+// fcitx5-gtk sync mode of an X11 client, from its process environment (x11_key_edit.h).
+// Unknown: the environment could not be read, or holds nothing (Chrome overwrites it).
+enum class ClientSyncMode { No, Yes, Unknown };
 // [experimental] no_underline = "forward-keys" (docs/NO-UNDERLINE-SPIKE.md): does the
 // compositor deliver the IM's forwarded keys and its commits to the app in the order the IM
 // sent them? IBusWayland: mutter >= 3.38 queues ForwardKeyEvent and CommitText as Clutter
@@ -106,10 +109,10 @@ struct FieldHints {
     // The compositor drops the keys the IM forwards (gnome::mutterDeliversForwardedKeys:
     // mutter 50, or GNOME Shell's version not known yet) → no_underline "forward-keys" is off.
     bool forwardedKeysDropped = false;
-    // X11 session, and the focused client runs the fcitx5-gtk module in sync mode
-    // (x11edit::syncModeFromEnviron of the window's process) → no_underline "forward-keys" may
-    // use injected keys (x11_key_edit.h).
-    bool x11SyncClient = false;
+    // X11 session with key injection available: does the focused client run the fcitx5-gtk
+    // module in sync mode (x11edit::syncModeFromEnviron of the window's process)? No = not X11,
+    // not checked, or not in sync mode. See AppPolicy::x11KeyEdit.
+    ClientSyncMode x11Sync = ClientSyncMode::No;
 };
 
 struct AppPolicy {

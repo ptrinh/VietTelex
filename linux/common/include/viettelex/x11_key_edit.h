@@ -17,6 +17,8 @@
 // a user key there would have to reach the X server between two of our fake events.
 #pragma once
 
+#include "viettelex/app.h"
+
 #include <cstdint>
 #include <deque>
 #include <string>
@@ -24,10 +26,11 @@
 namespace viettelex::x11edit {
 
 // fcitx5-gtk sync mode, from a client's environment block ("K=V\0K=V\0…", as in
-// /proc/<pid>/environ): FCITX_ENABLE_SYNC_MODE or IBUS_ENABLE_SYNC_MODE set to anything but
-// "", "0" or "false" (any case). The per-app list FCITX_SYNC_MODE_APPS is not read: a miss
-// only keeps the preedit.
-bool syncModeFromEnviron(const std::string &environ);
+// /proc/<pid>/environ): Yes when FCITX_ENABLE_SYNC_MODE or IBUS_ENABLE_SYNC_MODE is set to
+// anything but "", "0" or "false" (any case); Unknown when the block holds no variable at all
+// (Chromium overwrites its environment area with the process title); else No. The per-app
+// list FCITX_SYNC_MODE_APPS is not read: a miss only keeps the preedit.
+ClientSyncMode syncModeFromEnviron(const std::string &environ);
 
 struct Key {
     uint32_t sym = 0;     // keysym (0 = none)

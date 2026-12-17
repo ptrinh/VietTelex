@@ -2,7 +2,7 @@
 // X11 (Chromium through fcitx5-gtk in sync mode) and the sync-mode check. Pure: no X, no
 // frontend. A model app applies keys in the order they reach it, like the measured client.
 // Builds on macOS too:
-//   c++ -std=c++17 -Ilinux/common/include linux/common/tests/test_x11_key_edit.cpp \
+//   c++ -std=c++17 -Ilinux/common/include linux/common/tests/test_x11_key_edit.cpp
 //       linux/common/src/x11_key_edit.cpp -o /tmp/t && /tmp/t
 
 #include "viettelex/x11_key_edit.h"
@@ -35,18 +35,22 @@ static std::string env(std::initializer_list<const char *> entries) {
 }
 
 static void testSyncModeFromEnviron() {
-    CHECK(!syncModeFromEnviron(""));
-    CHECK(!syncModeFromEnviron(env({"HOME=/home/u", "GTK_IM_MODULE=fcitx"})));
-    CHECK(syncModeFromEnviron(env({"HOME=/home/u", "FCITX_ENABLE_SYNC_MODE=1"})));
-    CHECK(syncModeFromEnviron(env({"IBUS_ENABLE_SYNC_MODE=true"})));
-    CHECK(syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=yes"})));
-    CHECK(!syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=0"})));
-    CHECK(!syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=FALSE"})));
-    CHECK(!syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE="})));
-    CHECK(!syncModeFromEnviron(env({"XFCITX_ENABLE_SYNC_MODE=1", "FCITX_ENABLE_SYNC_MODEX=1"})));
-    CHECK(!syncModeFromEnviron(env({"FCITX_SYNC_MODE_APPS=chrome"})));  // not read: preedit, safe
+    using M = viettelex::ClientSyncMode;
+    CHECK(syncModeFromEnviron("") == M::Unknown);
+    // Chrome: the environment area overwritten by the process title (measured: 1255 bytes,
+    // "7/" then NULs)
+    CHECK(syncModeFromEnviron(std::string("7/") + std::string(300, '\0')) == M::Unknown);
+    CHECK(syncModeFromEnviron(env({"HOME=/home/u", "GTK_IM_MODULE=fcitx"})) == M::No);
+    CHECK(syncModeFromEnviron(env({"HOME=/home/u", "FCITX_ENABLE_SYNC_MODE=1"})) == M::Yes);
+    CHECK(syncModeFromEnviron(env({"IBUS_ENABLE_SYNC_MODE=true"})) == M::Yes);
+    CHECK(syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=yes"})) == M::Yes);
+    CHECK(syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=0"})) == M::No);
+    CHECK(syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE=FALSE"})) == M::No);
+    CHECK(syncModeFromEnviron(env({"FCITX_ENABLE_SYNC_MODE="})) == M::No);
+    CHECK(syncModeFromEnviron(env({"XFCITX_ENABLE_SYNC_MODE=1", "FCITX_ENABLE_SYNC_MODEX=1"})) == M::No);
+    CHECK(syncModeFromEnviron(env({"FCITX_SYNC_MODE_APPS=chrome"})) == M::No);  // not read: preedit, safe
     // last entry without its NUL
-    CHECK(syncModeFromEnviron(std::string("A=1\0FCITX_ENABLE_SYNC_MODE=1", 27)));
+    CHECK(syncModeFromEnviron(std::string("A=1\0FCITX_ENABLE_SYNC_MODE=1", 28)) == M::Yes);
 }
 
 constexpr int kSentinel = 248;
@@ -151,6 +155,8 @@ static void testAbandon() {
     Orphans o2;
     CHECK(q2.abandon(o2) == "ở");
     CHECK(o2.take(sentinel(), kSentinel));
+    CHECK(!o2.empty());  // its release is still due
+    CHECK(o2.take(release(0, kSentinel), kSentinel));
     CHECK(o2.empty());
     // nothing back yet: both sentinels and all ⌫ are orphans; ours went somewhere without the
     // IM: the first foreign key ends the watch

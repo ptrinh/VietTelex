@@ -13,7 +13,8 @@ bool truthy(std::string v) {
 }
 }  // namespace
 
-bool syncModeFromEnviron(const std::string &environ) {
+ClientSyncMode syncModeFromEnviron(const std::string &environ) {
+    bool any = false;
     size_t i = 0;
     while (i < environ.size()) {
         size_t end = environ.find('\0', i);
@@ -21,12 +22,13 @@ bool syncModeFromEnviron(const std::string &environ) {
         const std::string entry = environ.substr(i, end - i);
         i = end + 1;
         size_t eq = entry.find('=');
-        if (eq == std::string::npos) continue;
+        if (eq == std::string::npos || eq == 0) continue;
+        any = true;
         const std::string name = entry.substr(0, eq);
         if ((name == "FCITX_ENABLE_SYNC_MODE" || name == "IBUS_ENABLE_SYNC_MODE") && truthy(entry.substr(eq + 1)))
-            return true;
+            return ClientSyncMode::Yes;
     }
-    return false;
+    return any ? ClientSyncMode::No : ClientSyncMode::Unknown;
 }
 
 void Queue::begin(int backspaces, std::string text) {

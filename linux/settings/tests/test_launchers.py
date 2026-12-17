@@ -453,6 +453,8 @@ class ConfigToggleTests(unittest.TestCase):
         self.assertEqual(d["experimental"]["no_underline"], "off")
         d = config.normalize(config.parse('[experimental]\nno_underline = "forward-keys"\n'))
         self.assertEqual(d["experimental"]["no_underline"], "forward-keys")
+        d = config.normalize(config.parse('[experimental]\nno_underline = "forward-keys-x11-sync"\n'))
+        self.assertEqual(d["experimental"]["no_underline"], "forward-keys-x11-sync")
 
     def test_toggle_writes_in_place(self):
         with tempfile.TemporaryDirectory() as d:

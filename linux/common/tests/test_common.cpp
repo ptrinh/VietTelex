@@ -4009,6 +4009,62 @@ void testForwardKeysConfig() {
     std::string t = setConfigValue("[general]\ndisplay_mode = \"preedit\"\n", "experimental", "no_underline",
                                    "\"forward-keys\"");
     CHECK(parseConfig(t).noUnderline == NoUnderline::ForwardKeys);
+    CHECK(parseConfig("[experimental]\nno_underline = \"forward-keys-x11-sync\"\n").noUnderline ==
+          NoUnderline::ForwardKeysX11Sync);
+    s.noUnderline = NoUnderline::ForwardKeysX11Sync;
+    CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
+}
+
+// no_underline on X11 (x11_key_edit.h): Chromium / Electron over the ordered dbus frontend whose
+// fcitx5-gtk module runs in sync mode → Direct with injected key edits; anything else unchanged.
+void testX11KeyEditPolicy() {
+    FieldHints x11;
+    x11.host = ClientHost::FcitxOrdered;
+    x11.x11Sync = ClientSyncMode::Yes;
+    Settings s;
+    s.noUnderline = NoUnderline::ForwardKeys;
+    for (const char *id : {"google-chrome", "chromium", "code", "teams-for-linux", "slack"}) {
+        AppPolicy p = resolveAppPolicy(id, s, false, x11);
+        CHECK(p.x11KeyEdit && p.mode == DisplayMode::Direct && !p.allowSurroundingEdits && !p.deleteWithKeys);
+    }
+    // default off: byte-for-byte the old policy
+    for (ClientSyncMode m : {ClientSyncMode::No, ClientSyncMode::Yes, ClientSyncMode::Unknown}) {
+        FieldHints f = x11;
+        f.x11Sync = m;
+        AppPolicy p = resolveAppPolicy("google-chrome", Settings(), false, f);
+        CHECK(!p.x11KeyEdit && p.mode == DisplayMode::Preedit);
+    }
+    // not in sync mode, or unknown without the promise: preedit
+    FieldHints no = x11;
+    no.x11Sync = ClientSyncMode::No;
+    CHECK(!resolveAppPolicy("google-chrome", s, false, no).x11KeyEdit);
+    FieldHints unk = x11;
+    unk.x11Sync = ClientSyncMode::Unknown;
+    CHECK(!resolveAppPolicy("google-chrome", s, false, unk).x11KeyEdit);
+    CHECK(resolveAppPolicy("google-chrome", s, false, unk).mode == DisplayMode::Preedit);
+    Settings promised = s;
+    promised.noUnderline = NoUnderline::ForwardKeysX11Sync;
+    CHECK(resolveAppPolicy("google-chrome", promised, false, unk).x11KeyEdit);
+    CHECK(!resolveAppPolicy("google-chrome", promised, false, no).x11KeyEdit);  // seen: not sync
+    // other hosts (async module, XIM, Wayland), other apps, field types, pins
+    for (ClientHost h : {ClientHost::FcitxUnordered, ClientHost::FcitxXim, ClientHost::FcitxWayland,
+                         ClientHost::IBusWayland, ClientHost::Unknown}) {
+        FieldHints f = x11;
+        f.host = h;
+        CHECK(!resolveAppPolicy("google-chrome", s, false, f).x11KeyEdit);
+    }
+    for (const char *id : {"firefox", "gedit", "default", ""}) CHECK(!resolveAppPolicy(id, s, false, x11).x11KeyEdit);
+    FieldHints url = x11;
+    url.urlOrEmail = true;
+    CHECK(!resolveAppPolicy("google-chrome", s, false, url).x11KeyEdit);
+    FieldHints term = x11;
+    term.terminal = true;
+    CHECK(!resolveAppPolicy("code", s, false, term).x11KeyEdit);
+    Settings pinned = s;
+    pinned.appModes["google-chrome"] = "preedit";
+    CHECK(!resolveAppPolicy("google-chrome", pinned, false, x11).x11KeyEdit);
+    pinned.appModes["google-chrome"] = "direct";
+    CHECK(!resolveAppPolicy("google-chrome", pinned, false, x11).x11KeyEdit);
 }
 
 // Rounds of the random forward-keys tests (VT_STRESS_ROUNDS to run more locally).
@@ -4744,6 +4800,7 @@ int main() {
     testFcitxGnomeWaylandHost();
     testMutterForwardedKeys();
     testForwardKeysConfig();
+    testX11KeyEditPolicy();
     testForwardKeysAgreesWithSurrounding();
     testForwardKeysRandomFaults();
     testClampDeleteToReport();

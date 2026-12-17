@@ -289,10 +289,10 @@ vt::x11edit::Queue *(*g_x11Queue)(fcitx::InputContext *) = [](fcitx::InputContex
 vt::x11edit::Orphans g_x11Orphans;
 
 // /proc/<pid>/environ of the focused X client: fcitx5-gtk in sync mode?
-bool x11ClientSyncMode(long pid) {
-    if (pid <= 0) return false;
+vt::ClientSyncMode x11ClientSyncMode(long pid) {
+    if (pid <= 0) return vt::ClientSyncMode::Unknown;
     std::string env;
-    if (!vt::readFile("/proc/" + std::to_string(pid) + "/environ", env)) return false;
+    if (!vt::readFile("/proc/" + std::to_string(pid) + "/environ", env)) return vt::ClientSyncMode::Unknown;
     return vt::x11edit::syncModeFromEnviron(env);
 }
 // ---- end X11 key edits ------------------------------------------------------------------------
@@ -520,7 +520,7 @@ public:
     vt::PolicyCache policy;     // inputs of the field policy last applied (refreshFieldFlags)
     // no_underline = "forward-keys" on X11: the focused client runs fcitx5-gtk in sync mode
     // (checked once per focus), the policy chose key edits, and their ordering queue.
-    bool x11Sync = false;
+    vt::ClientSyncMode x11Sync = vt::ClientSyncMode::No;
     bool x11On = false;
     vt::x11edit::Queue x11;
     // Text tool result that arrived while this context had no focus (the tray menu took
@@ -759,10 +759,10 @@ public:
         if (!text.empty()) st->ic->commitString(text);
     }
 
-    // Once per focus, only where no_underline = "forward-keys" could use X11 key edits.
+    // Once per focus, only where no_underline could use X11 key edits.
     void x11CheckClient(VietTelexState *st) {
-        st->x11Sync = false;
-        if (settings().noUnderline != vt::NoUnderline::ForwardKeys || waylandSession_) return;
+        st->x11Sync = vt::ClientSyncMode::No;
+        if (settings().noUnderline == vt::NoUnderline::Off || waylandSession_) return;
         const char *fe = st->ic->frontend();
         if (!fe || std::string(fe) != "dbus" ||
             !st->ic->capabilityFlags().test(fcitx::CapabilityFlag::KeyEventOrderFix) || !vt::isChromiumApp(st->appId))
@@ -1002,7 +1002,7 @@ private:
         field.numeric = caps.test(fcitx::CapabilityFlag::Digit) || caps.test(fcitx::CapabilityFlag::Number) ||
                         caps.test(fcitx::CapabilityFlag::Dialable);
         field.sensitive = caps.test(fcitx::CapabilityFlag::Sensitive);
-        field.x11SyncClient = st->x11Sync;
+        field.x11Sync = st->x11Sync;
         // "ibus" frontend: gnome-shell's own context (GNOME Wayland) vs any other IBus client.
         field.host = vt::fcitxClientHost(st->ic->frontend() ? st->ic->frontend() : "",
                                          caps.test(fcitx::CapabilityFlag::KeyEventOrderFix), st->ic->program(),
