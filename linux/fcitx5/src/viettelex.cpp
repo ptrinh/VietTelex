@@ -53,6 +53,7 @@
 #include <fcitx/text.h>
 #include <fcitx/userinterfacemanager.h>
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <dlfcn.h>
@@ -107,7 +108,8 @@ enum class X11Mech { FwdAll, FwdCommit, FwdSentinel, XTest, DelSur };
 X11Mech g_x11Mech = X11Mech::FwdCommit;
 bool g_x11Debug = false;
 unsigned g_sentinelCode = 0;
-int g_x11TimeoutMs = 0;  // 0 = never give up on time (ordered channel: echoes come late, never not)
+int g_x11TimeoutMs = 0;
+int g_x11Sentinels = 1;  // round trips through the X server before the commit  // 0 = never give up on time (ordered channel: echoes come late, never not)
 
 struct XApi {
     bool tried = false, ok = false;
@@ -135,6 +137,7 @@ void x11InitMech() {
     g_x11Debug = std::getenv("VT_X11_DEBUG") != nullptr;
     if (const char *c = std::getenv("VT_X11_SENTINEL")) g_sentinelCode = unsigned(std::atoi(c));
     if (const char *t = std::getenv("VT_X11_TIMEOUT_MS")) g_x11TimeoutMs = std::atoi(t);
+    if (const char *t = std::getenv("VT_X11_SENTINELS")) g_x11Sentinels = std::max(1, std::atoi(t));
 }
 
 bool xapi() {
@@ -175,6 +178,7 @@ struct X11Pending {
     bool active = false;  // waiting for the sentinel
     std::string text;     // committed when the sentinel comes back
     int bsLeft = 0;       // own BackSpace presses still to pass through
+    int sentLeft = 0;     // sentinels still to come back
     std::chrono::steady_clock::time_point since;
     std::vector<std::pair<fcitx::Key, bool>> held;  // user keys typed while waiting (key, release)
     std::vector<int> replay;                         // re-injected held keys (keycodes) to pass, in order
@@ -324,6 +328,7 @@ public:
         p.active = true;
         p.text = s;
         p.bsLeft = n;
+        p.sentLeft = g_x11Sentinels;
         p.since = std::chrono::steady_clock::now();
         x11Log("edit bs=" + std::to_string(n) + " len=" + std::to_string(s.size()));
     }
@@ -626,6 +631,12 @@ public:
         if (sentinel && p.active) {
             event.filterAndAccept();
             if (rel) return true;
+            if (--p.sentLeft > 0 && xapi()) {  // one more trip through the X server
+                g_x.fakeKey(g_x.dpy, g_sentinelCode, 1, 0);
+                g_x.fakeKey(g_x.dpy, g_sentinelCode, 0, 0);
+                g_x.flush(g_x.dpy);
+                return true;
+            }
             st->ic->commitString(p.text);
             p.active = false;
             p.text.clear();
