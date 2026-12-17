@@ -134,9 +134,6 @@ data class LayoutConfig(
      * thường. Trạng thái bàn phím (không phải cài đặt), chỉ có tác dụng ở ô thường.
      */
     val bigNumbers: Boolean = false,
-    /** "Phím bàn số lớn" (Settings, mặc định BẬT): tắt ⇒ plane 123 không có phím ▦ và không bao giờ ở
-     *  dạng bàn số lớn, kể cả khi dạng đó đang được nhớ ([KeyLayout.bigPadAllowed]). */
-    val bigPadKey: Boolean = true,
     /**
      * Ô tìm emoji nằm trên dải gợi ý (StripView vẽ, #191): plane EMOJI_SEARCH không chừa hàng trên,
      * phím chữ giữ nguyên chiều cao. false (không có dải gợi ý) ⇒ hàng trên 1/5 vùng phím như cũ.
@@ -343,7 +340,7 @@ object KeyLayout {
     const val SYMBOL_PAD_LABEL = "!?#"
 
     /** Ô có thể có bàn số lớn: plane 123 của ô thường (ô số / điện thoại đã có bàn số riêng). */
-    fun bigPadAllowed(c: LayoutConfig): Boolean = c.bigPadKey && c.plane == Plane.NUMBERS && c.kind.padPlane == null
+    fun bigPadAllowed(c: LayoutConfig): Boolean = c.plane == Plane.NUMBERS && c.kind.padPlane == null
 
     /** Plane 123 đang dựng ở dạng bàn số lớn: dạng đã nhớ ([LayoutConfig.bigNumbers]) + ô cho phép. */
     fun bigPadActive(c: LayoutConfig): Boolean = c.bigNumbers && bigPadAllowed(c)

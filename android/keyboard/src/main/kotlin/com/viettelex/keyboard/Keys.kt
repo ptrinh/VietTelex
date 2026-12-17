@@ -204,9 +204,6 @@ object Keys {
     /** Bool — "Hàng đáy kiểu iPhone" (Android, điện thoại, mặc định TẮT): bàn 123 / #+= bỏ "," "." cạnh
      *  phím cách (hàng 3 đã có) và phím Enter rộng ra — KeyLayout.iphoneBottomActive. */
     const val IPHONE_BOTTOM_ROW = "iphoneBottomRow"
-    /** Bool — "Phím bàn số lớn" (Android, mặc định BẬT): phím ▦ sau #+= ở hàng 3 bàn 123. Tắt ⇒ không
-     *  có phím, bàn 123 luôn ở dạng thường — KeyLayout.bigPadAllowed (thư góp ý 14/12/2026). */
-    const val BIG_PAD_KEY = "bigPadKey"
     /** String "bottom" | "top" — nút 😊 ở hàng đáy hay thanh gợi ý ([EmojiKeyPlacement]), mặc định "bottom". Tên như iOS App Group. */
     const val EMOJI_KEY_PLACEMENT = "emojiKeyPlacement"
     /** String "medium" | "large" — cỡ chữ trên phím ([KeyLabelSize], Android), mặc định "medium". */

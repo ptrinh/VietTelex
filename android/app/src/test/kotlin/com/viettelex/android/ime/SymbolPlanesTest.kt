@@ -18,10 +18,10 @@ class SymbolPlanesTest {
 
     private fun cfg(plane: Plane, iphone: Boolean = false, numberRow: Boolean = false, tablet: Boolean = false,
                     split: Boolean = false, big: Boolean = false, kind: InputKind = InputKind.NORMAL,
-                    globe: Boolean = false, wDp: Float = 411f, padKey: Boolean = true) =
+                    globe: Boolean = false, wDp: Float = 411f) =
         LayoutConfig(plane, wDp * d, d * KeyLayout.keyAreaDp(tablet, false, 0, numberRow), d, kind,
             needsGlobe = globe, tablet = tablet, numberRow = numberRow, split = split, iphoneBottomRow = iphone,
-            bigNumbers = big, bigPadKey = padKey)
+            bigNumbers = big)
 
     /** Ký tự gõ được (phím CHAR / PUNCT) của một trang. */
     private fun typed(c: LayoutConfig) =
@@ -134,26 +134,6 @@ class SymbolPlanesTest {
                 }
                 assertEquals("$iphone $globe $tablet $numberRow", bottom(false), bottom(true))
             }
-    }
-
-    /**
-     * Tắt "Phím bàn số lớn" (thư góp ý 14/12/2026: phím ▦ làm bấm nhầm): plane 123 không có phím đổi
-     * dạng, các phím ký hiệu hàng 3 rộng ra, và dạng bàn lớn đang nhớ cũng không áp dụng.
-     */
-    @Test fun bigPadKeyCanBeHidden() {
-        assertTrue(LayoutConfig(Plane.NUMBERS, 411f, 224f, 1f).bigPadKey)   // mặc định BẬT
-        fun thirdRowChars(c: LayoutConfig) = KeyLayout.build(c).filter { it.insert == "?" || it.insert == "!" }
-        val on = cfg(Plane.NUMBERS)
-        val off = cfg(Plane.NUMBERS, padKey = false)
-        assertTrue(KeyLayout.build(on).any { it.insert == KeyLayout.TO_BIG_PAD })
-        assertTrue(KeyLayout.build(off).none { it.insert == KeyLayout.TO_BIG_PAD || it.insert == KeyLayout.TO_SYMBOL_PAD })
-        assertEquals(typed(on), typed(off))   // không mất ký tự nào
-        val wOn = thirdRowChars(on).first().let { it.right - it.left }
-        val wOff = thirdRowChars(off).first().let { it.right - it.left }
-        assertTrue("phím hàng 3 rộng ra: $wOn → $wOff", wOff > wOn)
-        val remembered = cfg(Plane.NUMBERS, big = true, padKey = false)
-        assertFalse(KeyLayout.bigPadActive(remembered))
-        assertEquals(KeyLayout.build(off).map { it.toString() }, KeyLayout.build(remembered).map { it.toString() })
     }
 
     /** Ô số / điện thoại (đã có bàn số riêng): không phím đổi dạng, dạng nhớ không áp dụng. */

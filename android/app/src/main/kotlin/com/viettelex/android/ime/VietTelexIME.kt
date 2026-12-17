@@ -935,7 +935,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
                 settings.numberRowFullHeight, resources.configuration.screenHeightDp.toFloat())),
             field.numberSigned, field.numberDecimal, settings.numberRow, settings.numberRowFullHeight,
             settings.spaceSideKey, emojiKeyDropped, settings.keyLabelSize, settings.splitKeyboard, settings.largeKeys,
-            settings.iphoneBottomRow, settings.bigPadKey)
+            settings.iphoneBottomRow)
         } finally { configuringKb = false }
         ImeTrace.end()
         ImeTrace.begin("VT.startInput.extras")
