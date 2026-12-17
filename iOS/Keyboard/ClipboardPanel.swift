@@ -241,6 +241,10 @@ final class ClipCell: UITableViewCell {
     private let pin = UIButton(type: .system)
     private let del = UIButton(type: .system)
     private let time = UILabel()
+    /// Chữ của mục (tối đa 2 dòng) — nhãn riêng thay cho title của nút: UIButton tính chiều cao theo
+    /// MỘT dòng ⇒ mục dài 2 dòng tràn xuống đè dòng thời gian (#201). Nhãn + thời gian xếp dọc bằng
+    /// constraint ⇒ ô cao đúng theo số dòng.
+    private let text = UILabel()
     private static let symbol = UIImage.SymbolConfiguration(pointSize: 14, weight: .regular)
 
     override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
@@ -250,12 +254,16 @@ final class ClipCell: UITableViewCell {
         card.layer.cornerRadius = 8
         card.translatesAutoresizingMaskIntoConstraints = false
         body.contentHorizontalAlignment = .left
-        body.titleLabel?.numberOfLines = 2
-        body.titleLabel?.lineBreakMode = .byTruncatingTail
-        body.titleLabel?.font = .systemFont(ofSize: 15)
+        text.numberOfLines = 2
+        text.lineBreakMode = .byTruncatingTail
+        text.font = .systemFont(ofSize: 15)
+        text.isUserInteractionEnabled = false
+        text.isAccessibilityElement = false
+        text.translatesAutoresizingMaskIntoConstraints = false
+        text.setContentCompressionResistancePriority(.required, for: .vertical)
+        body.addSubview(text)
         body.addAction(UIAction { [weak self] _ in self?.onPaste?() }, for: .touchUpInside)
-        // Chừa 16pt dưới tiêu đề cho dòng thời gian (con của nút ⇒ chạm vẫn là dán).
-        body.contentEdgeInsets = UIEdgeInsets(top: 2, left: 0, bottom: 16, right: 0)
+        // Chữ + dòng thời gian là con của nút ⇒ chạm vẫn là dán.
         hold.isEnabled = false
         body.addGestureRecognizer(hold)
         time.font = .systemFont(ofSize: 11)
@@ -264,6 +272,10 @@ final class ClipCell: UITableViewCell {
         time.translatesAutoresizingMaskIntoConstraints = false
         body.addSubview(time)
         NSLayoutConstraint.activate([
+            text.topAnchor.constraint(equalTo: body.topAnchor, constant: 2),
+            text.leftAnchor.constraint(equalTo: body.leftAnchor),
+            text.rightAnchor.constraint(lessThanOrEqualTo: body.rightAnchor),
+            time.topAnchor.constraint(equalTo: text.bottomAnchor, constant: 1),
             time.leftAnchor.constraint(equalTo: body.leftAnchor),
             time.rightAnchor.constraint(lessThanOrEqualTo: body.rightAnchor),
             time.bottomAnchor.constraint(equalTo: body.bottomAnchor, constant: -2),
@@ -312,8 +324,8 @@ final class ClipCell: UITableViewCell {
         card.backgroundColor = dark ? UIColor(white: 0.42, alpha: 1) : .white
         // Hiện tối đa 2 dòng ⇒ chỉ cần phần đầu (mục dài tới ClipboardHistory.maxTextLength).
         let shown = String(item.text.prefix(300)).replacingOccurrences(of: "\n", with: " ⏎ ")
-        body.setTitle(item.sensitive ? String(repeating: "•", count: min(item.text.count, 12)) : shown, for: .normal)
-        body.setTitleColor(ink, for: .normal)
+        text.text = item.sensitive ? String(repeating: "•", count: min(item.text.count, 12)) : shown
+        text.textColor = ink
         body.accessibilityLabel = item.sensitive ? L("Mục ẩn, chạm để dán") : L("Dán: %@", item.text.prefix(80))
         time.text = ClipTime.label(at: item.at, now: now)
         time.textColor = ink.withAlphaComponent(0.55)
@@ -324,7 +336,10 @@ final class ClipCell: UITableViewCell {
     }
 
     #if DEBUG
-    var debugTitle: String? { body.title(for: .normal) }
+    var debugTitle: String? { text.text }
+    /// Test #201: khung chữ và khung dòng thời gian (toạ độ ô) — không được chồng nhau.
+    var debugTextFrame: CGRect { text.convert(text.bounds, to: self) }
+    var debugTimeFrame: CGRect { time.convert(time.bounds, to: self) }
     var debugTime: String? { time.text }
     func debugTapPaste() { onPaste?() }
     /// Test: giữ lâu phần chữ — false = dòng không nhận giữ (mục bí mật / chưa gắn).
