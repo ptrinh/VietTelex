@@ -31,28 +31,44 @@ bool syncModeFromEnviron(const std::string &environ) {
 
 void Queue::begin(int backspaces, std::string text) {
     active_ = true;
+    inside_ = false;
+    edit_ = true;
     bsLeft_ = backspaces > 0 ? backspaces : 0;
+    replayCode_ = 0;
     text_ = std::move(text);
+}
+
+void Queue::replayInjected(int code) {
+    active_ = true;
+    inside_ = false;
+    edit_ = false;
+    bsLeft_ = 0;
+    replayCode_ = code;
+    text_.clear();
 }
 
 Queue::Verdict Queue::onKey(const Key &k, int sentinelCode) {
     const bool sentinel = sentinelCode > 0 && k.code == sentinelCode;
-    if (!busy()) return sentinel ? Verdict::Swallow : Verdict::NotMine;
+    if (!active_) return sentinel ? Verdict::Swallow : Verdict::NotMine;
     if (sentinel) {
-        if (k.release || !active_) return Verdict::Swallow;
+        if (k.release) return Verdict::Swallow;
+        if (!inside_) {
+            inside_ = true;
+            return Verdict::Swallow;
+        }
         active_ = false;
-        return Verdict::Commit;
+        return edit_ ? Verdict::Commit : Verdict::Done;
     }
-    if (active_ && k.sym == kBackSpace) {
-        if (k.release) return Verdict::Pass;
-        if (bsLeft_ > 0) {
+    if (k.release) return Verdict::Pass;  // releases change no text; the app may track them
+    if (inside_) {
+        if (edit_ && k.sym == kBackSpace && bsLeft_ > 0) {
             --bsLeft_;
             return Verdict::Pass;
         }
-    }
-    if (!active_ && !replay_.empty() && k.code == replay_.front()) {
-        if (!k.release) replay_.pop_front();
-        return Verdict::Pass;
+        if (!edit_ && replayCode_ && k.code == replayCode_) {
+            replayCode_ = 0;
+            return Verdict::Pass;
+        }
     }
     held_.push_back(k);
     return Verdict::Hold;
@@ -65,36 +81,29 @@ std::string Queue::takeText() {
 }
 
 bool Queue::nextHeld(Key &out) {
-    while (!busy() && !held_.empty()) {
-        Key k = held_.front();
-        held_.pop_front();
-        if (k.release) continue;
-        out = k;
-        return true;
-    }
-    return false;
+    if (active_ || held_.empty()) return false;
+    out = held_.front();
+    held_.pop_front();
+    return true;
 }
 
 std::string Queue::abandon(Orphans &orphans) {
     std::string commit;
     if (active_) {
-        if (bsLeft_ == 0) commit = takeText();
-        orphans.add(bsLeft_, 1, replay_);
-    } else if (!replay_.empty()) {
-        orphans.add(0, 0, replay_);
+        if (edit_ && inside_ && bsLeft_ == 0) commit = takeText();
+        orphans.add(edit_ ? bsLeft_ : 0, inside_ ? 1 : 2, edit_ ? 0 : replayCode_);
     }
-    active_ = false;
-    bsLeft_ = 0;
+    active_ = inside_ = edit_ = false;
+    bsLeft_ = replayCode_ = 0;
     text_.clear();
     held_.clear();
-    replay_.clear();
     return commit;
 }
 
-void Orphans::add(int backspaces, int sentinels, const std::deque<int> &replays) {
+void Orphans::add(int backspaces, int sentinels, int replayCode) {
     bs_ += std::max(0, backspaces);
     sentinels_ += std::max(0, sentinels);
-    replays_.insert(replays_.end(), replays.begin(), replays.end());
+    if (replayCode > 0) replays_.push_back(replayCode);
 }
 
 bool Orphans::take(const Key &k, int sentinelCode) {

@@ -10,10 +10,11 @@
 // async mode the module re-queues passed keys (gdk_event_put) behind later commits: not usable.
 //
 // Pure logic (no X, no Fcitx5): the frontend injects, this class decides what each key that
-// comes back means. Keys the user typed while an edit is on its way are held and handed back
-// in order once it lands. All BackSpace presses are alike: counting them in arrival order is
-// enough (a user BackSpace that reached the X server before ours passes in place of one of
-// ours, and our last one is then held as the user's — same keys, same order).
+// comes back means. Every injection is bracketed by the sentinel: [S, payload, S]. Keys that come
+// back before the first S were typed by the user before the injection reached the X server:
+// they are held (BackSpace included — a user BackSpace is never taken for one of ours) and
+// handed back in order once the second S is in. Between the two S only the payload is expected;
+// a user key there would have to reach the X server between two of our fake events.
 #pragma once
 
 #include <cstdint>
@@ -37,27 +38,30 @@ struct Key {
 
 constexpr uint32_t kBackSpace = 0xff08;
 
+class Orphans;
+
 class Queue {
 public:
     enum class Verdict {
-        NotMine,  // nothing pending: process the key normally
-        Pass,     // one of our own keys: let it reach the app untouched
+        NotMine,  // nothing on its way: process the key normally
+        Pass,     // one of our payload keys, or a key release: let it reach the app untouched
         Swallow,  // filter it, nothing else
-        Commit,   // the sentinel is back: commit takeText(), then drain the held keys
-        Hold,     // a user key typed while an edit is on its way: filtered, kept for later
+        Hold,     // a user key typed while ours travel: filtered, kept for nextHeld()
+        Commit,   // an edit's closing sentinel: commit takeText(), then drain nextHeld()
+        Done,     // a replay's closing sentinel: drain nextHeld()
     };
 
-    // An edit was injected: `backspaces` BackSpace presses + one sentinel, in this order.
+    // An edit was injected: S, `backspaces` × BackSpace, S. `text` is committed at the second S.
     void begin(int backspaces, std::string text);
-    // Waiting for injected keys to come back (an edit or replayed keys).
-    bool busy() const { return active_ || !replay_.empty(); }
+    // A held key the Session did not take was injected again: S, the key, S.
+    void replayInjected(int code);
+    // Something injected has not fully come back yet.
+    bool busy() const { return active_; }
     Verdict onKey(const Key &k, int sentinelCode);
     std::string takeText();
-    // Next held key to hand to the Session (releases are dropped). False when none is left or
-    // something new is on its way (then the rest waits for it).
+    // Next held key press to hand to the Session. False when none is left or something new is on
+    // its way (the rest then waits for it).
     bool nextHeld(Key &out);
-    // A held key the Session did not take was injected again: it passes when it comes back.
-    void replayInjected(int code) { replay_.push_back(code); }
     // Focus moved / reset while busy: what is still on its way is no longer ours to apply. The
     // caller gets the text to commit (only if every BackSpace already reached the app: the old
     // characters are gone, the new ones must not be), held keys are dropped, and our keys still
@@ -67,17 +71,19 @@ public:
 
 private:
     bool active_ = false;
+    bool inside_ = false;  // first sentinel seen
+    bool edit_ = false;    // edit (BackSpaces + text) or replay (one key)
     int bsLeft_ = 0;
+    int replayCode_ = 0;   // 0 = the replayed key went through
     std::string text_;
     std::deque<Key> held_;
-    std::deque<int> replay_;
 };
 
 // Our keys still travelling after an abandon(): swallowed wherever they arrive, so a BackSpace
 // meant for the old field never deletes in the new one (if that one also types through us).
 class Orphans {
 public:
-    void add(int backspaces, int sentinels, const std::deque<int> &replays);
+    void add(int backspaces, int sentinels, int replayCode);
     bool empty() const { return bs_ == 0 && sentinels_ == 0 && replays_.empty() && releases_.empty(); }
     // True = swallow this key (a press we sent, or the release of one swallowed before). The
     // first press that is not ours ends the watch: ours went elsewhere (no IM there).

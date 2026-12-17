@@ -55,21 +55,25 @@ static Key release(uint32_t sym, int code) { return Key{sym, code, 0, true}; }
 static Key bs() { return press(kBackSpace, 22); }
 static Key sentinel() { return press(0, kSentinel); }
 
+using V = Queue::Verdict;
+
 static void testEditRoundTrip() {
     Queue q;
     CHECK(!q.busy());
-    CHECK(q.onKey(press('a', 38), kSentinel) == Queue::Verdict::NotMine);
+    CHECK(q.onKey(press('a', 38), kSentinel) == V::NotMine);
     q.begin(2, "ấn");
     CHECK(q.busy());
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(release(kBackSpace, 22), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(sentinel(), kSentinel) == Queue::Verdict::Commit);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(release(0, kSentinel), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(release(kBackSpace, 22), kSentinel) == V::Pass);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
     CHECK(q.takeText() == "ấn");
     CHECK(!q.busy());
     // the sentinel's release (and a stray late one) never reaches the app
-    CHECK(q.onKey(release(0, kSentinel), kSentinel) == Queue::Verdict::Swallow);
-    CHECK(q.onKey(sentinel(), kSentinel) == Queue::Verdict::Swallow);
+    CHECK(q.onKey(release(0, kSentinel), kSentinel) == V::Swallow);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
     Key k;
     CHECK(!q.nextHeld(k));
 }
@@ -77,47 +81,46 @@ static void testEditRoundTrip() {
 static void testUserKeysHeldInOrder() {
     Queue q;
     q.begin(1, "á");
-    // keys the user typed before our injection reached the X server come back first
-    CHECK(q.onKey(press('n', 57), kSentinel) == Queue::Verdict::Hold);
-    CHECK(q.onKey(release('n', 57), kSentinel) == Queue::Verdict::Hold);
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(press('g', 42), kSentinel) == Queue::Verdict::Hold);
+    // keys the user typed before our injection reached the X server come back first — a
+    // BackSpace among them is the user's, never one of ours
+    CHECK(q.onKey(bs(), kSentinel) == V::Hold);
+    CHECK(q.onKey(press(' ', 65), kSentinel) == V::Hold);
+    CHECK(q.onKey(release(' ', 65), kSentinel) == V::Pass);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
     Key k;
-    CHECK(!q.nextHeld(k));  // still waiting for the sentinel
-    CHECK(q.onKey(sentinel(), kSentinel) == Queue::Verdict::Commit);
-    CHECK(q.nextHeld(k) && k.sym == 'n');
-    CHECK(q.nextHeld(k) && k.sym == 'g');  // the release in between is dropped
+    CHECK(!q.nextHeld(k));  // still waiting for the closing sentinel
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
+    CHECK(q.nextHeld(k) && k.sym == kBackSpace);
+    CHECK(q.nextHeld(k) && k.sym == ' ');
     CHECK(!q.nextHeld(k));
-}
-
-static void testUserBackspaceBeforeOurs() {
-    // X order: user ⌫ (typed right after the tone key), then our two ⌫, then the sentinel.
-    // The first two ⌫ pass (user's + our first), our second is held as the user's: the app
-    // gets two deletes before the commit and one after — what the user typed, in order.
-    Queue q;
-    q.begin(2, "ồ");
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Hold);
-    CHECK(q.onKey(sentinel(), kSentinel) == Queue::Verdict::Commit);
-    Key k;
+    // more ⌫ inside the brackets than we sent: not ours, held
+    q.begin(1, "ợ");
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(bs(), kSentinel) == V::Hold);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
+    CHECK(q.takeText() == "ợ");
     CHECK(q.nextHeld(k) && k.sym == kBackSpace);
 }
 
 static void testReplayedKeys() {
     Queue q;
     q.begin(1, "à");
-    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == Queue::Verdict::Hold);  // Enter
-    CHECK(q.onKey(press('x', 53), kSentinel) == Queue::Verdict::Hold);
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(sentinel(), kSentinel) == Queue::Verdict::Commit);
+    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == V::Hold);  // Enter
+    CHECK(q.onKey(press('x', 53), kSentinel) == V::Hold);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
     Key k;
     CHECK(q.nextHeld(k) && k.code == 36);
-    q.replayInjected(36);  // the Session did not take Enter: injected again
+    q.replayInjected(36);  // the Session did not take Enter: injected again, S Enter S
     CHECK(q.busy());
     CHECK(!q.nextHeld(k));  // 'x' waits behind the replayed Enter
-    CHECK(q.onKey(press('y', 29), kSentinel) == Queue::Verdict::Hold);  // typed later
-    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == Queue::Verdict::Pass);
+    CHECK(q.onKey(press('y', 29), kSentinel) == V::Hold);  // typed later, before our S
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == V::Pass);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Done);
     CHECK(!q.busy());
     CHECK(q.nextHeld(k) && k.sym == 'x');
     CHECK(q.nextHeld(k) && k.sym == 'y');
@@ -127,8 +130,9 @@ static void testAbandon() {
     Orphans o;
     Queue q;
     q.begin(2, "ế");
-    CHECK(q.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
-    CHECK(q.onKey(press('a', 38), kSentinel) == Queue::Verdict::Hold);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(press('a', 38), kSentinel) == V::Hold);
     CHECK(q.abandon(o).empty());  // one ⌫ still out: the old text is not gone, no commit
     CHECK(!q.busy() && q.heldCount() == 0);
     CHECK(!o.empty());
@@ -139,26 +143,41 @@ static void testAbandon() {
     CHECK(o.take(release(0, kSentinel), kSentinel));
     CHECK(o.empty());
     CHECK(!o.take(bs(), kSentinel));  // a real ⌫ later is the user's
-    // all ⌫ through: the new text is due
+    // every ⌫ through: the new text is due
     Queue q2;
     q2.begin(1, "ở");
-    CHECK(q2.onKey(bs(), kSentinel) == Queue::Verdict::Pass);
+    CHECK(q2.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q2.onKey(bs(), kSentinel) == V::Pass);
     Orphans o2;
     CHECK(q2.abandon(o2) == "ở");
     CHECK(o2.take(sentinel(), kSentinel));
-    // ours went somewhere without the IM: the first foreign key ends the watch
+    CHECK(o2.empty());
+    // nothing back yet: both sentinels and all ⌫ are orphans; ours went somewhere without the
+    // IM: the first foreign key ends the watch
     Orphans o3;
     Queue q3;
     q3.begin(3, "ữ");
-    q3.abandon(o3);
+    CHECK(q3.abandon(o3).empty());
     CHECK(!o3.take(press('k', 45), kSentinel));
+    CHECK(o3.empty());
     CHECK(!o3.take(bs(), kSentinel));
+    // a replay abandoned: its key is an orphan too
+    Orphans o4;
+    Queue q4;
+    q4.replayInjected(36);
+    q4.abandon(o4);
+    CHECK(o4.take(sentinel(), kSentinel));
+    CHECK(o4.take(press(0xff0d, 36), kSentinel));
+    CHECK(o4.take(sentinel(), kSentinel));
+    CHECK(o4.empty() == false);  // releases still expected
 }
 
-// Random X-order interleavings: the user's keys may reach the X server before our injected
-// ones (never after: those are injected while handling an earlier user key). The model app
-// applies what passes, in order; the result must equal applying the edit, then the user keys.
-static void testRandomInterleavings() {
+// Random X orders: the user's keys reach the X server before our injection, or after it (never
+// inside: that would take a real key event landing between two fake events of one batch). The
+// model app applies what passes, in order; the Session hands held keys on in order (letters are
+// committed, ⌫ replayed through the server). The result must equal applying the edit, then the
+// user keys — whatever the split.
+static void testRandomOrders() {
     std::mt19937 rng(197);
     for (int round = 0; round < 20000; ++round) {
         Queue q;
@@ -166,15 +185,17 @@ static void testRandomInterleavings() {
         const int n = 1 + int(rng() % 3);
         const std::string text = std::string(size_t(n), 'X');
         q.begin(n, text);
-        // user keys typed meanwhile: letters, sometimes ⌫
         std::vector<Key> user;
-        for (int i = int(rng() % 4); i > 0; --i) user.push_back(rng() % 3 ? press('p' + uint32_t(rng() % 5), 30) : bs());
-        // X order: a prefix of the user keys, then ours, then the rest (theirs typed later)
-        size_t cut = user.size() ? rng() % (user.size() + 1) : 0;
-        std::vector<Key> order(user.begin(), user.begin() + long(cut));
-        for (int i = 0; i < n; ++i) order.push_back(bs());
-        order.push_back(sentinel());
-        order.insert(order.end(), user.begin() + long(cut), user.end());
+        for (int i = int(rng() % 5); i > 0; --i) user.push_back(rng() % 3 ? press('p' + uint32_t(rng() % 5), 30) : bs());
+        size_t cut = rng() % (user.size() + 1);
+        std::deque<Key> wire(user.begin(), user.begin() + long(cut));
+        auto inject = [&](std::vector<Key> payload) {
+            wire.push_back(sentinel());
+            for (auto &k : payload) wire.push_back(k);
+            wire.push_back(sentinel());
+        };
+        inject(std::vector<Key>(size_t(n), bs()));
+        wire.insert(wire.end(), user.begin() + long(cut), user.end());
         auto apply = [&](const Key &k) {
             if (k.sym == kBackSpace) {
                 if (!screen.empty()) screen.pop_back();
@@ -182,16 +203,29 @@ static void testRandomInterleavings() {
                 screen.push_back(char(k.sym));
             }
         };
-        for (const Key &k : order) {
-            switch (q.onKey(k, kSentinel)) {
-            case Queue::Verdict::Pass:
-            case Queue::Verdict::NotMine: apply(k); break;  // the app gets the key
-            case Queue::Verdict::Commit: {
-                screen += q.takeText();
-                Key h;
-                while (q.nextHeld(h)) apply(h);  // the Session hands them on in order
-                break;
+        auto drain = [&]() {
+            Key h;
+            while (q.nextHeld(h)) {
+                if (h.sym == kBackSpace) {
+                    q.replayInjected(h.code);  // not taken by the Session: typed again, behind all
+                    inject({h});  // behind everything already on the wire
+                } else {
+                    apply(h);  // committed by the Session
+                }
             }
+        };
+        int guard = 0;
+        while (!wire.empty() && ++guard < 1000) {
+            Key k = wire.front();
+            wire.pop_front();
+            switch (q.onKey(k, kSentinel)) {
+            case V::Pass:
+            case V::NotMine: apply(k); break;
+            case V::Commit:
+                screen += q.takeText();
+                drain();
+                break;
+            case V::Done: drain(); break;
             default: break;
             }
         }
@@ -206,7 +240,7 @@ static void testRandomInterleavings() {
             }
         }
         CHECK(screen == expect);
-        CHECK(!q.busy());
+        CHECK(!q.busy() && q.heldCount() == 0);
         if (screen != expect) break;
     }
 }
@@ -215,10 +249,9 @@ int main() {
     testSyncModeFromEnviron();
     testEditRoundTrip();
     testUserKeysHeldInOrder();
-    testUserBackspaceBeforeOurs();
     testReplayedKeys();
     testAbandon();
-    testRandomInterleavings();
+    testRandomOrders();
     std::printf("x11_key_edit: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }

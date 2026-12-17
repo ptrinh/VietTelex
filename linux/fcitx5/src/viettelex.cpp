@@ -122,17 +122,20 @@ public:
         return slot->ok() ? slot.get() : nullptr;
     }
     int sentinel() const { return int(sentinel_); }
-    // n BackSpace presses + releases, then the sentinel, in one flush.
+    // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
     bool edit(int backspaces) {
         if (!ok()) return false;
+        tap(sentinel_);
         for (int i = 0; i < backspaces; ++i) tap(bs_);
         tap(sentinel_);
         return flush();
     }
-    // A held key the Session did not take, typed again through the server.
+    // A held key the Session did not take, typed again between two sentinels.
     bool replay(int code) {
-        if (!ok() || code <= 0 || code > 255) return false;
+        if (!ok() || code < 8 || code > 255) return false;
+        tap(sentinel_);
         tap(unsigned(code));
+        tap(sentinel_);
         return flush();
     }
     // Process of the window holding the X input focus (_NET_WM_PID of it or an ancestor); 0 =
@@ -708,20 +711,14 @@ public:
         using V = vt::x11edit::Queue::Verdict;
         switch (st->x11.onKey(k, keys ? keys->sentinel() : 0)) {
         case V::NotMine: return false;
-        case V::Pass:
-            // the last replayed key went through: keys held behind it follow, after this one
-            if (!st->x11.busy() && st->x11.heldCount() > 0) {
-                dispatcher_.schedule([this, ref = st->ic->watch()]() {
-                    try {
-                        if (auto *ic = ref.get()) x11Drain(state(ic));
-                    } catch (...) {
-                    }
-                });
-            }
-            return true;
+        case V::Pass: return true;  // not filtered: the app gets it
         case V::Commit:
             event.filterAndAccept();
             st->ic->commitString(st->x11.takeText());
+            x11Drain(st);
+            return true;
+        case V::Done:
+            event.filterAndAccept();
             x11Drain(st);
             return true;
         case V::Swallow:
