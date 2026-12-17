@@ -103,7 +103,7 @@ bool g_preeditUnderline = false;
 
 // ---- SPIKE (X11 no-underline, measurement only) -------------------------------------------
 // VT_X11_MECH = fwdall | fwdcommit | fwdsentinel | xtest (default fwdcommit).
-enum class X11Mech { FwdAll, FwdCommit, FwdSentinel, XTest };
+enum class X11Mech { FwdAll, FwdCommit, FwdSentinel, XTest, DelSur };
 X11Mech g_x11Mech = X11Mech::FwdCommit;
 bool g_x11Debug = false;
 unsigned g_sentinelCode = 0;
@@ -129,6 +129,7 @@ void x11InitMech() {
     g_x11Mech = v == "fwdall" ? X11Mech::FwdAll
                 : v == "fwdsentinel" ? X11Mech::FwdSentinel
                 : v == "xtest" ? X11Mech::XTest
+                : v == "delsur" ? X11Mech::DelSur
                                : X11Mech::FwdCommit;
     g_x11Debug = std::getenv("VT_X11_DEBUG") != nullptr;
     if (const char *c = std::getenv("VT_X11_SENTINEL")) g_sentinelCode = unsigned(std::atoi(c));
@@ -174,6 +175,8 @@ struct X11Pending {
     int bsLeft = 0;       // own BackSpace presses still to pass through
     std::chrono::steady_clock::time_point since;
     std::vector<std::pair<fcitx::Key, bool>> held;  // user keys typed while waiting (key, release)
+    std::vector<int> replay;                         // re-injected held keys (keycodes) to pass, in order
+    bool busy() const { return active || !replay.empty(); }
     int stats[4] = {0, 0, 0, 0};                     // edits, held keys, timeouts, stray
 };
 std::unordered_map<fcitx::InputContext *, X11Pending> g_x11;
@@ -280,6 +283,10 @@ public:
         }
         p.stats[0]++;
         switch (g_x11Mech) {
+        case X11Mech::DelSur:
+            ic_->deleteSurroundingText(-n, unsigned(n));
+            ic_->commitString(s);
+            return;
         case X11Mech::FwdCommit:
             for (int i = 0; i < n; ++i) {
                 ic_->forwardKey(bs, false);
@@ -606,7 +613,7 @@ public:
             x11Log(std::string("key sym=") + std::to_string(int(raw.sym())) + " code=" + std::to_string(raw.code()) +
                    (rel ? " up" : " down") + (p.active ? " [pending]" : ""));
         const bool sentinel = g_sentinelCode && raw.code() == int(g_sentinelCode);
-        if (!p.active) {
+        if (!p.busy()) {
             if (sentinel) {  // a late sentinel (after a timeout): swallow
                 p.stats[3]++;
                 event.filterAndAccept();
@@ -614,7 +621,7 @@ public:
             }
             return false;
         }
-        if (sentinel) {
+        if (sentinel && p.active) {
             event.filterAndAccept();
             if (rel) return true;
             st->ic->commitString(p.text);
@@ -623,19 +630,34 @@ public:
             replayHeld(st, p);
             return true;
         }
-        if (raw.sym() == FcitxKey_BackSpace && (rel || p.bsLeft > 0)) {
+        if (p.active && raw.sym() == FcitxKey_BackSpace && (rel || p.bsLeft > 0)) {
             if (!rel) p.bsLeft--;
             return true;  // not filtered: the app deletes
         }
-        // safety net for the spike: no sentinel within 500 ms → give up waiting
+        if (!p.active && !p.replay.empty() && raw.code() == p.replay.front()) {
+            if (rel) return true;
+            p.replay.erase(p.replay.begin());  // our re-injected key: the app handles it
+            if (p.replay.empty()) {
+                // keys held behind it go on after this one (dispatch after we return)
+                dispatcher_.schedule([this, ic = st->ic->watch()]() {
+                    auto *c = ic.get();
+                    if (!c) return;
+                    auto it2 = g_x11.find(c);
+                    if (it2 != g_x11.end() && !it2->second.busy()) replayHeld(state(c), it2->second);
+                });
+            }
+            return true;
+        }
+        // safety net for the spike: nothing back within 500 ms → give up waiting
         if (std::chrono::steady_clock::now() - p.since > std::chrono::milliseconds(500)) {
             p.stats[2]++;
             x11Log("timeout");
-            st->ic->commitString(p.text);
+            if (p.active) st->ic->commitString(p.text);
             p.active = false;
             p.text.clear();
+            p.replay.clear();
             replayHeld(st, p);
-            if (p.active) {
+            if (p.busy()) {
                 p.held.emplace_back(raw, rel);
                 event.filterAndAccept();
                 return true;
@@ -649,7 +671,7 @@ public:
     }
 
     void replayHeld(VietTelexState *st, X11Pending &p) {
-        while (!p.active && !p.held.empty()) {
+        while (!p.busy() && !p.held.empty()) {
             auto [key, rel] = p.held.front();
             p.held.erase(p.held.begin());
             if (rel) continue;
@@ -666,6 +688,13 @@ public:
             // not taken by the Session: hand it to the app ourselves
             if (ev.unicode >= 0x20 && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT))) {
                 st->ic->commitString(fcitx::utf8::UCS4ToUTF8(ev.unicode));
+            } else if (g_x11Mech == X11Mech::XTest && xapi() && key.code() > 0) {
+                // re-inject: it reaches the app through the same path as a real key, in order
+                g_x.fakeKey(g_x.dpy, unsigned(key.code()), 1, 0);
+                g_x.fakeKey(g_x.dpy, unsigned(key.code()), 0, 0);
+                g_x.flush(g_x.dpy);
+                p.replay.push_back(key.code());
+                p.since = std::chrono::steady_clock::now();
             } else {
                 st->ic->forwardKey(key, false);
                 st->ic->forwardKey(key, true);

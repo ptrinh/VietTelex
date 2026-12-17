@@ -283,7 +283,7 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
     // SPIKE (X11): Chromium through fcitx5-gtk (D-Bus + KeyEventOrderFix), no surrounding text.
     if (s.noUnderline == NoUnderline::ForwardKeys && mode == DisplayMode::Preedit && !pinned && !unknown &&
         !p.off && !p.passthrough && !field.terminal && !field.urlOrEmail && isChromiumApp(id) &&
-        field.host == ClientHost::FcitxOrdered) {
+        (field.host == ClientHost::FcitxOrdered || field.host == ClientHost::FcitxXim)) {
         mode = DisplayMode::Direct;
         p.x11KeyEdit = true;
         p.allowSurroundingEdits = false;
