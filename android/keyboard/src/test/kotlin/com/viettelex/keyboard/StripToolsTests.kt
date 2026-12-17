@@ -23,12 +23,12 @@ class StripToolsTests {
     // --- "Nút emoji" = Dịch ---
 
     @Test fun translatePlacementParsesAndBacksUp() {
-        assertEquals(EmojiKeyPlacement.TRANSLATE, EmojiKeyPlacement.of("translate"))   // cùng chuỗi iOS
-        assertEquals(EmojiKeyPlacement.TRANSLATE,
+        assertEquals(P.TRANSLATE, P.of("translate"))   // cùng chuỗi iOS
+        assertEquals(P.TRANSLATE,
             KeyboardSettings.load { if (it == Keys.EMOJI_KEY_PLACEMENT) "translate" else null }.emojiKeyPlacement)
         assertEquals(SettingKind.Choice("bottom", setOf("bottom", "top", "translate", "hidden")),
             BackupSettings.byKey[Keys.EMOJI_KEY_PLACEMENT]?.kind)
-        assertEquals(EmojiKeyPlacement.BOTTOM, KeyboardSettings().emojiKeyPlacement)   // mặc định không đổi
+        assertEquals(P.BOTTOM, KeyboardSettings().emojiKeyPlacement)   // mặc định không đổi
     }
 
     @Test fun stripButtonDecision() {
