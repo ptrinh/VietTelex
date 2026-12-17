@@ -120,6 +120,9 @@ struct AppPolicy {
     // [experimental] no_underline = "forward-keys": mode is Surrounding, but every delete is
     // sent as forwarded BackSpace keys (Session::setDeleteWithKeys). Never re-edit / reopen.
     bool deleteWithKeys = false;
+    // SPIKE (X11): Chromium on the Fcitx5 D-Bus frontend with KeyEventOrderFix, no_underline
+    // = "forward-keys": mode is Direct and the frontend picks the X11 key-edit mechanism.
+    bool x11KeyEdit = false;
 };
 
 // surroundingProven: the client actually delivered surrounding text for this focus (not

@@ -280,6 +280,14 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
         p.deleteWithKeys = true;
         p.allowSurroundingEdits = false;  // no re-edit / ⌫ reopen: in-word edits only
     }
+    // SPIKE (X11): Chromium through fcitx5-gtk (D-Bus + KeyEventOrderFix), no surrounding text.
+    if (s.noUnderline == NoUnderline::ForwardKeys && mode == DisplayMode::Preedit && !pinned && !unknown &&
+        !p.off && !p.passthrough && !field.terminal && !field.urlOrEmail && isChromiumApp(id) &&
+        field.host == ClientHost::FcitxOrdered) {
+        mode = DisplayMode::Direct;
+        p.x11KeyEdit = true;
+        p.allowSurroundingEdits = false;
+    }
     p.mode = mode;
     return p;
 }
