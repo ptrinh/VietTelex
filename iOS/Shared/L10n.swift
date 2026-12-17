@@ -740,7 +740,6 @@ enum L10n {
         "Giới Thiệu": "About",
         "Thử gõ tại đây…": "Try typing here…",
         "Thử gõ": "Try it",
-        "Bấm 🌐 dưới bàn phím để chuyển sang VietTelex, rồi gõ thử: vieejt → việt.": "Tap 🌐 below the keyboard to switch to VietTelex, then try: vieejt → việt.",
         "Bàn phím Telex tiếng Việt": "Vietnamese Telex keyboard",
         "Hướng dẫn sử dụng": "User guide",
         "Học gõ Telex": "Learn Telex",
