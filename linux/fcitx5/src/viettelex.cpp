@@ -107,6 +107,7 @@ enum class X11Mech { FwdAll, FwdCommit, FwdSentinel, XTest, DelSur };
 X11Mech g_x11Mech = X11Mech::FwdCommit;
 bool g_x11Debug = false;
 unsigned g_sentinelCode = 0;
+int g_x11TimeoutMs = 0;  // 0 = never give up on time (ordered channel: echoes come late, never not)
 
 struct XApi {
     bool tried = false, ok = false;
@@ -133,6 +134,7 @@ void x11InitMech() {
                                : X11Mech::FwdCommit;
     g_x11Debug = std::getenv("VT_X11_DEBUG") != nullptr;
     if (const char *c = std::getenv("VT_X11_SENTINEL")) g_sentinelCode = unsigned(std::atoi(c));
+    if (const char *t = std::getenv("VT_X11_TIMEOUT_MS")) g_x11TimeoutMs = std::atoi(t);
 }
 
 bool xapi() {
@@ -649,7 +651,7 @@ public:
             return true;
         }
         // safety net for the spike: nothing back within 500 ms → give up waiting
-        if (std::chrono::steady_clock::now() - p.since > std::chrono::milliseconds(500)) {
+        if (g_x11TimeoutMs > 0 && std::chrono::steady_clock::now() - p.since > std::chrono::milliseconds(g_x11TimeoutMs)) {
             p.stats[2]++;
             x11Log("timeout");
             if (p.active) st->ic->commitString(p.text);
