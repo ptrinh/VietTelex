@@ -310,18 +310,17 @@ object KeyLayout {
      * plane cùng hàng [ ] { } …). Song sinh iOS phoneSymbolExtraRow.
      */
     internal val SYM_EXTRA = listOf("×", "÷", "±", "≠", "≈", "√", "π", "∞", "¢", "®")
-    /** Hàng 3 plane 123 (giữa phím #+= / bàn số lớn và ⌫), trước khi bỏ dấu hàng đáy đã có — [thirdChars]. */
+    /** Hàng 3 plane 123 (giữa phím #+= / bàn số lớn và ⌫): đủ 5 phím như bàn phím gốc iOS — [thirdChars]. */
     internal val NUM_THIRD = listOf(".", ",", "?", "!", "'")
     /** Hàng 3 plane #+= — ký tự plane 123 không có (#195: "`" trước đây không gõ được). */
     internal val SYM_THIRD = listOf("`", "•", "°", "§", "©")
 
     /**
-     * Ký tự hàng 3 (#195). Plane 123: [NUM_THIRD] bỏ các dấu [bottomPuncts] hàng đáy đã có (một ký tự
-     * một chỗ trên plane: tắt "Hàng đáy kiểu iPhone" ⇒ "," "." ở hàng đáy ⇒ hàng 3 còn "? ! '").
+     * Ký tự hàng 3 (#195). Plane 123: LUÔN đủ [NUM_THIRD] ". , ? ! '" đúng chỗ như bàn phím gốc, kể cả
+     * khi hàng đáy cũng có "," "." (17/12/2026: bỏ dấu trùng ⇒ còn 3–4 phím to, lệch chỗ thói quen tay).
      * Plane #+=: [SYM_THIRD]. Song sinh iOS KeyLayout.phoneThirdRow.
      */
-    fun thirdChars(numbers: Boolean, bottomPuncts: Set<String>): List<String> =
-        if (numbers) NUM_THIRD.filter { it !in bottomPuncts } else SYM_THIRD
+    fun thirdChars(numbers: Boolean): List<String> = if (numbers) NUM_THIRD else SYM_THIRD
 
     /** Dấu câu cạnh phím cách ở hàng đáy plane 123 / #+= ([bottomRow] / [splitBottomRow]). */
     fun symbolicBottomPuncts(c: LayoutConfig, splitBuilt: Boolean): Set<String> =
@@ -523,7 +522,7 @@ object KeyLayout {
         } else {
             val more = moreKeyLabel(c.plane)
             out += LaidKey(KeyKind.MORE, more, more, more, x, t, x + side, b); x += side + gap
-            val row = thirdChars(c.plane == Plane.NUMBERS, symbolicBottomPuncts(c, splitBuilt = false))
+            val row = thirdChars(c.plane == Plane.NUMBERS)
             // Plane 123 ô thường: phím sang bàn số lớn ngay sau #+= (#195), cùng cỡ phím ký tự.
             val toBig = bigPadAllowed(c)
             val n = row.size + if (toBig) 1 else 0
@@ -930,7 +929,7 @@ object KeyLayout {
             // Hàng 3 như iOS buildSplitPlane: [#+= | 123] … | … [⌫] — ký tự = phím chuẩn đúng cột hai
             // hàng trên (nửa trái [thirdSplitLeft] phím sát giữa); phím đổi plane / ⌫ ăn phần còn lại.
             // Plane 123 ô thường: phím sang bàn số lớn ngay sau phím đổi plane (#195).
-            val third = thirdChars(c.plane == Plane.NUMBERS, symbolicBottomPuncts(c, splitBuilt = true))
+            val third = thirdChars(c.plane == Plane.NUMBERS)
             val nl = thirdSplitLeft(third.size)
             val l3 = third.subList(0, nl)
             val r3 = third.subList(nl, third.size)

@@ -72,11 +72,10 @@ class SymbolPlanesTest {
         assertEquals(KeyKind.CHAR, KeyLayout.build(cfg(Plane.SYMBOLS)).single { it.insert == "`" }.kind)
     }
 
-    /** Hàng 3 bàn 123 bỏ đúng dấu hàng đáy đã có: tắt kiểu iPhone ⇒ "? ! '"; bật ⇒ ". , ? ! '". */
-    @Test fun numbersThirdRowFollowsBottomRow() {
-        assertEquals(listOf("?", "!", "'"), KeyLayout.thirdChars(true, setOf(",", ".")))
-        assertEquals(listOf(".", ",", "?", "!", "'"), KeyLayout.thirdChars(true, emptySet()))
-        assertEquals(listOf("`", "•", "°", "§", "©"), KeyLayout.thirdChars(false, setOf(",", ".")))
+    /** Hồi quy 17/12/2026: hàng 3 bàn 123 luôn đủ ". , ? ! '" như bàn phím gốc, hàng đáy kiểu nào cũng vậy. */
+    @Test fun numbersThirdRowKeepsFiveKeys() {
+        assertEquals(listOf(".", ",", "?", "!", "'"), KeyLayout.thirdChars(true))
+        assertEquals(listOf("`", "•", "°", "§", "©"), KeyLayout.thirdChars(false))
         assertEquals(setOf(",", "."), KeyLayout.symbolicBottomPuncts(cfg(Plane.NUMBERS), splitBuilt = false))
         assertTrue(KeyLayout.symbolicBottomPuncts(cfg(Plane.NUMBERS, iphone = true), splitBuilt = false).isEmpty())
         // Tách đôi: hàng đáy luôn có "," "." ⇒ như tắt.

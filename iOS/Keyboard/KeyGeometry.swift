@@ -532,8 +532,9 @@ enum BalloonGeometry {
 ///    cũ, space co lại. "," giữ ra "." như mặc định; "." không có giữ phím (như iPad).
 ///  • `.at` ("@", #193 04/12/2026): "@" TRÁI space + "." PHẢI space — cho người hay nhập email ở ô
 ///    không khai báo là ô email. "." giữ ra "," như `.period`.
-///  • `.off`: không phím; space rộng thêm. Chạm space hai lần vẫn ra ". ".
-/// iPad, ô email / URL / thanh địa chỉ, plane số / ký hiệu / mẫu câu không đổi. Đọc lúc
+///  • `.off`: không phím; space rộng thêm. Chạm space hai lần vẫn ra ". ". Plane 123 / #+= iPhone
+///    cũng bỏ phím "," hàng đáy (#202 — KeyLayout.phoneSymbolicBottom).
+/// iPad, ô email / URL / thanh địa chỉ, plane mẫu câu không đổi; plane số / ký hiệu chỉ đổi khi Tắt. Đọc lúc
 /// dựng hàng đáy (applyAppearance) — 0 chi phí mỗi phím.
 enum SpaceSideKey: String, CaseIterable {
     case comma, period, both, at, off

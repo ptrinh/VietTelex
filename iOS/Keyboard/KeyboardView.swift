@@ -4366,7 +4366,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .email: puncts = [("@", "@", 0), (".", ".", 0)]
         case .url: puncts = [(".", ".", 0), ("/", "/", 0)]
         case .search: puncts = [(".", ".", 0)]
-        default: puncts = [(",", ",", 0)]
+        // Plane 123 / #+=: "Phím cạnh dấu cách" Tắt ⇒ không phím "," (#202).
+        default: puncts = (planeKey == "123" ? [","] : KeyLayout.phoneSymbolicBottom(spaceSideKey)).map { ($0, $0, 0) }
         }
         for p in makePunctKeys(puncts, planeKey: planeKey) {
             // "Phím to": "," / "." rộng bằng 😊 / 123 bên trái (m.keyWidth).
@@ -4715,6 +4716,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             default:     puncts = padLetters ? [] : KeyLayout.phoneLettersSides(spaceSideKey).right
                                                         .map { ($0, $0, KeyLayout.phoneLettersComma) }
             }
+        } else if !Self.isPad, plane == .numbers || plane == .symbols {
+            // iPhone plane 123 / #+=: "Phím cạnh dấu cách" Tắt ⇒ không phím "," (#202).
+            puncts = KeyLayout.phoneSymbolicBottom(spaceSideKey).map { ($0, $0, 0.075) }
         } else {
             puncts = [(",", ",", 0.075)]
         }
