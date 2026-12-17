@@ -72,7 +72,7 @@ class BackupTests {
         val p = BackupCodec.decode(fixture("backup-ios-v1"))
         assertEquals("ios", p.platform)
         assertEquals(Instant.parse("2026-09-27T08:00:00Z"), p.createdAt)
-        assertEquals(58, p.settings!!.size)             // +shortcutsInAddressBar, +rawKeysSuggestion (09/12/2026); +properNameSuggestions (08/12/2026); +swipeDownDismiss (04/12/2026); +phraseSuggestions (03/12/2026); +consonantShorthand (29/11/2026); +templatesAsList (24/11/2026); +flickDownAlternates (23/11/2026); emojiSuggest/pasteButton chỉ iOS, bị bỏ qua; +autoCircumflex (18/11/2026); +largeKeys (04/11); +englishByFrequency (05/11); +keyboardDismissButton (08/11); +zodiacSign, prideFlag (11/2026)
+        assertEquals(59, p.settings!!.size)             // +keepToolStrip (18/12/2026); +shortcutsInAddressBar, +rawKeysSuggestion (09/12/2026); +properNameSuggestions (08/12/2026); +swipeDownDismiss (04/12/2026); +phraseSuggestions (03/12/2026); +consonantShorthand (29/11/2026); +templatesAsList (24/11/2026); +flickDownAlternates (23/11/2026); emojiSuggest/pasteButton chỉ iOS, bị bỏ qua; +autoCircumflex (18/11/2026); +largeKeys (04/11); +englishByFrequency (05/11); +keyboardDismissButton (08/11); +zodiacSign, prideFlag (11/2026)
         assertEquals("trans", p.settings!![PrideFlag.KEY])   // Tự hào: chỉ id lá cờ, cùng khoá iOS
         assertEquals("leo", p.settings!![ZodiacSign.KEY])   // Cung hoàng đạo: chỉ id cung, cùng khoá iOS
         assertEquals(false, p.settings!![Keys.KEYBOARD_DISMISS_BUTTON])   // "Nút ẩn bàn phím" — cùng khoá iOS
