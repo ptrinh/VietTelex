@@ -40,7 +40,7 @@ cần extension, không cần portal, không cần quyền gì thêm:
 |---|---|---|
 | GNOME Wayland (IBus, Ubuntu 22.04/24.04/26.04) | **forward-keys** (prototype) | cần app id thật (GnomeAppMonitor), surrounding đã chứng minh; GNOME 45 có lỗi thứ tự commit→phím (đã sửa ở 46) — không ảnh hưởng chuỗi BS→commit. **GNOME 50: tắt** — mutter 50 bỏ phím forward (§5.2) |
 | KDE Plasma Wayland (Fcitx5 frontend `wayland`) | **forward-keys** (prototype) | cần Fcitx5 biết app id (`program`, chưa kiểm trên KWin); KWin master bỏ text-input-v1 (27/02/2026) ⇒ Chromium dùng v3 |
-| X11 (mọi desktop) | giữ preedit | Chromium X11 dùng GTK IM context riêng; forward key qua module GTK đi `gdk_event_put` — chưa kiểm chứng |
+| X11 (mọi desktop) | giữ preedit; **thử nghiệm** sửa bằng phím bơm qua X server khi app chạy module fcitx5-gtk ở chế độ đồng bộ (§5.3, 18/12/2026) | chế độ mặc định của module (bất đồng bộ) đảo thứ tự phím và commit ⇒ preedit. Cần app được mở với `FCITX_ENABLE_SYNC_MODE=1` + `no_underline = "forward-keys"` (hoặc `"forward-keys-x11-sync"` cho Chrome) |
 | wlroots (Sway, Hyprland; Fcitx5 `wayland_v2`) | giữ preedit | forward = `zwp_virtual_keyboard_v1`, commit = `input_method_v2` — hai object, thứ tự chưa kiểm |
 | Fcitx5 trên GNOME Wayland (frontend `ibus`, vd. Zorin OS) | **forward-keys** (prototype, 09/10/2026) | chỉ ngữ cảnh của chính gnome-shell (host `FcitxGnomeWayland`, §5.1): `program` = `gnome-shell` (hoặc id app `*.desktop` / `window:N` của ngữ cảnh ảo Fcitx5 mới) **và** phiên GNOME Wayland; client IBus khác qua cùng frontend (X11/XWayland, `GTK_IM_MODULE=ibus`) vẫn `FcitxIBus` ⇒ preedit. App id: GnomeAppMonitor như IBus. GNOME 45 / 50: như dòng IBus |
 
@@ -164,9 +164,9 @@ cần extension, không cần portal, không cần quyền gì thêm:
 - **KDE Wayland** — Fcitx5 là IM của KWin (frontend `wayland`, host `FcitxWayland`). App id lấy
   từ `program` của Fcitx5 (có hay không trên KWin: chưa kiểm); thiếu ⇒ id chung ⇒ preedit. Qt/GTK trên KDE đi `fcitx`/Qt
   text-input riêng — không đổi.
-- **X11** — giữ preedit. Chromium X11 tự gạch chân mọi attr (`composition_text_util_pango.cc`);
-  forward key qua module IBus GTK3 đi `gdk_event_put` trong khi commit phát ngay (LINUX-SPEC
-  §3.1) — với Chromium chưa kiểm. Có thể thử sau với host `IBusGtk`/`FcitxOrdered` nếu cần.
+- **X11** — giữ preedit mặc định. Chromium X11 tự gạch chân mọi attr (`composition_text_util_pango.cc`).
+  Đã đo (§5.3): chỉ khi module fcitx5-gtk của app chạy chế độ đồng bộ thì sửa được bằng phím
+  bơm qua X server, đúng thứ tự theo cấu trúc.
 - **Fcitx5 trên GNOME Wayland** (Zorin OS, Ubuntu + `im-config -n fcitx5`) — xem §5.1.
 - **wlroots** — Fcitx5 `wayland_v2` forward bằng `zwp_virtual_keyboard_v1`, commit bằng
   `zwp_input_method_v2`: hai object, compositor xử lý theo thứ tự nhận nhưng chưa đọc kỹ ⇒ giữ
@@ -240,6 +240,83 @@ engine đặt `FieldHints::forwardedKeysDropped` cho host `IBusWayland` / `Fcitx
 `resolveAppPolicy` giữ preedit. App cài đặt: `launchers.applicability(..., gnome_major=50)` →
 `"gnome_50"`, dòng mô tả giải thích. Không có đường thay thế trên GNOME 50:
 `delete_surrounding_text` là đúng cái Draft.js/Lexical không theo được (§1).
+
+### 5.3 X11 + Fcitx5: đo các cơ chế, chọn XTest + phím mốc ở chế độ đồng bộ — 18/12/2026
+
+Issue #197 (GNOME X11 + Fcitx5, Chrome và một app chat Electron). Đo trên ARM64 Ubuntu 24.04:
+Xvfb riêng, dbus riêng, Fcitx5 5.1.7 (frontend `dbus`), module GTK3 fcitx5-gtk 5.1.1, Chrome 159
+`--ozone-platform=x11`. Ngữ cảnh Chrome: `frontend:dbus cap:6000000032` = Preedit |
+FormattedPreedit | ClientUnfocusCommit | KeyEventOrderFix | ReportKeyRepeat, **không**
+SurroundingText ⇒ host `FcitxOrdered`, không đọc được chữ trước con trỏ. Gõ bằng `xdotool`
+200 từ Telex ngẫu nhiên (3 seed), đếm từ sai trên `<textarea>` / `contenteditable`.
+
+| Cơ chế (module bất đồng bộ — mặc định của Chrome) | 0 ms | 12 ms/phím | 40 ms/phím |
+|---|---|---|---|
+| preedit (hiện có) | 11,5 % / 12,5 % (dấu cách đảo chỗ) | 0 | 0 |
+| ⌫ forward qua Fcitx5 rồi commit | 97,5 % | 55 % | 54,5 % |
+| forward mọi thứ (Direct hiện có) | 100 % (Chromium X11 bỏ phím forward ngoài ASCII, #186) | 100 % | 100 % |
+| ⌫ + phím mốc bơm bằng XTest, commit khi phím mốc về | 18–30 % | 25 % | 33 % |
+| như trên, hai vòng phím mốc | 1–3 % | 2–3 % | 1 % |
+
+| Module **đồng bộ** (`FCITX_ENABLE_SYNC_MODE=1`) | 0 ms | 12 ms | 40 ms |
+|---|---|---|---|
+| preedit | 0 (chữ); 14–22 % khi trộn dấu phẩy/⌫ | 0 | 0 |
+| ⌫ forward qua Fcitx5 rồi commit | ~90 % | ~56 % | — |
+| `deleteSurroundingText` + commit | ~84 % (Chrome X11 bỏ qua hoàn toàn) | ~84 % | ~84 % |
+| **XTest: [mốc, n×⌫, mốc], commit ở mốc thứ hai (chọn)** | **0** | **0** | **0** |
+
+Bản cuối (sau hai sửa ở dưới), module đồng bộ: gõ chữ 3 × 200 từ mỗi ô ở 0 và 12 ms — 0 từ sai;
+gõ trộn (⌫ ngay sau phím dấu, dấu phẩy, chấm, Enter, ⌫ sau từ; 3 seed × ~150 từ mỗi ô) ở 0 / 4 /
+12 / 40 ms — **khớp từng ký tự** với preedit gõ ở 40 ms (24/24 lượt). Không sự kiện composition
+nào (không gạch chân). Chrome không có biến đồng bộ, hoặc `no_underline = "off"`: vẫn preedit.
+
+XIM (`GTK_IM_MODULE=xim`) tệ hơn cả: preedit đã sai 24–42 % ở 12 ms, 99 % ở 0 ms; mọi cơ chế
+forward 32–100 %.
+
+**Vì sao.** Module GTK ở chế độ bất đồng bộ trả `TRUE` ngay cho mọi phím; phím Fcitx5 không nhận
+được trả lại sau bằng `gdk_event_put` — xếp sau các commit đã tới ⇒ ⌫ forward rơi sau chữ (đo
+được, giả thuyết H1). Phím bơm bằng XTest cũng quay về qua IM như phím thật nên cùng bị đẩy lùi.
+Ở chế độ đồng bộ module chờ câu trả lời của Fcitx5 cho từng phím ⇒ thứ tự trên dây X = thứ tự
+app thấy. Thiết kế đã chọn dựa vào đúng điều đó, không ngủ, không hết giờ:
+
+- Session ở Direct; mọi sửa trước con trỏ = `XTestFakeKeyEvent` từ tiến trình Fcitx5 (không
+  root, không uinput): mốc, n × ⌫, mốc, một lần flush. Mốc = keycode cao nhất không có keysym.
+- Phím quay về (`linux/common/src/x11_key_edit.cpp`, `x11edit::Queue`): phím người dùng tới
+  trước mốc đầu = gõ trước khi lần bơm tới X server ⇒ giữ lại (kể cả ⌫ — không bao giờ nhầm với ⌫
+  của mình); giữa hai mốc chỉ có ⌫ của mình (cho qua tới app); mốc thứ hai ⇒ commit chữ mới rồi
+  trả từng phím đang giữ cho Session theo thứ tự. Phím Session không nhận (Enter, phím tắt…) được
+  bơm lại giữa hai mốc khác, phím sau chờ nó.
+- Phím Session không nhận nhưng chính nó gây ra một lần sửa (dấu cách trả từ về dạng gõ:
+  "chuyeenj⌫␣") không được tới app trước lần sửa: lọc lại, giao sau mốc thứ hai
+  (`Queue::passAfter`). Trước khi sửa: ⌫ bơm vào ăn mất dấu cách → "chuyệeej".
+- Lần sửa thường trả lời chính phím ⌫ người dùng còn đang giữ: bấm giả một phím đang xuống là
+  "lặp" với X server và app bỏ một ⌫ ("thoại⌫" → "thoọa"). Trước khi bơm, phím đó được nhả
+  (`XQueryKeymap` → nhả giả); lần nhả thật sau đó không đổi chữ.
+- Đổi focus / reset khi đang chờ: `abandon` — chỉ commit nếu mọi ⌫ đã tới; phím của mình còn trên
+  đường thành "mồ côi" (`x11edit::Orphans`), gặp ở ô khác thì nuốt; phím lạ đầu tiên chấm dứt.
+- Test thuần: `linux/common/tests/test_x11_key_edit.cpp` (20 000 thứ tự ngẫu nhiên: kết quả luôn
+  = sửa xong rồi mới tới phím người dùng); chính sách: `testX11KeyEditPolicy` trong `test_common.cpp`.
+
+**Bật (chỉ khi người dùng tự làm):**
+
+1. `config.toml`: `[experimental] no_underline = "forward-keys"`.
+2. Mở app với `FCITX_ENABLE_SYNC_MODE=1` (vd. sửa dòng `Exec=` trong file `.desktop`:
+   `Exec=env FCITX_ENABLE_SYNC_MODE=1 google-chrome …`).
+3. Addon đọc `/proc/<pid>/environ` của cửa sổ đang focus (`_NET_WM_PID`). Chrome ghi đè vùng đó
+   bằng tiêu đề tiến trình (đo: 1 255 byte, `"7/"` rồi toàn NUL) ⇒ không biết. Khi không biết,
+   `"forward-keys"` giữ preedit; `"forward-keys-x11-sync"` coi là đồng bộ — **chỉ dùng khi mọi
+   app họ Chromium đều được mở với biến đó**, vì app nào mở thiếu biến sẽ gõ sai (25–33 % ở bảng
+   trên). App cài đặt coi cả hai giá trị là "đang bật".
+
+**Điều kiện cứng** (`resolveAppPolicy`): phiên X11 (Fcitx5 không có `WAYLAND_DISPLAY`), frontend
+`dbus` + KeyEventOrderFix (`FcitxOrdered`), id họ Chromium, không ghim, không URL/terminal/số/mật
+khẩu, XTest có mặt. Thiếu một ⇒ preedit như cũ. Mặc định `off` ⇒ không đổi gì.
+
+**Chưa kiểm:** GNOME X11 thật (đo trên Xvfb, không compositor), app chat Electron (Electron cũ có
+thể dùng GTK khác), Firefox (mặc định đã đồng bộ nhưng không phải họ Chromium ⇒ không bật),
+flatpak (pid trong namespace khác ⇒ không biết), nhiều màn hình / đổi focus nhanh giữa hai cửa sổ
+lúc đang bơm (Orphans chỉ giảm rủi ro: ⌫ có thể rơi vào cửa sổ mới trước khi Fcitx5 thấy focus
+đổi). Chế độ đồng bộ làm mỗi phím chờ một vòng D-Bus tới Fcitx5 — độ trễ chưa đo trên máy thật.
 
 ## 6. Prototype (commit này)
 

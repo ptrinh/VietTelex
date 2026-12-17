@@ -37,6 +37,7 @@ struct Key {
     int code = 0;         // X keycode
     uint32_t states = 0;  // frontend modifier bits, opaque here
     bool release = false;
+    bool raw = false;     // from passAfter(): goes to the app as is, not to the Session
 };
 
 constexpr uint32_t kBackSpace = 0xff08;
@@ -58,6 +59,10 @@ public:
     void begin(int backspaces, std::string text);
     // A held key the Session did not take was injected again: S, the key, S.
     void replayInjected(int code);
+    // The Session started an edit while handling `k` but did not take `k` (a space that
+    // restores the word): `k` must reach the app after the edit, not before it. Filter it and
+    // call this; nextHeld() returns it first, with `raw` set.
+    void passAfter(const Key &k);
     // Something injected has not fully come back yet.
     bool busy() const { return active_; }
     Verdict onKey(const Key &k, int sentinelCode);

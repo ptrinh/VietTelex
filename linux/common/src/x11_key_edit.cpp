@@ -49,6 +49,12 @@ void Queue::replayInjected(int code) {
     text_.clear();
 }
 
+void Queue::passAfter(const Key &k) {
+    Key c = k;
+    c.raw = true;
+    held_.push_front(c);  // keys held so far were typed after it
+}
+
 Queue::Verdict Queue::onKey(const Key &k, int sentinelCode) {
     const bool sentinel = sentinelCode > 0 && k.code == sentinelCode;
     if (!active_) return sentinel ? Verdict::Swallow : Verdict::NotMine;

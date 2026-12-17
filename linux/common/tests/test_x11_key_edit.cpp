@@ -130,6 +130,24 @@ static void testReplayedKeys() {
     CHECK(q.nextHeld(k) && k.sym == 'y');
 }
 
+// A space that restores the word starts an edit but is the app's: it must land after the edit
+// (measured before the fix: "chuyeenj⌫␣" → "chuyệeej", the injected ⌫ ate the space).
+static void testPassAfter() {
+    Queue q;
+    q.begin(1, "eej");
+    q.passAfter(press(' ', 65));
+    CHECK(q.onKey(press('n', 57), kSentinel) == V::Hold);  // typed after the space
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    Key k;
+    CHECK(!q.nextHeld(k));
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
+    CHECK(q.takeText() == "eej");
+    CHECK(q.nextHeld(k) && k.sym == ' ' && k.raw);
+    CHECK(q.nextHeld(k) && k.sym == 'n' && !k.raw);
+    CHECK(!q.nextHeld(k));
+}
+
 static void testAbandon() {
     Orphans o;
     Queue q;
@@ -256,6 +274,7 @@ int main() {
     testEditRoundTrip();
     testUserKeysHeldInOrder();
     testReplayedKeys();
+    testPassAfter();
     testAbandon();
     testRandomOrders();
     std::printf("x11_key_edit: %d passed, %d failed\n", g_pass, g_fail);

@@ -125,6 +125,7 @@ public:
     // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
     bool edit(int backspaces) {
         if (!ok()) return false;
+        liftIfDown(bs_);
         tap(sentinel_);
         for (int i = 0; i < backspaces; ++i) tap(bs_);
         tap(sentinel_);
@@ -133,6 +134,7 @@ public:
     // A held key the Session did not take, typed again between two sentinels.
     bool replay(int code) {
         if (!ok() || code < 8 || code > 255) return false;
+        liftIfDown(unsigned(code));
         tap(sentinel_);
         tap(unsigned(code));
         tap(sentinel_);
@@ -190,6 +192,7 @@ private:
         ErrorHandler (*setErrorHandler)(ErrorHandler) = nullptr;
         void (*setIOErrorExitHandler)(void *, void (*)(void *, void *), void *) = nullptr;
         int (*fakeKey)(void *, unsigned, int, unsigned long) = nullptr;
+        int (*queryKeymap)(void *, char *) = nullptr;
     };
     static Api &a() {
         static Api api = [] {
@@ -212,10 +215,11 @@ private:
             sym(x, "XGetWindowProperty", r.getWindowProperty);
             sym(x, "XSetErrorHandler", r.setErrorHandler);
             sym(x, "XSetIOErrorExitHandler", r.setIOErrorExitHandler);  // libX11 >= 1.7
+            sym(x, "XQueryKeymap", r.queryKeymap);
             sym(t, "XTestFakeKeyEvent", r.fakeKey);
             r.ok = r.openDisplay && r.flush && r.sync && r.displayKeycodes && r.getMapping && r.keysymToKeycode &&
                    r.xfree && r.queryExtension && r.getInputFocus && r.queryTree && r.internAtom &&
-                   r.getWindowProperty && r.setErrorHandler && r.setIOErrorExitHandler && r.fakeKey;
+                   r.getWindowProperty && r.setErrorHandler && r.setIOErrorExitHandler && r.fakeKey && r.queryKeymap;
             return r;
         }();
         return api;
@@ -266,6 +270,15 @@ private:
         ready_ = bs_ && sentinel_ && !g.failed();
     }
     bool ok() const { return ready_ && !dead_; }
+    // The edit usually answers the press of the very key it injects (⌫ moving a tone back), whose
+    // release is still to come: a fake press of a key that is down is a repeat to the server, and
+    // the app dropped one ⌫ (measured: "thoại⌫" → "thoọa"). Release it first; the user's own
+    // release later finds it up (passed on like any release, changes no text).
+    void liftIfDown(unsigned code) {
+        char keys[32] = {};
+        a().queryKeymap(dpy_, keys);
+        if (code < 256 && (keys[code / 8] >> (code % 8)) & 1) a().fakeKey(dpy_, code, 0, 0);
+    }
     void tap(unsigned code) {
         a().fakeKey(dpy_, code, 1, 0);
         a().fakeKey(dpy_, code, 0, 0);
@@ -741,8 +754,14 @@ public:
             if (states.test(fcitx::KeyState::Ctrl)) ev.mods |= vt::VT_MOD_CTRL;
             if (states.test(fcitx::KeyState::Alt)) ev.mods |= vt::VT_MOD_ALT;
             if (states.test(fcitx::KeyState::Super) || states.test(fcitx::KeyState::Super2)) ev.mods |= vt::VT_MOD_SUPER;
-            FcitxClient client(st->ic);
-            if (st->session.processKey(ev, client)) continue;
+            if (!k.raw) {
+                FcitxClient client(st->ic);
+                if (st->session.processKey(ev, client)) continue;
+                if (st->x11.busy()) {  // it started an edit but is the app's: after that edit
+                    st->x11.passAfter(k);
+                    continue;  // nextHeld() is false until the edit is back
+                }
+            }
             // Not taken: the app must still get it, behind everything before it.
             if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
                 st->ic->commitString(fcitx::utf8::UCS4ToUTF8(ev.unicode));
@@ -780,6 +799,7 @@ public:
             FcitxClient client(ic, primaryCache(ic), &state(ic)->anchorSeen);
             refreshFieldFlags(st, client);
             if (x11Intercept(st, event)) return;
+            const bool x11WasBusy = st->x11.busy();
             vt::KeyEvent ev = toVt(event);
             if (st->session.isAddTonesHotkey(ev)) {
                 // Consumed even when nothing is selected: the chord belongs to this tool.
@@ -787,7 +807,13 @@ public:
                 event.filterAndAccept();
                 return;
             }
-            if (st->session.processKey(ev, client)) event.filterAndAccept();
+            if (st->session.processKey(ev, client)) {
+                event.filterAndAccept();
+            } else if (!x11WasBusy && st->x11.busy() && !event.isRelease()) {
+                // an X11 key edit started for a key the Session leaves to the app: after it
+                st->x11.passAfter(x11Key(event));
+                event.filterAndAccept();
+            }
             if (vt::debuglog::enabled()) {
                 // Length only: the text before the caret is the user's (privacy contract).
                 std::string before;
