@@ -133,6 +133,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Chọn phím thông minh", "chạm trượt smart touch thử nghiệm experimental", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Tự sửa từ gõ sai", "autocorrect sửa lỗi chạm trượt thử nghiệm experimental", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Thanh gợi ý", "suggestion học từ", FeaturePage.SuaLoi), // l10n-key
+            FeatureSearchEntry("Giữ thanh công cụ", "thanh công cụ toolbar tool strip nút tắt gợi ý keep buttons", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Nút ẩn bàn phím", "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý cả cụm từ", "cụm từ gợi ý cả cụm phrase predict công ty", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý tên riêng", "tên riêng địa danh tỉnh thành phố đường phố quận huyện nhân vật viết hoa proper name place capital", FeaturePage.SuaLoi), // l10n-key
@@ -161,7 +162,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Phím cạnh dấu cách", "dấu phẩy dấu chấm cả hai comma period both key next to space", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Về bàn chữ sau ký hiệu", "123 ký hiệu symbols bàn số quay về chữ letters tự động luôn tắt auto always", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Cỡ phím chấm và phẩy", "larger keys phím lớn dấu phẩy dấu chấm comma period bấm nhầm phím cách", FeaturePage.Phim), // l10n-key
-            FeatureSearchEntry("Nút emoji", "emoji biểu tượng cảm xúc thanh trên top bar toolbar", FeaturePage.Phim), // l10n-key
+            FeatureSearchEntry("Nút emoji", "emoji biểu tượng cảm xúc thanh trên top bar toolbar dịch translate", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Ký tự của tôi", "emoji ký tự đặc biệt kaomoji symbol special characters custom tự thêm mine", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Cỡ chữ trên phím", "cỡ chữ to lớn font size label large key", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Giữ phím hàng trên để ra số", "số giữ lâu number long press", FeaturePage.Phim), // l10n-key
@@ -495,6 +496,7 @@ private fun SuaLoiPage(onBack: () -> Unit) {
     // Phụ thuộc (SETTINGS-CLEANUP-SPEC §6): mục cha ở nhóm/trang khác ⇒ mờ + lý do; cùng nhóm ⇒ ẩn.
     val vni by rememberBoolPref(Keys.VNI_MODE, Prefs.D.vniMode)
     val suggestions by rememberBoolPref(Keys.SHOW_SUGGESTIONS, Prefs.D.showSuggestions)
+    val keepToolStrip by rememberBoolPref(Keys.KEEP_TOOL_STRIP, Prefs.D.keepToolStrip)
     VTSection(header = tr("Chạm trượt"), footer = tr(SettingCaption.adjacentFooter)) {
         DependentToggle(Keys.AUTO_FIX_ADJACENT, Prefs.D.autoFixAdjacent, tr("Gợi ý sửa lỗi chạm trượt"),
             tr(SettingCaption.autoFixAdjacent), SettingDeps.autoFixAdjacentReason(suggestions)?.let { tr(it) })
@@ -506,11 +508,13 @@ private fun SuaLoiPage(onBack: () -> Unit) {
             SettingDeps.telexOnlyReason(vni)?.let { tr(it) }, experimental = true, indent = false)
     }
     VTSection(header = tr("Thanh gợi ý")) {
-        SettingDeps.suggestionRows(suggestions).forEachIndexed { i, row ->
+        SettingDeps.suggestionRows(suggestions, keepToolStrip).forEachIndexed { i, row ->
             if (i > 0) RowDivider()
             when (row) {
                 SettingDeps.SuggestionRow.Toggle ->
                     BoolToggle(Keys.SHOW_SUGGESTIONS, Prefs.D.showSuggestions, tr("Thanh gợi ý"), tr(SettingCaption.showSuggestions))
+                SettingDeps.SuggestionRow.KeepToolStrip ->
+                    BoolToggle(Keys.KEEP_TOOL_STRIP, Prefs.D.keepToolStrip, tr("Giữ thanh công cụ"), tr(SettingCaption.keepToolStrip))
                 SettingDeps.SuggestionRow.Count -> SuggestionCountRow()
                 SettingDeps.SuggestionRow.DismissButton ->
                     BoolToggle(Keys.KEYBOARD_DISMISS_BUTTON, Prefs.D.keyboardDismissButton, tr("Nút ẩn bàn phím"),
@@ -761,12 +765,20 @@ private fun StepButton(symbol: String, description: String, enabled: Boolean, on
     }
 }
 
-/** "Nút emoji": Hàng dưới (mặc định) / Thanh trên — [EmojiKeyPlacement]. */
+/**
+ * "Nút emoji": Hàng dưới (mặc định) / Thanh trên / Dịch / Ẩn — [EmojiKeyPlacement]. "Dịch" (#201) chỉ khi có
+ * lối Dịch của Công cụ (Plus Dịch + Công cụ văn bản bật); đã lưu "Dịch" mà không có ⇒ tô "Thanh trên".
+ */
 @Composable
-private fun EmojiPlacementRow() = ChoiceRow(Keys.EMOJI_KEY_PLACEMENT, Prefs.D.emojiKeyPlacement.id, tr("Nút emoji"),
-    tr(SettingCaption.emojiKeyPlacement),
-    listOf(EmojiKeyPlacement.BOTTOM.id to tr("Hàng dưới"), EmojiKeyPlacement.TOP.id to tr("Thanh trên"),
-        EmojiKeyPlacement.HIDDEN.id to tr("Ẩn"))) { EmojiKeyPlacement.of(it).id }
+private fun EmojiPlacementRow() {
+    val textTools by rememberBoolPref(Keys.TEXT_TOOLS_ENABLED, Prefs.D.textToolsEnabled)
+    val translateOffered = textTools && PlusGate.isUnlocked(PlusFeature.TEXT_TOOLS) && PlusGate.isUnlocked(PlusFeature.TRANSLATE)
+    ChoiceRow(Keys.EMOJI_KEY_PLACEMENT, Prefs.D.emojiKeyPlacement.id, tr("Nút emoji"),
+        tr(if (translateOffered) SettingCaption.emojiKeyPlacementTranslate else SettingCaption.emojiKeyPlacement),
+        EmojiKeyPlacement.choices(translateOffered).map { it.id to tr(SettingDeps.emojiPlacementLabel(it)) }) {
+        EmojiKeyPlacement.displayed(EmojiKeyPlacement.of(it), translateOffered).id
+    }
+}
 
 /** "Cỡ chữ trên phím": Vừa (mặc định) / Lớn — [KeyLabelSize]. */
 @Composable

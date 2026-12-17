@@ -42,6 +42,7 @@ import com.viettelex.keyboard.TemplateItem
 import com.viettelex.keyboard.TextTool
 import com.viettelex.keyboard.TouchGeometry
 import com.viettelex.keyboard.TouchLog
+import com.viettelex.keyboard.TranslateLangs
 import kotlin.math.abs
 import com.viettelex.keyboard.tr
 
@@ -2740,10 +2741,22 @@ class KeyboardView(
     private fun showEmojiMenu(anchorCx: Float, anchorTop: Float, anchorBottom: Float, below: Boolean): Boolean {
         val acts = EmojiKeyMenu.actions(voiceAvailable, oneHandAvailable = !theme.tablet && !floatingOn && !splitNow,
             floatingAvailable = true)
-        val h = DomainPopup.Hold(acts.map { EmojiKeyMenu.label(it, oneHand != OneHandSide.OFF, floatingOn) })
-        val n = acts.size
+        val labels = acts.map { EmojiKeyMenu.label(it, oneHand != OneHandSide.OFF, floatingOn) }
+        if (!showHoldRow(labels, if (theme.tablet) 56f else 48f, IntArray(acts.size) { menuIcon(acts[it]) },
+                anchorCx, anchorTop, anchorBottom, below)) return false
+        menuActions = acts
+        return true
+    }
+
+    /**
+     * Hàng ô giữ-để-chọn ([DomainPopup], một hàng) neo vào nút có tâm [anchorCx], mép [anchorTop]…[anchorBottom]
+     * (px, toạ độ view này); ngón ở [menuX], [menuY]. Đặt [menuHold]; true = đã mở.
+     */
+    private fun showHoldRow(labels: List<String>, itemW: Float, icons: IntArray?,
+                            anchorCx: Float, anchorTop: Float, anchorBottom: Float, below: Boolean): Boolean {
+        val h = DomainPopup.Hold(labels)
+        val n = labels.size
         val wDp = width / d
-        val itemW = if (theme.tablet) 56f else 48f
         val l = DomainPopup.layout(anchorCx / d, itemW, n, wDp, maxRows = 1)   // ≤ 5 ô: một hàng
         val off = top / d
         val panelH = if (theme.tablet) 52f else 46f
@@ -2752,12 +2765,32 @@ class KeyboardView(
         val holdTop = if (below) anchorTop / d + off else popTop
         val holdBottom = if (below) popTop + panelH else anchorBottom / d + off
         if (!h.open(l, holdTop, holdBottom, menuX / d, menuY / d + off)) return false
-        menuHold = h; menuActions = acts
+        menuHold = h; menuActions = emptyList(); menuTargets = emptyList()
         val inset = 4f
         balloon.showPopup((l.originX - inset) * d, popTop * d, (l.originX + l.width + inset) * d, (popTop + panelH) * d,
-            FloatArray(n) { l.slotMinX(it) * d }, l.itemWidth * d, h.choices, 18f, h.selection ?: -1,
-            icons = IntArray(n) { menuIcon(acts[it]) })
+            FloatArray(n) { l.slotMinX(it) * d }, l.itemWidth * d, h.choices, if (icons == null) 15f else 18f,
+            h.selection ?: -1, icons = icons)
         feedback.longPress(this)
+        return true
+    }
+
+    // --- nút Dịch trên strip ("Nút emoji" = Dịch, #201): giữ = hàng ô ngôn ngữ chọn nhanh, dưới nút ---
+
+    /** Mã ngôn ngữ của từng ô khi menu đang mở là menu giữ nút Dịch (rỗng = menu 😊). */
+    private var menuTargets: List<String> = emptyList()
+
+    /**
+     * Giữ nút Dịch strip: [targets] = ngôn ngữ chính rồi các ngôn ngữ chọn nhanh. Nhấc trên một ô ⇒
+     * [Listener.onTranslateTo] (cùng luồng chip "Dịch ↔ …" của Công cụ). Toạ độ như [stripEmojiHold].
+     */
+    fun stripTranslateHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float,
+                           targets: List<String>): Boolean {
+        dropEmojiMenu()
+        if (!TranslateLangs.hasQuickMenu(targets)) return false
+        menuX = x; menuY = y
+        if (!showHoldRow(TranslateLangs.quickMenuLabels(targets), if (theme.tablet) 104f else 88f, null,
+                anchorCx, anchorTop, anchorBottom, below = true)) return false
+        menuTargets = targets
         return true
     }
 
@@ -2776,8 +2809,11 @@ class KeyboardView(
     fun stripEmojiRelease(cancel: Boolean) {
         val menu = menuHold ?: return
         val a = menu.selection?.let { menuActions.getOrNull(it) }
+        val target = menu.selection?.let { menuTargets.getOrNull(it) }
         dropEmojiMenu()
-        if (a != null && !cancel) runMenuAction(a)
+        if (cancel) return
+        if (target != null) { feedback.click(Feedback.MODIFIER, this); listener?.onTranslateTo(target) }
+        else if (a != null) runMenuAction(a)
     }
 
     private fun emojiMenuMove(x: Float, y: Float) {
@@ -2791,7 +2827,7 @@ class KeyboardView(
         removeCallbacks(emojiMenuRun)
         if (menuHold == null) return
         balloon.hidePopup()
-        menuHold = null; menuActions = emptyList()
+        menuHold = null; menuActions = emptyList(); menuTargets = emptyList()
     }
 
     private fun runMenuAction(a: EmojiKeyAction) {

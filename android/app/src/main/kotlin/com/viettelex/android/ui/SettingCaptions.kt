@@ -35,6 +35,7 @@ internal object SettingCaption {
     const val autoCorrect = "Khi gõ dấu cách, sửa từ chạm nhầm (tpoi → tôi); ⌫ ngay sau để trả lại." // l10n-key
     const val adjacentFooter = "Gợi ý sửa lỗi hiện trên thanh gợi ý (cần bật Thanh gợi ý)." // l10n-key
     const val showSuggestions = "Gợi ý từ + emoji, tự học từ bạn hay dùng (chỉ trên máy)." // l10n-key
+    const val keepToolStrip = "Tắt gợi ý vẫn giữ thanh trên chỉ với các nút (☰, 📋, emoji, ẩn bàn phím)." // l10n-key
     const val suggestionCount = "Tự động: 3 từ. Máy hẹp có thể hiện ít hơn để ô đủ rộng cho dễ chạm." // l10n-key
     const val keyboardDismissButton = "Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím." // l10n-key
     const val swipeDownDismiss = "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý)." // l10n-key
@@ -66,6 +67,8 @@ internal object SettingCaption {
     const val hapticSystem = "Dùng kiểu rung bàn phím của máy; độ mạnh theo cài đặt rung của máy." // l10n-key
     const val largeKeys = "Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách." // l10n-key
     const val emojiKeyPlacement = "Thanh trên: nút lên thanh gợi ý. Ẩn: bỏ hẳn nút. Phím cách rộng hơn." // l10n-key
+    /** Khi có lựa chọn "Dịch" (Plus Dịch + Công cụ văn bản bật, #201). */
+    const val emojiKeyPlacementTranslate = "Thanh trên: nút lên thanh gợi ý. Dịch: nút dịch thay chỗ nút emoji. Ẩn: bỏ hẳn nút." // l10n-key
     const val customSymbols = "Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji." // l10n-key
     const val keyLabelSize = "Lớn: chữ trên phím to hơn ~20%. Plus: chỉnh chi tiết ở Giao diện." // l10n-key
     const val longPressNumbers = "Giữ q … p để gõ 1 … 0 (số nhỏ ở góc phím)." // l10n-key
@@ -129,10 +132,10 @@ internal object SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, keepToolStrip, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, shortcutsInAddressBar, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
-        spaceSideKey, largeKeys, iphoneBottomRow, bigPadKey, hapticSystem, emojiKeyPlacement, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
+        spaceSideKey, largeKeys, iphoneBottomRow, bigPadKey, hapticSystem, emojiKeyPlacement, emojiKeyPlacementTranslate, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
         hardwareTelex, keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes,
         materialYou, moleGame, spotlightPhoto, wallpaper, transparency, transparencyHostApp, rowHeightClamp,

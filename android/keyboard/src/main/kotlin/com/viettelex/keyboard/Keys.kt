@@ -95,6 +95,12 @@ object Keys {
         AUTO_FIX_ADJACENT, TEENCODE, AUTO_RESTORE, LIVE_SPELL_CHECK, AUTO_CIRCUMFLEX, SHORTCUTS_ENABLED, SHORTCUTS, VNI_MODE)
     const val SHOW_SUGGESTIONS = "showSuggestions"
     /**
+     * Bool — "Giữ thanh công cụ" (#201, mặc định TẮT; cùng khoá iOS): "Thanh gợi ý" tắt mà công tắc này
+     * bật ⇒ dải vẫn giữ chiều cao, chỉ có các nút (☰, con trỏ, 📋, 😊/Dịch, ⌄), giữa để trống, không
+     * tính gợi ý gì ([StripMode.BUTTONS]). "Thanh gợi ý" bật ⇒ vô tác dụng.
+     */
+    const val KEEP_TOOL_STRIP = "keepToolStrip"
+    /**
      * Chip "Thêm dấu" hiện TỰ ĐỘNG trên thanh gợi ý (Bool, mặc định TẮT — ưu tiên gõ trơn):
      * tắt ⇒ không đọc chữ trước con trỏ / không chạy AddTones ở mỗi dấu cách.
      */
@@ -207,7 +213,7 @@ object Keys {
     /** Bool — "Phím bàn số lớn" (Android, mặc định BẬT): phím ▦ sau #+= ở hàng 3 bàn 123. Tắt ⇒ không
      *  có phím, bàn 123 luôn ở dạng thường — KeyLayout.bigPadAllowed (thư góp ý 14/12/2026). */
     const val BIG_PAD_KEY = "bigPadKey"
-    /** String "bottom" | "top" — nút 😊 ở hàng đáy hay thanh gợi ý ([EmojiKeyPlacement]), mặc định "bottom". Tên như iOS App Group. */
+    /** String "bottom" | "top" | "translate" | "hidden" — nút 😊 ở hàng đáy hay thanh gợi ý (hoặc nút Dịch thay chỗ) ([EmojiKeyPlacement]), mặc định "bottom". Tên như iOS App Group. */
     const val EMOJI_KEY_PLACEMENT = "emojiKeyPlacement"
     /** String "medium" | "large" — cỡ chữ trên phím ([KeyLabelSize], Android), mặc định "medium". */
     const val KEY_LABEL_SIZE = "keyLabelSize"

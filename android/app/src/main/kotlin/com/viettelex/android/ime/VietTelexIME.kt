@@ -905,12 +905,19 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         // "Nút emoji" = Thanh trên: chỉ khi strip CÓ vẽ (barOn) — không thì 😊 ở lại hàng đáy.
         // TalkBack: strip không đọc được (importantForAccessibility NO) ⇒ giữ phím 😊 cho người dùng trợ năng.
         val talkBack = accessibility?.isTouchExplorationEnabled == true
-        val emojiInStrip = com.viettelex.keyboard.EmojiKeyPlacement.inStrip(settings.emojiKeyPlacement, barOn && !talkBack)
+        // Lối Dịch của Công cụ ở ô này (Plus Dịch + Công cụ văn bản bật, không phải ô mật khẩu) — cùng
+        // điều kiện kb.translateEnabled bên dưới. "Nút emoji" = Dịch mà không có ⇒ ô nút về 😊 (#201).
+        val translateOk = settings.textToolsActive(PlusGate.isUnlocked(PlusFeature.TEXT_TOOLS), field.isSecure) &&
+            PlusGate.isUnlocked(PlusFeature.TRANSLATE)
+        val stripButton = com.viettelex.keyboard.EmojiKeyPlacement.stripButton(settings.emojiKeyPlacement,
+            barOn && !talkBack, translateOk)
+        val emojiInStrip = stripButton != com.viettelex.keyboard.EmojiKeyPlacement.StripButton.NONE
         // "Ẩn": bàn chữ không có 😊 (trừ khi TalkBack bật — giữ lối vào cho người dùng trợ năng).
         val emojiKeyDropped = !talkBack &&
             com.viettelex.keyboard.EmojiKeyPlacement.dropsBottomKey(settings.emojiKeyPlacement, barOn)
         st.configure(barOn, settings.templatesEnabled,
-            reserved = KeyLayout.stripReserved(settings.showSuggestions), emojiButton = emojiInStrip,
+            reserved = KeyLayout.stripReserved(settings.showSuggestions, settings.keepToolStrip), emojiButton = emojiInStrip,
+            translateButton = stripButton == com.viettelex.keyboard.EmojiKeyPlacement.StripButton.TRANSLATE,
             slotSetting = settings.suggestionCount,
             // "Chiều cao thanh gợi ý" — điện thoại ngang kẹp ở Vừa (màn thấp).
             barHeight = settings.suggestionBarHeight, landscapeCap = th.landscape && !th.tablet,
@@ -2297,6 +2304,18 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         return kb.stripEmojiHold(anchorCx + dx, anchorTop + dy, anchorBottom + dy, x + dx, y + dy)
     }
     override fun onEmojiButtonHoldMove(x: Float, y: Float) { keyboard?.stripEmojiMove(x + stripToKbDx(), y + stripToKbDy()) }
+
+    // --- nút Dịch trên strip ("Nút emoji" = Dịch, #201): chạm = đúng Dịch của Công cụ ---
+    override fun onTranslateButton() = runTranslate(null)
+
+    /** Giữ nút Dịch: hàng ô ngôn ngữ chọn nhanh (ngôn ngữ chính đầu); chỉ một ngôn ngữ ⇒ không mở (nhấc = chạm). */
+    override fun onTranslateButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean {
+        val kb = keyboard ?: return false
+        val targets = translateTargetsSource()
+        if (!TranslateLangs.hasQuickMenu(targets)) return false
+        val dx = stripToKbDx(); val dy = stripToKbDy()
+        return kb.stripTranslateHold(anchorCx + dx, anchorTop + dy, anchorBottom + dy, x + dx, y + dy, targets)
+    }
     override fun onEmojiButtonHoldEnd(cancel: Boolean) { keyboard?.stripEmojiRelease(cancel) }
 
     override fun onStripEdit(action: EditAction) = onEditAction(action, false)
@@ -2383,7 +2402,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     private fun refreshBar() {
         val st = strip ?: return
-        if (!session.stripMode.shown || session.barCollapsed) return
+        // BUTTONS ("Giữ thanh công cụ", gợi ý tắt): dải chỉ có nút ⇒ không tính gì, như OFF.
+        if (!session.stripMode.fillsMiddle || session.barCollapsed) return
         syncShift()
         when (val plan = session.requestSuggestions(proxy)) {
             is SuggestionPlan.Ready -> st.show(plan.set)

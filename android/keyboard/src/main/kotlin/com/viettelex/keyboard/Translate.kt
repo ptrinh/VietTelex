@@ -84,6 +84,16 @@ object TranslateLangs {
     fun allTargets(mainRaw: Any?, extrasRaw: String?): List<String> =
         listOf(normalizeTarget(mainRaw)) + extraTargets(extrasRaw, mainRaw)
 
+    /**
+     * Giữ nút Dịch trên thanh (#201) mở hàng ô ngôn ngữ chọn nhanh ⇔ có từ hai ngôn ngữ ([allTargets]);
+     * chỉ ngôn ngữ chính ⇒ không có gì để chọn, giữ rồi nhấc vẫn là chạm.
+     */
+    fun hasQuickMenu(targets: List<String>): Boolean = targets.size >= 2
+
+    /** Nhãn các ô của menu giữ nút Dịch, cùng thứ tự [targets] (tên ngôn ngữ theo ngôn ngữ giao diện). */
+    fun quickMenuLabels(targets: List<String>, uiLang: String = L10n.lang): List<String> =
+        targets.map { displayName(it, uiLang) }
+
     // --- chữ viết của ngôn ngữ đích ---
 
     private val LATIN = setOf(
