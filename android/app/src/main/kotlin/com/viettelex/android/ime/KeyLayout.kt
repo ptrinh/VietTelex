@@ -248,9 +248,11 @@ object KeyLayout {
     /**
      * Dải strip giữ theo CÔNG TẮC "Thanh gợi ý" toàn cục, không theo từng ô (port iOS
      * e72ae43): ô từ chối gợi ý (mật khẩu, URL, NO_SUGGESTIONS…) để trống dải thay vì làm
-     * bàn phím thấp đi 38 dp rồi cao lại khi sang ô khác.
+     * bàn phím thấp đi 38 dp rồi cao lại khi sang ô khác. "Giữ thanh công cụ" ([keepToolStrip], #201)
+     * giữ dải cả khi tắt gợi ý (chỉ còn nút).
      */
-    fun stripReserved(showSuggestionsSetting: Boolean): Boolean = showSuggestionsSetting
+    fun stripReserved(showSuggestionsSetting: Boolean, keepToolStrip: Boolean = false): Boolean =
+        showSuggestionsSetting || keepToolStrip
 
     fun stripDp(suggestionsEnabled: Boolean, collapsed: Boolean, open: Float = OPEN_STRIP): Float =
         if (!suggestionsEnabled) 0f else if (collapsed) COLLAPSED_STRIP else open

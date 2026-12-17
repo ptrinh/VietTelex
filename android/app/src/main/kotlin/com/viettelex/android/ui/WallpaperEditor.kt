@@ -80,7 +80,8 @@ data class KeyboardFrame(val w: Int, val h: Int, val keysTop: Int, val keysH: In
                 numberRow = prefs.getBoolean(Keys.NUMBER_ROW, Prefs.D.numberRow),
                 numberRowFull = prefs.getBoolean(Keys.NUMBER_ROW_FULL_HEIGHT, Prefs.D.numberRowFullHeight))
             // Strip mở theo "Chiều cao thanh gợi ý" (dọc: không kẹp).
-            val stripDp = if (prefs.getBoolean(Keys.SHOW_SUGGESTIONS, Prefs.D.showSuggestions))
+            val stripDp = if (KeyLayout.stripReserved(prefs.getBoolean(Keys.SHOW_SUGGESTIONS, Prefs.D.showSuggestions),
+                    prefs.getBoolean(Keys.KEEP_TOOL_STRIP, Prefs.D.keepToolStrip)))
                 com.viettelex.keyboard.SuggestionBarHeight.of(prefs.getString(Keys.SUGGESTION_BAR_HEIGHT, null))
                     .openStripDp(landscapeCap = false) else 0f
             val strip = Math.round(stripDp * dm.density)

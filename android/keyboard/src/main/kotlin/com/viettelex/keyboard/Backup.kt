@@ -57,6 +57,7 @@ object BackupSettings {
         Spec(Keys.SWIPE_ENGLISH, SettingKind.Bool(true)),
         Spec(Keys.HARDWARE_TELEX, SettingKind.Bool(true)),
         Spec(Keys.SHOW_SUGGESTIONS, SettingKind.Bool(true)),
+        Spec(Keys.KEEP_TOOL_STRIP, SettingKind.Bool(false)),     // "Giữ thanh công cụ" — cùng khoá iOS (#201)
         Spec(Keys.FILTER_SENSITIVE, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_ENABLED, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_AS_LIST, SettingKind.Bool(false)),

@@ -9,15 +9,20 @@ internal object SettingDeps {
     const val NEEDS_SUGGESTIONS = "Cần bật Thanh gợi ý" // l10n-key
 
     /** Dòng của nhóm "Thanh gợi ý" (trang Sửa lỗi & gợi ý), theo thứ tự hiển thị. */
-    enum class SuggestionRow { Toggle, Count, DismissButton, InNoSuggestFields, Phrases, ProperNames, RawKeys, NumberChips, MathResults, AddTones, FilterSensitive }
+    enum class SuggestionRow { Toggle, KeepToolStrip, Count, DismissButton, InNoSuggestFields, Phrases, ProperNames, RawKeys, NumberChips, MathResults, AddTones, FilterSensitive }
 
     /**
      * Thanh gợi ý tắt ⇒ ẩn các mục chỉ hiện trên thanh (số từ, nút ẩn bàn phím ⌄, gợi ý cả khi app tắt
      * gợi ý, cụm từ, tên riêng, chữ gõ thô, số tiền, phép tính, Thêm dấu). "Lọc từ nhạy cảm" luôn hiện (§6: không phụ thuộc).
+     * "Giữ thanh công cụ" (#201) ngay dưới công tắc, CHỈ khi thanh tắt; bật nó ⇒ thanh còn nút nên "Nút ẩn
+     * bàn phím" hiện lại.
      */
-    fun suggestionRows(showSuggestions: Boolean): List<SuggestionRow> =
-        if (showSuggestions) SuggestionRow.entries
-        else listOf(SuggestionRow.Toggle, SuggestionRow.FilterSensitive)
+    fun suggestionRows(showSuggestions: Boolean, keepToolStrip: Boolean = false): List<SuggestionRow> = when {
+        showSuggestions -> SuggestionRow.entries.filter { it != SuggestionRow.KeepToolStrip }
+        keepToolStrip -> listOf(SuggestionRow.Toggle, SuggestionRow.KeepToolStrip, SuggestionRow.DismissButton,
+            SuggestionRow.FilterSensitive)
+        else -> listOf(SuggestionRow.Toggle, SuggestionRow.KeepToolStrip, SuggestionRow.FilterSensitive)
+    }
 
     /** "Gợi ý sửa lỗi chạm trượt" chỉ hiện trên thanh gợi ý ⇒ thanh tắt: mờ + lý do. */
     fun autoFixAdjacentReason(showSuggestions: Boolean): String? = if (showSuggestions) null else NEEDS_SUGGESTIONS
@@ -33,4 +38,12 @@ internal object SettingDeps {
 
     /** Gõ vuốt tắt ⇒ chỉ còn công tắc (Vuốt từ tiếng Anh, neural + ghi công, hiệu ứng + âm thanh nét vuốt, luyện vuốt ẩn). */
     fun swipeRows(swipeOn: Boolean): List<SwipeRow> = if (swipeOn) SwipeRow.entries else listOf(SwipeRow.Toggle)
+
+    /** Nhãn (khoá dịch) của từng lựa chọn "Nút emoji" ([EmojiKeyPlacement.choices]). */
+    fun emojiPlacementLabel(p: com.viettelex.keyboard.EmojiKeyPlacement): String = when (p) {
+        com.viettelex.keyboard.EmojiKeyPlacement.BOTTOM -> "Hàng dưới" // l10n-key
+        com.viettelex.keyboard.EmojiKeyPlacement.TOP -> "Thanh trên" // l10n-key
+        com.viettelex.keyboard.EmojiKeyPlacement.TRANSLATE -> "Dịch" // l10n-key
+        com.viettelex.keyboard.EmojiKeyPlacement.HIDDEN -> "Ẩn" // l10n-key
+    }
 }

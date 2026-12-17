@@ -54,6 +54,13 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         fun onEmojiButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean = false
         fun onEmojiButtonHoldMove(x: Float, y: Float) {}
         fun onEmojiButtonHoldEnd(cancel: Boolean) {}
+        /** Chạm nút Dịch ở ô nút emoji ("Nút emoji" = Dịch, #201). */
+        fun onTranslateButton() {}
+        /**
+         * Giữ nút Dịch: mở hàng ô ngôn ngữ chọn nhanh; true = đã mở (move / nhấc đi qua
+         * [onEmojiButtonHoldMove] / [onEmojiButtonHoldEnd] như menu giữ 😊). false ⇒ nhấc vẫn là chạm.
+         */
+        fun onTranslateButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean = false
         /** ⌄ "Nút ẩn bàn phím" (góc phải dải): ẩn bàn phím — cùng tên KeyboardView.Listener (IME requestHideSelf). */
         fun onDismissKeyboard() {}
         /** ← trên dải ở bàn emoji: về bàn chữ. */
@@ -147,6 +154,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private fun editSpanR() = width - extraW()
     /** Nút 😊 sát mép phải ("Nút emoji" = Thanh trên) — luôn hiện (cả khi có gợi ý), StripGeometry.EMOJI_W. */
     var emojiButton = false; private set
+    /** Ô nút emoji vẽ nút Dịch thay 😊 ("Nút emoji" = Dịch, #201) — cùng bề ngang, chỉ khác icon + lệnh. */
+    var translateButton = false; private set
     /** "Vuốt xuống để ẩn bàn phím" (mặc định TẮT; #193): vuốt xuống bắt đầu từ dải = ẩn bàn phím. Tắt ⇒ chạm y như cũ. */
     var swipeDownDismiss = false
     /** Công tắc "Nút ẩn bàn phím" (mặc định TẮT) — ⌄ hiện thật theo [dismissShown]. */
@@ -276,7 +285,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     /** [reserved]: giữ chỗ dải dù ô này không có gợi ý (bàn phím không đổi cao giữa các ô). */
     fun configure(enabled: Boolean, templatesEnabled: Boolean, reserved: Boolean = enabled,
-                  emojiButton: Boolean = false, slotSetting: Int = SuggestionCount.AUTO,
+                  emojiButton: Boolean = false, translateButton: Boolean = false, slotSetting: Int = SuggestionCount.AUTO,
                   barHeight: SuggestionBarHeight = SuggestionBarHeight.DEFAULT, landscapeCap: Boolean = false,
                   suggestionInk: com.viettelex.keyboard.SuggestionInk = com.viettelex.keyboard.SuggestionInk.DEFAULT,
                   dismissButton: Boolean = false) {
@@ -284,6 +293,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         wordInk = theme.suggestionInk(suggestionInk)
         applyBarHeight(barHeight, landscapeCap)
         if (emojiButton != this.emojiButton) { this.emojiButton = emojiButton; layoutPaste() }
+        this.translateButton = emojiButton && translateButton
         val dismissBefore = dismissShown()
         this.suggestionsEnabled = enabled
         this.reserved = reserved || enabled
@@ -618,7 +628,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             val cx = x - theme.dp(StripGeometry.EMOJI_W) / 2
             if (pressed == T_EMOJI_BTN) c.drawCircle(cx, cy, theme.dp(18f), chipPaint)
             iconPaint.color = theme.withAlpha(theme.barInk, 0.75f)
-            ImeIcons.draw(c, ImeIcons.FACE, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
+            ImeIcons.draw(c, if (translateButton) ImeIcons.TRANSLATE else ImeIcons.FACE, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
             x -= theme.dp(StripGeometry.EMOJI_W)
         }
         if (clipFx && tools()) {
@@ -792,7 +802,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             T_EDIT -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleEditPanel() }
             T_CLIP -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleClipboard() }
             T_MIC -> { feedback.click(Feedback.MODIFIER, this); listener?.onVoiceInput() }
-            T_EMOJI_BTN -> { feedback.click(Feedback.MODIFIER, this); listener?.onEmojiButton() }
+            T_EMOJI_BTN -> { feedback.click(Feedback.MODIFIER, this)
+                if (translateButton) listener?.onTranslateButton() else listener?.onEmojiButton() }
             T_BUDDY -> { feedback.buddyClick(); listener?.onBuddyTickle() }
             T_DISMISS -> { feedback.click(Feedback.MODIFIER, this); listener?.onDismissKeyboard() }
             T_BACK -> { feedback.click(Feedback.MODIFIER, this); listener?.onBackToLetters() }
@@ -821,6 +832,13 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var emojiHoldOpen = false
     private val emojiLongRun = Runnable {
         if (target != T_EMOJI_BTN) return@Runnable
+        if (translateButton) {
+            // Nút Dịch: chỉ có menu khi có ngôn ngữ chọn nhanh — không mở thì nhấc vẫn là chạm (Dịch).
+            if (listener?.onTranslateButtonHold(emojiButtonCx(), 0f, stripPx(), downX, downY) != true) return@Runnable
+            longFired = true; emojiHoldOpen = true
+            pressed = T_NONE; invalidate()
+            return@Runnable
+        }
         longFired = true
         pressed = T_NONE; invalidate()
         val cx = emojiButtonCx()
