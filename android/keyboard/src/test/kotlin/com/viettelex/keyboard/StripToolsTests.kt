@@ -7,6 +7,8 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import com.viettelex.keyboard.EmojiKeyPlacement as P
+import com.viettelex.keyboard.EmojiKeyPlacement.StripButton as B
 
 /**
  * #201: "Nút emoji" = Dịch (nút dịch nhanh ở ô nút trên thanh) và "Giữ thanh công cụ" (tắt gợi ý
@@ -30,8 +32,6 @@ class StripToolsTests {
     }
 
     @Test fun stripButtonDecision() {
-        val P = EmojiKeyPlacement
-        val B = EmojiKeyPlacement.StripButton
         for (ok in listOf(true, false)) {
             assertEquals(B.NONE, P.stripButton(P.BOTTOM, true, ok))
             assertEquals(B.NONE, P.stripButton(P.HIDDEN, true, ok))
@@ -45,7 +45,6 @@ class StripToolsTests {
     }
 
     @Test fun translateDropsBottomEmojiLikeTop() {
-        val P = EmojiKeyPlacement
         for (shown in listOf(true, false)) {
             assertEquals(P.dropsBottomKey(P.TOP, shown), P.dropsBottomKey(P.TRANSLATE, shown))
             assertEquals(P.inStrip(P.TOP, shown), P.inStrip(P.TRANSLATE, shown))
@@ -55,7 +54,6 @@ class StripToolsTests {
     }
 
     @Test fun settingsChoicesHideTranslateWhenUnavailable() {
-        val P = EmojiKeyPlacement
         assertEquals(listOf(P.BOTTOM, P.TOP, P.TRANSLATE, P.HIDDEN), P.choices(true))
         assertEquals(listOf(P.BOTTOM, P.TOP, P.HIDDEN), P.choices(false))
         // Đã lưu "Dịch" mà không có Dịch ⇒ tô "Thanh trên" (đúng như bàn phím vẽ nút 😊).
