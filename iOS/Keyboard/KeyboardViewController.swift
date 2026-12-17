@@ -490,6 +490,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         showSuggestionsSetting = settings.showSuggestions
+        keepToolStripSetting = KeepToolStrip.load(UserDefaultsProvider.shared)
         autoCapitalizeSetting = settings.autoCapitalize
         autoSpaceSetting = settings.autoSpaceAfterPunct
         autoSpacePunct = nil; autoSpaceUnderLetter = nil
@@ -843,6 +844,10 @@ final class KeyboardViewController: UIInputViewController {
     /// Trait ô hiện tại (nil = chưa đọc lần nào trong phiên).
     private var fieldTraits: FieldTraits?
     private var showSuggestionsSetting = true
+    /// "Giữ thanh công cụ" (KeepToolStrip, mặc định tắt) — chỉ có tác dụng khi tắt gợi ý.
+    private var keepToolStripSetting = KeepToolStrip.defaultValue
+    /// Ô hiện tại đang có thanh công cụ không gợi ý (KeepToolStrip.toolsOnly).
+    private var toolStripActive = false
     private var autoCapitalizeSetting = true
     /// "Tự thêm dấu cách sau dấu câu" (AutoSpace) — tắt ⇒ không đọc context, không state.
     private var autoSpaceSetting = false
@@ -971,11 +976,20 @@ final class KeyboardViewController: UIInputViewController {
             keyboard.onLetterTouch = ac || hint
                 ? { [weak self] dx, dy in self?.pendingTouch = AutoCorrect.Touch(dx: dx, dy: dy) } : nil
         }
-        if force || active != suggestionsActive || modeChanged {
+        // "Giữ thanh công cụ" (tắt gợi ý): chỉ nút trên dải, suggestionsActive vẫn false ⇒ không tính gợi ý.
+        // Công tắc tắt ⇒ tools luôn false, reserve = showSuggestionsSetting ⇒ y như cũ.
+        let tools = KeepToolStrip.toolsOnly(
+            showSuggestions: showSuggestionsSetting, keep: keepToolStripSetting,
+            blankField: keepToolStripSetting && !showSuggestionsSetting
+                && StripMode.of(showSuggestions: true, traits: t, incognito: clip.incognito,
+                                suggestAnyway: suggestAnywaySetting) == .blank)
+        if force || active != suggestionsActive || modeChanged || tools != toolStripActive {
             suggestionsActive = active
+            toolStripActive = tools
             // Strip giữ theo công tắc toàn cục: đổi sang ô không gợi ý không làm bàn phím
             // thấp/cao lại (host không luôn cấp lại ⇒ phím bị ép — bug 1.2.x).
-            keyboard.setSuggestionsEnabled(active, reserveStrip: showSuggestionsSetting)
+            keyboard.setSuggestionsEnabled(active, reserveStrip: KeepToolStrip.reservesStrip(
+                showSuggestions: showSuggestionsSetting, keep: keepToolStripSetting), toolStrip: tools)
             // Đổi ô giữa chừng (selectionDidChange không tự vẽ lại bar): nội dung theo chế độ mới.
             if !force, active { updateSuggestions() }
         }

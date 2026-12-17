@@ -71,7 +71,7 @@ enum BackupSettings {
         Spec(key: "numberRowFullHeight", kind: .bool(false)),   // chỉ iOS dùng
         Spec(key: "spaceSideKey", kind: .string("comma", ["comma", "period", "both", "at", "off"])),   // "Phím cạnh dấu cách" (SpaceSideKey)
         Spec(key: "symbolReturn", kind: .string("auto", ["auto", "always", "off"])),   // "Về bàn chữ sau ký hiệu" (SymbolReturn)
-        Spec(key: "emojiKeyPlacement", kind: .string("bottom", ["bottom", "top", "hidden"])),   // "Nút emoji" (EmojiKeyPlacement)
+        Spec(key: "emojiKeyPlacement", kind: .string("bottom", ["bottom", "top", "hidden", "translate"])),   // "Nút emoji" (EmojiKeyPlacement)
         Spec(key: "largeKeys", kind: .bool(false)),   // "Phím to" (LargeKeys) — chỉ iOS dùng
         // "Giữ lịch sử clipboard" (ClipboardTTL) — cùng khoá + id Android.
         Spec(key: "clipboardTTL", kind: .string("1h", ["1h", "24h", "7d"])),
@@ -98,6 +98,7 @@ enum BackupSettings {
         // "Số từ gợi ý" (SuggestionCount): 0 = Tự động, 1…5 — cùng khoá Android.
         Spec(key: SuggestionCount.key, kind: .int(SuggestionCount.auto, SuggestionCount.range)),
         Spec(key: KeyboardDismissButton.key, kind: .bool(false)),   // "Nút ẩn bàn phím" — cùng khoá Android
+        Spec(key: KeepToolStrip.key, kind: .bool(false)),   // "Giữ thanh công cụ" (#201) — cùng khoá Android
         Spec(key: SwipeDownDismiss.key, kind: .bool(false)),   // "Vuốt xuống để ẩn bàn phím" — cùng khoá Android
         Spec(key: "pasteButton", kind: .bool(true)),     // chỉ iOS dùng
         Spec(key: "smartTouch", kind: .bool(true)),
