@@ -43,6 +43,7 @@
     "freeMarking" : true,
     "hapticFeedback" : true,
     "holdShiftSymbols" : true,
+    "keepToolStrip" : false,
     "keyLabelTransparency" : 20,
     "keySound" : true,
     "keySoundStyle" : "wood",

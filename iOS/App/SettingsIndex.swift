@@ -137,6 +137,7 @@ enum SettingsIndex {
             E(viTitle: LK("Tự sửa từ gõ sai"), keywords: "autocorrect sửa lỗi chạm trượt thử nghiệm", location: .page(.suaLoi), key: "autoCorrect"),
             E(viTitle: LK("Gợi ý sửa lỗi chạm trượt"), keywords: "chạm trượt phím bên cạnh adjacent typo gợi ý", location: .page(.suaLoi), key: "autoFixAdjacent"),
             E(viTitle: LK("Thanh gợi ý"), keywords: "suggestion học từ", location: .page(.suaLoi), key: "showSuggestions"),
+            E(viTitle: LK("Giữ thanh công cụ"), keywords: "thanh công cụ tool strip toolbar tắt gợi ý nút clipboard emoji dịch ☰ giữ thanh keep", location: .page(.suaLoi), key: KeepToolStrip.key),
             E(viTitle: LK("Nút ẩn bàn phím"), keywords: "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", location: .page(.suaLoi), key: KeyboardDismissButton.key),
             E(viTitle: LK("Vuốt xuống để ẩn bàn phím"), keywords: "vuốt xuống ẩn đóng bàn phím swipe down hide dismiss close", location: .page(.phim), key: SwipeDownDismiss.key),
             E(viTitle: LK("Gợi ý emoji"), keywords: "emoji biểu tượng", location: .page(.suaLoi), key: "emojiSuggest"),
@@ -271,6 +272,7 @@ enum SettingCaption {
     static let adjacentFooter = LK("Gợi ý sửa lỗi hiện trên thanh gợi ý (cần bật Thanh gợi ý).")
     static let showSuggestions = LK("Gợi ý từ + emoji, tự học từ bạn hay dùng (chỉ trên máy).")
     static let suggestionCount = LK("Tự động: 3 từ. Máy hẹp có thể hiện ít hơn để ô đủ rộng cho dễ chạm.")
+    static let keepToolStrip = LK("Tắt gợi ý vẫn giữ thanh với nút ☰, clipboard, emoji / Dịch; không gợi ý từ.")
     static let keyboardDismissButton = LK("Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím.")
     static let swipeDownDismiss = LK("Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý).")
     static let suggestInNoSuggestFields = LK("Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó.")
@@ -303,7 +305,7 @@ enum SettingCaption {
     static let numberRowFullHeight = LK("Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng).")
     static let spaceSideKey = LK("Phím hẹp cạnh phím cách. Cả hai: phẩy bên trái, chấm bên phải. @: phím @ thay cho phẩy.")
     static let largeKeys = LK("Dấu phẩy, dấu chấm cạnh phím cách rộng hơn, đỡ chạm nhầm phím cách.")
-    static let emojiKeyPlacement = LK("Thanh trên: nút lên thanh gợi ý. Ẩn: bỏ hẳn nút. Phím cách rộng hơn.")
+    static let emojiKeyPlacement = LK("Thanh trên: nút lên thanh gợi ý. Dịch: nút Dịch thay emoji (giữ: chọn ngôn ngữ). Ẩn: bỏ nút.")
     static let customSymbols = LK("Emoji, ký tự đặc biệt hoặc đoạn ngắn bạn tự thêm; hiện đầu tab ký tự đặc biệt của bảng emoji.")
     static let longPressNumbers = LK("Giữ q … p để gõ 1 … 0 (số nhỏ ở góc phím).")
     static let longPressSymbols = LK("Giữ a … l, z … m để gõ @ # $ _ & - + ( ) …")
@@ -362,7 +364,7 @@ enum SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, autoCircumflex, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keepToolStrip, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
         emojiSuggest, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, shortcutsInAddressBar, systemTextReplacement, templates, textTools, translate, numberRow,
