@@ -218,6 +218,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// "Giữ thanh công cụ" (KeepToolStrip) ở ô này: gợi ý tắt nhưng dải có nút (☰ / 📋 / 😊 / Dịch / ⌄),
     /// giữa trống. Luôn false khi công tắc tắt ⇒ mọi nhánh y như cũ.
     private var toolStripOnly = false
+    /// Thanh công cụ đang hiện MỘT chip phản hồi (KeepToolStrip.chip) — thanh gợi ý hiện chỉ để vẽ chip đó.
+    private var toolStripChipOn = false
     /// Nút trên dải đang hiện: thanh gợi ý bật, hoặc thanh công cụ không gợi ý.
     private var stripChromeOn: Bool { suggestionsEnabled || toolStripOnly }
 
@@ -486,6 +488,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         suggestionsEnabled = on
         stripReserved = reserveStrip ?? on
         toolStripOnly = toolStrip && !on && stripReserved
+        toolStripChipOn = false
         lastSuggestionSig = nil        // chrome đổi → lượt show kế phải ghi lại UI
         dismissTranslatePopup()
         updateSuggestionChrome()
@@ -1109,7 +1112,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// ẩn đi cho gọn (user 2026-07-24). strip 30pt sát nút; phần dưới hàng
     /// phím cuối là vùng globe/mic hệ thống, không thuộc view mình.
     private func updateSuggestionChrome() {
-        let visible = suggestionsEnabled && plane != .emoji && plane != .emojiSearch
+        let visible = (suggestionsEnabled || toolStripChipOn) && plane != .emoji && plane != .emojiSearch
         // Strip mở (bar 20pt + đệm trên) / 0 tắt. Plane emoji GIỮ NGUYÊN
         // chiều cao strip (chỉ ẩn bar): đổi chiều cao bàn phím khi vào emoji làm host
         // relayout dở dang — dải trống + vạch đè hàng emoji đầu (Telegram, 25/09/2026).
@@ -1785,7 +1788,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var suggestionSlotCount: Int { suggestionBar.slotCount }
 
     func showSuggestions(_ set: SuggestionSet) {
-        guard suggestionsEnabled else { return }
+        guard suggestionsEnabled || toolStripChipOn else { return }
         buildSuggestionPoolIfNeeded()
         lastShownSet = set
 
@@ -1938,6 +1941,19 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     var debugBarEmojiTiles: SuggestionEmojiTiles? { barEmojiTiles }
     #endif
+
+    /// "Giữ thanh công cụ": hiện (`set` != nil) / bỏ chip phản hồi giữa thanh (controller dựng `set`
+    /// chỉ có đúng chip đó — KeepToolStrip.chip). Không phải thanh công cụ ⇒ bỏ qua.
+    func showToolStripChip(_ set: SuggestionSet?) {
+        guard toolStripOnly else { return }
+        let on = set != nil
+        if on != toolStripChipOn {
+            toolStripChipOn = on
+            lastSuggestionSig = nil
+            updateSuggestionChrome()
+        }
+        if let set { showSuggestions(set) }
+    }
 
     // MARK: Clipboard (lịch sử + chip) — không có chỉ báo ẩn danh (Phil 27/09 bỏ icon mắt gạch)
     /// Payload chip tách số: prefix + giá trị cần chèn.

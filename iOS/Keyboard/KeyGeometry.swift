@@ -621,6 +621,22 @@ enum KeepToolStrip {
     }
     /// Mục trong app chỉ hiện khi "Thanh gợi ý" tắt.
     static func settingVisible(showSuggestions: Bool) -> Bool { !showSuggestions }
+
+    /// Chip DUY NHẤT được hiện giữa thanh công cụ: phản hồi của thao tác người dùng vừa bấm trên
+    /// thanh (Dịch / ☰) — đúng chip mà thanh gợi ý sẽ hiện, không gì khác, không tính gợi ý.
+    enum Chip: Equatable {
+        /// Câu báo ("Đang dịch…", "Mở app … tải gói dịch", lỗi, "Đã thêm mẫu câu"…) — chạm như thường.
+        case notice(String)
+        /// "↩︎ Hoàn tác" sau khi công cụ văn bản / Dịch thay chữ.
+        case toolUndo
+    }
+    /// THUẦN: chip giữa thanh công cụ. Như thanh gợi ý: chỉ khi không gõ dở; câu báo thắng hoàn tác.
+    /// Không phải thanh công cụ ⇒ nil (thanh gợi ý bật tự lo; gợi ý tắt hẳn ⇒ không có dải).
+    static func chip(toolStrip: Bool, composing: Bool, notice: String?, toolUndo: Bool) -> Chip? {
+        guard toolStrip, !composing else { return nil }
+        if let n = notice { return .notice(n) }
+        return toolUndo ? .toolUndo : nil
+    }
 }
 
 /// "Vuốt xuống để ẩn bàn phím" (#193, 04/12/2026; Tính năng → Phím & cử chỉ; khoá App Group

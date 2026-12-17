@@ -210,4 +210,92 @@ final class StripToolsTests: XCTestCase {
         XCTAssertFalse(kb.debugTranslatePopupOpen)
         withExtendedLifetime(host) {}
     }
+
+    // MARK: chip phản hồi giữa thanh công cụ (câu báo Dịch / hoàn tác)
+
+    func testToolStripChipPure() {
+        // Không phải thanh công cụ ⇒ không bao giờ có chip (thanh gợi ý tự lo / không có dải).
+        XCTAssertNil(KeepToolStrip.chip(toolStrip: false, composing: false, notice: "Đang dịch…", toolUndo: true))
+        // Không có gì ⇒ giữa trống.
+        XCTAssertNil(KeepToolStrip.chip(toolStrip: true, composing: false, notice: nil, toolUndo: false))
+        XCTAssertEqual(KeepToolStrip.chip(toolStrip: true, composing: false, notice: "Đang dịch…", toolUndo: false),
+                       .notice("Đang dịch…"))
+        XCTAssertEqual(KeepToolStrip.chip(toolStrip: true, composing: false, notice: nil, toolUndo: true), .toolUndo)
+        // Câu báo thắng hoàn tác (như thanh gợi ý: chip thông báo Dịch đứng đầu).
+        XCTAssertEqual(KeepToolStrip.chip(toolStrip: true, composing: false, notice: "Không dịch được", toolUndo: true),
+                       .notice("Không dịch được"))
+        // Đang gõ dở ⇒ không chip (như thanh gợi ý: chỉ khi composed rỗng).
+        XCTAssertNil(KeepToolStrip.chip(toolStrip: true, composing: true, notice: "Đang dịch…", toolUndo: true))
+    }
+
+    /// View: chip chỉ hiện trên thanh công cụ, chỉ đúng chip đó; bỏ chip ⇒ giữa trống lại.
+    @MainActor func testToolStripChipView() throws {
+        let (kb, host) = makeKeyboard()
+        var notice = KeyboardView.SuggestionSet()
+        notice.actionLabel = "Đang dịch…"; notice.actionPayload = KeyboardView.translateNoticeToken
+
+        // Gợi ý tắt hẳn (không giữ thanh) ⇒ bỏ qua.
+        kb.setSuggestionsEnabled(false, reserveStrip: false)
+        kb.showToolStripChip(notice); kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [])
+
+        kb.setSuggestionsEnabled(false, reserveStrip: true, toolStrip: true)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [], "giữa thanh công cụ trống")
+        // showSuggestions thường vẫn bị chặn (gợi ý tắt).
+        kb.showSuggestions(.init(nextWords: ["một", "hai", "ba"]))
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [])
+
+        var tapped: [String] = []
+        kb.onSuggestion = { tapped.append($0) }
+        kb.showToolStripChip(notice); kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, ["Đang dịch…"])
+        let i = try XCTUnwrap(kb.debugSlotPayloads().firstIndex(of: KeyboardView.translateNoticeToken))
+        kb.debugSlotControl(i).sendActions(for: .touchUpInside)
+        XCTAssertEqual(tapped, [KeyboardView.translateNoticeToken], "chạm như chip thường")
+
+        var undo = KeyboardView.SuggestionSet()
+        undo.restoreLabel = "\u{21A9}\u{FE0E} Hoàn tác"; undo.restorePayload = KeyboardView.toolUndoToken
+        kb.showToolStripChip(undo); kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, ["\u{21A9}\u{FE0E} Hoàn tác"])
+
+        kb.showToolStripChip(nil); kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [])
+        // Đổi ô / hiện lại ⇒ chip cũ không sót.
+        kb.showToolStripChip(notice)
+        kb.setSuggestionsEnabled(false, reserveStrip: true, toolStrip: true); kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [])
+        withExtendedLifetime(host) {}
+    }
+
+    /// Controller thật: gợi ý tắt + "Giữ thanh công cụ" ⇒ câu báo lên giữa thanh, mất ở phím kế.
+    @MainActor func testControllerNoticeOnToolStripClearsOnNextKey() throws {
+        let saved = UserDefaultsProvider.shared
+        defer { UserDefaultsProvider.shared = saved }
+        if let u = ClipboardHistory.defaultFileURL { try? FileManager.default.removeItem(at: u) }
+        let d = KeyboardBenchTests.makeDefaults("TOOLSTRIP")
+        d.set(false, forKey: "showSuggestions")
+        d.set(true, forKey: KeepToolStrip.key)
+        UserDefaultsProvider.shared = d
+        let rig = KeyboardBenchTests.Rig()
+        rig.vc.debugFullAccess = true
+        defer {
+            rig.close()
+            d.removePersistentDomain(forName: "vt-bench-TOOLSTRIP")
+        }
+        let kb = rig.vc.debugKeyboard
+        kb.layoutIfNeeded()
+        XCTAssertFalse(kb.suggestionsShownState, "gợi ý tắt")
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [], "giữa thanh trống")
+        // Câu báo qua đường thật (ô "+" của ☰, không có gì để thêm) — cùng chip với câu báo Dịch.
+        rig.vc.debugAddTemplate()
+        let n = try XCTUnwrap(rig.vc.debugBarNotice)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [n])
+        // Phím kế ⇒ câu báo mất, giữa thanh trống lại.
+        kb.benchSpace()
+        kb.layoutIfNeeded()
+        XCTAssertNil(rig.vc.debugBarNotice)
+        XCTAssertEqual(kb.debugVisibleSlotTexts, [])
+    }
 }
