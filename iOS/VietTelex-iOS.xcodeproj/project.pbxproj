@@ -42,6 +42,7 @@
 		0FCA25869D07CACBF56244FF /* CustomSymbolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398A7E1BB4797174CC39D12A /* CustomSymbolsTests.swift */; };
 		1006C28AAF120F2F4BFBA2DF /* buddy-chick-v2-512.png in Resources */ = {isa = PBXBuildFile; fileRef = 9EB23AD6159807EB06E92438 /* buddy-chick-v2-512.png */; };
 		104CEB20A3531A9F4C76E86F /* QuickTemplate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1C221FE959E3E58F24BA7CCA /* QuickTemplate.swift */; };
+		10CD60A1F35AFE22F49128E4 /* StripToolsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4FCC9F964E5522B861729CBC /* StripToolsTests.swift */; };
 		10E12A8AE292F6C04BBD5C50 /* KeyCommandGesture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9556E09A2E0A2C9C3E9D1CBD /* KeyCommandGesture.swift */; };
 		119898CF9669A5C213B9EACB /* Shortcuts.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA8ED337D5676E88733DA615 /* Shortcuts.swift */; };
 		12C8D72D20143A7862D7B51D /* SuggestionSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9A392056B54E623933F9CD3 /* SuggestionSupport.swift */; };
@@ -815,6 +816,7 @@
 		4F299BCC57B1DB9FC94AD14A /* RetroEnglishBridgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RetroEnglishBridgeTests.swift; sourceTree = "<group>"; };
 		4F35DEB1416616443DB332E0 /* VTCatch.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = VTCatch.m; sourceTree = "<group>"; };
 		4F980E450F0B3851CDC5361F /* ClipDetect.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClipDetect.swift; sourceTree = "<group>"; };
+		4FCC9F964E5522B861729CBC /* StripToolsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StripToolsTests.swift; sourceTree = "<group>"; };
 		51063A0F650745F8BD1C658F /* TouchLogFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchLogFormatTests.swift; sourceTree = "<group>"; };
 		5143281A235F9FF66DF0ABAE /* KeyboardBenchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardBenchTests.swift; sourceTree = "<group>"; };
 		515867D60976AB481872E0F2 /* EdgeTouchDelayTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EdgeTouchDelayTests.swift; sourceTree = "<group>"; };
@@ -1469,6 +1471,7 @@
 				11DFA0E70EB963455C306748 /* SpaceFlickTests.swift */,
 				3EDBA5B57FBEDAF80717B58A /* SplitKeyboardTests.swift */,
 				939D0D4BB91E134BA501CBFF /* StockSizeTests.swift */,
+				4FCC9F964E5522B861729CBC /* StripToolsTests.swift */,
 				BF6388E96DDD2233A554472A /* SuggestBigramTests.swift */,
 				72602C23DEE359D474E9EEFC /* SuggestionBarHeightTests.swift */,
 				F4FB2FAF13758F39DEA42ECE /* SuggestionCountTests.swift */,
@@ -2475,6 +2478,7 @@
 				6CEF83B7DF0599D2A422B7F5 /* StartupTrace.swift in Sources */,
 				C432D76ABEF98EE7C97F3A48 /* StockSizeTests.swift in Sources */,
 				D2CF2134270D5D2E6D63CF78 /* StringListPref.swift in Sources */,
+				10CD60A1F35AFE22F49128E4 /* StripToolsTests.swift in Sources */,
 				68638B723D1A630DC68B3727 /* SuggestBigramTests.swift in Sources */,
 				A5D63AF8B31BCC530FDD52B0 /* SuggestTrigramTests.swift in Sources */,
 				7EDE6D0D61C70DB6EDAF8436 /* SuggestionBarHeight.swift in Sources */,
@@ -2752,7 +2756,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 90;
+				CURRENT_PROJECT_VERSION = 91;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 84T567KMYD;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -2772,7 +2776,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.3.34;
+				MARKETING_VERSION = 1.3.35;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -2866,7 +2870,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 90;
+				CURRENT_PROJECT_VERSION = 91;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEPLOYMENT_POSTPROCESSING = YES;
 				DEVELOPMENT_TEAM = 84T567KMYD;
@@ -2882,7 +2886,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LLVM_LTO = YES_THIN;
-				MARKETING_VERSION = 1.3.34;
+				MARKETING_VERSION = 1.3.35;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
