@@ -77,7 +77,7 @@ filter_sensitive = true             # "Lọc từ nhạy cảm": gợi ý từ /
 learn_words = true                  # "Học từ bạn gõ": gợi ý từ học từ / cặp từ hay gõ (cần word_prediction)
 
 [experimental]
-no_underline = "off"                # "off" | "forward-keys": Chromium/Electron không gạch chân (§9)
+no_underline = "off"                # "off" | "forward-keys" | "forward-keys-x11-sync": Chromium/Electron không gạch chân (§9)
 
 [app_modes]
 # key = định danh app (Fcitx5: program; IBus: client name / app-id Wayland / WM_CLASS, chữ thường)
@@ -337,6 +337,13 @@ key khác); áp dụng ngay (inotify). Đánh giá đầy đủ + kế hoạch k
   `gnome::mutterDeliversForwardedKeys`, NO-UNDERLINE-SPIKE §5.2), app id thật (không phải id chung),
   surrounding text đã chứng minh trong lần focus này, ô không phải URL / terminal / số / mật
   khẩu / nhạy cảm, và app không có mục `[app_modes]` (mục đó luôn thắng). Còn lại: như `"off"`.
+- **X11 + Fcitx5** (NO-UNDERLINE-SPIKE §5.3, thử nghiệm): app họ Chromium qua frontend `dbus`
+  (`FcitxOrdered`) mà module fcitx5-gtk chạy **đồng bộ** (app mở với `FCITX_ENABLE_SYNC_MODE=1`,
+  vd. `Exec=env FCITX_ENABLE_SYNC_MODE=1 google-chrome …`) ⇒ gõ thẳng, sửa bằng ⌫ bơm qua X server
+  (XTest, không root), commit khi phím mốc quay về. Biết đồng bộ từ `/proc/<pid>/environ` của cửa
+  sổ đang focus; Chrome ghi đè vùng đó ⇒ không biết ⇒ `"forward-keys"` giữ preedit, còn
+  `"forward-keys-x11-sync"` (chỉ đặt trong file) coi là đồng bộ — chỉ dùng khi mọi app họ Chromium
+  đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật".
 - Ở chế độ này không re-edit, ⌫ không mở lại từ (chỉ sửa trong từ đang gõ, gõ tắt, tự khôi
   phục); vùng chọn ở con trỏ thì không gửi BackSpace.
 - Mỗi lần sửa được **xác nhận** từ chữ app báo trước con trỏ ở các phím sau. Chữ khác điều
