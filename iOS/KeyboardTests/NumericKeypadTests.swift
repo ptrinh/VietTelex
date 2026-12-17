@@ -313,4 +313,46 @@ final class NumericKeypadTests: XCTestCase {
         XCTAssertEqual(NumericKeypad.cleanPaste("+", style: .phone), "")
         XCTAssertEqual(NumericKeypad.cleanPaste(nil, style: .digits), "")
     }
+
+    // MARK: giữ phím 123 ở ô thường ⇒ bàn số lớn (18/12/2026)
+
+    func testHoldOpensRules() {
+        let t = NumericKeypad.holdOpenSeconds
+        XCTAssertGreaterThanOrEqual(t, 0.4)
+        XCTAssertFalse(NumericKeypad.holdOpens(elapsed: t - 0.05, slidOverKey: false, fieldHasKeypad: false))
+        XCTAssertTrue(NumericKeypad.holdOpens(elapsed: t, slidOverKey: false, fieldHasKeypad: false))
+        XCTAssertFalse(NumericKeypad.holdOpens(elapsed: 2, slidOverKey: true, fieldHasKeypad: false), "đang trượt-để-chèn")
+        XCTAssertFalse(NumericKeypad.holdOpens(elapsed: 2, slidOverKey: false, fieldHasKeypad: true), "ô đã có bàn số riêng")
+        XCTAssertEqual(NumericKeypad.heldStyle(decimalSeparator: ","), .decimal(separator: ","))
+        XCTAssertEqual(NumericKeypad.heldStyle(decimalSeparator: nil), .decimal(separator: "."))
+    }
+
+    /// Ô thường: chạm 123 ⇒ bàn 123; giữ ⇒ bàn số lớn (số chèn thẳng); "ABC" về bàn chữ; chạm 123
+    /// lần sau lại ra bàn 123 thường (không nhớ dạng).
+    @MainActor func testHeldKeypadInNormalField() throws {
+        try XCTSkipIf(isPad, "iPad không dùng bàn số lớn")
+        var got: [KeyboardView.Key] = []
+        let (kb, _) = makeKeyboard(nil, kind: .normal) { got.append($0) }
+        XCTAssertEqual(kb.debugPlaneName, "letters")
+        try XCTUnwrap(kb.debugControl(L("Số"))).sendActions(for: .touchDown)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugPlaneName, "numbers")
+        XCTAssertFalse(kb.keypadShown)
+        kb.debugOpenHeldKeypad()
+        kb.layoutIfNeeded()
+        XCTAssertTrue(kb.keypadShown)
+        XCTAssertEqual(kb.debugRowLabels().prefix(3).map { $0 }, [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]])
+        XCTAssertNotNil(kb.debugKeypadKey("Chữ"))
+        XCTAssertNotNil(kb.debugKeypadKey("Xoá"))
+        let five = try XCTUnwrap(kb.debugKeypadKey("5"))
+        five.sendActions(for: .touchDown); five.sendActions(for: .touchUpInside)
+        XCTAssertEqual(got.compactMap { if case .text(let s) = $0 { return s } else { return nil } }, ["5"])
+        try XCTUnwrap(kb.debugKeypadKey("Chữ")).sendActions(for: .touchDown)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugPlaneName, "letters")
+        try XCTUnwrap(kb.debugControl(L("Số"))).sendActions(for: .touchDown)
+        kb.layoutIfNeeded()
+        XCTAssertEqual(kb.debugPlaneName, "numbers", "chạm 123 luôn ra bàn 123 thường")
+        XCTAssertFalse(kb.keypadShown)
+    }
 }

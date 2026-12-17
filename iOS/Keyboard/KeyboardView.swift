@@ -225,6 +225,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if oldValue == .letters, shift != .off, PlanePolicy.clearsShiftLeavingLetters(to: planeTarget(plane)) {
                 shift = .off
             }
+            // Bàn số lớn mở bằng giữ 123 (ô thường): rời nó ⇒ ô trở lại không có bàn số riêng.
+            if heldKeypad, plane != .keypad { heldKeypad = false; keypadStyle = nil }
         }
     }
     private func planeTarget(_ p: Plane) -> PlanePolicy.Target {
@@ -2192,6 +2194,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     func configureInputKind(_ kind: InputKind, keypad: NumericKeypad.Style? = nil) {
         inputKind = kind
+        heldKeypad = false
         keypadStyle = keypad
         plane = keypad != nil ? .keypad : (kind == .number) ? .numbers : .letters
         let shiftDropped = plane == .letters && shift == .on
@@ -4859,6 +4862,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Kiểu bàn số lớn của ô hiện tại (nil = ô thường). Đặt qua configureInputKind.
     private var keypadStyle: NumericKeypad.Style?
+    /// Bàn số lớn đang mở bằng GIỮ phím 123 ở ô thường (NumericKeypad.holdOpens): `keypadStyle`
+    /// lúc đó là kiểu mượn tạm, trả lại nil khi rời plane (plane.didSet) / đổi ô.
+    private var heldKeypad = false
     private var builtKeypad: NumericKeypad.Style?
     private var builtKeypadPaste = false
     /// 📋 trên bàn số lớn (controller bật khi có Toàn quyền). Đổi ⇒ dựng lại nếu đang ở bàn số.
@@ -4888,7 +4894,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if firstDigit == nil { firstDigit = keys[0] }
         }
         var corner: [UIView] = []
-        for c in NumericKeypad.corner(style: style, needsGlobe: needsGlobe, paste: keypadPasteEnabled) {
+        for c in NumericKeypad.corner(style: style, needsGlobe: needsGlobe,
+                                             paste: keypadPasteEnabled && !heldKeypad) {
             switch c {
             case .globe: corner.append(makeGlobeKey())
             case .letters:
@@ -6494,10 +6501,35 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     self.endPlaneSlide(at: nil, cancelled: true)
                     return
                 }
+                // Giữ yên phím 123 đủ lâu (chưa trượt sang phím nào) ⇒ bàn số lớn.
+                if touch.phase != .ended, touch.phase != .cancelled,
+                   NumericKeypad.holdOpens(elapsed: CACurrentMediaTime() - start,
+                                           slidOverKey: self.planeSlide?.over != nil,
+                                           fieldHasKeypad: self.keypadStyle != nil) {
+                    self.openHeldKeypad()
+                    return
+                }
                 self.planeSlideEvent(touch, touch.phase == .ended || touch.phase == .cancelled ? touch.phase : .moved)
             }
         }
     }
+
+    /// Mở bàn số lớn ở ô thường (giữ phím 123): bỏ trượt-để-chèn đang theo dõi, dựng plane keypad
+    /// với kiểu mượn tạm. "ABC" trên bàn số về bàn chữ; chạm 123 lần sau lại ra bàn 123 thường.
+    private func openHeldKeypad() {
+        endPlaneSlide(at: nil, cancelled: true)
+        releaseCarriedPress()
+        guard keypadStyle == nil, plane == .numbers, !Self.isPad else { return }
+        Self.flickFeedback()
+        keypadStyle = NumericKeypad.heldStyle()
+        heldKeypad = true
+        plane = .keypad
+        rebuild()
+    }
+    #if DEBUG
+    /// Test: như giữ phím 123 đủ lâu ở plane 123 vừa mở.
+    func debugOpenHeldKeypad() { openHeldKeypad() }
+    #endif
 
     /// Ngón thứ hai chạm một phím lúc đang trượt: bỏ trượt, không chèn (phím mới gõ như thường).
     private func planeSlideSecondTouch() { endPlaneSlide(at: nil, cancelled: true) }

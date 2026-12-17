@@ -49,6 +49,21 @@ enum NumericKeypad {
         s == "," ? "," : "."
     }
 
+    // MARK: giữ phím 123 ở bàn chữ ⇒ bàn số lớn (ô thường, 18/12/2026 — song sinh Android
+    // KeyLayout.holdOpensBigPad). Chạm thường vẫn ra bàn 123; "ABC" trên bàn số lớn về bàn chữ.
+
+    /// Giữ bao lâu thì mở (giây) — dài hơn giữ-ra-ký-tự-phụ để trượt-từ-123 (#171) không bị cướp.
+    static let holdOpenSeconds: CFTimeInterval = 0.5
+    /// THUẦN: đang giữ phím 123 [elapsed] giây. Ô đã có bàn số riêng ([fieldHasKeypad]) hoặc ngón
+    /// đã trượt sang một phím ký tự ([slidOverKey] — đang trượt-để-chèn) ⇒ không mở.
+    static func holdOpens(elapsed: CFTimeInterval, slidOverKey: Bool, fieldHasKeypad: Bool) -> Bool {
+        !fieldHasKeypad && !slidOverKey && elapsed >= holdOpenSeconds
+    }
+    /// Kiểu bàn số mở bằng giữ 123: số + dấu thập phân theo vùng của máy (giữ ra dấu còn lại).
+    static func heldStyle(decimalSeparator: String? = Locale.current.decimalSeparator) -> Style {
+        .decimal(separator: separator(decimalSeparator))
+    }
+
     /// Lưới số 3 hàng trên.
     static let gridRows: [[String]] = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"]]
 
