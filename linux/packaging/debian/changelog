@@ -1,9 +1,12 @@
-viettelex (1.0.43) UNRELEASED; urgency=medium
+viettelex (1.0.43.1) UNRELEASED; urgency=medium
 
-  * Nút Cập nhật: khi không xin được quyền quản trị, báo rõ lý do và có nút
-    "Mở Terminal" để chạy sẵn lệnh apt.
+  * BẢN THỬ, không phát hành chính thức: thử nghiệm gõ không gạch chân trên
+    X11 với app Chromium/Electron (no_underline = "forward-keys-x11-sync",
+    cần mở app với FCITX_ENABLE_SYNC_MODE=1).
   * ---
-  * Update button: when administrator rights cannot be obtained, it says why
-    and offers "Open Terminal" with the apt command ready to run.
+  * TEST BUILD, not an official release: experimental typing without
+    underline on X11 in Chromium/Electron apps (no_underline =
+    "forward-keys-x11-sync"; the app must be started with
+    FCITX_ENABLE_SYNC_MODE=1).
 
- -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 18 Dec 2026 10:00:00 +0700
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 18 Dec 2026 15:00:00 +0700
