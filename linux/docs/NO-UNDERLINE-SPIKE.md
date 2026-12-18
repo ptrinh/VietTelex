@@ -312,11 +312,48 @@ app thấy. Thiết kế đã chọn dựa vào đúng điều đó, không ng�
 `dbus` + KeyEventOrderFix (`FcitxOrdered`), id họ Chromium, không ghim, không URL/terminal/số/mật
 khẩu, XTest có mặt. Thiếu một ⇒ preedit như cũ. Mặc định `off` ⇒ không đổi gì.
 
-**Chưa kiểm:** GNOME X11 thật (đo trên Xvfb, không compositor), app chat Electron (Electron cũ có
-thể dùng GTK khác), Firefox (mặc định đã đồng bộ nhưng không phải họ Chromium ⇒ không bật),
-flatpak (pid trong namespace khác ⇒ không biết), nhiều màn hình / đổi focus nhanh giữa hai cửa sổ
-lúc đang bơm (Orphans chỉ giảm rủi ro: ⌫ có thể rơi vào cửa sổ mới trước khi Fcitx5 thấy focus
-đổi). Chế độ đồng bộ làm mỗi phím chờ một vòng D-Bus tới Fcitx5 — độ trễ chưa đo trên máy thật.
+**Đo vòng 2 (18/12/2026, cùng máy, nhánh 591c8306, Chrome 159, `--ozone-platform=x11`).** So
+với chữ preedit gõ ở 40 ms (cùng chuỗi phím); "đổi focus" = 40 lượt × 2 lần đổi (một lần giữa từ,
+một lần ngay sau phím gây sửa: dấu, ê/ơ/đ), so với preedit gõ chậm có nghỉ 300 ms.
+
+| Trường hợp | Kết quả |
+|---|---|
+| Chrome có biến đồng bộ, `forward-keys-x11-sync`, Xvfb không WM (3 × 200 từ × 2 ô × 0/12/40 ms) | 0/3 600 từ sai, 0 composition |
+| như trên dưới **GNOME Shell 46.0 X11** (mutter 46.2 làm WM + compositor trên Xvfb) | 0/2 800 từ sai, 0 composition |
+| Chrome **không** có biến, `forward-keys-x11-sync` — Xvfb / GNOME | 32–38 % / 39–47 % từ sai ("hòa" → "hoò", "quyển" → "quyêể": commit tới trước ⌫) |
+| Đổi focus giữa hai ô (click), 12 ms/phím, nghỉ 0 hoặc 300 ms — Xvfb / GNOME | 0/40, 0/40 / 0/40, 1/40 |
+| như trên, 4 ms/phím (Xvfb) | nghỉ 0: 1/40, nghỉ 300: 0/40 |
+| như trên, 0 ms/phím — Xvfb / GNOME | nghỉ 0: 40/40 / 40/40; nghỉ 300: 4/40 / 0/40 (preedit cùng kịch bản: 0/40) |
+| Đổi cửa sổ (GNOME, `_NET_ACTIVE_WINDOW`), 12 ms | nghỉ 0: 11/40 (preedit: 1/40); nghỉ 300: 1/40 |
+| như trên, 0 ms | nghỉ 0: 39/40; nghỉ 300: 4/40 (preedit: 0/40) |
+
+Ba kiểu lỗi khi đổi focus (log addon có thêm dòng chẩn đoán, chỉ trên máy đo):
+- **Mất phím người dùng:** gõ nhanh hơn một vòng bơm ⇒ phím bị giữ (Hold) chờ mốc; focus đổi trước
+  khi mốc về ⇒ `abandon` bỏ hết phím đang giữ ("tuwf chuyee" → "tư", log `held_dropped=7`).
+- **Mất lần sửa cuối:** phím bơm tới X server sau cú click ⇒ lần sửa bị bỏ, ô cũ giữ chữ chưa sửa
+  ("hocj" → "hoc", "dd" → "d"). ⌫ mồ côi đều bị nuốt (log), không xoá nhầm ô mới.
+- **Đảo dấu cách** ở từ đầu tiên sau khi đổi focus, chỉ ở 0 ms: "mai " → "ma i", "nam" → "na m".
+  Fcitx5 nhận phím đúng thứ tự (log) ⇒ đảo trong Chrome; preedit cùng kịch bản không bị.
+Ở tốc độ người gõ (≥ 12 ms/phím, click sau phím cuối ≥ vài chục ms) gần như không gặp; đổi cửa sổ
+sát phím cuối thì in-place tệ hơn preedit rõ (11 so với 1/40).
+
+**Tín hiệu rẻ để biết Chrome có biến đồng bộ (đã đo, chưa đưa vào mã):** Chrome ghi đè environ của
+chính nó, nhưng `chrome_crashpad_handler` (Chrome exec lúc khởi động, rồi tách về init) giữ nguyên
+môi trường thừa hưởng; pid của nó nằm trên dòng lệnh mọi tiến trình con
+(`--crashpad-handler-pid=N`). Đọc `/proc/<pid>/task/<pid>/children` → `cmdline` một con →
+`/proc/N/environ`: ba lần đọc file, một lần mỗi focus. Bản thử: với `"forward-keys"` thường, Chrome
+có biến ⇒ `x11Sync=Yes`, gõ tại chỗ 0/1 600 từ sai; Chrome không biến ⇒ `No` ⇒ preedit (12 ms: 0 %;
+0 ms: 12,5–14,2 % — đúng mức preedit bất đồng bộ ở bảng trên). Tức là `"forward-keys-x11-sync"` có
+thể bỏ. Giới hạn (suy luận, chưa đo): Chromium build không có crashpad, Electron chưa gọi
+`crashReporter.start()` ⇒ vẫn "không biết"; flatpak: pid khác namespace.
+
+**Chưa kiểm:** app chat Electron (máy đo không có Electron nào), Firefox (mặc định đã đồng bộ
+nhưng không phải họ Chromium ⇒ không bật), flatpak (máy đo cài được Chromium Flathub nhưng `bwrap`
+không chạy: "Can't mount proc on /newroot/proc" ⇒ chưa biết module IM nào được dùng; runtime 25.08
+có sẵn `im-fcitx5.so`, quyền D-Bus của app không gồm `org.fcitx.Fcitx5` ⇒ đoán là qua
+`org.freedesktop.portal.Fcitx`), GNOME có GPU thật / nhiều màn hình (GNOME ở trên chạy llvmpipe,
+không logind — bus hệ thống riêng). Chế độ đồng bộ làm mỗi phím chờ một vòng D-Bus tới Fcitx5 — độ
+trễ chưa đo trên máy thật.
 
 ## 6. Prototype (commit này)
 
