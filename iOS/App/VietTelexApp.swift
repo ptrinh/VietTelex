@@ -103,10 +103,8 @@ struct RootView: View {
         let d = UserDefaults(suiteName: AppFlavor.appGroup)
         return d?.bool(forKey: "kbFullAccess") == true && d?.bool(forKey: "pasteNoPrompt") == true
     }
-    @State private var tryItText = ""
-    /// DEBUG `-focusTryIt 1`: tự focus ô thử gõ khi mở app (chụp màn hình bàn phím trên
-    /// simulator không cần chạm — vd. đo bố cục iPhone Duo gập/mở).
-    @FocusState private var tryItFocused: Bool
+    // DEBUG `-focusTryIt 1`: tự mở ô gõ thử nổi khi mở app (chụp màn hình bàn phím trên
+    // simulator không cần chạm — vd. đo bố cục iPhone Duo gập/mở) — xem nút "Thử gõ" nổi.
     /// "Gõ thử" nổi (phản hồi 30/11/2026): nút ở mọi tab / trang con mở một ô gõ ngay trên bàn
     /// phím, để vừa chỉnh (giao diện, phím…) vừa thấy bàn phím thật. Đang mở ⇒ cuộn KHÔNG đóng
     /// bàn phím.
@@ -241,6 +239,13 @@ struct RootView: View {
                                 .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
                         }
                         .accessibilityHint(L("Thử gõ tại đây…"))
+                        #if DEBUG
+                        .onAppear {
+                            if UserDefaults.standard.bool(forKey: "focusTryIt") {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { floatTryText = ""; floatTry = true }
+                            }
+                        }
+                        #endif
                     }
                     .padding(.trailing, 14)
                 }
@@ -350,26 +355,7 @@ struct RootView: View {
                 })
             }
         }
-        Section {
-            // KHÔNG .autocorrectionDisabled(): bàn phím coi ô autocorrection == .no là
-            // ô mã/username → passthrough (literal, tắt Telex) — ô thử gõ mất tác dụng
-            // (log Debug mode 25/09/2026: composing=0 mọi phím).
-            // .sentences: để thử được "Tự động viết hoa đầu câu" (.never làm bàn phím tôn
-            // trọng ô và không bao giờ tự bật shift — Phil 28/09).
-            TextField(L("Thử gõ tại đây…"), text: $tryItText, axis: .vertical)
-                .lineLimit(1...4)
-                .textInputAutocapitalization(.sentences)
-                .focused($tryItFocused)
-                #if DEBUG
-                .onAppear {
-                    if UserDefaults.standard.bool(forKey: "focusTryIt") {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { tryItFocused = true }
-                    }
-                }
-                #endif
-        } header: { Text(L("Thử gõ")) } footer: {
-            Text(L("Bấm 🌐 dưới bàn phím để chuyển sang VietTelex, rồi gõ thử: vieejt → việt."))
-        }
+        // Ô "Thử gõ" riêng của tab này đã bỏ (17/12/2026): nút nổi "Thử gõ" có ở mọi tab.
         KieuGoSection()
         // Ngay sau Kiểu gõ — nhóm thu gọn (mặc định đóng), docs/ONBOARDING-SPEC.md §4.
         MixedTypingSection()
@@ -1001,7 +987,7 @@ struct OnboardingCard: View {
                         .font(.title2).foregroundStyle(Color.green)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(L("Bàn phím đã bật")).font(.headline)
-                        Text(L("Thử gõ ngay bên dưới."))
+                        Text(L("Bấm nút Thử gõ để gõ thử."))
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -1012,7 +998,7 @@ struct OnboardingCard: View {
                 Text(L("Bật bàn phím VietTelex")).font(.title3.bold())
                 VStack(alignment: .leading, spacing: 10) {
                     step(1, L("Bật bàn phím trong Cài đặt"), done: enabled)
-                    step(2, L("Thử gõ ngay bên dưới"), done: false)
+                    step(2, L("Bấm nút Thử gõ để gõ thử"), done: false)
                     VStack(alignment: .leading, spacing: 6) {
                         Text(L("Cài đặt → Cài đặt chung → Bàn phím → Bàn phím"))
                         Text(L("Thêm bàn phím mới… → VietTelex"))

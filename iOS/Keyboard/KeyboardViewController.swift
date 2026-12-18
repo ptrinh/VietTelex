@@ -490,6 +490,7 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         showSuggestionsSetting = settings.showSuggestions
+        keepToolStripSetting = KeepToolStrip.load(UserDefaultsProvider.shared)
         autoCapitalizeSetting = settings.autoCapitalize
         autoSpaceSetting = settings.autoSpaceAfterPunct
         autoSpacePunct = nil; autoSpaceUnderLetter = nil
@@ -843,6 +844,12 @@ final class KeyboardViewController: UIInputViewController {
     /// Trait ô hiện tại (nil = chưa đọc lần nào trong phiên).
     private var fieldTraits: FieldTraits?
     private var showSuggestionsSetting = true
+    /// "Giữ thanh công cụ" (KeepToolStrip, mặc định tắt) — chỉ có tác dụng khi tắt gợi ý.
+    private var keepToolStripSetting = KeepToolStrip.defaultValue
+    /// Ô hiện tại đang có thanh công cụ không gợi ý (KeepToolStrip.toolsOnly).
+    private var toolStripActive = false
+    /// Thanh công cụ đang hiện chip phản hồi (câu báo / hoàn tác) — phím kế mới phải dọn.
+    private var toolStripChipShown = false
     private var autoCapitalizeSetting = true
     /// "Tự thêm dấu cách sau dấu câu" (AutoSpace) — tắt ⇒ không đọc context, không state.
     private var autoSpaceSetting = false
@@ -971,11 +978,21 @@ final class KeyboardViewController: UIInputViewController {
             keyboard.onLetterTouch = ac || hint
                 ? { [weak self] dx, dy in self?.pendingTouch = AutoCorrect.Touch(dx: dx, dy: dy) } : nil
         }
-        if force || active != suggestionsActive || modeChanged {
+        // "Giữ thanh công cụ" (tắt gợi ý): chỉ nút trên dải, suggestionsActive vẫn false ⇒ không tính gợi ý.
+        // Công tắc tắt ⇒ tools luôn false, reserve = showSuggestionsSetting ⇒ y như cũ.
+        let tools = KeepToolStrip.toolsOnly(
+            showSuggestions: showSuggestionsSetting, keep: keepToolStripSetting,
+            blankField: keepToolStripSetting && !showSuggestionsSetting
+                && StripMode.of(showSuggestions: true, traits: t, incognito: clip.incognito,
+                                suggestAnyway: suggestAnywaySetting) == .blank)
+        if force || active != suggestionsActive || modeChanged || tools != toolStripActive {
             suggestionsActive = active
+            toolStripActive = tools
+            toolStripChipShown = false   // setSuggestionsEnabled bỏ chip của dải cũ
             // Strip giữ theo công tắc toàn cục: đổi sang ô không gợi ý không làm bàn phím
             // thấp/cao lại (host không luôn cấp lại ⇒ phím bị ép — bug 1.2.x).
-            keyboard.setSuggestionsEnabled(active, reserveStrip: showSuggestionsSetting)
+            keyboard.setSuggestionsEnabled(active, reserveStrip: KeepToolStrip.reservesStrip(
+                showSuggestions: showSuggestionsSetting, keep: keepToolStripSetting), toolStrip: tools)
             // Đổi ô giữa chừng (selectionDidChange không tự vẽ lại bar): nội dung theo chế độ mới.
             if !force, active { updateSuggestions() }
         }
@@ -1017,6 +1034,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         if let u = textToolUndo, !CompositionSync.keepsUndo(context: ctx, result: u.result, selectedText: selected) {
             textToolUndo = nil
+            if toolStripChipShown { refreshToolStripChip() }
         }
         // Con trỏ rời "từ " của gợi ý vừa nhận ⇒ không hút dấu cách nữa (tiếng vọng trễ thì giữ).
         if let s = suggestionSnap, !CompositionSync.keepsUndo(context: ctx, result: s, selectedText: selected) {
@@ -1215,6 +1233,7 @@ final class KeyboardViewController: UIInputViewController {
             if case .backspace = key { undoTextTool(); return }
             textToolUndo = nil
         }
+        if toolStripChipShown { refreshToolStripChip() }   // thanh công cụ: chip phản hồi mất ở phím kế
         wordSwipeRestore = nil                 // ô "Khôi phục" chỉ sống tới phím kế
         learnSettledSwipe()                    // từ vuốt chốt bởi phím trước — giờ mới chắc
         let openAccepted = bridge.openWordAccepted   // từ vuốt chọn trên bar → weight 2
@@ -2204,6 +2223,28 @@ final class KeyboardViewController: UIInputViewController {
         return SuggestionFill.pad(base, with: candidates, need: need, excluding: typed)
     }
 
+    /// "Giữ thanh công cụ": vẽ / dọn chip phản hồi giữa thanh (KeepToolStrip.chip). Không có gì để
+    /// hiện và chưa hiện gì ⇒ trả về ngay (đường phím thường: hai phép so sánh).
+    private func refreshToolStripChip() {
+        guard toolStripActive, translateNotice != nil || textToolUndo != nil || toolStripChipShown else { return }
+        let chip = KeepToolStrip.chip(toolStrip: true, composing: !bridge.composedWord.isEmpty,
+                                      notice: translateNotice?.text, toolUndo: textToolUndo != nil)
+        toolStripChipShown = chip != nil
+        var set: KeyboardView.SuggestionSet?
+        switch chip {
+        case .notice(let t)?:
+            var s = KeyboardView.SuggestionSet()
+            s.actionLabel = t; s.actionPayload = KeyboardView.translateNoticeToken
+            set = s
+        case .toolUndo?:
+            var s = KeyboardView.SuggestionSet()
+            s.restoreLabel = L("\u{21A9}\u{FE0E} Hoàn tác"); s.restorePayload = KeyboardView.toolUndoToken
+            set = s
+        case nil: set = nil
+        }
+        keyboard.showToolStripChip(set)
+    }
+
     private func updateSuggestions() {
         #if DEBUG
         debugSuggestionPasses += 1
@@ -2212,7 +2253,10 @@ final class KeyboardViewController: UIInputViewController {
         // re-rank, emoji, nextWords) — tiết kiệm CPU/RAM theo đúng nghĩa.
         suggestReq += 1                  // lượt mới → kết quả nền cũ (nếu có) bỏ
         barShift = suggestionShift
-        guard suggestionsActive else { return }
+        guard suggestionsActive else {
+            if toolStripActive { refreshToolStripChip() }   // chỉ chip phản hồi, không tính gợi ý
+            return
+        }
         let composed = bridge.composedWord
         var set = KeyboardView.SuggestionSet()
         numberChip = nil; mathChip = nil; emailChips = []; urlChips = []

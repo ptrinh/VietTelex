@@ -532,8 +532,9 @@ enum BalloonGeometry {
 ///    cũ, space co lại. "," giữ ra "." như mặc định; "." không có giữ phím (như iPad).
 ///  • `.at` ("@", #193 04/12/2026): "@" TRÁI space + "." PHẢI space — cho người hay nhập email ở ô
 ///    không khai báo là ô email. "." giữ ra "," như `.period`.
-///  • `.off`: không phím; space rộng thêm. Chạm space hai lần vẫn ra ". ".
-/// iPad, ô email / URL / thanh địa chỉ, plane số / ký hiệu / mẫu câu không đổi. Đọc lúc
+///  • `.off`: không phím; space rộng thêm. Chạm space hai lần vẫn ra ". ". Plane 123 / #+= iPhone
+///    cũng bỏ phím "," hàng đáy (#202 — KeyLayout.phoneSymbolicBottom).
+/// iPad, ô email / URL / thanh địa chỉ, plane mẫu câu không đổi; plane số / ký hiệu chỉ đổi khi Tắt. Đọc lúc
 /// dựng hàng đáy (applyAppearance) — 0 chi phí mỗi phím.
 enum SpaceSideKey: String, CaseIterable {
     case comma, period, both, at, off
@@ -600,6 +601,42 @@ enum KeyboardDismissButton {
     }
     /// Phần chừa ở mép phải cho ⌄ — 0 khi không hiện ⇒ mọi khung bên phải y như chưa có nút.
     static func rightInset(shown: Bool) -> CGFloat { shown ? zoneWidth : 0 }
+}
+
+/// "Giữ thanh công cụ" (#201; Tính năng → Sửa lỗi & gợi ý → Thanh gợi ý, chỉ hiện khi TẮT "Thanh gợi ý";
+/// khoá App Group `keepToolStrip`, cùng chuỗi Android; mặc định TẮT ⇒ y hệt cũ: tắt gợi ý = dải 0pt).
+/// Bật: tắt gợi ý vẫn giữ dải cao như thường, chỉ có nút (☰, 📋, 😊 / Dịch, ⌄ nếu bật) — giữa trống,
+/// KHÔNG tính gợi ý (thanh gợi ý vẫn tắt như cũ). Ô mật khẩu / OTP / ẩn danh / bàn số: dải trống như
+/// khi bật gợi ý (StripMode.blank). Đọc lúc hiện.
+enum KeepToolStrip {
+    static let key = "keepToolStrip"
+    static let defaultValue = false
+    static func load(_ d: UserDefaults?) -> Bool { d?.bool(forKey: key) ?? defaultValue }
+    /// Dải đỉnh bàn phím có chỗ (chiều cao giữ theo công tắc toàn cục, không theo ô).
+    static func reservesStrip(showSuggestions: Bool, keep: Bool) -> Bool { showSuggestions || keep }
+    /// Ô này hiện thanh công cụ không gợi ý: gợi ý tắt + công tắc bật + ô không nhạy cảm
+    /// (`blankField` = ô mà khi bật gợi ý cũng chỉ có dải trống — StripMode.blank).
+    static func toolsOnly(showSuggestions: Bool, keep: Bool, blankField: Bool) -> Bool {
+        !showSuggestions && keep && !blankField
+    }
+    /// Mục trong app chỉ hiện khi "Thanh gợi ý" tắt.
+    static func settingVisible(showSuggestions: Bool) -> Bool { !showSuggestions }
+
+    /// Chip DUY NHẤT được hiện giữa thanh công cụ: phản hồi của thao tác người dùng vừa bấm trên
+    /// thanh (Dịch / ☰) — đúng chip mà thanh gợi ý sẽ hiện, không gì khác, không tính gợi ý.
+    enum Chip: Equatable {
+        /// Câu báo ("Đang dịch…", "Mở app … tải gói dịch", lỗi, "Đã thêm mẫu câu"…) — chạm như thường.
+        case notice(String)
+        /// "↩︎ Hoàn tác" sau khi công cụ văn bản / Dịch thay chữ.
+        case toolUndo
+    }
+    /// THUẦN: chip giữa thanh công cụ. Như thanh gợi ý: chỉ khi không gõ dở; câu báo thắng hoàn tác.
+    /// Không phải thanh công cụ ⇒ nil (thanh gợi ý bật tự lo; gợi ý tắt hẳn ⇒ không có dải).
+    static func chip(toolStrip: Bool, composing: Bool, notice: String?, toolUndo: Bool) -> Chip? {
+        guard toolStrip, !composing else { return nil }
+        if let n = notice { return .notice(n) }
+        return toolUndo ? .toolUndo : nil
+    }
 }
 
 /// "Vuốt xuống để ẩn bàn phím" (#193, 04/12/2026; Tính năng → Phím & cử chỉ; khoá App Group
@@ -712,9 +749,12 @@ enum LargeKeys {
 ///    ô mật khẩu…) ⇒ giữ 😊 ở hàng đáy ([emojiInBar]).
 ///  • `.hidden` ("Ẩn", góp ý 12/12/2026): bàn CHỮ iPhone không có 😊 ở đâu cả — người dùng tự chọn
 ///    bỏ lối vào bảng emoji ([dropsBottomKey]). iPad giữ hàng đáy stock.
+///  • `.translate` ("Dịch", #201): như `.top` nhưng ô trên thanh là nút Dịch (chạm = chip "Dịch ↔ …"
+///    của ☰ Công cụ; giữ = chọn ngôn ngữ chọn nhanh). Máy không dịch được (chưa Plus / iOS < 26 —
+///    chip Dịch ẩn) ⇒ ô đó là 😊 như `.top` ([stripButton]).
 /// iPad / bàn tách đôi / plane số, ký hiệu không đổi. Đọc lúc dựng hàng đáy — 0 chi phí mỗi phím.
 enum EmojiKeyPlacement: String, CaseIterable {
-    case bottom, top, hidden
+    case bottom, top, hidden, translate
     static let key = "emojiKeyPlacement"
     static let defaultValue: EmojiKeyPlacement = .bottom
     static func parse(_ raw: Any?) -> EmojiKeyPlacement {
@@ -725,7 +765,35 @@ enum EmojiKeyPlacement: String, CaseIterable {
     /// Nút 😊 nằm trên thanh gợi ý (và KHÔNG ở hàng đáy bàn chữ)? Chỉ khi chọn `.top`, thanh
     /// gợi ý đang bật cho ô này, và iPhone (iPad giữ hàng đáy stock).
     static func emojiInBar(_ p: EmojiKeyPlacement, barShown: Bool, pad: Bool) -> Bool {
-        p == .top && barShown && !pad
+        (p == .top || p == .translate) && barShown && !pad
+    }
+
+    /// Nút trong ô trên thanh (khi [emojiInBar]).
+    enum StripButton: Equatable { case emoji, translate }
+    /// Ô trên thanh hiện nút gì — nil = không có ô. `.translate` chỉ khi dịch dùng được
+    /// (`translateAvailable` = chip "Dịch ↔ …" đang có), không thì lùi về 😊.
+    static func stripButton(_ p: EmojiKeyPlacement, barShown: Bool, pad: Bool,
+                            translateAvailable: Bool) -> StripButton? {
+        guard emojiInBar(p, barShown: barShown, pad: pad) else { return nil }
+        return p == .translate && translateAvailable ? .translate : .emoji
+    }
+    /// Lựa chọn hiển thị trong app: máy không dịch được ⇒ "Dịch" không được đề nghị, giá trị đã lưu
+    /// hiện như "Thanh trên" (đúng cái bàn phím đang làm).
+    static func displayed(_ p: EmojiKeyPlacement, translateAvailable: Bool) -> EmojiKeyPlacement {
+        p == .translate && !translateAvailable ? .top : p
+    }
+    /// Nhãn trong bộ chọn của app (khoá L10n).
+    var label: String {
+        switch self {
+        case .bottom: return LK("Hàng dưới")
+        case .top: return LK("Thanh trên")
+        case .translate: return LK("Dịch")
+        case .hidden: return LK("Ẩn")
+        }
+    }
+    /// Các lựa chọn của bộ chọn trong app, theo thứ tự.
+    static func choices(translateAvailable: Bool) -> [EmojiKeyPlacement] {
+        translateAvailable ? [.bottom, .top, .translate, .hidden] : [.bottom, .top, .hidden]
     }
 
     /// Bàn chữ iPhone bỏ phím 😊 ở hàng đáy: nút lên thanh ([emojiInBar]) hoặc chọn `.hidden`.

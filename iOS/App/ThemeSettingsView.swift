@@ -43,6 +43,9 @@ struct ThemeSettingsView: View {
     @AppStorage("numberRow", store: groupDefaults) private var numberRow = false
     @AppStorage(KeyGeometry.numberRowFullHeightKey, store: groupDefaults) private var numberRowFullHeight = false
     @AppStorage("showSuggestions", store: groupDefaults) private var showSuggestions = true
+    /// "Giữ thanh công cụ": tắt gợi ý vẫn có dải ⇒ khung ảnh nền tính cả dải (KeepToolStrip).
+    @AppStorage(KeepToolStrip.key, store: groupDefaults) private var keepToolStrip = KeepToolStrip.defaultValue
+    private var stripReserved: Bool { KeepToolStrip.reservesStrip(showSuggestions: showSuggestions, keep: keepToolStrip) }
     /// Bàn phím tách đôi khi màn hình rộng (SplitLayout.settingKey) — mặc định TẮT.
     @AppStorage("splitKeyboard", store: groupDefaults) private var splitKeyboard = false
     /// "Hiệu ứng khi bấm phím" (Plus, KeyEffect) — trang con KeyEffectPickerView.
@@ -68,7 +71,7 @@ struct ThemeSettingsView: View {
         Wallpaper.keyboardSize(screenSize: UIScreen.main.bounds.size,
                                pad: UIDevice.current.userInterfaceIdiom == .pad, landscape: false,
                                rowHeightAdjust: rowHeightAdjust, numberRow: numberRow,
-                               suggestions: showSuggestions, raise: keyboardRaise,
+                               suggestions: stripReserved, raise: keyboardRaise,
                                numberRowFullHeight: numberRowFullHeight, barHeight: barHeightValue)
     }
 
@@ -340,7 +343,7 @@ struct ThemeSettingsView: View {
         .fullScreenCover(item: $editor) { input in
             WallpaperEditorView(
                 image: input.image, crop: input.crop, keyboardSize: portraitKeyboardSize,
-                stripHeight: showSuggestions ? wallpaperStrip : 0,
+                stripHeight: stripReserved ? wallpaperStrip : 0,
                 bottomPad: CGFloat(KeyGeometry.RowAdjust.clampRaise(keyboardRaise)),
                 palette: settings.palette(systemDark: scheme == .dark, wallpaperActive: true),
                 dim: settings.dim, blur: settings.blur,

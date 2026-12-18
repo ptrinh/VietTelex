@@ -393,6 +393,8 @@ struct SuaLoiPage: View {
     @AppStorage("suggestInNoSuggestFields", store: featureDefaults) private var suggestInNoSuggestFields = true
     /// "Nút ẩn bàn phím" (⌄ góc phải thanh gợi ý) — mặc định TẮT (KeyboardDismissButton).
     @AppStorage(KeyboardDismissButton.key, store: featureDefaults) private var keyboardDismissButton = KeyboardDismissButton.defaultValue
+    /// "Giữ thanh công cụ" (tắt gợi ý vẫn giữ dải nút) — mặc định TẮT (KeepToolStrip).
+    @AppStorage(KeepToolStrip.key, store: featureDefaults) private var keepToolStrip = KeepToolStrip.defaultValue
     @AppStorage("pasteButton", store: featureDefaults) private var pasteButton = true
     @AppStorage("addTonesChip", store: featureDefaults) private var addTonesChip = false
     /// Plus, iOS 26+, mặc định TẮT — KeyboardSettings.aiProofread.
@@ -433,9 +435,17 @@ struct SuaLoiPage: View {
             Section {
                 // Thanh gợi ý bật = tự học từ hay dùng (learnWords đi theo — quyết định 2026-07-24).
                 settingToggle(L("Thanh gợi ý"), L(SettingCaption.showSuggestions), isOn: $showSuggestions)
+                if KeepToolStrip.settingVisible(showSuggestions: showSuggestions) {
+                    settingToggle(L("Giữ thanh công cụ"), L(SettingCaption.keepToolStrip), isOn: $keepToolStrip)
+                    // Dải công cụ có chỗ ⇒ ⌄ vẫn có (KeyboardDismissButton.shown theo dải có chỗ).
+                    if keepToolStrip {
+                        settingToggle(L("Nút ẩn bàn phím"), L(SettingCaption.keyboardDismissButton), isOn: $keyboardDismissButton)
+                    }
+                }
                 if showSuggestions {
                     SuggestionCountRow()
-                    // ⌄ chỉ có khi dải gợi ý có chỗ ⇒ ẩn cùng các mục thanh khi tắt Thanh gợi ý.
+                    // ⌄ chỉ có khi dải gợi ý có chỗ ⇒ ẩn cùng các mục thanh khi tắt Thanh gợi ý
+                    // (trừ khi "Giữ thanh công cụ" — xem trên).
                     settingToggle(L("Nút ẩn bàn phím"), L(SettingCaption.keyboardDismissButton), isOn: $keyboardDismissButton)
                     settingToggle(L("Gợi ý cả khi ứng dụng tắt gợi ý"), L(SettingCaption.suggestInNoSuggestFields), isOn: $suggestInNoSuggestFields)
                     settingToggle(L("Gợi ý emoji"), L(SettingCaption.emojiSuggest), isOn: $emojiSuggest)
@@ -704,12 +714,15 @@ struct PhimPage: View {
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         settingTitle(L("Nút emoji"), L(SettingCaption.emojiKeyPlacement))
+                        // "Dịch" (#201) chỉ đề nghị khi dịch dùng được (Plus + iOS 26+), như chip Dịch của ☰.
+                        let translateOK = PlusFeature.translate.isAvailableOnDevice && PlusGate.isUnlocked(.translate)
                         Picker(L("Nút emoji"), selection: Binding(
-                            get: { EmojiKeyPlacement.parse(emojiKeyPlacement).rawValue },
+                            get: { EmojiKeyPlacement.displayed(EmojiKeyPlacement.parse(emojiKeyPlacement),
+                                                               translateAvailable: translateOK).rawValue },
                             set: { emojiKeyPlacement = $0 })) {
-                            Text(L("Hàng dưới")).tag(EmojiKeyPlacement.bottom.rawValue)
-                            Text(L("Thanh trên")).tag(EmojiKeyPlacement.top.rawValue)
-                            Text(L("Ẩn")).tag(EmojiKeyPlacement.hidden.rawValue)
+                            ForEach(EmojiKeyPlacement.choices(translateAvailable: translateOK), id: \.self) { c in
+                                Text(L(c.label)).tag(c.rawValue)
+                            }
                         }
                         .pickerStyle(.segmented)
                         .labelsHidden()

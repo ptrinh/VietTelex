@@ -112,10 +112,18 @@ enum class StripMode {
     /** Ô cấm gợi ý chữ (NO_SUGGESTIONS, FORCE_ASCII…): ☰/con trỏ/📋/⌄ + Dán/chip clipboard, không chữ/tự sửa. */
     TOOLS,
     /** Gợi ý đầy đủ. */
-    FULL;
+    FULL,
+    /**
+     * "Thanh gợi ý" tắt + "Giữ thanh công cụ" ([Keys.KEEP_TOOL_STRIP], #201): chỉ các nút (☰/con trỏ/📋/
+     * 😊/⌄), giữa trống — không gợi ý, không lời mời Dán, không đọc ô (0 chi phí như [OFF]).
+     */
+    BUTTONS;
 
     /** Dải có vẽ nội dung (thanh công cụ ± gợi ý). */
-    val shown: Boolean get() = this == TOOLS || this == FULL
+    val shown: Boolean get() = this == TOOLS || this == FULL || this == BUTTONS
+
+    /** Phần giữa dải có nội dung tính theo ô (gợi ý / lời mời Dán) ⇒ IME mới chạy lượt gợi ý. */
+    val fillsMiddle: Boolean get() = this == TOOLS || this == FULL
 
     companion object {
         /**
@@ -132,9 +140,12 @@ enum class StripMode {
         /**
          * THUẦN: ô + cài đặt → dải hiện gì. [incognito] = ẩn danh thủ công HOẶC NO_PERSONALIZED_LEARNING.
          * [suggestAnyway] = cài đặt "Gợi ý cả khi ứng dụng tắt gợi ý" ([overridesAppNoSuggest]).
+         * [keepToolStrip] = "Giữ thanh công cụ" — chỉ xét khi [showSuggestions] tắt: dải chỉ có nút
+         * ([BUTTONS]); ô mật khẩu / ô không phải chữ ⇒ dải trống giữ chiều cao ([BLANK]) như khi bật gợi ý.
          */
-        fun of(showSuggestions: Boolean, field: FieldTraits, incognito: Boolean, suggestAnyway: Boolean = false): StripMode = when {
-            !showSuggestions -> OFF
+        fun of(showSuggestions: Boolean, field: FieldTraits, incognito: Boolean, suggestAnyway: Boolean = false,
+               keepToolStrip: Boolean = false): StripMode = when {
+            !showSuggestions -> if (!keepToolStrip) OFF else if (field.isSecure || !field.stripTools) BLANK else BUTTONS
             wordsActive(true, field, overridesAppNoSuggest(suggestAnyway, field, incognito)) -> FULL
             field.isSecure || incognito || !field.stripTools -> BLANK
             else -> TOOLS
@@ -574,7 +585,8 @@ class KeyboardSession(
         numericPad = field.numericPad
         suggestionsActive = StripMode.wordsActive(settings.showSuggestions, field,
             StripMode.overridesAppNoSuggest(settings.suggestInNoSuggestFields, field, incognito))
-        stripMode = StripMode.of(settings.showSuggestions, field, incognito, settings.suggestInNoSuggestFields)
+        stripMode = StripMode.of(settings.showSuggestions, field, incognito, settings.suggestInNoSuggestFields,
+            settings.keepToolStrip)
         lastWord = null; lastWord2 = null
         lastInsertWasSpace = false
         lastCommit = null

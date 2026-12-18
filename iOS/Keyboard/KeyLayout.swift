@@ -39,16 +39,22 @@ enum KeyLayout {
     /// Bật hàng số: plane 123 mượn phoneSymbolRows[0] ⇒ plane #+= thay hàng đó bằng hàng này
     /// (#195 — trước đây hai plane cùng hàng [ ] { } …). Song sinh Android KeyLayout.SYM_EXTRA.
     static let phoneSymbolExtraRow: [String] = ["×","÷","±","≠","≈","√","π","∞","¢","®"]
-    /// Hàng 3 plane 123 (giữa #+= và ⌫) trước khi bỏ dấu hàng đáy đã có — phoneThirdRow.
+    /// Hàng 3 plane 123 (giữa #+= và ⌫): đủ 5 phím đúng chỗ như bàn phím gốc — phoneThirdRow.
     static let phoneNumberThird: [String] = [".",",","?","!","'"]
     /// Hàng 3 plane #+= — ký tự plane 123 không có (#195: "`" trước đây không gõ được).
     static let phoneSymbolThird: [String] = ["`","•","°","§","©"]
     /// Dấu câu cạnh phím cách ở hàng đáy plane 123 / #+= iPhone (bottomRow / splitBottomRow).
     static let phoneSymbolicBottomPuncts: Set<String> = [","]
-    /// Ký tự hàng 3 (#195: mỗi ký tự MỘT chỗ trên hai plane). Plane 123: phoneNumberThird bỏ dấu
-    /// hàng đáy đã có; plane #+=: phoneSymbolThird. Song sinh Android KeyLayout.thirdChars.
-    static func phoneThirdRow(numbers: Bool, bottomPuncts: Set<String> = phoneSymbolicBottomPuncts) -> [String] {
-        numbers ? phoneNumberThird.filter { !bottomPuncts.contains($0) } : phoneSymbolThird
+    /// Dấu câu cạnh space hàng đáy plane 123 / #+= iPhone theo "Phím cạnh dấu cách" (#202): Tắt ⇒
+    /// không phím (space rộng như bàn phím gốc; "," vẫn ở hàng 3 plane 123); còn lại ⇒ ",".
+    static func phoneSymbolicBottom(_ side: SpaceSideKey) -> [String] {
+        side == .off ? [] : phoneSymbolicBottomPuncts.sorted()
+    }
+    /// Ký tự hàng 3. Plane 123: LUÔN đủ ". , ? ! '" như bàn phím gốc, kể cả khi hàng đáy cũng có
+    /// "," (17/12/2026: bỏ "," ⇒ còn 4 phím to hơn, lệch chỗ so với thói quen tay). Plane #+=:
+    /// phoneSymbolThird. Song sinh Android KeyLayout.thirdChars.
+    static func phoneThirdRow(numbers: Bool) -> [String] {
+        numbers ? phoneNumberThird : phoneSymbolThird
     }
     /// Bàn tách đôi: số ký tự hàng 3 ở nửa trái (còn lại nửa phải).
     static func thirdSplitLeft(_ n: Int) -> Int { n / 2 }

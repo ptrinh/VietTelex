@@ -57,6 +57,7 @@ object BackupSettings {
         Spec(Keys.SWIPE_ENGLISH, SettingKind.Bool(true)),
         Spec(Keys.HARDWARE_TELEX, SettingKind.Bool(true)),
         Spec(Keys.SHOW_SUGGESTIONS, SettingKind.Bool(true)),
+        Spec(Keys.KEEP_TOOL_STRIP, SettingKind.Bool(false)),     // "Giữ thanh công cụ" — cùng khoá iOS (#201)
         Spec(Keys.FILTER_SENSITIVE, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_ENABLED, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_AS_LIST, SettingKind.Bool(false)),
@@ -74,7 +75,6 @@ object BackupSettings {
         Spec(Keys.EMOJI_KEY_PLACEMENT, SettingKind.Choice(EmojiKeyPlacement.DEFAULT.id, EmojiKeyPlacement.IDS)),
         Spec(Keys.LARGE_KEYS, SettingKind.Bool(false)),   // "Phím to" — cùng khoá iOS
         Spec(Keys.IPHONE_BOTTOM_ROW, SettingKind.Bool(false)),   // "Hàng đáy kiểu iPhone" (chỉ Android)
-        Spec(Keys.BIG_PAD_KEY, SettingKind.Bool(true)),          // "Phím bàn số lớn" (chỉ Android)
         Spec(Keys.HAPTIC_SYSTEM, SettingKind.Bool(false)),       // "Rung theo hệ thống" (chỉ Android)
         Spec(Keys.CLIPBOARD_TTL, SettingKind.Choice(ClipboardTTL.DEFAULT.id, ClipboardTTL.IDS)),   // "Giữ lịch sử clipboard"
         Spec(Keys.KEY_LABEL_SIZE, SettingKind.Choice(KeyLabelSize.DEFAULT.id, KeyLabelSize.IDS)),

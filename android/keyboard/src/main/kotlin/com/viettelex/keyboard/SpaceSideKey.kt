@@ -43,24 +43,54 @@ enum class SpaceSideKey(val id: String) {
  *  - [TOP] ("Thanh trên"): bỏ 😊 khỏi hàng đáy bàn chữ (space ăn chỗ), nút 😊 lên thanh gợi ý
  *    (cạnh ⌄, hiện cả khi có gợi ý lẫn khi thu gọn). Thanh không hiện ở ô này (tắt gợi ý / ô
  *    không có thanh) ⇒ 😊 vẫn ở hàng đáy.
+ *  - [TRANSLATE] ("Dịch", #201): như [TOP] — không có 😊 ở hàng đáy — nhưng ô nút trên thanh là nút
+ *    dịch nhanh (chạm = Dịch của Công cụ, giữ = chọn ngôn ngữ chọn nhanh). Dịch không dùng được ở ô
+ *    này (chưa Plus / tắt Công cụ văn bản / ô mật khẩu) ⇒ ô đó lại là nút 😊 như [TOP].
  *  - [HIDDEN] ("Ẩn", góp ý 12/12/2026): không có nút 😊 ở đâu cả — người dùng tự chọn bỏ lối vào
  *    bảng emoji. TalkBack bật ⇒ vẫn giữ phím (IME quyết, như [TOP]).
  * Đọc lúc dựng layout — 0 chi phí mỗi phím.
  */
 enum class EmojiKeyPlacement(val id: String) {
-    BOTTOM("bottom"), TOP("top"), HIDDEN("hidden");
+    BOTTOM("bottom"), TOP("top"), TRANSLATE("translate"), HIDDEN("hidden");
+
+    /** Nút ở ô mép phải thanh gợi ý ([stripButton]). */
+    enum class StripButton { NONE, EMOJI, TRANSLATE }
 
     companion object {
         val DEFAULT = BOTTOM
         val IDS: Set<String> = entries.map { it.id }.toSet()
         fun of(raw: Any?): EmojiKeyPlacement = entries.firstOrNull { it.id == raw } ?: DEFAULT
 
-        /** 😊 lên thanh trên ⇔ chọn [TOP] VÀ thanh gợi ý đang hiện (có chỗ vẽ nút). */
-        fun inStrip(p: EmojiKeyPlacement, stripShown: Boolean): Boolean = p == TOP && stripShown
+        /**
+         * Ô nút trên thanh trên có dùng không ⇔ chọn [TOP] / [TRANSLATE] VÀ thanh gợi ý đang hiện
+         * (có chỗ vẽ nút). Nút nào thì [stripButton] quyết.
+         */
+        fun inStrip(p: EmojiKeyPlacement, stripShown: Boolean): Boolean = (p == TOP || p == TRANSLATE) && stripShown
 
-        /** Bàn chữ bỏ phím 😊 ở hàng đáy: nút lên thanh trên ([inStrip]) hoặc chọn [HIDDEN]. */
+        /**
+         * THUẦN: ô nút trên thanh vẽ gì. [translateAvailable] = lối Dịch của Công cụ đang có ở ô này
+         * (Plus Dịch + Công cụ văn bản bật, không phải ô mật khẩu) — không có ⇒ [TRANSLATE] về nút 😊.
+         */
+        fun stripButton(p: EmojiKeyPlacement, stripShown: Boolean, translateAvailable: Boolean): StripButton = when {
+            !inStrip(p, stripShown) -> StripButton.NONE
+            p == TRANSLATE && translateAvailable -> StripButton.TRANSLATE
+            else -> StripButton.EMOJI
+        }
+
+        /** Bàn chữ bỏ phím 😊 ở hàng đáy: ô nút lên thanh trên ([inStrip]) hoặc chọn [HIDDEN]. */
         fun dropsBottomKey(p: EmojiKeyPlacement, stripShown: Boolean): Boolean =
             p == HIDDEN || inStrip(p, stripShown)
+
+        /**
+         * Lựa chọn hiện trong cài đặt, theo thứ tự: Hàng dưới / Thanh trên / Dịch / Ẩn. "Dịch" chỉ khi
+         * [translateOffered] (Plus Dịch + Công cụ văn bản bật).
+         */
+        fun choices(translateOffered: Boolean): List<EmojiKeyPlacement> =
+            if (translateOffered) entries.toList() else entries.filter { it != TRANSLATE }
+
+        /** Giá trị tô trong cài đặt: đã lưu "Dịch" mà Dịch không có ⇒ tô "Thanh trên" (đúng như bàn phím vẽ). */
+        fun displayed(p: EmojiKeyPlacement, translateOffered: Boolean): EmojiKeyPlacement =
+            if (p == TRANSLATE && !translateOffered) TOP else p
     }
 }
 

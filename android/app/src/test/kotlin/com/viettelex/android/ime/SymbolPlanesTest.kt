@@ -18,10 +18,10 @@ class SymbolPlanesTest {
 
     private fun cfg(plane: Plane, iphone: Boolean = false, numberRow: Boolean = false, tablet: Boolean = false,
                     split: Boolean = false, big: Boolean = false, kind: InputKind = InputKind.NORMAL,
-                    globe: Boolean = false, wDp: Float = 411f, padKey: Boolean = true) =
+                    globe: Boolean = false, wDp: Float = 411f) =
         LayoutConfig(plane, wDp * d, d * KeyLayout.keyAreaDp(tablet, false, 0, numberRow), d, kind,
             needsGlobe = globe, tablet = tablet, numberRow = numberRow, split = split, iphoneBottomRow = iphone,
-            bigNumbers = big, bigPadKey = padKey)
+            bigNumbers = big)
 
     /** Ký tự gõ được (phím CHAR / PUNCT) của một trang. */
     private fun typed(c: LayoutConfig) =
@@ -39,11 +39,16 @@ class SymbolPlanesTest {
         cfg(plane, iphone = v[0], numberRow = v[1], tablet = v[2], split = v[3], big = big,
             wDp = if (v[3]) 900f else 411f)
 
-    /** Mỗi ký tự đúng MỘT phím trên một trang (lưới + hàng 3 + hàng đáy), mọi biến thể hàng đáy. */
+    /**
+     * Mỗi ký tự đúng MỘT phím trên một trang (lưới + hàng 3 + hàng đáy), mọi biến thể hàng đáy — trừ
+     * "," "." của bàn 123: hàng 3 giữ đủ 5 phím như bàn phím gốc dù hàng đáy cũng có hai dấu đó.
+     */
     @Test fun noDuplicateWithinAPage() {
         for (v in variants) for (plane in listOf(Plane.NUMBERS, Plane.SYMBOLS)) for (big in listOf(false, true)) {
             val t = typed(cfgOf(v, plane, big))
-            assertEquals("$v $plane big=$big: $t", t.size, t.toSet().size)
+            val dup = t.groupingBy { it }.eachCount().filter { it.value > 1 }
+            val allowed = if (plane == Plane.NUMBERS && !big) setOf(",", ".") else emptySet()
+            assertTrue("$v $plane big=$big lặp: $dup", dup.keys.all { it in allowed } && dup.values.all { it == 2 })
         }
     }
 
@@ -72,11 +77,10 @@ class SymbolPlanesTest {
         assertEquals(KeyKind.CHAR, KeyLayout.build(cfg(Plane.SYMBOLS)).single { it.insert == "`" }.kind)
     }
 
-    /** Hàng 3 bàn 123 bỏ đúng dấu hàng đáy đã có: tắt kiểu iPhone ⇒ "? ! '"; bật ⇒ ". , ? ! '". */
-    @Test fun numbersThirdRowFollowsBottomRow() {
-        assertEquals(listOf("?", "!", "'"), KeyLayout.thirdChars(true, setOf(",", ".")))
-        assertEquals(listOf(".", ",", "?", "!", "'"), KeyLayout.thirdChars(true, emptySet()))
-        assertEquals(listOf("`", "•", "°", "§", "©"), KeyLayout.thirdChars(false, setOf(",", ".")))
+    /** Hồi quy 17/12/2026: hàng 3 bàn 123 luôn đủ ". , ? ! '" như bàn phím gốc, hàng đáy kiểu nào cũng vậy. */
+    @Test fun numbersThirdRowKeepsFiveKeys() {
+        assertEquals(listOf(".", ",", "?", "!", "'"), KeyLayout.thirdChars(true))
+        assertEquals(listOf("`", "•", "°", "§", "©"), KeyLayout.thirdChars(false))
         assertEquals(setOf(",", "."), KeyLayout.symbolicBottomPuncts(cfg(Plane.NUMBERS), splitBuilt = false))
         assertTrue(KeyLayout.symbolicBottomPuncts(cfg(Plane.NUMBERS, iphone = true), splitBuilt = false).isEmpty())
         // Tách đôi: hàng đáy luôn có "," "." ⇒ như tắt.
@@ -132,26 +136,6 @@ class SymbolPlanesTest {
             }
     }
 
-    /**
-     * Tắt "Phím bàn số lớn" (thư góp ý 14/12/2026: phím ▦ làm bấm nhầm): plane 123 không có phím đổi
-     * dạng, các phím ký hiệu hàng 3 rộng ra, và dạng bàn lớn đang nhớ cũng không áp dụng.
-     */
-    @Test fun bigPadKeyCanBeHidden() {
-        assertTrue(LayoutConfig(Plane.NUMBERS, 411f, 224f, 1f).bigPadKey)   // mặc định BẬT
-        fun thirdRowChars(c: LayoutConfig) = KeyLayout.build(c).filter { it.insert == "?" || it.insert == "!" }
-        val on = cfg(Plane.NUMBERS)
-        val off = cfg(Plane.NUMBERS, padKey = false)
-        assertTrue(KeyLayout.build(on).any { it.insert == KeyLayout.TO_BIG_PAD })
-        assertTrue(KeyLayout.build(off).none { it.insert == KeyLayout.TO_BIG_PAD || it.insert == KeyLayout.TO_SYMBOL_PAD })
-        assertEquals(typed(on), typed(off))   // không mất ký tự nào
-        val wOn = thirdRowChars(on).first().let { it.right - it.left }
-        val wOff = thirdRowChars(off).first().let { it.right - it.left }
-        assertTrue("phím hàng 3 rộng ra: $wOn → $wOff", wOff > wOn)
-        val remembered = cfg(Plane.NUMBERS, big = true, padKey = false)
-        assertFalse(KeyLayout.bigPadActive(remembered))
-        assertEquals(KeyLayout.build(off).map { it.toString() }, KeyLayout.build(remembered).map { it.toString() })
-    }
-
     /** Ô số / điện thoại (đã có bàn số riêng): không phím đổi dạng, dạng nhớ không áp dụng. */
     @Test fun bigPadOnlyInNormalFields() {
         for (kind in listOf(InputKind.NUMBER, InputKind.PHONE, InputKind.DATETIME)) {
@@ -164,28 +148,26 @@ class SymbolPlanesTest {
         // Tách đôi: bàn lớn dựng đầy bề ngang (không tách).
         val split = cfg(Plane.NUMBERS, split = true, big = true, wDp = 900f)
         assertTrue(KeyLayout.build(split).any { it.insert == KeyLayout.TO_SYMBOL_PAD })
-        // Bàn 123 thường (cả tách đôi, một tay, hàng số) có phím sang bàn lớn.
+        // Bàn 123 thường (cả tách đôi, một tay, hàng số) KHÔNG còn phím ▦ sang bàn lớn (18/12/2026).
         for (c in listOf(cfg(Plane.NUMBERS), cfg(Plane.NUMBERS, split = true, wDp = 900f), cfg(Plane.NUMBERS, numberRow = true),
                 cfg(Plane.NUMBERS).copy(oneHand = OneHandSide.LEFT)))
-            assertEquals(1, KeyLayout.build(c).count { it.kind == KeyKind.MORE && it.insert == KeyLayout.TO_BIG_PAD })
+            assertTrue(KeyLayout.build(c).none { it.insert == KeyLayout.TO_BIG_PAD })
     }
 
-    /** Nhớ dạng: chạm phím đổi dạng ⇒ dạng đó; chữ → 123 mở đúng dạng nhớ; phím #+= / 123 không đổi. */
-    @Test fun rememberedForm() {
-        var remembered = false
-        fun open() = KeyLayout.build(cfg(Plane.NUMBERS, big = remembered))
-        fun tap(insert: String) { remembered = KeyLayout.bigNumbersAfter(insert, remembered) }
-        val first = open()
-        assertNull(first.firstOrNull { it.insert == KeyLayout.TO_SYMBOL_PAD })
-        tap(first.single { it.insert == KeyLayout.TO_BIG_PAD }.insert)
-        assertTrue(remembered)
-        // ABC rồi 123 lại: vẫn bàn lớn.
-        assertTrue(open().any { it.insert == KeyLayout.TO_SYMBOL_PAD })
-        tap("#+="); tap("123")
-        assertTrue("đổi 123 ⇄ #+= không đổi dạng nhớ", remembered)
-        tap(KeyLayout.TO_SYMBOL_PAD)
-        assertFalse(remembered)
-        assertTrue(open().any { it.insert == KeyLayout.TO_BIG_PAD })
+    /**
+     * Hồi quy 18/12/2026: bàn số lớn mở bằng GIỮ phím 123 ở bàn chữ (ô thường, ngón chưa trượt sang phím
+     * ký tự); bàn lớn vẫn có phím về bàn 123 thường; phím #+= / 123 không đổi dạng.
+     */
+    @Test fun holdingPlaneKeyOpensBigPad() {
+        assertTrue(KeyLayout.holdOpensBigPad(InputKind.NORMAL, slidOverKey = false))
+        assertFalse("đang trượt-để-chèn", KeyLayout.holdOpensBigPad(InputKind.NORMAL, slidOverKey = true))
+        for (kind in listOf(InputKind.NUMBER, InputKind.PHONE, InputKind.DATETIME))
+            assertFalse("$kind", KeyLayout.holdOpensBigPad(kind, slidOverKey = false))
+        assertTrue(KeyLayout.BIG_PAD_HOLD_MS >= 400L)
+        val big = KeyLayout.build(cfg(Plane.NUMBERS, big = true))
+        assertEquals(1, big.count { it.insert == KeyLayout.TO_SYMBOL_PAD })
+        assertFalse(KeyLayout.bigNumbersAfter(KeyLayout.TO_SYMBOL_PAD, true))
+        assertTrue(KeyLayout.bigNumbersAfter("#+=", true)); assertFalse(KeyLayout.bigNumbersAfter("123", false))
     }
 
     /** Số bàn lớn là phím CHAR như trang 123 thường (cùng đường chốt, giữ ra biến thể); chạm trúng phím. */

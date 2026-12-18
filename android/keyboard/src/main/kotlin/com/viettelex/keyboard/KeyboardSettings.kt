@@ -21,6 +21,8 @@ data class KeyboardSettings(
      */
     var vniMode: Boolean = false,
     var showSuggestions: Boolean = true,
+    /** "Giữ thanh công cụ" ([Keys.KEEP_TOOL_STRIP]) — mặc định TẮT; chỉ có tác dụng khi [showSuggestions] tắt. */
+    var keepToolStrip: Boolean = false,
     /** Chip "Thêm dấu" tự hiện khi chữ trước con trỏ không dấu — mặc định TẮT (hiệu năng thắng). */
     var addTonesChip: Boolean = false,
     /** "Gợi ý cả cụm từ" ([PhraseSuggest]) — mặc định TẮT (tắt ⇒ 0 việc thêm mỗi phím). */
@@ -159,11 +161,9 @@ data class KeyboardSettings(
     var largeKeys: Boolean = false,
     /** "Hàng đáy kiểu iPhone" ([Keys.IPHONE_BOTTOM_ROW]) — mặc định TẮT. */
     var iphoneBottomRow: Boolean = false,
-    /** "Phím bàn số lớn" ([Keys.BIG_PAD_KEY]) — mặc định BẬT. */
-    var bigPadKey: Boolean = true,
     /** "Rung theo hệ thống" ([Keys.HAPTIC_SYSTEM]) — mặc định TẮT. */
     var hapticSystem: Boolean = false,
-    /** Nút 😊: hàng đáy (mặc định) / thanh gợi ý ([EmojiKeyPlacement]). */
+    /** Nút 😊: hàng đáy (mặc định) / thanh gợi ý / nút Dịch trên thanh / ẩn ([EmojiKeyPlacement]). */
     var emojiKeyPlacement: EmojiKeyPlacement = EmojiKeyPlacement.DEFAULT,
     /** Cỡ chữ trên phím: Vừa (mặc định) / Lớn ([KeyLabelSize]). */
     var keyLabelSize: KeyLabelSize = KeyLabelSize.DEFAULT,
@@ -218,6 +218,7 @@ data class KeyboardSettings(
             s.teencode = b(Keys.TEENCODE, s.teencode)
             s.vniMode = b(Keys.VNI_MODE, s.vniMode)
             s.showSuggestions = b(Keys.SHOW_SUGGESTIONS, s.showSuggestions)
+            s.keepToolStrip = b(Keys.KEEP_TOOL_STRIP, s.keepToolStrip)
             s.filterSensitive = b(Keys.FILTER_SENSITIVE, s.filterSensitive)
             s.addTonesChip = b(Keys.ADD_TONES_CHIP, s.addTonesChip)
             s.numberChips = b(Keys.NUMBER_CHIPS, s.numberChips)
@@ -278,7 +279,6 @@ data class KeyboardSettings(
             s.symbolReturn = SymbolReturn.of(get(Keys.SYMBOL_RETURN))
             s.largeKeys = b(Keys.LARGE_KEYS, s.largeKeys)
             s.iphoneBottomRow = b(Keys.IPHONE_BOTTOM_ROW, s.iphoneBottomRow)
-            s.bigPadKey = b(Keys.BIG_PAD_KEY, s.bigPadKey)
             s.hapticSystem = b(Keys.HAPTIC_SYSTEM, s.hapticSystem)
             s.suggestionBarHeight = SuggestionBarHeight.of(get(Keys.SUGGESTION_BAR_HEIGHT))
             s.suggestionInk = SuggestionInk.of(get(Keys.SUGGESTION_INK))

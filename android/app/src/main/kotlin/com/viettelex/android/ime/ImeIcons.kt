@@ -66,7 +66,9 @@ object ImeIcons {
     const val SELECT_ALL = 39
     const val COPY = 40
     const val CUT = 41
-    private const val COUNT = 42
+    /** Nút Dịch trên thanh gợi ý ("Nút emoji" = Dịch, #201): chữ tượng hình + chữ A. */
+    const val TRANSLATE = 42
+    private const val COUNT = 43
 
     /** Thứ tự icon category của plane emoji (clock → flag). */
     val CATEGORY = intArrayOf(CLOCK, FACE, HARE, FORK_KNIFE, SOCCER, CAR, BULB, HEART, FLAG)
@@ -294,6 +296,16 @@ object ImeIcons {
             addCircle(17.5f, 17.5f, 2.7f, Path.Direction.CW)
             moveTo(8.3f, 15.5f); lineTo(17.5f, 3.5f)
             moveTo(15.7f, 15.5f); lineTo(6.5f, 3.5f)
+        }
+        p(TRANSLATE, 1.6f) {
+            // trái: nét kiểu chữ "文" (gạch ngang, chấm đầu, hai nét chéo)
+            moveTo(7f, 2.8f); lineTo(7f, 4.6f)
+            moveTo(2.5f, 4.6f); lineTo(11.5f, 4.6f)
+            moveTo(4.2f, 7f); quadTo(6f, 12.5f, 11f, 14.5f)
+            moveTo(9.8f, 7f); quadTo(8f, 12.5f, 3f, 14.5f)
+            // phải: chữ A
+            moveTo(12.5f, 21f); lineTo(16.75f, 10f); lineTo(21f, 21f)
+            moveTo(14f, 17.2f); lineTo(19.5f, 17.2f)
         }
         p(DOCK, 1.8f) {
             moveTo(12f, 3.5f); lineTo(12f, 15f)

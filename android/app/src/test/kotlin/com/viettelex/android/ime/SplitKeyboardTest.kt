@@ -128,14 +128,13 @@ class SplitKeyboardTest {
             assertNotNull(keys.singleOrNull { it.kind == KeyKind.MORE && it.label == "#+=" })
             assertNotNull(keys.singleOrNull { it.kind == KeyKind.BACKSPACE })
             assertNotNull(keys.singleOrNull { it.kind == KeyKind.PLANE && it.label == "ABC" })
-            // #195: "," "." chỉ ở hàng đáy (không lặp ở hàng 3) — không mất khi tách.
-            assertEquals(1, keys.count { it.label == "," }); assertEquals(1, keys.count { it.label == "." })
-            // Hàng 3: [#+=][bàn số lớn] ? | ! ' [⌫]; ký tự đúng cột hai hàng trên.
+            // "," "." ở cả hàng 3 (đủ 5 phím như bàn phím gốc) lẫn hàng đáy.
+            assertEquals(2, keys.count { it.label == "," }); assertEquals(2, keys.count { it.label == "." })
+            // Hàng 3: [#+=] . , | ? ! ' [⌫]; ký tự đúng cột hai hàng trên.
             val r3 = keys.filter { it.top == keys.single { k -> k.kind == KeyKind.MORE && k.label == "#+=" }.top }.sortedBy { it.left }
-            assertEquals(listOf("#+=", "", "?", "!", "'", ""), r3.map { it.label })
-            assertEquals(KeyLayout.TO_BIG_PAD, r3[1].insert)
+            assertEquals(listOf("#+=", ".", ",", "?", "!", "'", ""), r3.map { it.label })
             val above = keys.filter { it.kind == KeyKind.CHAR && it.top < r3[0].top }
-            for (k in r3.subList(2, 5)) assertTrue(k.label, above.any { Math.abs(it.left - k.left) < 0.01f && Math.abs(it.right - k.right) < 0.01f })
+            for (k in r3.subList(1, 6)) assertTrue(k.label, above.any { Math.abs(it.left - k.left) < 0.01f && Math.abs(it.right - k.right) < 0.01f })
             val half = KeyLayout.splitMetrics(c).half
             assertTrue(r3[2].right < KeyLayout.ROW_MARGIN_H + half + 0.01f)
             assertTrue(r3[3].left > W - KeyLayout.ROW_MARGIN_H - half - 0.01f)

@@ -215,6 +215,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Thanh gợi ý đang bật cho ô hiện tại (setSuggestionsEnabled) — controller đối chiếu.
     var suggestionsShownState: Bool { suggestionsEnabled }
     private var stripReserved = false
+    /// "Giữ thanh công cụ" (KeepToolStrip) ở ô này: gợi ý tắt nhưng dải có nút (☰ / 📋 / 😊 / Dịch / ⌄),
+    /// giữa trống. Luôn false khi công tắc tắt ⇒ mọi nhánh y như cũ.
+    private var toolStripOnly = false
+    /// Thanh công cụ đang hiện MỘT chip phản hồi (KeepToolStrip.chip) — thanh gợi ý hiện chỉ để vẽ chip đó.
+    private var toolStripChipOn = false
+    /// Nút trên dải đang hiện: thanh gợi ý bật, hoặc thanh công cụ không gợi ý.
+    private var stripChromeOn: Bool { suggestionsEnabled || toolStripOnly }
 
     private var plane: Plane = .letters {
         didSet {
@@ -225,6 +232,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if oldValue == .letters, shift != .off, PlanePolicy.clearsShiftLeavingLetters(to: planeTarget(plane)) {
                 shift = .off
             }
+            // Bàn số lớn mở bằng giữ 123 (ô thường): rời nó ⇒ ô trở lại không có bàn số riêng.
+            if heldKeypad, plane != .keypad { heldKeypad = false; keypadStyle = nil }
         }
     }
     private func planeTarget(_ p: Plane) -> PlanePolicy.Target {
@@ -472,12 +481,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Bật/tắt thanh gợi ý cho ô hiện tại. `reserveStrip` = công tắc toàn cục: ô từ chối
     /// gợi ý vẫn GIỮ dải strip (trống) để chiều cao bàn phím không đổi khi đổi ô.
-    func setSuggestionsEnabled(_ on: Bool, reserveStrip: Bool? = nil) {
+    /// `toolStrip` = "Giữ thanh công cụ" ở ô này (KeepToolStrip.toolsOnly): chỉ nút, không gợi ý.
+    func setSuggestionsEnabled(_ on: Bool, reserveStrip: Bool? = nil, toolStrip: Bool = false) {
         let emojiBefore = emojiInBar
+        let toolsBefore = toolStripOnly
         suggestionsEnabled = on
         stripReserved = reserveStrip ?? on
+        toolStripOnly = toolStrip && !on && stripReserved
+        toolStripChipOn = false
         lastSuggestionSig = nil        // chrome đổi → lượt show kế phải ghi lại UI
+        dismissTranslatePopup()
         updateSuggestionChrome()
+        if toolStripOnly != toolsBefore { setNeedsLayout() }
         // Nút emoji Thanh trên: thanh bật/tắt ở ô này ⇒ 😊 rời / về hàng đáy.
         if emojiInBar != emojiBefore { rebuild(); setNeedsLayout() }
     }
@@ -705,7 +720,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// layoutSubviews. Chiều cao lấy từ HẰNG SỐ constraint (rowsTop), KHÔNG từ
     /// frame — frame có thể chưa kịp cập nhật trong cùng pass → strip=0 → tịt.
     private func layoutStripZones() {
-        let open = suggestionsEnabled && plane != .emoji && plane != .emojiSearch
+        let open = stripChromeOn && plane != .emoji && plane != .emojiSearch
         let zone = leftZone
         // Ẩn mà chưa từng tạo ⇒ khỏi tạo (dựng lười lần đầu cần hiện).
         let hideBurger = !open || zone == .none
@@ -780,11 +795,16 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Nút 😊 nằm trên thanh gợi ý thay hàng đáy bàn chữ: chọn Thanh trên + thanh gợi ý bật ở ô
     /// này (không thì giữ 😊 ở hàng đáy — emoji luôn có lối vào) + iPhone.
     var emojiInBar: Bool {
-        EmojiKeyPlacement.emojiInBar(emojiKeyPlacement, barShown: suggestionsEnabled, pad: Self.isPad)
+        EmojiKeyPlacement.emojiInBar(emojiKeyPlacement, barShown: stripChromeOn, pad: Self.isPad)
     }
-    /// Bàn chữ không có phím 😊 ở hàng đáy (Thanh trên đang có thanh, hoặc "Ẩn").
+    /// Bàn chữ không có phím 😊 ở hàng đáy (Thanh trên / Dịch đang có thanh, hoặc "Ẩn").
     var emojiKeyDropped: Bool {
-        EmojiKeyPlacement.dropsBottomKey(emojiKeyPlacement, barShown: suggestionsEnabled, pad: Self.isPad)
+        EmojiKeyPlacement.dropsBottomKey(emojiKeyPlacement, barShown: stripChromeOn, pad: Self.isPad)
+    }
+    /// Ô trên thanh: 😊 hay Dịch (nil = không có ô) — EmojiKeyPlacement.stripButton.
+    private var stripButtonNow: EmojiKeyPlacement.StripButton? {
+        EmojiKeyPlacement.stripButton(emojiKeyPlacement, barShown: stripChromeOn, pad: Self.isPad,
+                                      translateAvailable: translateChipLabel != nil)
     }
 
     // MARK: giữ phím chữ ra ký tự phụ (KeyAlternates, issue #98)
@@ -1092,7 +1112,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// ẩn đi cho gọn (user 2026-07-24). strip 30pt sát nút; phần dưới hàng
     /// phím cuối là vùng globe/mic hệ thống, không thuộc view mình.
     private func updateSuggestionChrome() {
-        let visible = suggestionsEnabled && plane != .emoji && plane != .emojiSearch
+        let visible = (suggestionsEnabled || toolStripChipOn) && plane != .emoji && plane != .emojiSearch
         // Strip mở (bar 20pt + đệm trên) / 0 tắt. Plane emoji GIỮ NGUYÊN
         // chiều cao strip (chỉ ẩn bar): đổi chiều cao bàn phím khi vào emoji làm host
         // relayout dở dang — dải trống + vạch đè hàng emoji đầu (Telegram, 25/09/2026).
@@ -1662,6 +1682,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var translateChipLabel: String? {
         didSet {
             if oldValue != translateChipLabel, templatesActive { rebuildUncachedPlane() }
+            // "Nút emoji" = Dịch: ô trên thanh đổi 😊 ⇄ Dịch theo chip (cùng chỗ, không dựng lại phím).
+            if (oldValue == nil) != (translateChipLabel == nil), emojiKeyPlacement == .translate {
+                emojiZoneKey = nil; setNeedsLayout()
+            }
         }
     }
     var onTranslate: (() -> Void)?
@@ -1764,7 +1788,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var suggestionSlotCount: Int { suggestionBar.slotCount }
 
     func showSuggestions(_ set: SuggestionSet) {
-        guard suggestionsEnabled else { return }
+        guard suggestionsEnabled || toolStripChipOn else { return }
         buildSuggestionPoolIfNeeded()
         lastShownSet = set
 
@@ -1918,6 +1942,19 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var debugBarEmojiTiles: SuggestionEmojiTiles? { barEmojiTiles }
     #endif
 
+    /// "Giữ thanh công cụ": hiện (`set` != nil) / bỏ chip phản hồi giữa thanh (controller dựng `set`
+    /// chỉ có đúng chip đó — KeepToolStrip.chip). Không phải thanh công cụ ⇒ bỏ qua.
+    func showToolStripChip(_ set: SuggestionSet?) {
+        guard toolStripOnly else { return }
+        let on = set != nil
+        if on != toolStripChipOn {
+            toolStripChipOn = on
+            lastSuggestionSig = nil
+            updateSuggestionChrome()
+        }
+        if let set { showSuggestions(set) }
+    }
+
     // MARK: Clipboard (lịch sử + chip) — không có chỉ báo ẩn danh (Phil 27/09 bỏ icon mắt gạch)
     /// Payload chip tách số: prefix + giá trị cần chèn.
     static let clipTokenPrefix = "\u{E000}clip:"
@@ -1954,7 +1991,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }()
     /// Nút clipboard đang hiện trên thanh gợi ý (chạm lần nữa đóng bảng) ⇒ bảng clipboard bỏ hàng tiêu đề.
     var clipboardToggleOnStrip: Bool {
-        suggestionsEnabled && plane != .emoji && plane != .emojiSearch && clipboardButtonVisible
+        stripChromeOn && plane != .emoji && plane != .emojiSearch && clipboardButtonVisible
     }
     #if DEBUG
     var debugClipboardButtonVisible: Bool { clipboardButtonVisible }
@@ -1989,13 +2026,100 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         b.addAction(UIAction { [weak self] _ in
             guard let self else { return }
             Self.clickModifier()
+            if self.stripButtonNow == .translate {   // "Nút emoji" = Dịch: đúng việc của chip "Dịch ↔ …"
+                self.dismissTranslatePopup()
+                self.onTranslate?()
+                return
+            }
             self.emojiABCSlot = nil          // ABC về chỗ mặc định của plane emoji
             self.plane = .emoji
             self.rebuild()
         }, for: .touchUpInside)
+        // Giữ nút Dịch = chọn ngôn ngữ chọn nhanh (translateExtraChips). Nút 😊 / không có ngôn ngữ
+        // thêm ⇒ không làm gì (UIButton đã huỷ tap khi nhận giữ lâu).
+        let hold = UILongPressGestureRecognizer(target: self, action: #selector(stripButtonHold(_:)))
+        hold.minimumPressDuration = 0.45
+        hold.isEnabled = false   // chỉ bật khi ô là nút Dịch (layoutEmojiBarButton) — 😊 giữ lâu y như cũ
+        b.addGestureRecognizer(hold)
+        emojiZoneHold = hold
         addSubview(b)
         return b
     }()
+    private weak var emojiZoneHold: UILongPressGestureRecognizer?
+    @objc private func stripButtonHold(_ g: UILongPressGestureRecognizer) {
+        guard g.state == .began, stripButtonNow == .translate, !translateExtraChips.isEmpty else { return }
+        showTranslatePopup()
+    }
+
+    // MARK: bảng ngôn ngữ chọn nhanh (giữ nút Dịch trên thanh)
+    /// Lớp phủ trọn bàn phím: chạm ngoài danh sách = đóng. nil = không mở (0 chi phí).
+    private var translatePopupCatcher: UIView?
+    /// Khung danh sách — THUẦN để test: thả xuống dưới nút (dải ở đỉnh bàn phím, không có chỗ phía trên),
+    /// mép phải canh mép phải nút, kẹp trong bề ngang bàn phím.
+    static func translatePopupFrame(anchor: CGRect, rows: Int, width: CGFloat, viewWidth: CGFloat,
+                                    rowHeight: CGFloat = 40) -> CGRect {
+        let w = min(width, max(viewWidth - 8, 0))
+        let x = min(max(anchor.maxX - w, 4), max(viewWidth - w - 4, 4))
+        return CGRect(x: x, y: anchor.maxY + 2, width: w, height: CGFloat(rows) * rowHeight)
+    }
+    private func showTranslatePopup() {
+        dismissTranslatePopup()
+        let items = translateExtraChips
+        guard !items.isEmpty, emojiZoneMade, !emojiZone.isHidden else { return }
+        Self.clickModifier()
+        let catcher = UIControl(frame: bounds)
+        catcher.backgroundColor = .clear
+        catcher.layer.zPosition = 30
+        catcher.addAction(UIAction { [weak self] _ in self?.dismissTranslatePopup() }, for: .touchUpInside)
+        let rowH: CGFloat = 40
+        let font = UIFont.systemFont(ofSize: 16)
+        let textW = items.map { ($0.label as NSString).size(withAttributes: [.font: font]).width }.max() ?? 0
+        let f = Self.translatePopupFrame(anchor: emojiZone.frame, rows: items.count, width: ceil(textW) + 32,
+                                         viewWidth: bounds.width, rowHeight: rowH)
+        let pop = UIView(frame: f)
+        pop.backgroundColor = dark ? UIColor(white: 0.25, alpha: 1) : .white
+        pop.layer.cornerRadius = 10
+        pop.layer.shadowColor = UIColor.black.cgColor
+        pop.layer.shadowOffset = CGSize(width: 0, height: 1)
+        pop.layer.shadowRadius = 3
+        pop.layer.shadowOpacity = 0.3
+        pop.layer.shadowPath = UIBezierPath(roundedRect: pop.bounds, cornerRadius: 10).cgPath
+        for (i, item) in items.enumerated() {
+            let b = UIButton(type: .custom)
+            b.frame = CGRect(x: 0, y: CGFloat(i) * rowH, width: f.width, height: rowH)
+            b.setTitle(item.label, for: .normal)
+            b.titleLabel?.font = font
+            b.setTitleColor(dark ? .white : .black, for: .normal)
+            b.contentHorizontalAlignment = .left
+            b.contentEdgeInsets = UIEdgeInsets(top: 0, left: 16, bottom: 0, right: 16)
+            let lang = item.lang
+            b.addAction(UIAction { [weak self] _ in
+                guard let self else { return }
+                Self.clickModifier()
+                self.dismissTranslatePopup()
+                self.onTranslateTo?(lang)
+            }, for: .touchUpInside)
+            pop.addSubview(b)
+        }
+        catcher.addSubview(pop)
+        addSubview(catcher)
+        translatePopupCatcher = catcher
+    }
+    private func dismissTranslatePopup() {
+        guard let c = translatePopupCatcher else { return }
+        c.removeFromSuperview()
+        translatePopupCatcher = nil
+    }
+    #if DEBUG
+    /// Test hook: mở bảng ngôn ngữ như khi giữ nút Dịch; trả về các nút ngôn ngữ (rỗng = không mở).
+    @discardableResult
+    func debugHoldStripTranslate() -> [UIButton] {
+        guard stripButtonNow == .translate, !translateExtraChips.isEmpty else { return [] }
+        showTranslatePopup()
+        return translatePopupCatcher?.subviews.first?.subviews.compactMap { $0 as? UIButton } ?? []
+    }
+    var debugTranslatePopupOpen: Bool { translatePopupCatcher != nil }
+    #endif
     /// Khung nút 😊 trên thanh — THUẦN để test: ô cao trọn strip bên trái 📋 (hoặc nhân vật / ⌄ / mép phải).
     static func emojiBarFrame(width: CGFloat, strip: CGFloat, clip: Bool, buddy: CGFloat = 0,
                               dismiss: CGFloat = 0) -> CGRect {
@@ -2003,27 +2127,42 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         return CGRect(x: x, y: 0, width: emojiZoneWidth, height: strip)
     }
     private func layoutEmojiBarButton() {
-        let visible = emojiInBar && suggestionsEnabled && plane != .emoji && plane != .emojiSearch
-        if !visible { if emojiZoneMade { emojiZone.isHidden = true }; return }
+        let button = plane != .emoji && plane != .emojiSearch ? stripButtonNow : nil
+        guard let button else {
+            if emojiZoneMade { emojiZone.isHidden = true }
+            dismissTranslatePopup()
+            return
+        }
         guard bounds.width > 0 else { return }
         let strip = max(rowsTopWanted, openStripNow)
         let f = Self.emojiBarFrame(width: bounds.width, strip: strip,
                                    clip: clipboardButtonVisible, buddy: buddyZone, dismiss: dismissInset)
         emojiZone.isHidden = false
-        defer { bringSubviewToFront(emojiZone) }
+        defer {
+            bringSubviewToFront(emojiZone)
+            if let c = translatePopupCatcher { bringSubviewToFront(c) }
+        }
         // layoutSubviews chạy cả khi gõ (shift/balloon): trạng thái không đổi ⇒ khỏi dựng lại ảnh.
-        let key = EmojiZoneKey(frame: f, rowTop: barRowKey, ink: palette.barInk)
+        let key = EmojiZoneKey(frame: f, rowTop: barRowKey, ink: palette.barInk, button: button)
         guard key != emojiZoneKey else { return }
         emojiZoneKey = key
         emojiZone.frame = f
-        emojiZone.setImage(UIImage(systemName: "face.smiling",
+        let translate = button == .translate
+        emojiZone.setImage(UIImage(systemName: translate ? "translate" : "face.smiling",
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .regular)),
             for: .normal)
+        emojiZone.accessibilityLabel = translate ? L("Dịch") : "Emoji"
+        emojiZoneHold?.isEnabled = translate
+        emojiZone.accessibilityHint = translate && !translateExtraChips.isEmpty
+            ? L("Giữ lâu để chọn ngôn ngữ") : nil
         emojiZone.tintColor = palette.barInk.ui.withAlphaComponent(0.6)
         // Icon canh hàng chữ gợi ý như 📋 / ☰.
         emojiZone.contentEdgeInsets = barContentInsets(strip: strip)
     }
-    private struct EmojiZoneKey: Equatable { let frame: CGRect; let rowTop: CGFloat; let ink: RGBA }
+    private struct EmojiZoneKey: Equatable {
+        let frame: CGRect; let rowTop: CGFloat; let ink: RGBA
+        var button: EmojiKeyPlacement.StripButton = .emoji
+    }
     private var emojiZoneKey: EmojiZoneKey?
     #if DEBUG
     /// Test hook: khung nút 😊 trên thanh (nil = ẩn / chưa tạo).
@@ -2192,6 +2331,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     func configureInputKind(_ kind: InputKind, keypad: NumericKeypad.Style? = nil) {
         inputKind = kind
+        heldKeypad = false
         keypadStyle = keypad
         plane = keypad != nil ? .keypad : (kind == .number) ? .numbers : .letters
         let shiftDropped = plane == .letters && shift == .on
@@ -3165,7 +3305,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             "geom=\(g.gap),\(g.keyGap),\(g.sideMargin)", "adj=\(rowHeightAdjust),\(keyboardRaise)",
             "hand=\(oneHand.rawValue)", "space=\(spaceLanguage.rawValue),\(b(spaceFlickEnabled))",
             "piano=\(b(Self.pianoEnabled))",
-            "bar=\(b(suggestionsEnabled)),\(barHeight.rawValue),\(b(dismissButtonEnabled))",
+            "bar=\(b(suggestionsEnabled)),\(barHeight.rawValue),\(b(dismissButtonEnabled)),tools=\(b(toolStripOnly))",
             "tpl=\(b(templatesEnabled)),\(b(textToolsEnabled))",
         ]
     }
@@ -4366,7 +4506,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .email: puncts = [("@", "@", 0), (".", ".", 0)]
         case .url: puncts = [(".", ".", 0), ("/", "/", 0)]
         case .search: puncts = [(".", ".", 0)]
-        default: puncts = [(",", ",", 0)]
+        // Plane 123 / #+=: "Phím cạnh dấu cách" Tắt ⇒ không phím "," (#202).
+        default: puncts = (planeKey == "123" ? [","] : KeyLayout.phoneSymbolicBottom(spaceSideKey)).map { ($0, $0, 0) }
         }
         for p in makePunctKeys(puncts, planeKey: planeKey) {
             // "Phím to": "," / "." rộng bằng 😊 / 123 bên trái (m.keyWidth).
@@ -4715,6 +4856,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             default:     puncts = padLetters ? [] : KeyLayout.phoneLettersSides(spaceSideKey).right
                                                         .map { ($0, $0, KeyLayout.phoneLettersComma) }
             }
+        } else if !Self.isPad, plane == .numbers || plane == .symbols {
+            // iPhone plane 123 / #+=: "Phím cạnh dấu cách" Tắt ⇒ không phím "," (#202).
+            puncts = KeyLayout.phoneSymbolicBottom(spaceSideKey).map { ($0, $0, 0.075) }
         } else {
             puncts = [(",", ",", 0.075)]
         }
@@ -4855,6 +4999,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Kiểu bàn số lớn của ô hiện tại (nil = ô thường). Đặt qua configureInputKind.
     private var keypadStyle: NumericKeypad.Style?
+    /// Bàn số lớn đang mở bằng GIỮ phím 123 ở ô thường (NumericKeypad.holdOpens): `keypadStyle`
+    /// lúc đó là kiểu mượn tạm, trả lại nil khi rời plane (plane.didSet) / đổi ô.
+    private var heldKeypad = false
     private var builtKeypad: NumericKeypad.Style?
     private var builtKeypadPaste = false
     /// 📋 trên bàn số lớn (controller bật khi có Toàn quyền). Đổi ⇒ dựng lại nếu đang ở bàn số.
@@ -4884,7 +5031,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if firstDigit == nil { firstDigit = keys[0] }
         }
         var corner: [UIView] = []
-        for c in NumericKeypad.corner(style: style, needsGlobe: needsGlobe, paste: keypadPasteEnabled) {
+        for c in NumericKeypad.corner(style: style, needsGlobe: needsGlobe,
+                                             paste: keypadPasteEnabled && !heldKeypad) {
             switch c {
             case .globe: corner.append(makeGlobeKey())
             case .letters:
@@ -6490,10 +6638,35 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     self.endPlaneSlide(at: nil, cancelled: true)
                     return
                 }
+                // Giữ yên phím 123 đủ lâu (chưa trượt sang phím nào) ⇒ bàn số lớn.
+                if touch.phase != .ended, touch.phase != .cancelled,
+                   NumericKeypad.holdOpens(elapsed: CACurrentMediaTime() - start,
+                                           slidOverKey: self.planeSlide?.over != nil,
+                                           fieldHasKeypad: self.keypadStyle != nil) {
+                    self.openHeldKeypad()
+                    return
+                }
                 self.planeSlideEvent(touch, touch.phase == .ended || touch.phase == .cancelled ? touch.phase : .moved)
             }
         }
     }
+
+    /// Mở bàn số lớn ở ô thường (giữ phím 123): bỏ trượt-để-chèn đang theo dõi, dựng plane keypad
+    /// với kiểu mượn tạm. "ABC" trên bàn số về bàn chữ; chạm 123 lần sau lại ra bàn 123 thường.
+    private func openHeldKeypad() {
+        endPlaneSlide(at: nil, cancelled: true)
+        releaseCarriedPress()
+        guard keypadStyle == nil, plane == .numbers, !Self.isPad else { return }
+        Self.flickFeedback()
+        keypadStyle = NumericKeypad.heldStyle()
+        heldKeypad = true
+        plane = .keypad
+        rebuild()
+    }
+    #if DEBUG
+    /// Test: như giữ phím 123 đủ lâu ở plane 123 vừa mở.
+    func debugOpenHeldKeypad() { openHeldKeypad() }
+    #endif
 
     /// Ngón thứ hai chạm một phím lúc đang trượt: bỏ trượt, không chèn (phím mới gõ như thường).
     private func planeSlideSecondTouch() { endPlaneSlide(at: nil, cancelled: true) }
@@ -7130,6 +7303,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func routedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
+        // Bảng ngôn ngữ Dịch đang mở (giữ nút Dịch): chạm thuộc bảng / lớp phủ, không qua router phím.
+        if let c = translatePopupCatcher {
+            return bounds.contains(point) ? (c.hitTest(convert(point, to: c), with: event) ?? c) : nil
+        }
         // Trackpad đang chạy: mọi ngón MỚI (phím chữ lẫn nút thật) về router để nuốt — xem routeDown.
         if trackpadActive, bounds.contains(point) { return self }
         // Chỉ ô chừa trong strip được vuốt ve; phần hình tràn xuống vẫn thuộc phím.

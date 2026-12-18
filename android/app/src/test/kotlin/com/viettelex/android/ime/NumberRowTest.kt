@@ -161,7 +161,7 @@ class NumberRowTest {
                 // Phím ký tự đúng bộ iOS: 3 hàng [KeyLayout.symbolicRows] + hàng 3 [KeyLayout.thirdChars] (#165, #195).
                 val chars = keys.filter { it.kind == KeyKind.CHAR }.map { it.insert }
                 assertEquals("$tag $p", KeyLayout.symbolicRows(p == Plane.NUMBERS, true).flatten() +
-                    KeyLayout.thirdChars(p == Plane.NUMBERS, setOf(",", ".")), chars)
+                    KeyLayout.thirdChars(p == Plane.NUMBERS), chars)
             }
         }
     }
@@ -190,7 +190,7 @@ class NumberRowTest {
             assertEquals("split=$split", KeyLayout.NUM1, rows[0])
             assertEquals("split=$split", KeyLayout.SYM1, rows[1])
             assertEquals("split=$split thứ 3 từ dưới", KeyLayout.NUM2, rows[2])
-            assertEquals("split=$split", listOf("?", "!", "'"), rows[3])
+            assertEquals("split=$split", KeyLayout.NUM_THIRD, rows[3])
             // Tắt hàng số: NUM2 cũng là hàng thứ 3 từ dưới.
             val off = KeyLayout.build(LayoutConfig(Plane.NUMBERS, w, KeyLayout.keyAreaDp(false, split, 0), d, split = split))
             val offRows = off.groupBy { Math.round(it.top * 100) }.toSortedMap().values.toList()

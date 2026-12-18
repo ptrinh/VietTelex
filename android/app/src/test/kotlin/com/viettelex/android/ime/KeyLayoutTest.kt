@@ -244,7 +244,7 @@ class KeyLayoutTest {
 
     /**
      * #165: bàn 123 GIỐNG HỆT iOS — hàng ký tự = iOS phoneNumberRows (đọc thẳng file Swift, lệch là
-     * đỏ). #195: hàng 3 = [#+=][bàn số lớn] ? ! ' [⌫] — "," "." chỉ ở hàng đáy (không lặp).
+     * đỏ). Hàng 3 = [#+=] . , ? ! ' [⌫] — đủ 5 phím như bàn phím gốc.
      */
     @Test fun numbersPlaneMatchesIos() {
         val n = build(Plane.NUMBERS)
@@ -253,11 +253,10 @@ class KeyLayoutTest {
         assertEquals(IosPlanes.numberRows[1], r2.map { it.label })
         assertEquals("1 2 3 4 5 6 7 8 9 0".split(" "), r1.map { it.label })
         assertEquals(listOf("-", "/", ":", ";", "(", ")", "\$", "&", "@", "\""), r2.map { it.label })
-        assertEquals(listOf("#+=", "", "?", "!", "'", ""), r3.map { it.label })
+        assertEquals(listOf("#+=", ".", ",", "?", "!", "'", ""), r3.map { it.label })
         assertEquals(IosPlanes.moreOnNumbers, r3.first().label)
         assertEquals(KeyKind.MORE, r3.first().kind); assertEquals(KeyKind.BACKSPACE, r3.last().kind)
-        assertEquals(KeyKind.MORE, r3[1].kind); assertEquals(KeyLayout.TO_BIG_PAD, r3[1].insert)
-        assertTrue(r3.subList(2, r3.size - 1).all { it.kind == KeyKind.CHAR })
+        assertTrue(r3.subList(1, r3.size - 1).all { it.kind == KeyKind.CHAR })
         assertTrue((r1 + r2).all { it.kind == KeyKind.CHAR })
         assertEquals(listOf(KeyKind.PLANE, KeyKind.PUNCT, KeyKind.EMOJI, KeyKind.SPACE, KeyKind.PUNCT, KeyKind.RETURN),
             bottom.map { it.kind })
@@ -293,8 +292,9 @@ class KeyLayoutTest {
         assertEquals(IosPlanes.numberThird, KeyLayout.NUM_THIRD)
         assertEquals(IosPlanes.symbolThird, KeyLayout.SYM_THIRD)
         assertEquals(IosPlanes.symbolExtra, KeyLayout.SYM_EXTRA)
-        // iOS: hàng đáy 123 / #+= có "," ⇒ hàng 3 plane 123 ". ? ! '" — cùng hàm với Android.
-        assertEquals(listOf(".", "?", "!", "'"), KeyLayout.thirdChars(true, IosPlanes.bottomPuncts))
+        // Hàng 3 plane 123 đủ 5 phím như bàn phím gốc, dù hàng đáy cũng có dấu câu.
+        assertEquals(IosPlanes.numberThird, KeyLayout.thirdChars(true))
+        assertTrue(IosPlanes.thirdRowUnfiltered)
         assertTrue(IosPlanes.viewUsesThirdRow)
         assertEquals("#+=", IosPlanes.moreOnNumbers); assertEquals("123", IosPlanes.moreOnSymbols)
         assertEquals(IosPlanes.moreOnNumbers, KeyLayout.moreKeyLabel(Plane.NUMBERS))
@@ -344,8 +344,8 @@ class KeyLayoutTest {
         assertEquals("ABC", n.first { it.kind == KeyKind.PLANE }.insert)
         assertEquals("#+=", n.first { it.kind == KeyKind.MORE }.insert)
         assertEquals("123", build(Plane.SYMBOLS).first { it.kind == KeyKind.MORE }.insert)
-        // #195: "." MỘT chỗ — hàng đáy (PUNCT); hàng 3 không lặp lại.
-        assertEquals(listOf(KeyKind.PUNCT), n.filter { it.insert == "." }.map { it.kind })
+        // "." hàng đáy là PUNCT; hàng 3 (đủ 5 phím như bàn phím gốc) có thêm một "." kiểu CHAR.
+        assertEquals(listOf(KeyKind.CHAR, KeyKind.PUNCT), n.filter { it.insert == "." }.map { it.kind }.sorted())
         assertTrue(PlanePolicy.reevaluatesShift(Plane.LETTERS))
         assertTrue(!PlanePolicy.reevaluatesShift(Plane.NUMBERS) && !PlanePolicy.reevaluatesShift(Plane.SYMBOLS))
     }
@@ -854,6 +854,8 @@ internal object IosPlanes {
     val symbolThird by lazy { listOf1("phoneSymbolThird") }
     val symbolExtra by lazy { listOf1("phoneSymbolExtraRow") }
     val bottomPuncts by lazy { listOf1("phoneSymbolicBottomPuncts").toSet() }
+    /** iOS phoneThirdRow trả nguyên phoneNumberThird (không lọc dấu hàng đáy). */
+    val thirdRowUnfiltered by lazy { "numbers ? phoneNumberThird : phoneSymbolThird" in layout }
     /** buildPlane + buildSplitPlane iOS lấy hàng 3 từ KeyLayout.phoneThirdRow (không mảng cứng). */
     val viewUsesThirdRow by lazy { Regex("""KeyLayout\.phoneThirdRow\(numbers:""").findAll(view).count() >= 2 }
     private fun more(plane: String) =

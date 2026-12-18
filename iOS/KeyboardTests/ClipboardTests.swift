@@ -186,6 +186,28 @@ final class ClipboardHistoryTests: XCTestCase {
         XCTAssertEqual(n.raw.count, 100)
     }
 
+    /// #201: mục dài (2 dòng chữ) không đè lên dòng thời gian — ô cao thêm theo số dòng.
+    @MainActor func testLongItemDoesNotOverlapTimeLine() {
+        let p = ClipboardPanel(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        win.addSubview(p); win.isHidden = false
+        defer { win.isHidden = true }
+        let long = String(repeating: "một đoạn văn bản dài ", count: 12)
+        p.reload(items: [ClipItem(text: long, at: 0, pinned: false, sensitive: false),
+                         ClipItem(text: "ngắn", at: 0, pinned: false, sensitive: false)],
+                 dark: false, incognito: false)
+        p.layoutIfNeeded()
+        guard let two = p.debugClipCell(at: 0), let one = p.debugClipCell(at: 1) else { return XCTFail("thiếu ô") }
+        for c in [two, one] {
+            c.layoutIfNeeded()
+            XCTAssertGreaterThan(c.debugTimeFrame.height, 0)
+            XCTAssertLessThanOrEqual(c.debugTextFrame.maxY, c.debugTimeFrame.minY + 0.5, "chữ đè dòng thời gian")
+            XCTAssertLessThanOrEqual(c.debugTimeFrame.maxY, c.bounds.maxY + 0.5)
+        }
+        XCTAssertGreaterThan(two.debugTextFrame.height, one.debugTextFrame.height * 1.5, "mục dài hiện 2 dòng")
+        XCTAssertGreaterThan(two.bounds.height, one.bounds.height + 10, "ô 2 dòng cao hơn ô 1 dòng")
+    }
+
     /// Bảng clipboard dựng dòng theo lúc cuộn: 100 mục không tạo 100 dòng view một lượt.
     @MainActor func testPanelBuildsOnlyVisibleRows() {
         let p = ClipboardPanel(frame: CGRect(x: 0, y: 0, width: 390, height: 220))

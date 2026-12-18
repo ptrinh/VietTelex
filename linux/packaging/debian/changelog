@@ -1,10 +1,9 @@
-viettelex (1.0.42) UNRELEASED; urgency=medium
+viettelex (1.0.43) UNRELEASED; urgency=medium
 
-  * Biểu tượng khay Vᴛ / E: màu trắng thay cho xám, viền cùng tỉ lệ với biểu
-    tượng trên thanh menu macOS và không còn chạm mép ô khay.
+  * Nút Cập nhật: khi không xin được quyền quản trị, báo rõ lý do và có nút
+    "Mở Terminal" để chạy sẵn lệnh apt.
   * ---
-  * Tray icon Vᴛ / E: white instead of grey, with the same border weight as
-    the macOS menu-bar icon and no longer touching the edge of the tray slot.
+  * Update button: when administrator rights cannot be obtained, it says why
+    and offers "Open Terminal" with the apt command ready to run.
 
- -- VietTelex Maintainers <maintainers@viettelex.invalid>  Mon, 14 Dec 2026 13:00:00 +0700
-
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 18 Dec 2026 10:00:00 +0700

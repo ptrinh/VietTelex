@@ -190,10 +190,19 @@ class SettingsCleanupTest {
     }
 
     @Test fun suggestionBarHidesChildren() {
-        assertEquals(SettingDeps.SuggestionRow.entries, SettingDeps.suggestionRows(true))
-        // Thanh tắt ⇒ chỉ còn công tắc + Lọc từ nhạy cảm (không phụ thuộc).
-        assertEquals(listOf(SettingDeps.SuggestionRow.Toggle, SettingDeps.SuggestionRow.FilterSensitive),
-            SettingDeps.suggestionRows(false))
+        // Thanh bật ⇒ mọi dòng trừ "Giữ thanh công cụ" (#201: chỉ có nghĩa khi thanh tắt).
+        assertEquals(SettingDeps.SuggestionRow.entries - SettingDeps.SuggestionRow.KeepToolStrip, SettingDeps.suggestionRows(true))
+        assertEquals(SettingDeps.suggestionRows(true), SettingDeps.suggestionRows(true, keepToolStrip = true))
+        // Thanh tắt ⇒ công tắc, "Giữ thanh công cụ" ngay dưới, Lọc từ nhạy cảm (không phụ thuộc).
+        assertEquals(listOf(SettingDeps.SuggestionRow.Toggle, SettingDeps.SuggestionRow.KeepToolStrip,
+            SettingDeps.SuggestionRow.FilterSensitive), SettingDeps.suggestionRows(false))
+        // Giữ thanh công cụ bật ⇒ thanh còn nút ⇒ "Nút ẩn bàn phím" hiện lại.
+        assertEquals(listOf(SettingDeps.SuggestionRow.Toggle, SettingDeps.SuggestionRow.KeepToolStrip,
+            SettingDeps.SuggestionRow.DismissButton, SettingDeps.SuggestionRow.FilterSensitive),
+            SettingDeps.suggestionRows(false, keepToolStrip = true))
+        assertEquals("Keep tool strip", L10nTable.EN["Giữ thanh công cụ"])
+        assertTrue(SettingCaption.keepToolStrip in SettingCaption.all)
+        assertTrue(SettingCaption.emojiKeyPlacementTranslate in SettingCaption.all)
         // Chạm trượt (nhóm khác) ⇒ mờ + lý do.
         assertNull(SettingDeps.autoFixAdjacentReason(true))
         assertEquals("Cần bật Thanh gợi ý", SettingDeps.autoFixAdjacentReason(false))

@@ -189,7 +189,6 @@ final class NumberRowTests: XCTestCase {
             XCTAssertEqual(rows.first, KeyLayout.digits, "hàng số giữ nguyên chữ số")
             for r in rows { XCTAssertEqual(r.count, 10) }
             let all = rows.flatMap { $0 } + KeyLayout.phoneThirdRow(numbers: numbers)
-                + KeyLayout.phoneSymbolicBottomPuncts
             XCTAssertEqual(Set(all).count, all.count, "numbers=\(numbers): ký tự lặp")
         }
         // #195: hai plane không lặp ký tự nào (trừ hàng số 1…0 chung khung với plane chữ).
@@ -205,6 +204,22 @@ final class NumberRowTests: XCTestCase {
         XCTAssertTrue(off.isSubset(of: on))
     }
 
+    /// Hồi quy 17/12/2026: hàng 3 plane 123 đủ 5 phím ". , ? ! '" đúng thứ tự bàn phím gốc, dù hàng
+    /// đáy cũng có "," (bản 1.3.30–1.3.34 bỏ "," ⇒ 4 phím to, lệch chỗ).
+    func testNumberPlaneThirdRowKeepsStockFiveKeys() {
+        XCTAssertEqual(KeyLayout.phoneThirdRow(numbers: true), [".", ",", "?", "!", "'"])
+        XCTAssertTrue(KeyLayout.phoneSymbolicBottomPuncts.contains(","))
+    }
+
+    /// #202: "Phím cạnh dấu cách" Tắt ⇒ hàng đáy plane 123 / #+= iPhone không còn phím ",";
+    /// các lựa chọn khác giữ "," như cũ.
+    func testSymbolicBottomCommaFollowsSpaceSideOff() {
+        XCTAssertEqual(KeyLayout.phoneSymbolicBottom(.off), [])
+        for side in SpaceSideKey.allCases where side != .off {
+            XCTAssertEqual(KeyLayout.phoneSymbolicBottom(side), [","], "\(side)")
+        }
+    }
+
     /// #142: bật hàng số, plane 123 vẫn để hàng - / : ; ( ) … ở vị trí thứ 3 từ dưới lên (ngay trên
     /// hàng . , ? ! ') như bàn phím gốc; plane #+= giữ hàng _ \ | … ở vị trí đó.
     func testNumberPlaneKeepsStockPunctuationRowPosition() {
@@ -215,17 +230,17 @@ final class NumberRowTests: XCTestCase {
         XCTAssertEqual(sym.last, KeyLayout.phoneSymbolRows.last)
     }
 
-    /// #195: mỗi ký tự MỘT chỗ — trong một plane (lưới + hàng 3 + dấu hàng đáy) và giữa 123 / #+=
-    /// (trừ hàng số 1…0 và dấu hàng đáy, là khung chung); "`" ₫ £ ° § … có mặt (iPhone lẫn iPad).
+    /// #195: mỗi ký tự MỘT chỗ — trong một plane (lưới + hàng 3) và giữa 123 / #+= (trừ hàng số 1…0
+    /// và dấu hàng đáy, là khung chung); "`" ₫ £ ° § … có mặt (iPhone lẫn iPad). Dấu hàng đáy được
+    /// phép lặp với hàng 3: hàng 3 plane 123 giữ đủ 5 phím như bàn phím gốc.
     func testPhonePlanesHaveNoDuplicatesAndBacktick() {
-        let bottom = KeyLayout.phoneSymbolicBottomPuncts
         var everything = Set<String>()
         for numberRow in [false, true] {
             var grids: [Set<String>] = []
             for numbers in [true, false] {
                 let rows = KeyLayout.phoneSymbolicRows(numbers: numbers, numberRow: numberRow)
                 let third = KeyLayout.phoneThirdRow(numbers: numbers)
-                let page = rows.flatMap { $0 } + third + bottom
+                let page = rows.flatMap { $0 } + third
                 XCTAssertEqual(Set(page).count, page.count, "numberRow=\(numberRow) numbers=\(numbers): lặp")
                 let grid = (numberRow ? Array(rows.dropFirst()) : rows).flatMap { $0 } + third
                 grids.append(Set(grid).subtracting(KeyLayout.digits))
@@ -237,7 +252,6 @@ final class NumberRowTests: XCTestCase {
         for ch in ["`", "~", "^", "|", "\\", "{", "}", "[", "]", "<", ">", "€", "£", "¥", "₫", "•", "°", "§", "$", ".", ","] {
             XCTAssertTrue(everything.contains(ch), "thiếu \(ch)")
         }
-        XCTAssertEqual(KeyLayout.phoneThirdRow(numbers: true), [".", "?", "!", "'"], "\",\" đã ở hàng đáy")
         XCTAssertEqual(KeyLayout.phoneThirdRow(numbers: false), ["`", "•", "°", "§", "©"])
         for s in [KeyLayout.PadStyle.full, .compact] {
             let ids = KeyLayout.padSymbolRows(s).flatMap { $0.map(\.id) }
