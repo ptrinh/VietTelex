@@ -189,15 +189,20 @@ class EnglishAssistTests {
             return best
         }
         val vb = time(vk, false); val va = time(vk, true); val eb = time(ek, false); val ea = time(ek, true)
-        var worst = 0.0
-        repeat(3) {
+        // Mỗi phím lấy lần nhanh nhất qua các vòng rồi mới lấy phím chậm nhất: một lần dừng GC /
+        // runner CI bị chen CPU rơi vào đúng một phép đo không làm test đỏ (đã đỏ oan 2 lần
+        // 17–18/12/2026), còn một phím chậm thật thì vòng nào cũng chậm nên vẫn bị bắt.
+        val perKey = HashMap<String, Double>()
+        repeat(5) {
             for ((raw, composed) in ek) if (EnglishAssist.eligible(raw)) {
                 val pool = VNSuggest.matches(composed, 24, composed.lowercase())
                 val t = System.nanoTime()
                 EnglishAssist.suggest(raw, composed, pool, VNSuggest.frequency(composed))
-                if (it > 0) worst = maxOf(worst, (System.nanoTime() - t) / 1e6)
+                val ms = (System.nanoTime() - t) / 1e6
+                if (it > 0) perKey[raw] = minOf(perKey[raw] ?: Double.MAX_VALUE, ms)
             }
         }
+        val worst = perKey.values.maxOrNull() ?: 0.0
         var reads = 0
         for ((raw, composed) in vk) EnglishAssist.suggest(raw, composed, VNSuggest.matches(composed, 24, composed.lowercase()),
             VNSuggest.frequency(composed)) { reads++; SwipeEnglish.lexicon }
