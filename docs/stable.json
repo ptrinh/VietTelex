@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.25",
   "build": 173,
   "windows": {
-    "version": "1.3.48",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.48/VietTelex-1.3.48-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.48/VietTelex-1.3.48-arm64.msi",
-    "notes": "Sửa lỗi trình duyệt Chromium (Edge, Vivaldi…): sau khi đổi cửa sổ, dời con trỏ sang từ khác rồi gõ dấu vẫn bỏ dấu đúng.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.48/VietTelex-1.3.48-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.48/VietTelex-1.3.48-portable-arm64.zip"
+    "version": "1.3.49",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.49/VietTelex-1.3.49-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.49/VietTelex-1.3.49-arm64.msi",
+    "notes": "Sửa lỗi trình duyệt Chromium: dời con trỏ bằng phím mũi tên rồi gõ dấu vẫn sửa được từ; từ thiếu thanh không còn bị gỡ hết dấu khi bấm cách.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.49/VietTelex-1.3.49-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.49/VietTelex-1.3.49-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.43",
