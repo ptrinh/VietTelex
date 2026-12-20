@@ -339,7 +339,8 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
     // A rewrite can be reverted by the very next key only.
     const retro::Undo undo = std::move(retroUndo_);
     retroUndo_.clear();
-    // #207: only the first key of a settled focus may re-edit in an async store.
+    // #207: only a key with nothing in flight (first of a settled focus, or after a pause)
+    // may re-edit in an async store.
     settledKey_ = focusSettled_;
     if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) focusSettled_ = false;
     if (!engine_ || notTextField_) return false;
@@ -433,6 +434,21 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
             const bool afterRewrite = rewritePending_;
             rewritePending_ = false;
             if (!stale) emptyStoreHits_ = 0;  // the store shows our word: a text field after all
+            // Real damage (Chromium omnibox dropping the deletion of our replace), not lag.
+            const bool dropped = stale && !droppedSig_.empty() && before.size() >= droppedSig_.size() &&
+                                 before.compare(before.size() - droppedSig_.size(), droppedSig_.size(),
+                                                droppedSig_) == 0;
+            if (stale && asyncStore_ && settledKey_ && !dropped) {
+                // #207: no key went to the page for a while (setKeyAfterPause): the store has
+                // caught up, so a word no longer before the caret was LEFT — a click elsewhere
+                // while it was open, or the page changed it. Not lag: no latch, nothing
+                // remembered; the word is dropped and this key may re-edit where the caret is.
+                note(staleNote("in-place (async store): after a pause the word is no longer before the caret "
+                               "(caret moved / page changed) -> word dropped, this key starts afresh",
+                               before.size()).c_str());
+                reset();
+                stale = false;
+            }
             if (stale && asyncStore_) {
                 // The store has not caught up with the page (or the page changed): an edit
                 // computed from it lands at the PAGE's caret, not where we checked — letters
@@ -440,9 +456,6 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
                 // (Chromium keeps its cache in step with a composition itself). A key that
                 // only appends needs no edit: let it through and keep the word.
                 fallBack("in-place: the store lags the page -> composition for this field");
-                const bool dropped = !droppedSig_.empty() && before.size() >= droppedSig_.size() &&
-                                     before.compare(before.size() - droppedSig_.size(), droppedSig_.size(),
-                                                    droppedSig_) == 0;  // real damage (omnibox), not lag
                 if (vtx_engine* t = dropped ? nullptr : vtx_clone(engine_)) {
                     vtx_action pa;
                     vtx_feed(t, c, &pa);
@@ -735,7 +748,7 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     shown_ = now;
     if (opt_.verboseLog)
         note(("re-edit: a tone key reached back into the word before the caret (len " + std::to_string(len) + ")" +
-              (asyncStore_ ? " (async store, first key after a settled focus change)" : ""))
+              (asyncStore_ ? " (async store, nothing in flight: key after a pause / settled focus change)" : ""))
                  .c_str());
     return true;
 }

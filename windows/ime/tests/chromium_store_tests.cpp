@@ -317,6 +317,72 @@ TEST(chromium_store_issue207_settled_refocus_in_a_composing_app_absorbs_the_word
     CHECK(!r.s.contextFellBack());
 }
 
+// #207 reopened on 1.3.47 (Edge / Vivaldi): "after coming back, a word can only be edited while
+// the caret stays where it was; once the caret moves, no word can be edited any more." Live log:
+// the first tone key after the refocus re-edited the word at the caret and left it open; a click
+// after another word, then a tone key, read as store LAG (the open word no longer before the
+// caret): key as typed ("nams"), the app latched to composition and the latch stored for later
+// runs; re-edit stayed off for every later key. A key long after the previous one (TIP:
+// setKeyAfterPause) has nothing in flight: the store shows the page, so a moved caret is a moved
+// caret, and the key may reach back into the word before it.
+namespace {
+// A click (or arrows) moving the caret, then the renderer report it causes (OnEndEdit).
+void clickAt(ChromeRig& r, size_t at) {
+    r.doc.page.caret = at;
+    r.doc.pageOp();
+    r.doc.catchUp();
+    if (!r.doc.comp) r.s.verifyScreen(r.doc);
+}
+}  // namespace
+
+TEST(chromium_store_issue207_caret_moved_after_refocus_every_word_stays_editable) {
+    for (int pause = 0; pause < 2; ++pause) {
+        ChromeRig r(0);
+        r.type("tieengs hoc nam ");
+        r.doc.catchUp();
+        r.s.resetContext();  // Alt+Tab away and back, long after the last key
+        r.s.setSettledAfterFocus(true);
+        r.s.setAsyncStore(true);
+        clickAt(r, 9);  // "tiếng hoc| nam "
+        r.key('j');
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("tiếng học nam "));
+        CHECK(r.s.wordActive());  // the re-edited word stays open
+        clickAt(r, 13);           // "tiếng học nam| "
+        r.s.setKeyAfterPause(pause != 0);
+        r.key('s');
+        if (pause) {
+            CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("tiếng học nám "));
+            CHECK(!r.s.prefersComposition());  // a moved caret is no lag ...
+            CHECK(!r.s.asyncStoreLagged());
+            CHECK(!r.s.takeAsyncLagNews());  // ... and nothing is remembered as such
+            clickAt(r, 5);                   // back to "tiếng|": a word with a tone already
+            r.s.setKeyAfterPause(true);
+            r.key('f');
+            CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("tiềng học nám "));
+        } else {
+            // A key right after another: something may be in flight, the old caution stands.
+            CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("tiếng học nams "));
+        }
+    }
+}
+
+TEST(chromium_store_issue207_tone_key_after_a_pause_edits_a_word_in_the_same_focus) {
+    // No window switch at all: type, click back after an earlier word, pause, tone key.
+    ChromeRig r(0);
+    r.type("hoc sinh ");
+    r.doc.catchUp();
+    clickAt(r, 3);  // "hoc| sinh "
+    r.s.setKeyAfterPause(true);
+    r.key('j');
+    CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("học sinh "));
+    CHECK(!r.s.prefersComposition());
+    // A key right after another (no pause) after a caret move still goes as typed.
+    r.s.setKeyAfterPause(false);
+    clickAt(r, 8);  // "học sinh| "
+    r.key('f');
+    CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("học sinhf "));
+}
+
 TEST(async_store_settled_only_long_after_the_last_key) {
     CHECK(asyncStoreSettled(1000, 0));  // no key seen yet
     CHECK(!asyncStoreSettled(10'000, 10'000));
