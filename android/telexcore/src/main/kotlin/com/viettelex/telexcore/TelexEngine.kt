@@ -591,7 +591,7 @@ class TelexEngine {
         if (rawIsEnglishCollision() && !(collisionPrefersVietnamese && composedIsValidSyllable() && !composedEndsWithK())) return true
         if (upperToneKey || rawIsEnglishException() ||
             (!composedIsValidSyllable() && !isTeencodeKeep() && !isVietnameseTypoKeep() &&
-                !isHatInitialismKeep() && !isCapsInitialismKeep())
+                !isMissingStopToneKeep() && !isHatInitialismKeep() && !isCapsInitialismKeep())
         ) return true
         if (isRareAllCapsAcronym()) return true
         if (contextualEnglish && previousWordEnglish &&
@@ -796,6 +796,59 @@ class TelexEngine {
         if (!hasMark || !lettersAreCommonSyllable(last)) return false
         if (SyllableValidator.isValidPrefix(composed.lowercase(), teencode)) return false
         return !rawHasEnglishReading()
+    }
+
+    /**
+     * Missing stop tone after a RE-MARKED vowel (issue #211) — Swift twin `isMissingStopToneKeep`.
+     * The screen shows a syllable that only lacks its tone: stop coda (p t c ch), no tone
+     * ("sâp", "săp"), and adding sắc or nặng gives a COMMON syllable (sấp/sập, sắp). The
+     * keys prove Vietnamese intent beyond doubt: the user put BOTH marks on the same a/o —
+     * the doubler AND w ("saapw" = â→ă, "saapwa" = â→ă→â, "sawap", "sapaw"). English
+     * spelling never does that. Typing fast, the tone key is easily forgotten or mistapped
+     * (the "s" of "sắp" landing on "a" turned ă back into â); restoring raw keys
+     * ("saapwa") then threw away every mark. Keep what the screen shows instead, so the
+     * user sees the missing tone (and can add it). A single mark ("keep" → "kêp",
+     * "quawt" → "quăt") still restores as before; so do consonant-shorthand words.
+     * Boundary-only, allocation-free.
+     */
+    private fun isMissingStopToneKeep(): Boolean {
+        if (vniMode || pShorthandUsed || lastEffTone != T.NONE || pCount < 2 || rawCount < 4) return false
+        val last = pCount - 1
+        if (rMark[last] != Mark.NONE || rUpper[last] != rUpper[last - 1]) return false
+        val c = rBase[last]
+        val stop = c == 'p'.code || c == 't'.code || c == 'c'.code ||
+            (c == 'h'.code && rBase[last - 1] == 'c'.code && rMark[last - 1] == Mark.NONE)
+        if (!stop) return false
+        var remarked = false
+        for (k in 0 until pCount) {
+            val b = rBase[k]
+            if (rMark[k] == Mark.NONE || (b != 'a'.code && b != 'o'.code)) continue
+            var same = 0
+            var w = false
+            for (i in 0 until rawCount) {
+                val r = lowercased(raw[i])
+                if (r == b) same++ else if (r == 'w'.code && same > 0) w = true   // w ON the vowel, not before it
+            }
+            if (same >= 2 && w) { remarked = true; break }
+        }
+        if (!remarked) return false
+        if (!lettersPlusToneAreCommon('s'.code) && !lettersPlusToneAreCommon('j'.code)) return false
+        return !rawIsEnglishCollision() && !rawHasEnglishReading()
+    }
+
+    /** The composition's letter keys plus [tone] key are a CommonSyllables entry ("sawp"+"s"). */
+    private fun lettersPlusToneAreCommon(tone: Int): Boolean {
+        var n = 0
+        for (k in 0 until pCount) {
+            keyBuf[n++] = lowercased(rBase[k])
+            when (rMark[k]) {
+                Mark.CIRCUMFLEX -> keyBuf[n++] = lowercased(rBase[k])
+                Mark.BREVE, Mark.HORN -> keyBuf[n++] = 'w'.code
+                Mark.BAR -> keyBuf[n++] = 'd'.code
+            }
+        }
+        keyBuf[n++] = tone
+        return CommonSyllables.keys.contains(keyBuf, n)
     }
 
     /**

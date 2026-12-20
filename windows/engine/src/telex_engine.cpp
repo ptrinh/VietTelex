@@ -566,7 +566,7 @@ bool TelexEngine::shouldRestoreRawBase() const {
     // Vietnamese typo ("lanwm" -> "lănm") keeps the screen — Swift isVietnameseTypoKeep.
     if (upperToneKey_ || rawIsEnglishException() ||
         (!composedIsValidSyllable() && !isTeencodeKeep() && !isVietnameseTypoKeep() &&
-         !isHatInitialismKeep() && !isCapsInitialismKeep()))
+         !isMissingStopToneKeep() && !isHatInitialismKeep() && !isCapsInitialismKeep()))
         return true;
     // ALL-CAPS acronym with a rare reading ("NAS" -> "NÁ") — Swift isRareAllCapsAcronym.
     if (isRareAllCapsAcronym()) return true;
@@ -855,6 +855,56 @@ bool TelexEngine::rawIsAllCapsToken() const {
     for (int i = 0; i < rawCount_; ++i)
         if (!isUpperAscii(raw_[i])) return false;
     return pCount_ + (lastEffTone_ == Tone::None ? 0 : 1) >= 2;
+}
+
+// Missing stop tone after a RE-MARKED vowel (issue #211) — Swift isMissingStopToneKeep.
+// Screen = syllable lacking only its tone: stop coda (p t c ch), no tone ("sâp", "săp"), and
+// letters + sắc/nặng is a COMMON syllable. The keys put BOTH marks on the same a/o (doubler AND
+// w: "saapw", "saapwa", "sawap") — never English spelling — so keep the screen instead of
+// dumping raw keys. Single mark ("keep", "quawt") and consonant shorthand still restore.
+bool TelexEngine::isMissingStopToneKeep() const {
+    if (vniMode || pShorthandUsed_ || lastEffTone_ != Tone::None || pCount_ < 2 || rawCount_ < 4) return false;
+    const Letter& last = renderLetters_[pCount_ - 1];
+    const Letter& prev = renderLetters_[pCount_ - 2];
+    if (last.mark != Mark::None || last.upper != prev.upper) return false;
+    const uint8_t c = last.base;
+    const bool stop = c == 'p' || c == 't' || c == 'c' || (c == 'h' && prev.base == 'c' && prev.mark == Mark::None);
+    if (!stop) return false;
+    bool remarked = false;
+    for (int k = 0; k < pCount_ && !remarked; ++k) {
+        const uint8_t b = renderLetters_[k].base;
+        if (renderLetters_[k].mark == Mark::None || (b != 'a' && b != 'o')) continue;
+        int same = 0;
+        bool w = false;
+        for (int i = 0; i < rawCount_; ++i) {
+            const uint8_t r = lowercased(raw_[i]);
+            if (r == b) ++same;
+            else if (r == 'w' && same > 0) w = true;   // w ON the vowel, not before it
+        }
+        if (same >= 2 && w) remarked = true;
+    }
+    if (!remarked) return false;
+    if (!lettersPlusToneAreCommon('s') && !lettersPlusToneAreCommon('j')) return false;
+    return !rawIsEnglishCollision() && !rawHasEnglishReading();
+}
+
+// The composition's letter keys plus `tone` key are a CommonSyllables entry ("sawp"+"s").
+bool TelexEngine::lettersPlusToneAreCommon(char tone) const {
+    char key[2 * kCapacity + 1];
+    int n = 0;
+    for (int k = 0; k < pCount_; ++k) {
+        const Letter& l = renderLetters_[k];
+        key[n++] = static_cast<char>(lowercased(l.base));
+        switch (l.mark) {
+        case Mark::None: break;
+        case Mark::Circumflex: key[n++] = static_cast<char>(lowercased(l.base)); break;
+        case Mark::Breve: case Mark::Horn: key[n++] = 'w'; break;
+        case Mark::Bar: key[n++] = 'd'; break;
+        }
+    }
+    key[n++] = tone;
+    if (n > gen::kCommonSyllableMaxKey) return false;
+    return contains(gen::kCommonSyllables, key, n);
 }
 
 bool TelexEngine::lettersAreCommonSyllable(int count) const {

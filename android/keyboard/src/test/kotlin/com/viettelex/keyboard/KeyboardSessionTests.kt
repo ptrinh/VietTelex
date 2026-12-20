@@ -32,6 +32,25 @@ class KeyboardSessionTests {
         for (c in keys) handle(if (c == ' ') Key.Space else Key.Letter(c), p)
     }
 
+    /**
+     * #211 (Android 1.6.46, reporter's settings from the debug log): typing "sắp" fast, the
+     * tone "s" landed in the a/s gap and became "a": "s a a p w a" showed "sâp" and the space
+     * restored the raw keys "saapwa" — every mark gone. Both marks on one vowel (aa AND w) +
+     * stop coda without tone now keep the screen; the intended keys still give "sắp".
+     */
+    @Test fun testRemarkedVowelMissingToneKeepsMarks() {
+        val st = KeyboardSettings(simpleTelex = true, freeMarking = true, modernTone = true, quickTelex = false,
+            liveSpellCheck = true, autoRestore = true, teencode = true, contextualEnglish = true,
+            retroEnglishAuto = true, englishByFrequency = true, reEditWords = true, autoFixAdjacent = true,
+            autoCorrect = false, showSuggestions = false)
+        for ((keys, want) in listOf("saapwa " to "sâp ", "saapw " to "săp ", "sawap " to "sâp ",
+            "saapws " to "sắp ", "saapsw " to "sắp ", "saawps " to "sắp ", "keep " to "keep ")) {
+            val s = session(st, FieldTraits()); val p = MockProxy()
+            s.typeKeys(p, keys)
+            assertEquals(keys, want, p.text)
+        }
+    }
+
     @Test fun testEmptyFieldShowsTop3Seeds() {
         val s = session(); val p = MockProxy()
         assertEquals(true, s.updateAutoShift(p))

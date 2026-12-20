@@ -280,6 +280,8 @@ private:
     void noteCommittedWord(bool restored);
     bool glueRestores() const;
     bool isVietnameseTypoKeep() const;
+    bool isMissingStopToneKeep() const;
+    bool lettersPlusToneAreCommon(char tone) const;
     bool isHatInitialismKeep() const;
     bool isCapsInitialismKeep() const;
     bool rawHasEnglishReading() const;
