@@ -212,6 +212,142 @@ final class ReEditIMKAcceptanceTests: XCTestCase {
     }
 }
 
+// MARK: - Re-edit after an app round trip / caret move (Windows #207, macOS tap path)
+
+/// Windows #207: trang web Chromium (Edge/Vivaldi), gõ "vieet" (màn hình "viêt"), sang app
+/// khác rồi quay lại, gõ "j" ⇒ "viêtj" thay vì "việt"; dời con trỏ về sau "tieng" rồi gõ
+/// "es" ⇒ không ra "tiếng". Đối chiếu đường tap macOS (Chrome/Edge — trang web đi tap):
+///  • ⌘Tab là tổ hợp ⌘ ⇒ tap reset engine (chữ "viêt" ở lại màn hình), KHÔNG bật cờ ranh
+///    giới ⇒ ReEditTapGate mở cho "j"; nhưng Chrome nhận activateServer khi quay lại, SAU
+///    phím/click cuối mà tap neo ⇒ FocusAnchor (#111) thấy epoch lệch. Trước bản sửa: từ
+///    chối ⇒ "viêtj" (cùng lớp lỗi). Nay ReEditRefocus phân biệt: có app được activate kể
+///    từ lần neo ⇒ đi rồi về, không phải đổi ô trong app ⇒ re-edit sau 200 ms lắng.
+///  • "e" / "a" / "o" (#169) trước đây chỉ có ở đường IMK (Safari) ⇒ trên Chrome "tieng|" +
+///    "e" "s" ra "tiengé". Nay tap cũng thử thêm mũ cho từ trước con trỏ.
+final class ReEditAfterAppRoundTripTests: XCTestCase {
+
+    /// Chuỗi neo của tap cho "vieet", ⌘Tab đi, ⌘Tab về, "j" — `activations` là bộ đếm
+    /// NSWorkspace (FrontmostApp.activation) đọc ở mỗi phím, như TerminalTapController.
+    private func roundTripVerdict(otherAppHasTextField: Bool, msSinceReturn: UInt64) -> ReEditRefocus.Verdict {
+        var anchor = FocusAnchor()
+        var epoch: UInt64 = 40
+        var activations: UInt64 = 7
+        var anchored = activations
+        func key() -> ReEditRefocus.Verdict {
+            let stable = anchor.observe(epoch)
+            let v = ReEditRefocus.verdict(focusStable: stable, appActivatedSinceAnchor: activations != anchored,
+                                          msSinceActivation: msSinceReturn)
+            anchored = activations
+            return v
+        }
+        _ = anchor.observe(epoch)                              // click vào ô (neo đầu tiên)
+        for _ in "vieet" { XCTAssertEqual(key(), .stable) }   // gõ trong ô của trang Chrome
+        XCTAssertEqual(key(), .stable)                         // ⌘Tab (Chrome còn ở trước)
+        activations += 1                                       // app kia lên trước
+        if otherAppHasTextField { epoch &+= 1 }                // …và activateServer của nó
+        _ = key()                                              // ⌘Tab quay về (phím trong app kia)
+        activations += 1                                       // Chrome lên trước
+        epoch &+= 1                                            // Chrome: activateServer
+        return key()                                           // "j"
+    }
+
+    func testToneKeyAfterCommandTabRoundTripReEdits() {
+        // "j": engine rỗng (tổ hợp ⌘ đã reset), phím trước không phải ranh giới.
+        XCTAssertEqual(ReEditTapGate.verdict(engineIsEmpty: true, reEditEnabled: true,
+                                             isDiacriticKey: true, emitMode: .backspace,
+                                             lastKeyWasBoundary: false),
+                       .open(afterNavigation: false))
+        XCTAssertEqual(roundTripVerdict(otherAppHasTextField: true, msSinceReturn: 600), .appReturn)
+        XCTAssertEqual(roundTripVerdict(otherAppHasTextField: false, msSinceReturn: 600), .appReturn)
+    }
+
+    /// Phím dấu bấm ngay khi app vừa lên trước: ô và con trỏ còn đang được khôi phục.
+    func testToneKeyRightAfterTheReturnWaitsForSettle() {
+        XCTAssertEqual(roundTripVerdict(otherAppHasTextField: true, msSinceReturn: 50),
+                       .appReturnSettle(ms: 50))
+        XCTAssertEqual(roundTripVerdict(otherAppHasTextField: true, msSinceReturn: ReEditRefocus.settleMs),
+                       .appReturn)
+    }
+
+    /// Quay về bằng click vào cửa sổ Chrome: click tới tap khi app kia còn ở trước (neo
+    /// cũ), Chrome activate SAU đó ⇒ vẫn là đi-rồi-về. (Click còn phải nằm trong ô đang
+    /// focus — ReEditClickCheck, do caller kiểm.)
+    func testReturnByClickIsAnAppReturn() {
+        var anchor = FocusAnchor()
+        let epoch: UInt64 = 3
+        for _ in "toan" { _ = anchor.observe(epoch) }
+        _ = anchor.observe(epoch)                      // ⌘Tab đi (activations 1 → 2)
+        _ = anchor.observe(epoch &+ 1)                 // click lên cửa sổ Chrome (app kia còn trước)
+        let stable = anchor.observe(epoch &+ 2)        // Chrome activate + activateServer, rồi "s"
+        XCTAssertEqual(ReEditRefocus.verdict(focusStable: stable, appActivatedSinceAnchor: true,
+                                             msSinceActivation: 400), .appReturn)
+    }
+
+    /// #111 giữ nguyên: đổi ô TRONG app (click hội thoại khác ở Zalo) không activate app
+    /// nào ⇒ phím đầu tiên vẫn không seed từ AX.
+    func testInAppFocusMoveIsStillRefused() {
+        var anchor = FocusAnchor()
+        let epoch: UInt64 = 9
+        for _ in "da" { _ = anchor.observe(epoch) }
+        _ = anchor.observe(epoch)                      // click sang hội thoại B
+        let stable = anchor.observe(epoch &+ 1)        // activateServer ô B, rồi "w"
+        XCTAssertFalse(stable)
+        XCTAssertEqual(ReEditRefocus.verdict(focusStable: stable, appActivatedSinceAnchor: false,
+                                             msSinceActivation: .max), .focusChanged)
+    }
+
+    func testStableFocusIsUnaffected() {
+        XCTAssertEqual(ReEditRefocus.verdict(focusStable: true, appActivatedSinceAnchor: true,
+                                             msSinceActivation: 0), .stable)
+    }
+
+    // MARK: a / e / o on the tap (#169)
+
+    private func gate(vowel: Bool, diacritic: Bool = false, boundary: Bool = false,
+                      nav: Bool = false, msNav: UInt64 = .max) -> ReEditTapGate.Verdict {
+        ReEditTapGate.verdict(engineIsEmpty: true, reEditEnabled: true, isDiacriticKey: diacritic,
+                              isVowelKey: vowel, emitMode: .backspace, lastKeyWasBoundary: boundary,
+                              afterNavigationKey: nav, msSinceNavigation: msNav)
+    }
+
+    /// "go tieng viet", ← tới "tieng|" (≥ 200 ms), "e": ứng viên như phím dấu.
+    func testVowelKeyIsACandidateAfterNavigationOrClick() {
+        XCTAssertEqual(gate(vowel: true, boundary: true, nav: true, msNav: 400), .open(afterNavigation: true))
+        XCTAssertEqual(gate(vowel: true), .open(afterNavigation: false))            // sau click
+        XCTAssertEqual(gate(vowel: false), .notCandidate)
+        // Sau dấu cách (ranh giới, không dời con trỏ): chữ đầu từ mới, không đọc AX.
+        XCTAssertEqual(gate(vowel: true, boundary: true), .skip(.boundary))
+        XCTAssertEqual(gate(vowel: true, boundary: true, nav: true, msNav: 40), .skip(.navigationSettle(ms: 40)))
+    }
+
+    /// Engine của tap sau khi seed "tieng" bằng phím "e", rồi "s": ra "tiếng" — chuỗi
+    /// người báo #207 gõ. "toan" + "s" (phím dấu) giữ đường seed cũ.
+    func testTiengPlusESComposesTieng() {
+        var base = TelexEngine()
+        base.freeMarking = true
+        guard var e = TelexInputController.vowelReEditSeed(base: base, word: "tieng", key: "e") else {
+            return XCTFail("tieng + e phải thêm mũ")
+        }
+        _ = e.feed("e")
+        XCTAssertEqual(e.composed, "tiêng")
+        _ = e.feed("s")
+        XCTAssertEqual(e.composed, "tiếng")
+
+        var t = TelexEngine()
+        XCTAssertTrue(t.seed("toan"))
+        _ = t.feed("s")
+        XCTAssertEqual(t.composed, "toán")
+    }
+
+    /// "viet" + "e" ⇒ "viêt"; "xin" + "a" không thêm mũ ⇒ chữ thường như cũ.
+    func testVowelKeyOnlyEditsWhenItAddsACircumflex() {
+        var base = TelexEngine()
+        base.freeMarking = true
+        XCTAssertNotNil(TelexInputController.vowelReEditSeed(base: base, word: "viet", key: "e"))
+        XCTAssertNil(TelexInputController.vowelReEditSeed(base: base, word: "xin", key: "a"))
+    }
+}
+
 // MARK: - Debug-log timestamp (first line 18446744073709.6)
 
 final class DebugLogElapsedTests: XCTestCase {

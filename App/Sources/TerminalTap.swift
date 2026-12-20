@@ -316,6 +316,12 @@ final class FrontmostApp {
     private let lock = NSLock()
     private var _bundleID: String?
     var bundleID: String? { lock.withLock { _bundleID } }
+    /// #207 (ReEditRefocus): số lần có app được activate + lúc gần nhất (uptime ns).
+    /// Tap đọc mỗi phím/click (một lock trip) để phân biệt "đi app khác rồi về" với
+    /// đổi ô trong cùng app (#111).
+    private var _activations: UInt64 = 0
+    private var _activatedNs: UInt64 = 0
+    var activation: (count: UInt64, atNs: UInt64) { lock.withLock { (_activations, _activatedNs) } }
 
     /// Có tiến trình overlay launcher nào (AppState.overlayLauncherBundleIDs) đang chạy
     /// không — cổng chi phí của TapHandoff (issue #110): không có Raycast thì tap không
@@ -349,7 +355,12 @@ final class FrontmostApp {
             object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
             guard let self else { return }
-            self.lock.withLock { self._bundleID = app?.bundleIdentifier }
+            let now = DispatchTime.now().uptimeNanoseconds
+            self.lock.withLock {
+                self._bundleID = app?.bundleIdentifier
+                self._activations &+= 1
+                self._activatedNs = now
+            }
             // New app in front → new focused field: both AX verdicts are about the OLD
             // field until their scans re-run.
             FocusedFieldDetector.invalidate()
@@ -2998,6 +3009,10 @@ final class TerminalTapController {
     /// TAP-thread confined.
     private var reEditFocus = FocusAnchor()
     private var reEditFocusStable = true
+    /// #207 (ReEditRefocus): số lần activate app (FrontmostApp.activation) lúc phím/click
+    /// trước, và phán quyết cho phím đang xử lý. TAP-thread confined.
+    private var reEditAnchorActivations: UInt64 = 0
+    private var reEditRefocus: ReEditRefocus.Verdict = .stable
     /// Neo ô cho TapWordBreak (#156): serial controller IMK lúc phím/click trước (xem
     /// ClientFocus.controller). TAP-thread confined.
     private var wordFocus = FocusAnchor()
@@ -3415,6 +3430,7 @@ final class TerminalTapController {
             reopenKeystreamArmed = false; tapLastKeyWasNav = false   // #163
             let focus = ClientFocus.snapshot
             _ = reEditFocus.observe(focus.epoch)          // click = neo focus mới (#111)
+            reEditAnchorActivations = FrontmostApp.shared.activation.count   // …và neo app (#207)
             _ = wordFocus.observe(focus.controller)       // …và neo ô cho TapWordBreak (#156)
             if handoffKeys >= 0 { TapHandoff.clear(); handoffKeys = -1 }   // #110
             lastTapKeyWasDigit = false
@@ -3448,6 +3464,14 @@ final class TerminalTapController {
         // Mọi phím vật lý (cả chord ⌘K đổi hội thoại) neo focus cho re-edit (#111).
         let focus = ClientFocus.snapshot
         reEditFocusStable = reEditFocus.observe(focus.epoch)
+        // #207: activateServer do đi app khác rồi về (có app được activate kể từ phím/click
+        // trước) không phải đổi ô trong app (#111) — re-edit được sau khi lắng.
+        let appActivation = FrontmostApp.shared.activation
+        reEditRefocus = ReEditRefocus.verdict(
+            focusStable: reEditFocusStable,
+            appActivatedSinceAnchor: appActivation.count != reEditAnchorActivations,
+            msSinceActivation: msElapsed(now: keyArrivalNs, since: appActivation.atNs))
+        reEditAnchorActivations = appActivation.count
         // Issue #156: focus đã sang ô khác (controller IMK khác) mà không có click / phím
         // ranh giới ⇒ từ trong engine và ngữ cảnh quanh nó là của ô CŨ — bỏ hết, kể cả
         // khi engine rỗng (cờ dính-số / cụm gõ tắt). Cùng controller activate lại ⇒ cùng
@@ -4099,9 +4123,16 @@ final class TerminalTapController {
         // Every refusal of a CANDIDATE (empty engine, feature on, tone key) logs its
         // reason (#163: the silent exits made the feature look dead). Non-candidates —
         // nearly every key — stop at .notCandidate: no log, no AX.
+        // #169 on the tap (#207 macOS cross-check): a / e / o may add a circumflex to the
+        // word before the caret, like the IMKit path — only when the engine did not just
+        // commit a word by keyboard (no AX read at the first letter after a space).
+        let toneKey = TelexInputController.isDiacriticOnlyKey(ascii, vni: engine.vniMode)
+        let vowelKey = !toneKey && engine.isEmpty
+            && TelexInputController.isVowelReEditKey(ascii, vni: engine.vniMode)
+            && !engine.canReopenLastCommit
         switch ReEditTapGate.verdict(
             engineIsEmpty: engine.isEmpty, reEditEnabled: AppState.shared.reEditWord,
-            isDiacriticKey: TelexInputController.isDiacriticOnlyKey(ascii, vni: engine.vniMode),
+            isDiacriticKey: toneKey, isVowelKey: vowelKey,
             emitMode: emitMode,
             lastKeyWasBoundary: lastTapKeyWasBoundary,
             afterNavigationKey: afterNavKey, msSinceNavigation: msSincePrevKey,
@@ -4110,17 +4141,26 @@ final class TerminalTapController {
         case .notCandidate:
             break
         case let .skip(why):
-            DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (\(why.reason))")
+            if toneKey { DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (\(why.reason))") }
         case let .open(afterNavigation):
-            if !reEditFocusStable {
-                DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (focus changed since last key/click)")
-            } else if let v = reEditClickPoint.map({
-                          ReEditClickCheck.verdict(click: $0, fieldFrame: AXTextEdit.focusedFrameCG()) }),
-                      v != .allowed {
-                DebugLog.log("re-edit(tap) \(id ?? "?"): skipped ("
-                    + (v == .frameUnreadable ? "click: focused field frame unreadable" : "click outside focused field") + ")")
-            } else {
-                tryReEditWordTap(id: id, afterNavigation: afterNavigation)
+            switch reEditRefocus {
+            case .focusChanged:
+                if toneKey { DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (focus changed since last key/click)") }
+            case let .appReturnSettle(ms):
+                if toneKey { DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (app switch \(ms)ms ago < \(ReEditRefocus.settleMs)ms settle)") }
+            case .stable, .appReturn:
+                if let v = reEditClickPoint.map({
+                       ReEditClickCheck.verdict(click: $0, fieldFrame: AXTextEdit.focusedFrameCG()) }),
+                   v != .allowed {
+                    if toneKey {
+                        DebugLog.log("re-edit(tap) \(id ?? "?"): skipped ("
+                            + (v == .frameUnreadable ? "click: focused field frame unreadable" : "click outside focused field") + ")")
+                    }
+                } else {
+                    tryReEditWordTap(id: id, afterNavigation: afterNavigation,
+                                     afterAppSwitch: reEditRefocus == .appReturn,
+                                     vowel: vowelKey ? ch : nil)
+                }
             }
         }
         lastTapKeyWasBoundary = false   // this key is a word key
@@ -4281,8 +4321,9 @@ final class TerminalTapController {
         return false
     }
 
-    private func tryReEditWordTap(id: String?, afterNavigation: Bool = false) {
-        let tag = afterNavigation ? ", after navigation" : ""
+    private func tryReEditWordTap(id: String?, afterNavigation: Bool = false,
+                                  afterAppSwitch: Bool = false, vowel: Character? = nil) {
+        let tag = (afterNavigation ? ", after navigation" : "") + (afterAppSwitch ? ", after app switch" : "")
         guard let caret = AXTextEdit.readCaret() else {
             DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (no AX caret\(tag))")
             return
@@ -4306,9 +4347,18 @@ final class TerminalTapController {
             DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (no word right before caret\(tag))")
             return
         }
-        guard (word as NSString).length <= caret, engine.seed(word) else {
-            DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (seed did not round-trip, \((word as NSString).length) chars\(tag))")
-            return
+        if let vowel {
+            // #169: thử trên BẢN SAO — phím không thêm mũ hợp lệ thì engine giữ nguyên (chữ thường).
+            guard (word as NSString).length <= caret,
+                  let seeded = TelexInputController.vowelReEditSeed(base: engine, word: word, key: vowel) else {
+                return
+            }
+            engine = seeded
+        } else {
+            guard (word as NSString).length <= caret, engine.seed(word) else {
+                DebugLog.log("re-edit(tap) \(id ?? "?"): skipped (seed did not round-trip, \((word as NSString).length) chars\(tag))")
+                return
+            }
         }
         DebugLog.log("re-edit(tap) \(id ?? "?"): seeded \((word as NSString).length) chars before caret\(tag)")
     }

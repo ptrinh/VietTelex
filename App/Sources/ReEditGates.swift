@@ -72,11 +72,17 @@ enum ReEditTapGate {
             || keyCode == kVK_Home || keyCode == kVK_End
     }
 
+    /// `isVowelKey`: a / e / o (Telex) when the engine did NOT just commit a word by
+    /// keyboard (`TelexInputController.isVowelReEditKey && !canReopenLastCommit`) —
+    /// #169 on the tap (#207 macOS cross-check: Chrome "tieng|" + "e" "s" → "tiếng").
+    /// Same gates as a tone key; the caller only logs refusals of tone keys (a vowel
+    /// is far more often just the first letter of a new word).
     static func verdict(engineIsEmpty: Bool, reEditEnabled: Bool, isDiacriticKey: Bool,
+                        isVowelKey: Bool = false,
                         emitMode: TapEmit, lastKeyWasBoundary: Bool,
                         afterNavigationKey: Bool = false, msSinceNavigation: UInt64 = .max,
                         queueDrained: Bool = true, msSinceDelete: UInt64 = .max) -> Verdict {
-        guard engineIsEmpty, reEditEnabled, isDiacriticKey else { return .notCandidate }
+        guard engineIsEmpty, reEditEnabled, isDiacriticKey || isVowelKey else { return .notCandidate }
         guard emitMode == .backspace else { return .skip(.emitMode) }
         var viaNavigation = false
         if lastKeyWasBoundary {
@@ -92,6 +98,48 @@ enum ReEditTapGate {
         guard queueDrained else { return .skip(.syntheticInFlight) }
         guard msSinceDelete >= deleteCooldownMs else { return .skip(.deleteCooldown(ms: msSinceDelete)) }
         return .open(afterNavigation: viaNavigation)
+    }
+}
+
+// MARK: - Focus anchor vs. an app round trip (#207, macOS cross-check)
+
+/// FocusAnchor (#111) refuses re-edit(tap) for the first key after ANY activateServer
+/// since the previous physical key/click — the guard against an in-app focus move
+/// (Zalo: click another conversation, Electron's AX still shows the OLD field). An
+/// app round trip trips it too: "vieet" in a Chrome page, ⌘Tab away and back (or
+/// click the Chrome window, or Mission Control), "j" ⇒ Chrome's activateServer is
+/// newer than the last key ⇒ "viêtj" — the macOS twin of Windows #207.
+///
+/// What tells the two apart is an APP activation (NSWorkspace) since that anchor:
+/// an in-app focus move never activates an app; a round trip always does. The
+/// focused field of an app that comes back is the one it had — its AX tree was
+/// built long ago — so the AX-verified seed may run, but only after `settleMs`
+/// (the field and its caret are restored as the app activates). A click that
+/// brought the app back still has to land inside the focused field (#135
+/// ReEditClickCheck, checked by the caller); a stale focus fails that check.
+enum ReEditRefocus {
+    static let settleMs: UInt64 = 200
+
+    enum Verdict: Equatable {
+        /// No activateServer since the previous key/click — as before.
+        case stable
+        /// activateServer explained by an app activation, settled.
+        case appReturn
+        /// activateServer with no app activation (in-app focus move, #111).
+        case focusChanged
+        /// App came back less than `settleMs` ago.
+        case appReturnSettle(ms: UInt64)
+    }
+
+    /// `appActivatedSinceAnchor`: the NSWorkspace activation count differs from the
+    /// one recorded at the previous physical key/click. `msSinceActivation`: since
+    /// the latest app activation.
+    static func verdict(focusStable: Bool, appActivatedSinceAnchor: Bool,
+                        msSinceActivation: UInt64) -> Verdict {
+        if focusStable { return .stable }
+        guard appActivatedSinceAnchor else { return .focusChanged }
+        guard msSinceActivation >= settleMs else { return .appReturnSettle(ms: msSinceActivation) }
+        return .appReturn
     }
 }
 
