@@ -21,6 +21,8 @@ Press “Repair automatically”: VietTelex removes its own stuck entry and asks
 
 "Update failed body" = "Error: %@\n\nYou can download the installer from the releases page.";
 
+"Update location not writable %@" = "VietTelex is running from %@, a folder that needs administrator rights to change, so it can’t update itself. Delete that copy (Finder will ask for your password), then install the new version from the releases page — it goes into ~/Library/Input Methods and updates itself from then on.";
+
 /* System Settings → Input Sources how-to (AX press failed or not allowed) */
 "Input sources howto title" = "One more step in System Settings";
 "Input sources howto body" = "In the Keyboard pane that just opened, find “Input Sources” under “Text Input” and press the “Edit…” button next to it.";

@@ -160,6 +160,8 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 
 "Update failed body" = "Lỗi: %@\n\nBạn có thể tải bộ cài từ trang phát hành.";
 
+"Update location not writable %@" = "VietTelex đang chạy từ %@ — thư mục này cần quyền quản trị nên bộ gõ không tự cập nhật được. Hãy xoá bản đó (Finder sẽ hỏi mật khẩu), rồi cài bản mới từ trang phát hành — bản mới nằm ở ~/Library/Input Methods và từ đó tự cập nhật được.";
+
 "Restart input method" = "Khởi động lại bộ gõ";
 
 "Open releases page" = "Mở trang phát hành";
