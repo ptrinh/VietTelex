@@ -1167,6 +1167,7 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
             cr->IsEmpty(ecReadOnly, &empty);
             cr->Release();
             if (empty && session_.wordActive()) {
+                config::log("composition emptied by the app mid-word -> word dropped");  // #206
                 session_.reset();
                 endCompositionAsync();
                 return S_OK;
