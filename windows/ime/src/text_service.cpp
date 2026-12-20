@@ -13,7 +13,6 @@
 #include "display_attribute.h"
 #include "edit_session.h"
 #include "tsf_sink.h"
-#include "word_carry.h"
 
 namespace vtx::tip {
 
@@ -1067,12 +1066,19 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
         // (#206) Excel: the composition of the first key typed into a selected cell made Excel
         // open the cell editor and move the focus there — the word goes on in the editor
         // (app_policy.h carriesWordAcrossFocus, word_carry.h); any other change drops it.
-        carryRaw_.clear();
+        // Through CUAS the move may come as a focus change to NO document first (word_carry.h):
+        // decided here whatever the document, replayed once one has the focus.
+        const bool hadCarry = carry_.pending();
         WCHAR ncls[64] = {};
-        if (nf && session_.wordActive()) GetClassNameW(nf, ncls, 64);
-        if (focus && carriesWordAcrossFocus(config::exeName(), focusClass_, reinterpret_cast<const char16_t*>(ncls),
-                                            session_.wordActive(), session_.wordMode() == OutputMode::Composition))
-            carryRaw_ = session_.rawKeys();
+        if (nf && (session_.wordActive() || hadCarry)) GetClassNameW(nf, ncls, 64);
+        const bool carrying =
+            carry_.focusChanged(config::exeName(), focusClass_, reinterpret_cast<const char16_t*>(ncls),
+                                session_.wordActive(), session_.wordMode() == OutputMode::Composition,
+                                session_.wordActive() ? session_.rawKeys() : std::u16string());
+        if (hadCarry && !session_.wordActive() && config::logging())
+            config::log(carrying ? std::string("Excel: carried word kept (focus change inside the cell editor, ") +
+                                       (focus ? "document" : "no document yet") + ")"
+                                 : std::string("Excel: carried word dropped (focus left the cell editor)"));
         // Diagnostics: a focus change that ends a word mid-way (no text, only its length; in
         // Excel also the window classes, for the carry above).
         if (session_.wordActive() && config::logging()) {
@@ -1082,9 +1088,10 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
                 for (char16_t ch : focusClass_) classes += (ch >= 0x20 && ch < 0x7F) ? static_cast<char>(ch) : '?';
                 classes += " -> ";
                 for (const WCHAR* p = ncls; *p; ++p) classes += (*p >= 0x20 && *p < 0x7F) ? static_cast<char>(*p) : '?';
+                classes += focus ? ", document" : ", no document";
             }
-            config::log((carryRaw_.empty() ? std::string("focus changed mid-word -> word dropped (")
-                                           : std::string("Excel: cell editor opened mid-word -> word carried over (")) +
+            config::log((!carrying ? std::string("focus changed mid-word -> word dropped (")
+                                   : std::string("Excel: cell editor opened mid-word -> word carried over (")) +
                         std::to_string(session_.rawKeys().size()) + " keys, " +
                         (nf == focusWnd_ ? "same window" : "other window") + classes + ")");
         }
@@ -1164,7 +1171,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     hookTextEditSink(focus);
     // (#206) Re-compose the carried word once this focus change has unwound (posted: handled
     // before the next key, which is input and comes after posted messages).
-    if (!carryRaw_.empty() && !(toolWnd_ && PostMessageW(toolWnd_, kMsgCarryWord, 0, 0))) carryRaw_.clear();
+    if (carry_.pending() && !(toolWnd_ && PostMessageW(toolWnd_, kMsgCarryWord, 0, 0))) carry_.keyArrived();
     return S_OK;
 }
 
@@ -1172,16 +1179,24 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 // (now focused), in one edit session; the key that follows goes on with it. Not when a key
 // already started a word here, nor in a field that is not a composition-only context.
 void TextService::carryWord() {
-    if (carryRaw_.empty()) return;
-    const std::u16string raw = carryRaw_;
-    carryRaw_.clear();
-    if (session_.wordActive() || !threadMgr_) return;
+    if (!carry_.pending()) return;
+    if (session_.wordActive() || !threadMgr_) {
+        carry_.keyArrived();
+        return;
+    }
     ITfDocumentMgr* dm = nullptr;
-    if (FAILED(threadMgr_->GetFocus(&dm)) || !dm) return;
     ITfContext* top = nullptr;
-    dm->GetTop(&top);
-    dm->Release();
-    if (!top) return;
+    if (SUCCEEDED(threadMgr_->GetFocus(&dm)) && dm) {
+        dm->GetTop(&top);
+        dm->Release();
+    }
+    // No document focused yet (CUAS: the editor's comes with a later OnSetFocus, which posts
+    // this again): the carry stays pending.
+    const std::u16string raw = carry_.take(top != nullptr);
+    if (!top) {
+        config::log("Excel: carried word waits for the cell editor's document");
+        return;
+    }
     Ref<TextService> self(this);
     Ref<ITfContext> c(top);
     top->Release();
@@ -1534,7 +1549,7 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         lastKeyTick_ = GetTickCount64();  // #207
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
-        carryRaw_.clear();  // a carry still pending: this key came first, it starts afresh
+        carry_.keyArrived();  // a carry still pending: this key came first, it starts afresh
     }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
     const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
@@ -1649,7 +1664,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
-        carryRaw_.clear();
+        carry_.keyArrived();
     }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
     const HRESULT hr = keyDownBody(ctx, wp, lp, eaten);

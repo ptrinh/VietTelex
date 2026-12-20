@@ -8,6 +8,7 @@
 #pragma once
 #include <string>
 
+#include "app_policy.h"
 #include "keymap.h"
 #include "session.h"
 
@@ -29,5 +30,47 @@ inline bool replayWord(TypingSession& s, const std::u16string& raw, TextSink& si
     }
     return s.wordActive();
 }
+
+// The carry across the focus changes Excel makes (OnSetFocus -> kMsgCarryWord -> replay).
+// 1.3.47 + first #206 build, real machine: the carry never fired. The log line "word
+// dropped (1 keys, other window, class EXCEL7 -> EXCEL6)" proves the exe, both classes, a
+// word in progress and (composition-only context) a composing word: the one condition left
+// was the document — the first build required OnSetFocus to name one. So, through CUAS,
+// Excel's move from the grid to the cell editor reaches the TIP first as a focus change to
+// NO document (GetFocus() already the editor), the editor's document only later (no word in
+// progress any more: nothing logged) — and the first build also cleared a pending carry at
+// every focus change. Now: the decision is taken where the word is (document or
+// not), a pending carry survives further focus changes that stay in the editor, and it is
+// replayed only once a document has the focus. Any key, or a focus change elsewhere, ends it.
+class WordCarry {
+public:
+    // OnSetFocus. `toClass` = class of the new focus window; `raw` = TypingSession::rawKeys
+    // (read only when `wordActive`). True = a carry is pending (post kMsgCarryWord).
+    bool focusChanged(const std::string& exe, const std::u16string& fromClass, const std::u16string& toClass,
+                      bool wordActive, bool composing, const std::u16string& raw) {
+        if (wordActive) {
+            raw_ = carriesWordAcrossFocus(exe, fromClass, toClass, wordActive, composing) && raw.size() <= kMaxCarriedKeys
+                       ? raw
+                       : std::u16string();
+        } else if (!raw_.empty() && !excelCellEditorOpened(exe, u"EXCEL7", toClass)) {
+            raw_.clear();  // the focus left the cell editor before the word was composed again
+        }
+        return !raw_.empty();
+    }
+    bool pending() const { return !raw_.empty(); }
+    // kMsgCarryWord: the keys to replay now — only once a document has the focus; without one
+    // the carry stays pending for the next focus change (empty result).
+    std::u16string take(bool documentFocused) {
+        if (!documentFocused) return {};
+        std::u16string r;
+        r.swap(raw_);
+        return r;
+    }
+    // A key reached the TIP first: it starts afresh (the old behaviour).
+    void keyArrived() { raw_.clear(); }
+
+private:
+    std::u16string raw_;
+};
 
 }  // namespace vtx

@@ -14,6 +14,7 @@
 #include "caret_hint_ipc.h"
 #include "tsf_compat.h"
 #include "typed_word.h"
+#include "word_carry.h"
 
 #include <memory>
 #include <string>
@@ -230,7 +231,7 @@ private:
     // session.h asyncStoreSettled).
     uint64_t lastKeyTick_ = 0;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
-    std::u16string carryRaw_;           // (#206) raw keys of a word carried over a focus change
+    WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
     TypedKeyNote typedNote_;            // key event typedWord_ was last fed for (typed_word.h)
