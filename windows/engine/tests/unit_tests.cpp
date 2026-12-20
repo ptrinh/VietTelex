@@ -307,6 +307,40 @@ void hatInitialism() {
     }
 }
 
+// ---- Twin of Swift MissingStopToneTests (issue #211): "saapwa" keeps "sâp" -----------
+// Both marks on one a/o (doubler AND w) + stop coda, no tone: keep the screen instead of
+// restoring the raw keys; a single mark / English spelling restores as before.
+
+void mobileFlags(vtx::TelexEngine& e) {   // Android/iOS keyboard defaults (telex-simple)
+    e.simpleTelex = true; e.freeMarking = true; e.modernTone = true; e.liveSpellCheck = true;
+    e.contextualEnglish = true;
+}
+
+void missingStopTone() {
+    struct C { void (*cfg)(vtx::TelexEngine&); bool free; };
+    const C cfgs[] = {{macFlags, true}, {plainFlags, false}, {defaultFlags, false}, {mobileFlags, true}};
+    struct K { const char* keys; const char* want; };
+    const K adjacent[] = {{"sawap", "sâp"}, {"saawp", "săp"}, {"chaawc", "chăc"}};
+    // Marks typed after the coda need free marking (Mac + mobile defaults).
+    const K afterCoda[] = {{"saapwa", "sâp"}, {"saapw", "săp"}, {"sapaw", "săp"}, {"sapwa", "sâp"}};
+    const char* raw[] = {"saap", "sawp", "keep", "meet", "root", "boot", "deep", "quawt", "quatw", "lawt", "towt"};
+    for (const C& c : cfgs) {
+        auto check = [&](const K& k) {
+            auto r = liveAndCommit(k.keys, c.cfg);
+            CHECK_EQ(r.first, std::string(k.want));
+            CHECK_EQ(r.second, std::string(k.want));
+        };
+        for (const K& k : adjacent) check(k);
+        if (c.free) for (const K& k : afterCoda) check(k);
+        for (const char* w : raw) CHECK_EQ(liveAndCommit(w, c.cfg).second, std::string(w));
+        CHECK_EQ(liveAndCommit("sawps", c.cfg).second, std::string("sắp"));
+        if (c.free) {
+            CHECK_EQ(liveAndCommit("saapws", c.cfg).second, std::string("sắp"));
+            CHECK_EQ(liveAndCommit("saapwas", c.cfg).second, std::string("sấp"));
+        }
+    }
+}
+
 // ---- Twin of Swift ConsonantShorthandTests (issue #183, 28/11/2026) -------------------
 // f/j/w at word start -> ph/gi/qu, g/h/k right after a vowel -> ng/nh/ch. Default OFF.
 
@@ -928,6 +962,7 @@ int runUnit() {
     reachBackVowelCancel();
     allCapsAcronyms();
     hatInitialism();
+    missingStopTone();
     consonantShorthand();
     reopenAfterNoOpRestore();
     seedRoundTrips();

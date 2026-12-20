@@ -1130,7 +1130,7 @@ public struct TelexEngine {
         // fixes the typo instead of getting raw keys back.
         if forceRestoreUpperTone || rawIsEnglishException()
             || (!composedIsValidSyllable() && !isTeencodeKeep() && !isVietnameseTypoKeep()
-                && !isHatInitialismKeep() && !isCapsInitialismKeep()) { return true }
+                && !isMissingStopToneKeep() && !isHatInitialismKeep() && !isCapsInitialismKeep()) { return true }
         // ALL-CAPS acronym whose Telex reading is a RARE syllable: "NAS" → "NÁ", "OS" → "Ó"
         // restore; "VIỆT", "ĐÀ NẴNG", "CÓ" (common) stay.
         if isRareAllCapsAcronym() { return true }
@@ -1466,6 +1466,62 @@ public struct TelexEngine {
     /// True when the composition (letters + tone) is in `CommonSyllables`. The key is the
     /// Telex spelling with the tone last, so old/new tone placement read the same.
     private func composedIsCommonSyllable() -> Bool { lettersAreCommonSyllable(pCount) }
+
+    /// Missing stop tone after a RE-MARKED vowel (issue #211; Kotlin twin
+    /// `isMissingStopToneKeep`). The screen shows a syllable that only lacks its tone: stop
+    /// coda (p t c ch), no tone ("sâp", "săp"), and adding sắc or nặng gives a COMMON
+    /// syllable (sấp/sập, sắp). The keys prove Vietnamese intent beyond doubt: the user put
+    /// BOTH marks on the same a/o — the doubler AND w ("saapw" = â→ă, "saapwa" = â→ă→â,
+    /// "sawap", "sapaw"). English spelling never does that. Typing fast, the tone key is
+    /// easily forgotten or mistapped (the "s" of "sắp" landing on "a" turned ă back into â);
+    /// restoring raw keys ("saapwa") then threw away every mark. Keep what the screen shows
+    /// instead, so the user sees the missing tone (and can add it). A single mark ("keep" →
+    /// "kêp", "quawt" → "quăt") still restores as before; so do consonant-shorthand words.
+    /// Boundary-only, allocation-free.
+    private func isMissingStopToneKeep() -> Bool {
+        guard !vniMode, !pShorthandUsed, lastEffTone == .none, pCount >= 2, rawCount >= 4 else { return false }
+        let last = renderLetters[pCount - 1]
+        let prev = renderLetters[pCount - 2]
+        guard last.mark == .none, last.upper == prev.upper else { return false }
+        let c = last.base
+        let stop = c == UInt8(ascii: "p") || c == UInt8(ascii: "t") || c == UInt8(ascii: "c")
+            || (c == UInt8(ascii: "h") && prev.base == UInt8(ascii: "c") && prev.mark == .none)
+        guard stop else { return false }
+        var remarked = false
+        for k in 0..<pCount {
+            let b = renderLetters[k].base
+            if renderLetters[k].mark == .none || (b != UInt8(ascii: "a") && b != UInt8(ascii: "o")) { continue }
+            var same = 0
+            var w = false
+            for i in 0..<rawCount {
+                let r = lowercased(raw[i])
+                if r == b { same += 1 } else if r == UInt8(ascii: "w"), same > 0 { w = true }   // w ON the vowel
+            }
+            if same >= 2, w { remarked = true; break }
+        }
+        guard remarked else { return false }
+        guard lettersPlusToneAreCommon(UInt8(ascii: "s")) || lettersPlusToneAreCommon(UInt8(ascii: "j")) else { return false }
+        return !rawIsEnglishCollision() && !rawHasEnglishReading()
+    }
+
+    /// The composition's letter keys plus `tone` key are a `CommonSyllables` entry ("sawp"+"s").
+    private func lettersPlusToneAreCommon(_ tone: UInt8) -> Bool {
+        withUnsafeTemporaryAllocation(of: UInt8.self, capacity: 2 * Self.capacity + 1) { buf in
+            var n = 0
+            for k in 0..<pCount {
+                let l = renderLetters[k]
+                buf[n] = lowercased(l.base); n += 1
+                switch l.mark {
+                case .none: break
+                case .circumflex: buf[n] = lowercased(l.base); n += 1
+                case .breve, .horn: buf[n] = UInt8(ascii: "w"); n += 1
+                case .bar: buf[n] = UInt8(ascii: "d"); n += 1
+                }
+            }
+            buf[n] = tone; n += 1
+            return CommonSyllables.contains(buf, count: n)
+        }
+    }
 
     /// `renderLetters[0..<count]` + the word's effective tone is a common syllable.
     private func lettersAreCommonSyllable(_ count: Int) -> Bool {
