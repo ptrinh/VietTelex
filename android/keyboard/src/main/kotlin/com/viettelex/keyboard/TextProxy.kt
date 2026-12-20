@@ -51,6 +51,16 @@ interface TextProxy {
     val hasSelection: Boolean get() = false
     /** Vài ký tự SAU con trỏ; null nếu không đọc được. */
     fun contextAfterInput(): String? = null
+    /**
+     * Tối đa [max] ký tự SAU con trỏ — chỉ đọc khi phím dấu rơi GIỮA một từ (#209), không mỗi phím.
+     * Mặc định = [contextAfterInput] (proxy test trả cả phần sau).
+     */
+    fun contextAfterInput(max: Int): String? = contextAfterInput()
+    /**
+     * Xoá đúng [text] ngay SAU con trỏ, con trỏ đứng yên (#209: sửa dấu cả từ khi con trỏ giữa từ).
+     * false = không làm được hoặc chữ sau con trỏ không khớp [text] — caller không sửa gì. Mặc định false.
+     */
+    fun deleteAfter(text: String): Boolean = false
     /** Chữ đang chọn (getSelectedText) — công cụ văn bản; null = không chọn / không đọc được. */
     fun selectedText(): String? = null
 }

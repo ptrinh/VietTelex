@@ -284,6 +284,105 @@ class ReEditTests {
         assertEquals("vietj", p.text)
     }
 
+    // MARK: #209 — phím dấu khi con trỏ GIỮA từ
+
+    /** Con trỏ đặt giữa [word] tại [at] (sau chạm), gõ [keys]; trả (chữ trước con trỏ, chữ sau con trỏ). */
+    private fun midWord(word: String, at: Int, keys: String, prefix: String = "", suffix: String = "",
+                        settings: KeyboardSettings = KeyboardSettings()): Pair<String, String> {
+        val s = session(settings = settings); val p = MockProxy()
+        p.sb.append(prefix + word.substring(0, at)); p.after = word.substring(at) + suffix
+        s.externalSelectionChange()
+        s.typeKeys(p, keys)
+        return p.text to (p.after ?: "")
+    }
+
+    @Test fun midWordToneAppliesToWholeWord() {
+        assertEquals("đáu" to "", midWord("đau", 2, "s"))
+        assertEquals("đáu" to "", midWord("đau", 1, "s"))
+        assertEquals("tôi đáu" to " lắm", midWord("đau", 2, "s", prefix = "tôi ", suffix = " lắm"))
+        assertEquals("đau" to ".", midWord("đáu", 2, "z", suffix = "."))      // z gỡ dấu
+        assertEquals("đạu" to "", midWord("đáu", 2, "j"))                     // đổi dấu
+    }
+
+    @Test fun midWordHornMark() {
+        assertEquals("tương" to "", midWord("tuong", 2, "w"))
+        assertEquals("tương" to "", midWord("tuong", 2, "w", settings = KeyboardSettings(freeMarking = false)))
+    }
+
+    @Test fun midWordCaretGoesToWordEndAndKeepsEditing() {
+        val s = session(); val p = MockProxy()
+        p.sb.append("đa"); p.after = "u nhé"
+        s.externalSelectionChange()
+        s.typeKeys(p, "s")
+        assertEquals("đáu", p.text); assertEquals(" nhé", p.after)
+        assertTrue(s.bridge.isComposing)
+        s.typeKeys(p, "j")                                    // phím dấu kế: vẫn sửa cả từ
+        assertEquals("đạu", p.text)
+        s.typeKeys(p, " ")
+        assertEquals("đạu ", p.text); assertEquals(" nhé", p.after)
+    }
+
+    @Test fun midWordVniDigit() {
+        val s = session(settings = KeyboardSettings(vniMode = true)); val p = MockProxy()
+        p.sb.append("đa"); p.after = "u"
+        s.externalSelectionChange()
+        s.handle(Key.Text("1"), p)                            // hàng số VNI
+        assertEquals("đáu", p.text); assertEquals("", p.after)
+        val s2 = session(settings = KeyboardSettings(vniMode = true)); val p2 = MockProxy()
+        p2.sb.append("đa"); p2.after = "u"
+        s2.externalSelectionChange()
+        s2.handle(Key.Text("6"), p2)                          // 6 (≙ a e o) không sửa giữa từ
+        assertEquals("u", p2.after)
+    }
+
+    @Test fun midWordPlainLetterInserts() {
+        assertEquals("đan" to "u", midWord("đau", 2, "n"))
+        assertEquals("ta" to "o", midWord("to", 1, "a"))     // a/e/o giữa từ = chữ chèn thêm
+    }
+
+    @Test fun midWordInvalidSyllableIsLiteral() {
+        assertEquals("vietj" to "nam", midWord("vietnam", 4, "j"))      // không phải một âm tiết
+        assertEquals("strs" to "eet", midWord("street", 3, "s"))        // từ tiếng Anh
+        assertEquals("đas" to "u3", midWord("đau3", 2, "s"))            // dính chữ số
+        assertEquals("gmas" to "il.com", midWord("gmail.com", 3, "s"))  // dính địa chỉ
+    }
+
+    @Test fun midWordRespectsExclusions() {
+        val s = session(); val p = MockProxy()
+        p.sb.append("đa"); p.after = "u"; p.reEdit = false          // ô URI / TYPE_NULL / key event
+        s.externalSelectionChange()
+        s.typeKeys(p, "s")
+        assertEquals("đas", p.text); assertEquals("u", p.after)
+        val s2 = session(); val p2 = MockProxy()
+        p2.sb.append("đa"); p2.after = "u"; p2.selection = true
+        s2.externalSelectionChange()
+        s2.typeKeys(p2, "s")
+        assertEquals("u", p2.after)
+        val s3 = session(settings = KeyboardSettings(reEditWords = false)); val p3 = MockProxy()
+        p3.sb.append("đa"); p3.after = "u"
+        s3.externalSelectionChange()
+        s3.typeKeys(p3, "s")
+        assertEquals("đas", p3.text); assertEquals("u", p3.after)
+    }
+
+    @Test fun leadingWordHelper() {
+        assertEquals("u", ReEdit.leadingWord("u nhé"))
+        assertEquals("u", ReEdit.leadingWord("u."))
+        assertNull(ReEdit.leadingWord(" u"))
+        assertNull(ReEdit.leadingWord("u3"))
+        assertNull(ReEdit.leadingWord("il.com"))
+        assertNull(ReEdit.leadingWord("a".repeat(ReEdit.MAX_WORD + 1)))
+    }
+
+    @Test fun caretAtWordStartInserts() {
+        assertEquals("s" to "au", midWord("au", 0, "s"))
+    }
+
+    @Test fun endOfWordToneStillWorks() {
+        assertEquals("đáu" to "", midWord("đau", 3, "s"))
+        assertEquals("đáu" to " nhé", midWord("đau", 3, "s", suffix = " nhé"))
+    }
+
     @Test fun unreadableAfterIsLiteral() {
         val s = session(); val p = MockProxy()
         p.sb.append("viet"); p.after = null

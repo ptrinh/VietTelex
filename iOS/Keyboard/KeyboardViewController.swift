@@ -1155,6 +1155,11 @@ final class KeyboardViewController: UIInputViewController {
             if #available(iOS 16.0, *) { return p.selectedText?.isEmpty == false }
             return false
         }
+        func moveCaret(by utf16Offset: Int) -> Bool {
+            lineBreak?.last = nil
+            p.adjustTextPosition(byCharacterOffset: utf16Offset)
+            return true
+        }
     }
 
     /// Được xoá `expected` (đang nằm ngay trước con trỏ) bằng deleteBackward × N?

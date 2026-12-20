@@ -540,7 +540,11 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         val before = proxy.contextBeforeInput() ?: return false
         val word = ReEdit.trailingWord(before) ?: return false
         val after = proxy.contextAfterInput() ?: return false
-        if (!ReEdit.atWordEnd(after) || proxy.hasSelection) return false
+        if (proxy.hasSelection) return false
+        if (!ReEdit.atWordEnd(after)) {
+            // #209: con trỏ GIỮA từ — chỉ phím dấu thanh / móc (a e o vẫn là chữ chèn thêm).
+            return !vietnameseOnly && ReEdit.isTransformKey(ch, settings.vniMode) && seedMidWord(ch, word, proxy)
+        }
         if (!engine.seed(word)) return false
         val action = engine.feed(ch)
         if (action !is TelexAction.Replace || action.backspaces <= 0 ||
@@ -560,6 +564,41 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         apply(action, ch.toString(), proxy)
         // Checkpoint = engine TRỐNG trước seed; màn hình: đuôi từ bị thay ↔ phần chèn.
         recordUndo(action, word, ch.toString())
+        editingFinishedWord = true
+        return true
+    }
+
+    /**
+     * #209: phím dấu thanh / móc khi con trỏ nằm GIỮA một từ đã có ("đa|u" + s): dấu áp cho CẢ từ
+     * ("đáu") và con trỏ về CUỐI từ, engine giữ từ đó như sau [trySeed] — phím dấu kế tiếp vẫn đổi
+     * dấu, ⌫ gỡ dấu, gõ tiếp thì nối sau từ. [head] = phần từ trước con trỏ (đã đọc).
+     *
+     * Chỉ nhận khi cả từ (head + phần sau con trỏ) còn là tiếng Việt (isValidPrefix — "tuong" chờ móc),
+     * phím biến đổi nó mà không đổi số ký tự (một dấu được đặt/đổi/gỡ) và KẾT QUẢ là âm tiết hoàn chỉnh
+     * ([SyllableValidator.isValidSyllable], chặt hơn isValidPrefix của cuối từ vì từ đã đủ). Kết quả tính bằng engine thử bật bỏ dấu tự do
+     * (như [freeMarkWord]: đây là SỬA từ đã xong, `w` phải với được qua phụ âm cuối). Mọi nghi ngờ ⇒
+     * false, phím chèn literal như cũ. Đọc thêm chữ sau con trỏ chỉ ở nhánh này.
+     */
+    private fun seedMidWord(ch: Char, head: String, proxy: TextProxy): Boolean {
+        val after = proxy.contextAfterInput(ReEdit.MAX_WORD + 2) ?: return false
+        val tail = ReEdit.leadingWord(after) ?: return false
+        val word = head + tail
+        if (Cp.count(word) > ReEdit.MAX_WORD || !SyllableValidator.isValidPrefix(word.lowercase(), settings.teencode)) return false
+        engine.copyInto(freeMarkTrial)
+        freeMarkTrial.freeMarking = true
+        if (!freeMarkTrial.seed(word)) return false
+        freeMarkTrial.feed(ch)
+        val target = freeMarkTrial.composed
+        if (target == word || Cp.count(target) != Cp.count(word) ||
+            !SyllableValidator.isValidSyllable(target, settings.teencode)) return false
+        if (!proxy.confirmTail(head)) return false
+        engine.copyInto(strokeScratch)
+        if (!engine.seed(target)) { strokeScratch.copyInto(engine); return false }
+        if (!proxy.deleteAfter(tail)) { strokeScratch.copyInto(engine); return false }
+        TouchLog.write("re-edit: mid-word ${Cp.count(head)}+${Cp.count(tail)} chars")
+        proxy.deleteCodePoints(Cp.count(head))
+        proxy.insertText(target)
+        if (trackLetterUndo) { undo.removed = word; undo.inserted = target; undo.valid = true }
         editingFinishedWord = true
         return true
     }

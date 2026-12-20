@@ -250,4 +250,89 @@ final class ReEditWordTests: XCTestCase {
         XCTAssertFalse(CompositionSync.endsWithWord("xchào", "chào"))
         XCTAssertFalse(CompositionSync.endsWithWord("cha\u{300}o", "chào"))
     }
+
+    // MARK: #209 — phím dấu khi con trỏ GIỮA từ
+
+    /// Con trỏ đặt giữa `word` tại `at`, gõ `keys`; trả (chữ trước con trỏ, chữ sau con trỏ).
+    private func midWord(_ word: String, at: Int, _ keys: String, prefix: String = "", suffix: String = "",
+                         settings: KeyboardSettings = KeyboardSettings()) -> [String] {
+        let p = MockProxy()
+        p.text = prefix + String(word.prefix(at)); p.textAfter = String(word.dropFirst(at)) + suffix
+        run(keys, on: p, bridge: EngineBridge(settings: settings))
+        return [p.text, p.textAfter]
+    }
+
+    func testMidWordToneAppliesToWholeWord() {
+        XCTAssertEqual(midWord("đau", at: 2, "s"), ["đáu", ""])
+        XCTAssertEqual(midWord("đau", at: 1, "s"), ["đáu", ""])
+        XCTAssertEqual(midWord("đau", at: 2, "s", prefix: "tôi ", suffix: " lắm"), ["tôi đáu", " lắm"])
+        XCTAssertEqual(midWord("đáu", at: 2, "z", suffix: "."), ["đau", "."])     // z gỡ dấu
+        XCTAssertEqual(midWord("đáu", at: 2, "j"), ["đạu", ""])                    // đổi dấu
+        XCTAssertEqual(midWord("hoa", at: 2, "s"), ["hóa", ""])
+    }
+
+    func testMidWordHornMark() {
+        var strict = KeyboardSettings(); strict.freeMarking = false
+        XCTAssertEqual(midWord("tuong", at: 2, "w"), ["tương", ""])
+        XCTAssertEqual(midWord("tuong", at: 2, "w", settings: strict), ["tương", ""])
+    }
+
+    func testMidWordCaretGoesToWordEndAndKeepsEditing() {
+        XCTAssertEqual(midWord("đau", at: 2, "sj", suffix: " nhé"), ["đạu", " nhé"])
+        XCTAssertEqual(midWord("đau", at: 2, "s ", suffix: "nhé"), ["đáu ", "nhé"])
+    }
+
+    func testMidWordVniDigit() {
+        var vni = KeyboardSettings(); vni.vniMode = true
+        let p = MockProxy(); p.text = "đa"; p.textAfter = "u"
+        XCTAssertTrue(EngineBridge(settings: vni).vniDigit("1", proxy: p))
+        XCTAssertEqual([p.text, p.textAfter], ["đáu", ""])
+        let p2 = MockProxy(); p2.text = "đa"; p2.textAfter = "u"
+        XCTAssertFalse(EngineBridge(settings: vni).vniDigit("6", proxy: p2))   // 6 (≙ a e o): không sửa giữa từ
+        XCTAssertEqual(p2.textAfter, "u")
+    }
+
+    func testMidWordPlainLetterInserts() {
+        XCTAssertEqual(midWord("đau", at: 2, "n"), ["đan", "u"])
+        XCTAssertEqual(midWord("to", at: 1, "a"), ["ta", "o"])       // a/e/o giữa từ = chữ chèn thêm
+    }
+
+    func testMidWordInvalidSyllableIsLiteral() {
+        XCTAssertEqual(midWord("vietnam", at: 4, "j"), ["vietj", "nam"])
+        XCTAssertEqual(midWord("street", at: 3, "s"), ["strs", "eet"])
+        XCTAssertEqual(midWord("đau3", at: 2, "s"), ["đas", "u3"])
+        XCTAssertEqual(midWord("gmail.com", at: 3, "s"), ["gmas", "il.com"])
+    }
+
+    func testMidWordRespectsExclusions() {
+        XCTAssertEqual(midWord("đau", at: 2, "s", settings: off), ["đas", "u"])
+        let p = MockProxy(); p.text = "đa"; p.textAfter = "u"; p.canMoveCaret = false
+        EngineBridge(settings: KeyboardSettings()).letter("s", proxy: p)
+        XCTAssertEqual([p.text, p.textAfter], ["đas", "u"])
+        let p2 = MockProxy(); p2.text = "đa"; p2.textAfter = "u"; p2.hasSelection = true
+        EngineBridge(settings: KeyboardSettings()).letter("s", proxy: p2)
+        XCTAssertEqual(p2.textAfter, "u")
+        let p3 = MockProxy(); p3.text = "đa"; p3.textAfter = "u"
+        let b3 = EngineBridge(settings: KeyboardSettings()); b3.reachBackAllowed = false
+        b3.letter("s", proxy: p3)
+        XCTAssertEqual([p3.text, p3.textAfter], ["đas", "u"])
+    }
+
+    func testCaretAtWordStartInserts() {
+        XCTAssertEqual(midWord("au", at: 0, "s"), ["s", "au"])
+    }
+
+    func testEndOfWordToneStillWorks() {
+        XCTAssertEqual(midWord("đau", at: 3, "s"), ["đáu", ""])
+        XCTAssertEqual(midWord("đau", at: 3, "s", suffix: " nhé"), ["đáu", " nhé"])
+    }
+
+    func testLeadingWordHelper() {
+        XCTAssertEqual(CompositionSync.leadingWord("u nhé"), "u")
+        XCTAssertEqual(CompositionSync.leadingWord("u."), "u")
+        XCTAssertNil(CompositionSync.leadingWord(" u"))
+        XCTAssertNil(CompositionSync.leadingWord("u3"))
+        XCTAssertNil(CompositionSync.leadingWord("il.com"))
+        XCTAssertNil(CompositionSync.leadingWord(String(repeating: "a", count: 13)))
+    }
 }
