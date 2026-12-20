@@ -284,6 +284,7 @@ void TypingSession::resetContext() {
     emptyStoreHits_ = 0;
     storeMisreads_ = false;
     passingWord_ = false;
+    focusSettled_ = false;  // the TIP re-arms it after a focus change (setSettledAfterFocus)
     if (engine_) vtx_reset_context(engine_);
 }
 
@@ -331,6 +332,9 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
     // A rewrite can be reverted by the very next key only.
     const retro::Undo undo = std::move(retroUndo_);
     retroUndo_.clear();
+    // #207: only the first key of a settled focus may re-edit in an async store.
+    settledKey_ = focusSettled_;
+    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) focusSettled_ = false;
     if (!engine_ || notTextField_) return false;
     if (passingWord_) {  // see passingWord(): its letters go to the app as typed
         if (k.kind == KeyKind::Char && isWordKey(k)) return false;
@@ -368,7 +372,10 @@ void TypingSession::noteKeyPassedBy(const KeyInput& k) {
     lastRetroWords_ = 0;
     // ⌫ re-opens the last word only right after its boundary: any other key disarms it
     // (wantsKey no longer claims a key just to disarm it). Shift / Caps Lock do not.
-    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) reopenArmed_ = false;
+    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) {
+        reopenArmed_ = false;
+        focusSettled_ = false;  // that key is on its way to the page (#207)
+    }
     // Any other key drops the one-key undo (retro rewrite or boundary restore), and the
     // engine hears about every boundary character even with retro off: it also uses them
     // for glued separators ("my_var", "os.path", "100W").
@@ -720,7 +727,8 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     swapEngine(t);
     shown_ = now;
     if (opt_.verboseLog)
-        note(("re-edit: a tone key reached back into the word before the caret (len " + std::to_string(len) + ")")
+        note(("re-edit: a tone key reached back into the word before the caret (len " + std::to_string(len) + ")" +
+              (asyncStore_ ? " (async store, first key after a settled focus change)" : ""))
                  .c_str());
     return true;
 }

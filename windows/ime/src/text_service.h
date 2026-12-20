@@ -219,6 +219,10 @@ private:
     bool directAdopt_ = false;          // the request carried kDirectAdoptTyped (1.3.16)
     bool directInlineAc_ = false;       // ...and kDirectInlineAutocomplete (#173)
     uint64_t directAskTick_ = 0;        // GetTickCount64 when the request was posted
+    // GetTickCount64 of the last non-modifier key event this thread offered us (0 = none):
+    // a focus change long after it lets the next key re-edit in an async store (#207,
+    // session.h asyncStoreSettled).
+    uint64_t lastKeyTick_ = 0;
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
     TypedKeyNote typedNote_;            // key event typedWord_ was last fed for (typed_word.h)

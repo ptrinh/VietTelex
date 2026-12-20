@@ -218,6 +218,114 @@ TEST(chromium_store_turns_reedit_off) {
     CHECK(!r.s.asyncStore());  // a new field is evaluated afresh by the TIP
 }
 
+// #207 (Edge / Vivaldi): "after switching to another window and back, the word already
+// typed can no longer be edited; Notepad still can." The focus change drops the word in
+// progress (OnSetFocus -> resetContext), so its tone key has to reach back into the word on
+// screen (re-edit) — off in an async store: "viet", Alt+Tab, back, "j" gave "vietj". A focus
+// change long after the last key (asyncStoreSettled) leaves nothing in flight: the first key
+// of that focus may re-edit.
+TEST(chromium_store_issue207_window_switch_then_tone_key_edits_the_word) {
+    struct Case {
+        const char* keys;     // typed before the window switch
+        char key;             // the first key after it
+        const char* want;     // settled focus: the word edited
+        const char* asTyped;  // not settled (or before the fix): the key appended
+    };
+    for (const Case& c : {Case{"vieet", 'j', "việt", "viêtj"}, Case{"dda", 's', "đá", "đas"},
+                          Case{"hoc", 'j', "học", "hocj"}, Case{"to", 'o', "tô", "too"}}) {
+        for (int settled = 0; settled < 2; ++settled) {
+            ChromeRig r(0);
+            r.type(c.keys);
+            r.doc.catchUp();
+            // OnSetFocus (away and back): resetContext, then the verdict on the last key's age.
+            r.s.resetContext();
+            r.s.setSettledAfterFocus(settled != 0);
+            r.s.setAsyncStore(true);  // evaluateHostAtWordStart at the next key
+            r.key(c.key);
+            const std::string want = settled ? c.want : c.asTyped;
+            CHECK_EQ(utf16ToUtf8(r.doc.page.text), want);
+            if (settled) {
+                r.type(" ");
+                CHECK_EQ(utf16ToUtf8(r.doc.page.text), want + " ");
+            }
+        }
+    }
+}
+
+TEST(chromium_store_issue207_only_the_first_key_of_a_settled_focus_reaches_back) {
+    // Any key before the tone key (handled or let through) is on its way to the page: the
+    // store may not show it yet, so re-edit is off again ("tuwf" -> "tuưf" class).
+    {
+        ChromeRig r(0);
+        r.type("viet ");
+        r.s.resetContext();
+        r.s.setSettledAfterFocus(true);
+        r.s.setAsyncStore(true);
+        r.type("ab");
+        r.s.reset();  // e.g. a click back to the end of the word
+        r.key('j');
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("viet abj"));
+    }
+    {
+        // A key the session declines (a digit with no word) ends it too.
+        ChromeRig r(0);
+        r.type("viet");
+        r.s.resetContext();
+        r.s.setSettledAfterFocus(true);
+        r.s.setAsyncStore(true);
+        KeyInput k;
+        k.kind = KeyKind::Char;
+        k.ch = U'1';
+        CHECK(!r.s.wantsKey(k));
+        r.s.noteKeyPassedBy(k);
+        CHECK(!r.s.settledAfterFocus());
+    }
+    {
+        // resetContext (Việt/Anh toggle, game resume) clears it: keys the session never saw
+        // may be in flight.
+        ChromeRig r(0);
+        r.type("viet");
+        r.s.resetContext();
+        r.s.setSettledAfterFocus(true);
+        r.s.resetContext();
+        r.s.setAsyncStore(true);
+        r.key('j');
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("vietj"));
+    }
+}
+
+TEST(chromium_store_issue207_settled_refocus_in_a_composing_app_absorbs_the_word) {
+    // An app whose web store already lagged composes (#139 latch); the word left on screen
+    // when the window lost focus (composition ended as is) is pulled back into a composition.
+    ChromeRig r(1000);
+    r.type("OOngs ");
+    CHECK(r.s.asyncStoreLagged());
+    r.doc.catchUp();
+    r.s.resetContext();  // a later field of the same app: composes from the first letter
+    r.s.setAsyncStore(true);
+    CHECK(r.s.prefersComposition());
+    r.type("vieet");
+    CHECK(r.doc.comp);
+    r.doc.endCompositionAsIs();  // TextService::OnSetFocus -> endCompositionAsync
+    r.doc.catchUp();
+    r.s.resetContext();
+    r.s.setSettledAfterFocus(true);
+    r.s.setAsyncStore(true);
+    r.key('j');
+    r.type(" ");
+    CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("OOngs việt "));
+    CHECK(!r.s.contextFellBack());
+}
+
+TEST(async_store_settled_only_long_after_the_last_key) {
+    CHECK(asyncStoreSettled(1000, 0));  // no key seen yet
+    CHECK(!asyncStoreSettled(10'000, 10'000));
+    CHECK(!asyncStoreSettled(10'000 + kAsyncSettleMs - 1, 10'000));
+    CHECK(asyncStoreSettled(10'000 + kAsyncSettleMs, 10'000));
+    CHECK(asyncStoreSettled(60'000, 10'000));
+    CHECK(!asyncStoreSettled(9'000, 10'000));  // a clock going back proves nothing
+}
+
 // #139 (Canva in Brave): Telex "OOngs" ("Ống"). Typed fast, the second O came before the
 // store showed the first one ("OOngs"); typed slowly, "OO" -> "Ô" worked but "s" came
 // before the store showed "ng" ("Ôngs"). Each failure switched only THAT field to

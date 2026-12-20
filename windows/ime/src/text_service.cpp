@@ -115,6 +115,9 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     // Console hosts (conhost / OpenConsole / Windows Terminal) activate TSF with
     // TF_TMAE_CONSOLE: their document is only the composition (see app_policy.h HostText).
     consoleHost_ = (flags & TF_TMAE_CONSOLE) != 0;
+    // #207: keys typed with another keyboard just before this activation were never seen
+    // here; count the activation as a key so a focus change right after it is not "settled".
+    lastKeyTick_ = GetTickCount64();
 
     config::init((flags & TF_TMAE_SECUREMODE) != 0);
     applyConfig(true);
@@ -1040,6 +1043,10 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     }
     if (composition_) endCompositionAsync();
     session_.resetContext();
+    // #207: back from another window, the word on screen can only be continued by re-edit;
+    // in a browser (async store) that is allowed for the first key of this focus when no key
+    // went to the page for a while (nothing in flight, the store shows the page).
+    session_.setSettledAfterFocus(asyncStoreSettled(GetTickCount64(), lastKeyTick_));
     chord_.disarm();
     altZLatch_.reset();
     parentFailed_ = false;
@@ -1427,6 +1434,7 @@ bool TextService::keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp) {
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    if (!isModifierVk(static_cast<uint32_t>(wp))) lastKeyTick_ = GetTickCount64();  // #207
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
     const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
                                 static_cast<uint32_t>(GetMessageTime())};
@@ -1537,6 +1545,7 @@ void TextService::noteTypedKeyAtKeyDown(WPARAM wp) {
 STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    if (!isModifierVk(static_cast<uint32_t>(wp))) lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
     const HRESULT hr = keyDownBody(ctx, wp, lp, eaten);
     keyRepeat_.keyDownDone({static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
