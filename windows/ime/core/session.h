@@ -185,6 +185,18 @@ public:
     void setAsyncStore(bool on);
     bool asyncStore() const { return asyncStore_; }
     bool asyncStoreLagged() const { return asyncLagged_; }
+    // #207 (Edge / Vivaldi): a focus change drops the word in progress (resetContext), so
+    // after switching to another window and back the only way to go on with the word on
+    // screen is re-edit — which is off in an async store, so "viet", Alt+Tab, back, "j"
+    // gave "vietj" (Notepad, a sync store: "việt"). Re-edit is off there because keys still
+    // in flight may be missing from the store's view; right after a focus change that came
+    // long after the last key (asyncStoreSettled), nothing is in flight. The TIP calls this
+    // in OnSetFocus, after resetContext(): `settled` lets the FIRST key of this focus reach
+    // back into the word before the caret even in an async store. Any key (handled or let
+    // through) ends it; resetContext() clears it (Việt/Anh toggle, game resume: keys the
+    // session never saw may be in flight).
+    void setSettledAfterFocus(bool settled) { focusSettled_ = settled; }
+    bool settledAfterFocus() const { return focusSettled_; }
     // The host DROPS a key the TIP claimed (OnTestKeyDown) and then let through: an IMM32
     // app reached through CUAS (WinForms — MISA SME, #134; the TIP sets it for CUAS-emulated
     // contexts), where a claimed key has already become VK_PROCESSKEY. Set by the session
@@ -348,8 +360,11 @@ private:
     void noteReplace(const std::u16string& oldShown, const std::u16string& expect, const std::u16string& insert);
     bool mayReadBack() const { return opt_.reEditWord && !compositionOnly_ && !dropsPassedKeys_; }
     // Re-edit seeds a word from the text before the caret; an async store may show it
-    // without the keys still in flight (model of the 2026-10 report: "tuwf" -> "tuưf").
-    bool mayReEdit() const { return mayReadBack() && !asyncStore_; }
+    // without the keys still in flight (model of the 2026-10 report: "tuwf" -> "tuưf") —
+    // except at the first key of a focus that began long after the last key (#207).
+    bool mayReEdit() const { return mayReadBack() && (!asyncStore_ || settledKey_); }
+    bool focusSettled_ = false;  // see setSettledAfterFocus()
+    bool settledKey_ = false;    // the key handleKey is processing is the first of a settled focus
     void fallBack(const char* why);
     // Debug log of a decision that drops / cannot continue a word (lengths, never text).
     void note(const char* msg) const;
@@ -394,6 +409,16 @@ private:
     // replaced by its expansion (the boundary key itself still goes to the app).
     bool tryTokenShortcut(TextSink& sink);
 };
+
+// #207: an async store (Chromium) shows the page again once no key has gone to it for this
+// long; a focus change that comes later than this after the last key the TIP saw may let the
+// next key re-edit (TypingSession::setSettledAfterFocus). A window switch takes longer; a web
+// editor re-focusing its own input while the user types (#139) does not.
+constexpr uint64_t kAsyncSettleMs = 500;
+// `lastKeyMs` = 0: no key seen yet in this thread (nothing can be in flight).
+inline bool asyncStoreSettled(uint64_t nowMs, uint64_t lastKeyMs) {
+    return lastKeyMs == 0 || (nowMs >= lastKeyMs && nowMs - lastKeyMs >= kAsyncSettleMs);
+}
 
 // Characters that may belong to a word already on screen (ASCII letters + Latin
 // letters with diacritics). Used to find the word before the caret for re-edit.
