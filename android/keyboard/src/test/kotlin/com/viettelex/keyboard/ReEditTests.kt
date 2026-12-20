@@ -328,11 +328,65 @@ class ReEditTests {
         s.externalSelectionChange()
         s.handle(Key.Text("1"), p)                            // hàng số VNI
         assertEquals("đáu", p.text); assertEquals("", p.after)
-        val s2 = session(settings = KeyboardSettings(vniMode = true)); val p2 = MockProxy()
-        p2.sb.append("đa"); p2.after = "u"
-        s2.externalSelectionChange()
-        s2.handle(Key.Text("6"), p2)                          // 6 (≙ a e o) không sửa giữa từ
-        assertEquals("u", p2.after)
+    }
+
+    /** VNI: gõ phím số [digit] với con trỏ giữa [word] tại [at]; trả (chữ trước, chữ sau con trỏ). */
+    private fun midWordVni(word: String, at: Int, digit: Char): Pair<String, String> {
+        val s = session(settings = KeyboardSettings(vniMode = true)); val p = MockProxy()
+        p.sb.append(word.substring(0, at)); p.after = word.substring(at)
+        s.externalSelectionChange()
+        s.handle(Key.Text(digit.toString()), p)
+        return p.text to (p.after ?: "")
+    }
+
+    @Test fun midWordVniCircumflexAndStroke() {
+        assertEquals("đâu" to "", midWordVni("đau", 2, '6'))     // 6 (mũ) giữa từ
+        assertEquals("tiên" to "", midWordVni("tien", 2, '6'))
+        assertEquals("đau" to "", midWordVni("dau", 2, '9'))     // 9 (đ): từ bắt đầu bằng d
+        assertEquals("đau" to "", midWordVni("dau", 1, '9'))
+        assertEquals("u", midWordVni("đau", 2, '9').second)     // không có d để gạch ⇒ không sửa
+        assertEquals("ng", midWordVni("bng", 1, '6').second)    // không phải tiếng Việt ⇒ không sửa
+        // Cuối từ: 6 / 9 vẫn là số như cũ.
+        for (d in listOf('6', '9')) {
+            val s = session(settings = KeyboardSettings(vniMode = true)); val p = MockProxy()
+            p.sb.append("dau")
+            s.externalSelectionChange()
+            assertFalse(s.bridge.vniDigit(d, p))
+            assertEquals("dau", p.text)
+        }
+    }
+
+    @Test fun midWordCircumflexNeedsSameVowelBeforeCaret() {
+        assertEquals("đâu" to "", midWord("đau", 2, "a"))
+        assertEquals("tiên" to "", midWord("tien", 3, "e"))
+        assertEquals("bông" to "", midWord("bong", 2, "o"))
+        assertEquals("tôi đâu" to " nhé", midWord("đau", 2, "a", prefix = "tôi ", suffix = " nhé"))
+        assertEquals("ĐÂU" to "", midWord("ĐAU", 2, "A"))
+        assertEquals("đấu" to "", midWord("đáu", 2, "a"))                    // "á" tính là a
+        // Chữ ngay trước con trỏ không phải nguyên âm đó ⇒ chèn chữ như cũ.
+        assertEquals("hoa" to "ng", midWord("hong", 2, "a"))
+        assertEquals("đa" to "au", midWord("đau", 1, "a"))
+        assertEquals("tie" to "n", midWord("tin", 2, "e"))
+    }
+
+    @Test fun midWordCircumflexKeepsEditing() {
+        assertEquals("đấu" to " nhé", midWord("đau", 2, "as", suffix = " nhé"))
+        assertEquals("đâu " to " nhé", midWord("đau", 2, "a ", suffix = " nhé"))
+    }
+
+    @Test fun midWordStrokeOnlyAfterInitialD() {
+        assertEquals("đau" to "", midWord("dau", 1, "d"))
+        assertEquals("Đau" to "", midWord("Dau", 1, "D"))
+        assertEquals("đáu" to "", midWord("dau", 1, "ds"))                   // engine giữ từ, sửa tiếp
+        assertEquals("tôi đau" to " lắm", midWord("dau", 1, "d", prefix = "tôi ", suffix = " lắm"))
+        // Phần trước con trỏ không đúng là "d" ⇒ chèn chữ như cũ.
+        assertEquals("dud" to "ng", midWord("dung", 2, "d"))
+        assertEquals("bd" to "an", midWord("ban", 1, "d"))
+        // Cuối từ không đổi: "d|" + d vẫn là "dd" (gạch đ cuối từ cần từ ≥ 2 chữ, #169).
+        val s = session(); val p = MockProxy()
+        p.sb.append("d")
+        s.typeKeys(p, "d")
+        assertEquals("dd", p.text)
     }
 
     @Test fun midWordPlainLetterInserts() {
@@ -363,6 +417,20 @@ class ReEditTests {
         s3.externalSelectionChange()
         s3.typeKeys(p3, "s")
         assertEquals("đas", p3.text); assertEquals("u", p3.after)
+    }
+
+    @Test fun midWordKeyHelper() {
+        assertTrue(ReEdit.isMidWordKey('s', "đa"))
+        assertTrue(ReEdit.isMidWordKey('a', "đá"))
+        assertTrue(ReEdit.isMidWordKey('A', "ĐA"))
+        assertFalse(ReEdit.isMidWordKey('a', "đâ"))       // mũ rồi: không tính là a
+        assertFalse(ReEdit.isMidWordKey('a', "ho"))
+        assertTrue(ReEdit.isMidWordKey('d', "d"))
+        assertFalse(ReEdit.isMidWordKey('d', "du"))
+        assertTrue(ReEdit.isMidWordKey('6', "b", vni = true))
+        assertTrue(ReEdit.isMidWordKey('9', "da", vni = true))
+        assertFalse(ReEdit.isMidWordKey('9', "ba", vni = true))
+        assertFalse(ReEdit.isMidWordKey('n', "đa"))
     }
 
     @Test fun leadingWordHelper() {

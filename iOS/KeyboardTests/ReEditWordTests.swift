@@ -289,9 +289,76 @@ final class ReEditWordTests: XCTestCase {
         let p = MockProxy(); p.text = "đa"; p.textAfter = "u"
         XCTAssertTrue(EngineBridge(settings: vni).vniDigit("1", proxy: p))
         XCTAssertEqual([p.text, p.textAfter], ["đáu", ""])
-        let p2 = MockProxy(); p2.text = "đa"; p2.textAfter = "u"
-        XCTAssertFalse(EngineBridge(settings: vni).vniDigit("6", proxy: p2))   // 6 (≙ a e o): không sửa giữa từ
-        XCTAssertEqual(p2.textAfter, "u")
+    }
+
+    /// VNI: phím số `digit` với con trỏ giữa `word` tại `at`; trả (đã xử lý, chữ trước, chữ sau con trỏ).
+    private func midWordVni(_ word: String, at: Int, _ digit: Character) -> (Bool, [String]) {
+        var vni = KeyboardSettings(); vni.vniMode = true
+        let p = MockProxy(); p.text = String(word.prefix(at)); p.textAfter = String(word.dropFirst(at))
+        let handled = EngineBridge(settings: vni).vniDigit(digit, proxy: p)
+        return (handled, [p.text, p.textAfter])
+    }
+
+    func testMidWordVniCircumflexAndStroke() {
+        XCTAssertEqual(midWordVni("đau", at: 2, "6").1, ["đâu", ""])       // 6 (mũ) giữa từ
+        XCTAssertEqual(midWordVni("tien", at: 2, "6").1, ["tiên", ""])
+        XCTAssertEqual(midWordVni("dau", at: 2, "9").1, ["đau", ""])       // 9 (đ): từ bắt đầu bằng d
+        XCTAssertEqual(midWordVni("dau", at: 1, "9").1, ["đau", ""])
+        let noD = midWordVni("đau", at: 2, "9")                            // không có d để gạch ⇒ không sửa
+        XCTAssertFalse(noD.0); XCTAssertEqual(noD.1, ["đa", "u"])
+        let invalid = midWordVni("bng", at: 1, "6")                        // không phải tiếng Việt
+        XCTAssertFalse(invalid.0); XCTAssertEqual(invalid.1, ["b", "ng"])
+        // Cuối từ: 6 / 9 vẫn là số như cũ.
+        var vni = KeyboardSettings(); vni.vniMode = true
+        for d: Character in ["6", "9"] {
+            let p = MockProxy(); p.text = "dau"
+            XCTAssertFalse(EngineBridge(settings: vni).vniDigit(d, proxy: p))
+            XCTAssertEqual(p.text, "dau")
+        }
+    }
+
+    func testMidWordCircumflexNeedsSameVowelBeforeCaret() {
+        XCTAssertEqual(midWord("đau", at: 2, "a"), ["đâu", ""])
+        XCTAssertEqual(midWord("tien", at: 3, "e"), ["tiên", ""])
+        XCTAssertEqual(midWord("bong", at: 2, "o"), ["bông", ""])
+        XCTAssertEqual(midWord("đau", at: 2, "a", prefix: "tôi ", suffix: " nhé"), ["tôi đâu", " nhé"])
+        XCTAssertEqual(midWord("ĐAU", at: 2, "A"), ["ĐÂU", ""])
+        XCTAssertEqual(midWord("đáu", at: 2, "a"), ["đấu", ""])                  // "á" tính là a
+        // Chữ ngay trước con trỏ không phải nguyên âm đó ⇒ chèn chữ như cũ.
+        XCTAssertEqual(midWord("hong", at: 2, "a"), ["hoa", "ng"])
+        XCTAssertEqual(midWord("đau", at: 1, "a"), ["đa", "au"])
+        XCTAssertEqual(midWord("tin", at: 2, "e"), ["tie", "n"])
+    }
+
+    func testMidWordCircumflexKeepsEditing() {
+        XCTAssertEqual(midWord("đau", at: 2, "as", suffix: " nhé"), ["đấu", " nhé"])
+        XCTAssertEqual(midWord("đau", at: 2, "a ", suffix: " nhé"), ["đâu ", " nhé"])
+    }
+
+    func testMidWordStrokeOnlyAfterInitialD() {
+        XCTAssertEqual(midWord("dau", at: 1, "d"), ["đau", ""])
+        XCTAssertEqual(midWord("Dau", at: 1, "D"), ["Đau", ""])
+        XCTAssertEqual(midWord("dau", at: 1, "ds"), ["đáu", ""])                 // engine giữ từ, sửa tiếp
+        XCTAssertEqual(midWord("dau", at: 1, "d", prefix: "tôi ", suffix: " lắm"), ["tôi đau", " lắm"])
+        // Phần trước con trỏ không đúng là "d" ⇒ chèn chữ như cũ.
+        XCTAssertEqual(midWord("dung", at: 2, "d"), ["dud", "ng"])
+        XCTAssertEqual(midWord("ban", at: 1, "d"), ["bd", "an"])
+        // Cuối từ không đổi: "d|" + d vẫn là "dd" (gạch đ cuối từ cần từ ≥ 2 chữ, #169).
+        XCTAssertEqual(type("d", initial: "d"), "dd")
+    }
+
+    func testMidWordKeyHelper() {
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("s", head: "đa"))
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("a", head: "đá"))
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("A", head: "ĐA"))
+        XCTAssertFalse(EngineBridge.midWordReEditApplies("a", head: "đâ"))       // mũ rồi: không tính là a
+        XCTAssertFalse(EngineBridge.midWordReEditApplies("a", head: "ho"))
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("d", head: "d"))
+        XCTAssertFalse(EngineBridge.midWordReEditApplies("d", head: "du"))
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("6", head: "b", vni: true))
+        XCTAssertTrue(EngineBridge.midWordReEditApplies("9", head: "da", vni: true))
+        XCTAssertFalse(EngineBridge.midWordReEditApplies("9", head: "ba", vni: true))
+        XCTAssertFalse(EngineBridge.midWordReEditApplies("n", head: "đa"))
     }
 
     func testMidWordPlainLetterInserts() {

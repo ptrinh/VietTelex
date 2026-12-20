@@ -15,7 +15,8 @@ object ReEdit {
      */
     fun isTransformKey(ch: Char, vni: Boolean = false): Boolean =
         if (vni) when (ch) {
-            // VNI ≙ Telex: 1–5 thanh, 0 huỷ thanh, 7/8 móc/trăng (≙ w). KHÔNG 6/9 (≙ a e o d).
+            // VNI ≙ Telex: 1–5 thanh, 0 huỷ thanh, 7/8 móc/trăng (≙ w). KHÔNG 6/9 (≙ a e o d) —
+            // hai phím đó chỉ sửa khi con trỏ GIỮA từ (#209, [isMidWordKey]).
             '1', '2', '3', '4', '5', '0', '7', '8' -> true
             else -> false
         } else when (ch.lowercaseChar()) {
@@ -42,6 +43,31 @@ object ReEdit {
      */
     fun isStrokeKey(ch: Char, word: String, vni: Boolean = false): Boolean =
         !vni && (ch == 'd' || ch == 'D') && word.length >= 2 && (word[0] == 'd' || word[0] == 'D')
+
+    /**
+     * #209: phím được SỬA từ khi con trỏ nằm GIỮA từ; [head] = phần từ trước con trỏ. Dấu thanh / móc
+     * ([isTransformKey]) luôn được. Telex a / e / o: chỉ khi chữ NGAY TRƯỚC con trỏ là đúng nguyên âm đó
+     * (bỏ qua dấu thanh và hoa/thường — "á" tính là a): "đa|u" + a → "đâu", "tie|n" + e → "tiên",
+     * "bo|ng" + o → "bông"; "ho|ng" + a, "đ|au" + a vẫn chèn chữ. Telex d: chỉ khi [head] đúng là "d"
+     * ("d|au" + d → "đau"). VNI: 6 (mũ) được, 9 (đ) khi từ bắt đầu bằng d. Điều kiện âm tiết (cả từ,
+     * kết quả) vẫn ở `seedMidWord`. Song sinh iOS EngineBridge.midWordReEditApplies.
+     */
+    fun isMidWordKey(ch: Char, head: String, vni: Boolean = false): Boolean {
+        if (head.isEmpty()) return false
+        if (isTransformKey(ch, vni)) return true
+        if (vni) return ch == '6' || (ch == '9' && (head[0] == 'd' || head[0] == 'D'))
+        if (ch == 'd' || ch == 'D') return head == "d" || head == "D"
+        if (!isVowelKey(ch)) return false
+        val row = TONED_VOWELS[ch.lowercaseChar()] ?: return false
+        return head[head.length - 1].lowercaseChar() in row
+    }
+
+    /** #209: phím gạch đ khi con trỏ giữa từ (Telex d, VNI 9) — kết quả tính thẳng d → đ, không qua engine. */
+    fun isMidWordStrokeKey(ch: Char, vni: Boolean = false): Boolean =
+        if (vni) ch == '9' else ch == 'd' || ch == 'D'
+
+    /** Nguyên âm a / e / o cùng 5 dấu thanh (chữ thường, dựng sẵn). */
+    private val TONED_VOWELS = mapOf('a' to "aàáảãạ", 'e' to "eèéẻẽẹ", 'o' to "oòóỏõọ")
 
     /**
      * Từ (toàn chữ cái) ngay trước con trỏ trong [before]; null nếu không có, dài quá

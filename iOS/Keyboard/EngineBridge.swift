@@ -521,7 +521,8 @@ final class EngineBridge {
 
     /// Phím SỐ ở kiểu gõ VNI (hàng số hoặc plane 123). true = đã xử lý như phím của từ:
     /// đang soạn từ ⇒ feed engine (áp dấu khi áp được, không thì số nằm trong từ — "mp3",
-    /// như macOS); engine trống ⇒ chỉ thử sửa dấu từ ngay trước con trỏ (1–5/0/7/8).
+    /// như macOS); engine trống ⇒ chỉ thử sửa dấu từ ngay trước con trỏ (1–5/0/7/8; 6/9 khi con
+    /// trỏ GIỮA từ, #209).
     /// false = ngoài từ ⇒ caller chèn số như ký hiệu (boundary) — "2026" vẫn là số.
     func vniDigit(_ ch: Character, proxy: TextProxyLike) -> Bool {
         guard settings.vniMode, !englishMode, ch.isASCII, ch.isNumber, !proxy.isSecure, !passthrough else { return false }
@@ -552,10 +553,13 @@ final class EngineBridge {
             letter(ch, proxy: proxy)
             return true
         }
+        // 6 / 9 (mũ / đ) chỉ sửa khi con trỏ GIỮA từ (#209); cuối từ vẫn là số như cũ.
+        let midOnly = ch == "6" || ch == "9"
         guard !lastWasOwnBoundary, settings.reEditWord, canReachBack,
-              isReEditKey(ch) || isVowelReEditKey(ch) else {
+              isReEditKey(ch) || isVowelReEditKey(ch) || midOnly else {
             return false
         }
+        if midOnly, !(proxy.contextAfterInput?.first?.isLetter ?? false) { return false }
         letterUndo = nil
         return seedWordBeforeCaret(then: ch, proxy: proxy, vietnameseOnly: !isReEditKey(ch))
     }
@@ -756,6 +760,9 @@ final class EngineBridge {
                 if seedWordBeforeCaret(then: ch, proxy: proxy) { return }
                 if freeMarkWordBeforeCaret(key: ch, proxy: proxy) { return }
             } else if isVowelReEditKey(ch) {
+                if seedWordBeforeCaret(then: ch, proxy: proxy, vietnameseOnly: true) { return }
+            } else if Self.isMidWordStrokeKey(ch, vni: settings.vniMode) {
+                // d chỉ nạp lại khi con trỏ GIỮA từ ("d|au" + d → "đau", #209); cuối từ đi isStrokeReEdit.
                 if seedWordBeforeCaret(then: ch, proxy: proxy, vietnameseOnly: true) { return }
             }
             if continueWordBeforeCaret(ch, proxy: proxy) { return }
@@ -1292,7 +1299,8 @@ final class EngineBridge {
     /// z w). KHÔNG a e o d (user 26/09/2026): "to" + o phải ra "too" chứ không "tô" —
     /// mũ/đ chỉ sửa được qua ⌫ mở lại từ. Lọc rẻ trước khi trả giá đọc context.
     /// VNI: tương ứng 1–5 (thanh), 0 (huỷ thanh), 7/8 (móc/trăng ≙ w) — KHÔNG 6/9
-    /// (mũ/đ ≙ a e o d). Chữ cái trong VNI luôn là chữ thường, không bao giờ sửa từ.
+    /// (mũ/đ ≙ a e o d; hai phím đó chỉ sửa khi con trỏ GIỮA từ, #209 midWordReEditApplies).
+    /// Chữ cái trong VNI luôn là chữ thường, không bao giờ sửa từ.
     static func isReEditKey(_ ch: Character, vni: Bool = false) -> Bool {
         if vni {
             switch ch {
@@ -1320,6 +1328,33 @@ final class EngineBridge {
         }
     }
     private func isVowelReEditKey(_ ch: Character) -> Bool { Self.isVowelReEditKey(ch, vni: settings.vniMode) }
+
+    /// #209: phím được SỬA từ khi con trỏ nằm GIỮA từ; `head` = phần từ trước con trỏ. Dấu thanh / móc
+    /// (isReEditKey) luôn được. Telex a / e / o: chỉ khi chữ NGAY TRƯỚC con trỏ là đúng nguyên âm đó
+    /// (bỏ qua dấu thanh và hoa/thường — "á" tính là a): "đa|u" + a → "đâu", "tie|n" + e → "tiên",
+    /// "bo|ng" + o → "bông"; "ho|ng" + a, "đ|au" + a vẫn chèn chữ. Telex d: chỉ khi `head` đúng là "d"
+    /// ("d|au" + d → "đau"). VNI: 6 (mũ) được, 9 (đ) khi từ bắt đầu bằng d. Điều kiện âm tiết (cả từ,
+    /// kết quả) vẫn ở seedMidWord. = Kotlin ReEdit.isMidWordKey.
+    static func midWordReEditApplies(_ ch: Character, head: String, vni: Bool = false) -> Bool {
+        guard let first = head.first, let last = head.last else { return false }
+        if isReEditKey(ch, vni: vni) { return true }
+        if vni { return ch == "6" || (ch == "9" && (first == "d" || first == "D")) }
+        if ch == "d" || ch == "D" { return head == "d" || head == "D" }
+        guard isVowelReEditKey(ch, vni: false) else { return false }
+        let row: String
+        switch ch {
+        case "a", "A": row = "aàáảãạ"
+        case "e", "E": row = "eèéẻẽẹ"
+        default: row = "oòóỏõọ"
+        }
+        let lower = last.lowercased()
+        return row.contains { String($0) == lower }
+    }
+
+    /// #209: phím gạch đ khi con trỏ giữa từ (Telex d, VNI 9) — kết quả tính thẳng d → đ, không qua engine.
+    static func isMidWordStrokeKey(_ ch: Character, vni: Bool = false) -> Bool {
+        vni ? ch == "9" : (ch == "d" || ch == "D")
+    }
 
     /// Phím `d` (Telex) khi con trỏ DÍNH LIỀN sau một từ bắt đầu bằng d: gạch đ cho từ đó
     /// ("dùng|" + d → "đùng", issue #169 — từ vuốt ra "dùng" mà muốn "đúng"). Không ai mở
@@ -1416,16 +1451,20 @@ final class EngineBridge {
     /// `vietnameseOnly` (phím a / e / o): thêm điều kiện phím KHÔNG nối thêm chữ (số ký tự giữ
     /// nguyên — một dấu mũ vừa được đặt) và kết quả là âm tiết Việt hợp lệ hoặc còn chờ dấu
     /// thanh ("viet" + e → "viêt"); không thì coi như gõ tiếp chữ thường.
+    /// Con trỏ GIỮA từ ⇒ seedMidWord, phím lọc bằng midWordReEditApplies (a e o d, VNI 6 9 có điều
+    /// kiện riêng); cuối từ chỉ nhận dấu thanh / móc và a e o — d, 6, 9 đi đường cũ của chúng.
     private func seedWordBeforeCaret(then ch: Character, proxy: TextProxyLike,
                                      vietnameseOnly: Bool = false) -> Bool {
         guard !proxy.hasSelection,
               let ctx = proxy.contextBeforeInput,
               let word = CompositionSync.trailingWord(ctx) else { return false }
         if let after = proxy.contextAfterInput, let next = after.first, next.isLetter {
-            // #209: con trỏ GIỮA từ — chỉ phím dấu thanh / móc (a e o vẫn là chữ chèn thêm).
-            guard !vietnameseOnly, isReEditKey(ch) else { return false }
+            // #209: con trỏ GIỮA từ — dấu thanh / móc; mũ (a e o) chỉ khi chữ ngay trước con trỏ là đúng
+            // nguyên âm đó; đ khi phần trước con trỏ đúng là "d" (VNI 6 / 9 tương ứng).
+            guard Self.midWordReEditApplies(ch, head: word, vni: settings.vniMode) else { return false }
             return seedMidWord(head: word, after: after, key: ch, proxy: proxy)
         }
+        guard isReEditKey(ch) || (vietnameseOnly && isVowelReEditKey(ch)) else { return false }
         guard engine.seed(word) else { return false }  // seed tự reset khi không khớp
         let action = engine.feed(ch)
         guard case .replace(let bs, let insert) = action, bs > 0,
@@ -1452,7 +1491,8 @@ final class EngineBridge {
         return true
     }
 
-    /// #209: phím dấu thanh / móc khi con trỏ nằm GIỮA một từ ("đa|u" + s): dấu áp cho CẢ từ ("đáu"),
+    /// #209: phím dấu thanh / móc / mũ / đ khi con trỏ nằm GIỮA một từ ("đa|u" + s, "đa|u" + a,
+    /// "d|au" + d — phím đã lọc qua midWordReEditApplies): dấu áp cho CẢ từ ("đáu"),
     /// con trỏ về CUỐI từ và engine giữ từ đó như seedWordBeforeCaret — phím dấu kế vẫn đổi dấu, gõ
     /// tiếp thì nối sau từ. `head` = phần từ trước con trỏ (vừa đọc từ context). = Kotlin seedMidWord.
     ///
@@ -1460,17 +1500,24 @@ final class EngineBridge {
     /// không đổi số ký tự và KẾT QUẢ là âm tiết hoàn chỉnh (isValidSyllable). Kết quả tính bằng engine
     /// thử bật bỏ dấu tự do (như freeMarkWord). UITextDocumentProxy không xoá được chữ SAU con trỏ ⇒
     /// dời con trỏ qua phần sau (adjustTextPosition, cùng hàng lệnh với deleteBackward/insertText) rồi
-    /// thay cả từ. Phần trước/sau đều đã đối chiếu với context host trước khi dời.
+    /// thay cả từ. Phần trước/sau đều đã đối chiếu với context host trước khi dời. Gạch đ (Telex d,
+    /// VNI 9) không qua engine thử: dạng đích tính thẳng d → đ như strokeWord, chỉ khi từ bắt đầu bằng d.
     private func seedMidWord(head: String, after: String, key ch: Character, proxy: TextProxyLike) -> Bool {
         guard let tail = CompositionSync.leadingWord(after) else { return false }
         let word = head + tail
         guard word.count <= 12,
               SyllableValidator.isValidPrefix(word.lowercased(), teencode: settings.teencode) else { return false }
-        var trial = engine
-        trial.freeMarking = true
-        guard trial.seed(word) else { return false }
-        _ = trial.feed(ch)
-        let target = trial.composed
+        let target: String
+        if Self.isMidWordStrokeKey(ch, vni: settings.vniMode) {
+            guard let first = word.first, first == "d" || first == "D" else { return false }
+            target = (first == "d" ? "đ" : "Đ") + word.dropFirst()
+        } else {
+            var trial = engine
+            trial.freeMarking = true
+            guard trial.seed(word) else { return false }
+            _ = trial.feed(ch)
+            target = trial.composed
+        }
         guard target != word, target.count == word.count,
               SyllableValidator.isValidSyllable(target, teencode: settings.teencode) else { return false }
         let snapshot = engine

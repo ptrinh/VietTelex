@@ -288,8 +288,9 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         editingFinishedWord = false
         val stroke = strokeTarget(ch, proxy, editing)
         val toneSeed = ReEdit.isTransformKey(ch, settings.vniMode)
+        // d (Telex) chỉ nạp lại khi con trỏ GIỮA từ ("d|au" + d → "đau", #209); cuối từ đi [strokeTarget].
         val seedable = stroke == null && reEdit && engine.isEmpty && !afterOwnBoundary &&
-            (toneSeed || ReEdit.isVowelKey(ch, settings.vniMode))
+            (toneSeed || ReEdit.isVowelKey(ch, settings.vniMode) || ReEdit.isMidWordStrokeKey(ch, settings.vniMode))
         val freeMark = if (stroke == null) freeMarkTarget(ch, proxy, editing, seedable) else null
         afterOwnBoundary = false
         checkpoint(ownBoundary)
@@ -323,14 +324,18 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
     /**
      * Phím SỐ ở kiểu gõ VNI (hàng số, plane 123, bàn phím cứng). true = đã xử lý như phím của
      * từ: đang soạn ⇒ feed engine (áp dấu khi áp được, không thì số nằm trong từ — "mp3", như
-     * macOS); engine trống ⇒ chỉ thử sửa dấu từ ngay trước con trỏ (1–5/0/7/8). false = ngoài
+     * macOS); engine trống ⇒ chỉ thử sửa dấu từ ngay trước con trỏ (1–5/0/7/8; 6/9 khi con trỏ GIỮA
+     * từ, #209). false = ngoài
      * từ ⇒ caller chèn số như ký hiệu (boundary) — "2026" vẫn là số. Telex ⇒ luôn false.
      */
     fun vniDigit(ch: Char, proxy: TextProxy): Boolean {
         if (!settings.vniMode || englishMode || ch !in '0'..'9' || proxy.isSecure || passthrough) return false
         if (emailActive && email.literal) return false  // token địa chỉ: số là số
         if (!engine.isEmpty) { letter(ch, proxy); return true }
-        if (!reEdit || afterOwnBoundary || !ReEdit.isTransformKey(ch, true)) return false
+        // 6 / 9 (mũ / đ) chỉ sửa khi con trỏ GIỮA từ (#209); cuối từ vẫn là số như cũ.
+        val midOnly = ch == '6' || ch == '9'
+        if (!reEdit || afterOwnBoundary || !(ReEdit.isTransformKey(ch, true) || midOnly)) return false
+        if (midOnly && proxy.contextAfterInput()?.let { ReEdit.atWordEnd(it) } != false) return false
         undo.valid = false
         checkpoint(false)
         return trySeed(ch, proxy)
@@ -534,6 +539,8 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
      * [vietnameseOnly] (phím a / e / o): thêm điều kiện phím KHÔNG nối thêm chữ (số ký tự giữ
      * nguyên — một dấu mũ vừa được đặt) và kết quả là âm tiết Việt hợp lệ hoặc còn chờ dấu
      * thanh ("viet" + e → "viêt"); không thì coi như gõ tiếp chữ thường.
+     * Con trỏ GIỮA từ ⇒ [seedMidWord], phím lọc bằng [ReEdit.isMidWordKey] (a e o d, VNI 6 9 có điều
+     * kiện riêng); cuối từ chỉ nhận dấu thanh / móc và a e o — d, 6, 9 đi đường cũ của chúng.
      */
     private fun trySeed(ch: Char, proxy: TextProxy, vietnameseOnly: Boolean = false): Boolean {
         if (!proxy.canReEdit) return false
@@ -542,9 +549,11 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         val after = proxy.contextAfterInput() ?: return false
         if (proxy.hasSelection) return false
         if (!ReEdit.atWordEnd(after)) {
-            // #209: con trỏ GIỮA từ — chỉ phím dấu thanh / móc (a e o vẫn là chữ chèn thêm).
-            return !vietnameseOnly && ReEdit.isTransformKey(ch, settings.vniMode) && seedMidWord(ch, word, proxy)
+            // #209: con trỏ GIỮA từ — dấu thanh / móc; mũ (a e o) chỉ khi chữ ngay trước con trỏ là đúng
+            // nguyên âm đó; đ khi phần trước con trỏ đúng là "d" (VNI 6 / 9 tương ứng).
+            return ReEdit.isMidWordKey(ch, word, settings.vniMode) && seedMidWord(ch, word, proxy)
         }
+        if (!ReEdit.isTransformKey(ch, settings.vniMode) && !(vietnameseOnly && ReEdit.isVowelKey(ch, settings.vniMode))) return false
         if (!engine.seed(word)) return false
         val action = engine.feed(ch)
         if (action !is TelexAction.Replace || action.backspaces <= 0 ||
@@ -569,7 +578,8 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
     }
 
     /**
-     * #209: phím dấu thanh / móc khi con trỏ nằm GIỮA một từ đã có ("đa|u" + s): dấu áp cho CẢ từ
+     * #209: phím dấu thanh / móc / mũ / đ khi con trỏ nằm GIỮA một từ đã có ("đa|u" + s, "đa|u" + a,
+     * "d|au" + d — phím đã lọc qua [ReEdit.isMidWordKey]): dấu áp cho CẢ từ
      * ("đáu") và con trỏ về CUỐI từ, engine giữ từ đó như sau [trySeed] — phím dấu kế tiếp vẫn đổi
      * dấu, ⌫ gỡ dấu, gõ tiếp thì nối sau từ. [head] = phần từ trước con trỏ (đã đọc).
      *
@@ -577,18 +587,25 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
      * phím biến đổi nó mà không đổi số ký tự (một dấu được đặt/đổi/gỡ) và KẾT QUẢ là âm tiết hoàn chỉnh
      * ([SyllableValidator.isValidSyllable], chặt hơn isValidPrefix của cuối từ vì từ đã đủ). Kết quả tính bằng engine thử bật bỏ dấu tự do
      * (như [freeMarkWord]: đây là SỬA từ đã xong, `w` phải với được qua phụ âm cuối). Mọi nghi ngờ ⇒
-     * false, phím chèn literal như cũ. Đọc thêm chữ sau con trỏ chỉ ở nhánh này.
+     * false, phím chèn literal như cũ. Đọc thêm chữ sau con trỏ chỉ ở nhánh này. Gạch đ (Telex d, VNI 9)
+     * không qua engine thử: dạng đích tính thẳng d → đ như [strokeWord], chỉ khi từ bắt đầu bằng d.
      */
     private fun seedMidWord(ch: Char, head: String, proxy: TextProxy): Boolean {
         val after = proxy.contextAfterInput(ReEdit.MAX_WORD + 2) ?: return false
         val tail = ReEdit.leadingWord(after) ?: return false
         val word = head + tail
         if (Cp.count(word) > ReEdit.MAX_WORD || !SyllableValidator.isValidPrefix(word.lowercase(), settings.teencode)) return false
-        engine.copyInto(freeMarkTrial)
-        freeMarkTrial.freeMarking = true
-        if (!freeMarkTrial.seed(word)) return false
-        freeMarkTrial.feed(ch)
-        val target = freeMarkTrial.composed
+        val target = if (ReEdit.isMidWordStrokeKey(ch, settings.vniMode)) {
+            val first = word[0]
+            if (first != 'd' && first != 'D') return false
+            (if (first == 'd') "đ" else "Đ") + word.substring(1)
+        } else {
+            engine.copyInto(freeMarkTrial)
+            freeMarkTrial.freeMarking = true
+            if (!freeMarkTrial.seed(word)) return false
+            freeMarkTrial.feed(ch)
+            freeMarkTrial.composed
+        }
         if (target == word || Cp.count(target) != Cp.count(word) ||
             !SyllableValidator.isValidSyllable(target, settings.teencode)) return false
         if (!proxy.confirmTail(head)) return false
