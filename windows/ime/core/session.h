@@ -213,6 +213,19 @@ public:
     // session never saw may be in flight).
     void setSettledAfterFocus(bool settled) { focusSettled_ = settled; }
     bool settledAfterFocus() const { return focusSettled_; }
+    // #207 reopened (1.3.47: "after coming back, a word can only be edited while the caret
+    // stays where it was; once the caret moves, no word can be edited any more"): the same
+    // verdict per KEY, not only per focus. The TIP calls this at a key's first offer, before
+    // the session hears of it, with asyncStoreSettled() on the age of the previous key: no
+    // key for that long = nothing in flight, the async store shows the page. That key
+    //   * may reach back into the word before the caret (re-edit) — a click or arrows away
+    //     from the last word, a pause, a tone key;
+    //   * finding the word in progress no longer before the caret means the caret moved (a
+    //     click while the word was open) or the page changed it: the word is dropped and the
+    //     key starts afresh. Before, that read as store lag: the key went through as typed
+    //     and the app was latched to composition (and remembered so, takeAsyncLagNews).
+    // Ended like the focus verdict by the key itself (handleKey / noteKeyPassedBy).
+    void setKeyAfterPause(bool settled) { focusSettled_ = settled; }
     // The host DROPS a key the TIP claimed (OnTestKeyDown) and then let through: an IMM32
     // app reached through CUAS (WinForms — MISA SME, #134; the TIP sets it for CUAS-emulated
     // contexts), where a claimed key has already become VK_PROCESSKEY. Set by the session
@@ -378,10 +391,11 @@ private:
     bool mayReadBack() const { return opt_.reEditWord && !compositionOnly_ && !dropsPassedKeys_; }
     // Re-edit seeds a word from the text before the caret; an async store may show it
     // without the keys still in flight (model of the 2026-10 report: "tuwf" -> "tuưf") —
-    // except at the first key of a focus that began long after the last key (#207).
+    // except at a key with nothing in flight: the first of a focus that began long after the
+    // last key, or any key long after the previous one (#207).
     bool mayReEdit() const { return mayReadBack() && (!asyncStore_ || settledKey_); }
-    bool focusSettled_ = false;  // see setSettledAfterFocus()
-    bool settledKey_ = false;    // the key handleKey is processing is the first of a settled focus
+    bool focusSettled_ = false;  // see setSettledAfterFocus() / setKeyAfterPause()
+    bool settledKey_ = false;    // the key handleKey is processing came with nothing in flight
     // `lag`: an async store's failure is evidence of lag (stale view, edit that did not
     // verify) — the latch is then also worth remembering across runs (takeAsyncLagNews).
     void fallBack(const char* why, bool lag = true);

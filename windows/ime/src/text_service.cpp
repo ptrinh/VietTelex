@@ -1574,7 +1574,12 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
-        lastKeyTick_ = GetTickCount64();  // #207
+        // #207: no key for a while before this one = nothing in flight (session.h
+        // setKeyAfterPause). Never for a key our hook / retype injected: it is in flight.
+        const uint64_t now = GetTickCount64();
+        session_.setKeyAfterPause(asyncStoreSettled(now, lastKeyTick_) &&
+                                  !isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo())));
+        lastKeyTick_ = now;
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
@@ -1693,7 +1698,11 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
-        lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
+        // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
+        const uint64_t now = GetTickCount64();
+        if (asyncStoreSettled(now, lastKeyTick_) && !isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo())))
+            session_.setKeyAfterPause(true);
+        lastKeyTick_ = now;
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
