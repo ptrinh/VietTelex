@@ -185,6 +185,22 @@ public:
     void setAsyncStore(bool on);
     bool asyncStore() const { return asyncStore_; }
     bool asyncStoreLagged() const { return asyncLagged_; }
+    //   Remembered across runs (2026-12, Edge: "vieetj" typed fast as the first word after
+    //   each browser launch came out "viêtj" / "vieetj"): the in-process latch cost one word
+    //   per process, i.e. per browser launch. The TIP stores the latch per app identity
+    //   (HKCU\Software\VietTelex\WebStoreLag\<exe>) when takeAsyncLagNews() reports it, and
+    //   on a later run calls restoreAsyncLag() before the first word: async fields compose
+    //   from their first letter, exactly as after the in-process latch. Sync stores of the
+    //   same app are unaffected (setAsyncStore(false) never prefers composition).
+    void restoreAsyncLag();
+    // True once after THIS session latched on real lag evidence (a stale view or an edit
+    // that did not verify in an async store) — not after restoreAsyncLag(), not for an
+    // unreadable context.
+    bool takeAsyncLagNews() {
+        const bool r = asyncLagNews_;
+        asyncLagNews_ = false;
+        return r;
+    }
     // #207 (Edge / Vivaldi): a focus change drops the word in progress (resetContext), so
     // after switching to another window and back the only way to go on with the word on
     // screen is re-edit — which is off in an async store, so "viet", Alt+Tab, back, "j"
@@ -329,6 +345,7 @@ private:
     bool preferComposition_ = false;
     bool asyncStore_ = false;
     bool asyncLagged_ = false;      // see setAsyncStore(): survives resetContext()
+    bool asyncLagNews_ = false;     // see takeAsyncLagNews()
     bool dropsPassedKeys_ = false;  // see hostDropsPassedKeys()
     // After an in-place replace: what the screen shows if the app inserted our text but
     // dropped the deletion (Chromium omnibox, 2026-10 field report "theêz"). Empty = none.
@@ -365,7 +382,9 @@ private:
     bool mayReEdit() const { return mayReadBack() && (!asyncStore_ || settledKey_); }
     bool focusSettled_ = false;  // see setSettledAfterFocus()
     bool settledKey_ = false;    // the key handleKey is processing is the first of a settled focus
-    void fallBack(const char* why);
+    // `lag`: an async store's failure is evidence of lag (stale view, edit that did not
+    // verify) — the latch is then also worth remembering across runs (takeAsyncLagNews).
+    void fallBack(const char* why, bool lag = true);
     // Debug log of a decision that drops / cannot continue a word (lengths, never text).
     void note(const char* msg) const;
     std::string staleNote(const char* what, size_t readLen) const;

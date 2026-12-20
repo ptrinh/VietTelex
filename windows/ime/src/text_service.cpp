@@ -795,6 +795,12 @@ void TextService::evaluateHost(ITfContext* ctx) {
     // Chromium & co (transitory, readable): the store mirrors the page asynchronously
     // (session.h setAsyncStore — 2026-10 Messenger/Facebook "mất chữ" report).
     session_.setAsyncStore(c.transitory && host_ == HostText::Normal);
+    // This app's web store lagged in an earlier run (#139 latch, remembered per app):
+    // compose its web fields from the first letter instead of paying one word per launch.
+    if (session_.asyncStore() && !session_.asyncStoreLagged() && config::webStoreLagged()) {
+        session_.restoreAsyncLag();
+        config::log("in-place: web store lagged in an earlier run -> compose from the first letter");
+    }
     // A control kind of this app that already undid an in-place edit (app_policy.h
     // UnreliableControls): compose from the first letter. Sync stores only.
     focusClass_.assign(reinterpret_cast<const char16_t*>(cls));
@@ -1211,6 +1217,8 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
 // The session found this control undoing in-place edits (session.h takeFieldUnreliable):
 // remember its kind for the rest of this app's life (one log line per kind).
 void TextService::noteUnreliableField() {
+    // Also: this app's web store just lagged (#139 latch) -> remembered for later runs.
+    if (session_.takeAsyncLagNews()) config::rememberWebStoreLag();
     if (!session_.takeFieldUnreliable() || focusClass_.empty() || unreliable_.has(focusClass_)) return;
     unreliable_.remember(focusClass_);
     std::string c;

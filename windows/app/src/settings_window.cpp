@@ -47,6 +47,7 @@ using std::min;
 #include "onboarding.h"
 #include "res/icon_ids.h"
 #include "settings_pages.h"
+#include "settings_scroll.h"
 #include "settings_store.h"
 #include "shortcuts.h"
 #include "strings.h"
@@ -2131,6 +2132,12 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             InvalidateRect(h, nullptr, FALSE);
             return 0;
         case WM_LBUTTONUP: selectTab(navHit(lp)); return 0;
+        case WM_MOUSEWHEEL:
+            // The wheel goes to the FOCUS window when "scroll inactive windows when hovering"
+            // is off — this window itself after a click on an empty area, where it did
+            // nothing (DefWindowProc passes it to the parent: none). The page scrolls.
+            if (g_page) SendMessageW(g_page, WM_MOUSEWHEEL, wp, lp);
+            return 0;
         case WM_SETCURSOR:
             if (LOWORD(lp) == HTCLIENT) {
                 POINT pt;
@@ -2265,8 +2272,81 @@ void refreshSettingsWindow() {
 
 bool settingsWindowOpen() { return g_wnd != nullptr; }
 
-bool settingsDialogMessage(MSG* msg) {
-    if (!g_wnd) return false;
+namespace {
+
+// The control of the page that holds `h` (itself, or the page's child it belongs to:
+// a list view's header or label edit), nullptr when `h` is not on the page.
+HWND pageChildOf(HWND h) {
+    while (h && h != g_page) {
+        HWND parent = GetParent(h);
+        if (parent == g_page) return h;
+        h = parent;
+    }
+    return nullptr;
+}
+
+ScrollFocus scrollFocusOf(HWND focus) {
+    HWND ctl = pageChildOf(focus);
+    if (!ctl) return ScrollFocus::None;  // the page, the window (navigation), nothing
+    if (focus != ctl) return ScrollFocus::Owner;  // inside a list view (header, label edit)
+    wchar_t cls[32] = {};
+    GetClassNameW(ctl, cls, 32);
+    if (lstrcmpiW(cls, L"Button") == 0 || lstrcmpiW(cls, kToggleClass) == 0) return ScrollFocus::Button;
+    return ScrollFocus::Owner;  // Edit, ComboBox, SysListView32, anything else: its keys
+}
+
+ScrollKey scrollKeyOf(WPARAM vk) {
+    switch (vk) {
+        case VK_PRIOR: return ScrollKey::PageUp;
+        case VK_NEXT: return ScrollKey::PageDown;
+        case VK_HOME: return ScrollKey::Home;
+        case VK_END: return ScrollKey::End;
+        case VK_UP: return ScrollKey::Up;
+        case VK_DOWN: return ScrollKey::Down;
+        default: return ScrollKey::Other;
+    }
+}
+
+// Page Up / Down, Home / End (and arrows with no control focused) scroll the page.
+bool keyScrollsPage(const MSG* msg) {
+    if (msg->message != WM_KEYDOWN || !g_page) return false;
+    if (msg->hwnd != g_wnd && !IsChild(g_wnd, msg->hwnd)) return false;  // another window of the app
+    const ScrollKey key = scrollKeyOf(msg->wParam);
+    if (key == ScrollKey::Other) return false;
+    RECT rc;
+    GetClientRect(g_page, &rc);
+    const int pos = keyScroll(key, GetKeyState(VK_CONTROL) < 0, GetKeyState(VK_SHIFT) < 0 || GetKeyState(VK_MENU) < 0,
+                              scrollFocusOf(GetFocus()), g_scroll, static_cast<int>(rc.bottom), g_contentH, px(40));
+    if (pos == kNoScroll) return false;
+    scrollTo(pos);
+    return true;
+}
+
+// Keyboard focus moved to a control of the page (Tab, arrows, a mnemonic): scroll its card
+// (or the control itself) into view.
+void revealFocus() {
+    HWND ctl = pageChildOf(GetFocus());
+    if (!ctl) return;
+    RECT r = {0, 0, 0, 0};
+    bool found = false;
+    for (const Item& it : g_items)
+        if (it.hwnd == ctl && it.rc.bottom > it.rc.top) {
+            r = it.rc;
+            found = true;
+            break;
+        }
+    if (!found) {
+        GetWindowRect(ctl, &r);
+        MapWindowPoints(nullptr, g_page, reinterpret_cast<POINT*>(&r), 2);
+        OffsetRect(&r, 0, g_scroll);
+    }
+    RECT view;
+    GetClientRect(g_page, &view);
+    scrollTo(revealScroll(r.top, r.bottom, g_scroll, static_cast<int>(view.bottom), g_contentH, px(8)));
+}
+
+// Ctrl+Tab, Enter on an expander / link, then the dialog manager (Tab, arrows, Space).
+bool dialogMessage(MSG* msg) {
     if (msg->message == WM_KEYDOWN && msg->wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0) {
         SendMessageW(g_wnd, WM_KEYDOWN, msg->wParam, msg->lParam);
         return true;
@@ -2282,6 +2362,24 @@ bool settingsDialogMessage(MSG* msg) {
         }
     }
     return IsDialogMessageW(g_wnd, msg);
+}
+
+}  // namespace
+
+bool settingsDialogMessage(MSG* msg) {
+    if (!g_wnd) return false;
+    if (keyScrollsPage(msg)) return true;
+    // Whatever moves the focus inside the window (Tab, arrows, Alt+letter): bring the newly
+    // focused control into view once the dialog manager is done.
+    if ((msg->message == WM_KEYDOWN || msg->message == WM_SYSKEYDOWN || msg->message == WM_SYSCHAR) &&
+        (msg->hwnd == g_wnd || IsChild(g_wnd, msg->hwnd)) &&
+        !(msg->wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0)) {  // Ctrl+Tab: another page
+        HWND before = GetFocus();
+        const bool handled = dialogMessage(msg);
+        if (GetFocus() != before) revealFocus();
+        return handled;
+    }
+    return dialogMessage(msg);
 }
 
 }  // namespace vtx::app

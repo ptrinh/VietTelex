@@ -283,6 +283,62 @@ std::string activeApp() {
     return id;
 }
 
+namespace {
+constexpr wchar_t kRegWebStoreLag[] = L"Software\\VietTelex\\WebStoreLag";
+// The last app identity asked about and its value: a process serves one app (a WebView2
+// host the odd second one), so one entry is enough to read the registry once.
+SRWLOCK g_lagLock = SRWLOCK_INIT;
+std::wstring g_lagExe;
+bool g_lagOn = false;
+
+// Under g_lagLock: the value for `exe`, read on first use.
+bool lagOnLocked(const std::wstring& exe) {
+    if (exe != g_lagExe) {
+        g_lagExe = exe;
+        DWORD v = 0, sz = sizeof v;
+        g_lagOn = RegGetValueW(HKEY_CURRENT_USER, kRegWebStoreLag, exe.c_str(), RRF_RT_REG_DWORD, nullptr, &v, &sz) ==
+                      ERROR_SUCCESS &&
+                  v != 0;
+    }
+    return g_lagOn;
+}
+}  // namespace
+
+bool webStoreLagged() {
+    if (!canUseRegistry()) return false;
+    AcquireSRWLockShared(&g_lock);
+    const std::wstring exe = activeExeW();
+    ReleaseSRWLockShared(&g_lock);
+    if (exe.empty()) return false;
+    AcquireSRWLockExclusive(&g_lagLock);
+    const bool on = lagOnLocked(exe);
+    ReleaseSRWLockExclusive(&g_lagLock);
+    return on;
+}
+
+void rememberWebStoreLag() {
+    if (!canUseRegistry()) return;
+    AcquireSRWLockShared(&g_lock);
+    const std::wstring exe = activeExeW();
+    ReleaseSRWLockShared(&g_lock);
+    if (exe.empty()) return;
+    AcquireSRWLockExclusive(&g_lagLock);
+    const bool known = lagOnLocked(exe);
+    g_lagOn = true;
+    ReleaseSRWLockExclusive(&g_lagLock);
+    if (known) return;
+    HKEY k;
+    LSTATUS r = RegCreateKeyExW(HKEY_CURRENT_USER, kRegWebStoreLag, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr);
+    if (r == ERROR_SUCCESS) {
+        const DWORD v = 1;
+        r = RegSetValueExW(k, exe.c_str(), 0, REG_DWORD, reinterpret_cast<const BYTE*>(&v), sizeof v);
+        RegCloseKey(k);
+    }
+    if (InterlockedCompareExchange(&g_debug, 0, 0))
+        debugFileWrite("tip", std::string("web store lag remembered for later runs: ") +
+                                  (r == ERROR_SUCCESS ? "stored" : "NOT stored (registry not writable)"));
+}
+
 void reloadVietnamese() {
     AcquireSRWLockShared(&g_lock);
     loadVietnameseLocked();
