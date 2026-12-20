@@ -11,6 +11,7 @@
 #include "onboarding.h"
 #include "settings.h"
 #include "settings_pages.h"
+#include "settings_scroll.h"
 #include "strings.h"
 #include "test.h"
 
@@ -506,4 +507,64 @@ TEST(settings_captions_are_short) {
     // Per-app mode names describe the symptom, not the mechanism (same spirit as Linux/macOS).
     for (S id : {S::ModeComposition, S::ModeInPlace, S::ModeHook, S::ModeDirect})
         for (const wchar_t* jargon : {L"Composition", L"hook", L"Dự phòng"}) CHECK(std::wcsstr(tr(id), jargon) == nullptr);
+}
+
+// 2026-12 report: Page Down / Page Up did nothing in the Settings window (Chung, after a click
+// on an empty area). core/settings_scroll.h: the keys a Windows settings page scrolls with,
+// never taken from a control that uses them.
+TEST(settings_scroll_page_keys_scroll_the_page) {
+    const int view = 600, content = 2000, line = 40;
+    // No control focused (the window after a click on an empty area) or a switch / button.
+    for (ScrollFocus f : {ScrollFocus::None, ScrollFocus::Button}) {
+        CHECK_EQ(keyScroll(ScrollKey::PageDown, false, false, f, 0, view, content, line), 560);
+        CHECK_EQ(keyScroll(ScrollKey::PageDown, false, false, f, 560, view, content, line), 1120);
+        CHECK_EQ(keyScroll(ScrollKey::PageDown, false, false, f, 1300, view, content, line), 1400);  // bottom
+        CHECK_EQ(keyScroll(ScrollKey::PageUp, false, false, f, 1400, view, content, line), 840);
+        CHECK_EQ(keyScroll(ScrollKey::PageUp, false, false, f, 100, view, content, line), 0);  // top
+        CHECK_EQ(keyScroll(ScrollKey::Home, false, false, f, 900, view, content, line), 0);
+        CHECK_EQ(keyScroll(ScrollKey::End, false, false, f, 0, view, content, line), 1400);
+        CHECK_EQ(keyScroll(ScrollKey::Home, true, false, f, 900, view, content, line), 0);  // Ctrl+Home
+        CHECK_EQ(keyScroll(ScrollKey::End, true, false, f, 0, view, content, line), 1400);
+    }
+    // Arrows scroll a line only with no control focused; on a switch / button they keep their
+    // dialog meaning (the focus moves, then revealScroll brings the control into view).
+    CHECK_EQ(keyScroll(ScrollKey::Down, false, false, ScrollFocus::None, 0, view, content, line), 40);
+    CHECK_EQ(keyScroll(ScrollKey::Up, false, false, ScrollFocus::None, 40, view, content, line), 0);
+    CHECK_EQ(keyScroll(ScrollKey::Up, false, false, ScrollFocus::None, 0, view, content, line), 0);
+    CHECK_EQ(keyScroll(ScrollKey::Down, false, false, ScrollFocus::Button, 0, view, content, line), kNoScroll);
+    CHECK_EQ(keyScroll(ScrollKey::Up, false, false, ScrollFocus::Button, 80, view, content, line), kNoScroll);
+    // A page shorter than the window: nothing to scroll, the key is still the page's.
+    CHECK_EQ(keyScroll(ScrollKey::PageDown, false, false, ScrollFocus::None, 0, view, 400, line), 0);
+}
+
+TEST(settings_scroll_never_steals_keys_from_a_control_that_uses_them) {
+    // Edit box, combo box (open or closed), list view / list box: all their keys.
+    for (ScrollKey k : {ScrollKey::PageUp, ScrollKey::PageDown, ScrollKey::Home, ScrollKey::End, ScrollKey::Up,
+                        ScrollKey::Down})
+        for (int ctrl = 0; ctrl < 2; ++ctrl)
+            CHECK_EQ(keyScroll(k, ctrl != 0, false, ScrollFocus::Owner, 300, 600, 2000, 40), kNoScroll);
+    // Shift / Alt with them (selection, system keys), Ctrl+PgUp/PgDn and Ctrl+arrows: not ours.
+    CHECK_EQ(keyScroll(ScrollKey::PageDown, false, true, ScrollFocus::None, 0, 600, 2000, 40), kNoScroll);
+    CHECK_EQ(keyScroll(ScrollKey::End, false, true, ScrollFocus::Button, 0, 600, 2000, 40), kNoScroll);
+    CHECK_EQ(keyScroll(ScrollKey::PageDown, true, false, ScrollFocus::None, 0, 600, 2000, 40), kNoScroll);
+    CHECK_EQ(keyScroll(ScrollKey::Down, true, false, ScrollFocus::None, 0, 600, 2000, 40), kNoScroll);
+    CHECK_EQ(keyScroll(ScrollKey::Other, false, false, ScrollFocus::None, 0, 600, 2000, 40), kNoScroll);
+}
+
+TEST(settings_scroll_tab_to_an_off_screen_control_reveals_it) {
+    const int view = 600, content = 2000, margin = 8;
+    // Already in view: no move.
+    CHECK_EQ(revealScroll(100, 160, 0, view, content, margin), 0);
+    CHECK_EQ(revealScroll(500, 560, 0, view, content, margin), 0);
+    // Below the view (Tab forward): the smallest move that shows it with the margin.
+    CHECK_EQ(revealScroll(900, 960, 0, view, content, margin), 368);
+    CHECK_EQ(revealScroll(590, 650, 0, view, content, margin), 58);
+    // Above the view (Shift+Tab, or Tab wrapping to the first control): its top.
+    CHECK_EQ(revealScroll(20, 80, 700, view, content, margin), 12);
+    CHECK_EQ(revealScroll(4, 60, 700, view, content, margin), 0);
+    // Near the end of the page: never past the bottom.
+    CHECK_EQ(revealScroll(1960, 1996, 0, view, content, margin), 1400);
+    // Taller than the view (a table): its top.
+    CHECK_EQ(revealScroll(300, 1200, 0, view, content, margin), 292);
+    CHECK_EQ(revealScroll(300, 1200, 500, view, content, margin), 292);
 }
