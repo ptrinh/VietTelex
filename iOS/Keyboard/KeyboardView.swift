@@ -6044,8 +6044,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     // không có Full Access — controller chỉ bật cờ khi setting ON + hasFullAccess.
     nonisolated(unsafe) static var hapticsEnabled = false
     /// "Âm thanh phím" (setting keySound + Full Access): BẬT ⇒ tiếng riêng qua KeySound,
-    /// KHÔNG kèm playInputClick (không kêu đôi). TẮT ⇒ y như cũ (click hệ thống).
+    /// KHÔNG kèm playInputClick (không kêu đôi).
     nonisolated(unsafe) static var customSoundEnabled = false
+    /// Click hệ thống (playInputClick): "Âm thanh phím" BẬT mà không đi đường riêng (kiểu "iOS", hoặc thiếu
+    /// Toàn quyền). TẮT ⇒ false ⇒ im hẳn (#210 — trước đó TẮT = click hệ thống, trùng kiểu "iOS").
+    nonisolated(unsafe) static var systemClickEnabled = false
     /// "Âm thanh nét vuốt" (SwipeSound): nil = Tắt / thiếu Full Access (controller đặt lúc hiện) ⇒ đường vuốt chỉ đọc
     /// một optional.
     nonisolated(unsafe) static var swipeSound: SwipeSound?
@@ -6071,10 +6074,14 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             #if DEBUG
             debugLastClickRoute = "custom:\(kind)"
             #endif
-        } else {
+        } else if systemClickEnabled {
             UIDevice.current.playInputClick()
             #if DEBUG
             debugLastClickRoute = "system"
+            #endif
+        } else {
+            #if DEBUG
+            debugLastClickRoute = "silent"
             #endif
         }
         if hapticsEnabled { impact() }
@@ -6173,7 +6180,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// Nấc vuốt ⌫ thêm/bớt một từ: chỉ âm (không rung), theo đường âm đang chọn.
     static func clickWordStep() {
-        if customSoundEnabled { KeySound.shared.play(.delete) } else { UIDevice.current.playInputClick() }
+        if customSoundEnabled { KeySound.shared.play(.delete) } else if systemClickEnabled { UIDevice.current.playInputClick() }
     }
     /// Đổi ngôn ngữ bằng vuốt phím cách: chỉ rung nhẹ (theo công tắc Rung phím).
     static func flickFeedback() {
@@ -8453,7 +8460,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         v.addAction(UIAction { [weak self] _ in
             self?.buddy?.tickle()
             self?.aiEye?.tickle()
-            UIDevice.current.playInputClick()  // iOS tự im lặng khi tiếng click hệ thống tắt.
+            // iOS tự im lặng khi tiếng click hệ thống tắt; Tắt "Âm thanh phím" ⇒ im (#210).
+            if KeyboardView.customSoundEnabled || KeyboardView.systemClickEnabled { UIDevice.current.playInputClick() }
         }, for: .touchUpInside)
         addSubview(v)
         return v
