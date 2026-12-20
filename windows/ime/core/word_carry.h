@@ -41,7 +41,8 @@ inline bool replayWord(TypingSession& s, const std::u16string& raw, TextSink& si
 // progress any more: nothing logged) — and the first build also cleared a pending carry at
 // every focus change. Now: the decision is taken where the word is (document or
 // not), a pending carry survives further focus changes that stay in the editor, and it is
-// replayed only once a document has the focus. Any key, or a focus change elsewhere, ends it.
+// replayed only once a document has the focus (by kMsgCarryWord, or by the next key: see
+// keyArrives). A focus change elsewhere ends it.
 class WordCarry {
 public:
     // OnSetFocus. `toClass` = class of the new focus window; `raw` = TypingSession::rawKeys
@@ -58,16 +59,31 @@ public:
         return !raw_.empty();
     }
     bool pending() const { return !raw_.empty(); }
-    // kMsgCarryWord: the keys to replay now — only once a document has the focus; without one
-    // the carry stays pending for the next focus change (empty result).
+    // The keys to replay now — only once a document has the focus; without one the carry
+    // stays pending (empty result).
     std::u16string take(bool documentFocused) {
         if (!documentFocused) return {};
         std::u16string r;
         r.swap(raw_);
         return r;
     }
-    // A key reached the TIP first: it starts afresh (the old behaviour).
-    void keyArrived() { raw_.clear(); }
+    // (third #206 build) A key reached the TIP with the carry still pending. On the real machine
+    // the next key always came first: kMsgCarryWord was not handled before it, and the second
+    // build cancelled the carry at every key — the first letter was still lost. Now the key
+    // itself carries the word: typed in the cell editor (EXCEL6 / EXCEL<) and a key that goes on
+    // with a word in progress (a letter, ⌫, Enter / Tab / Esc, arrows) -> true: the TIP claims
+    // it and replays the carried keys first, inside that key's own edit session. Anything else
+    // (another window, F-keys, a chord...) ends the carry -> false. `focusClass` = class of the
+    // focus window at the key (TextService::focusClass_ after the word-start evaluation).
+    bool keyArrives(const std::string& exe, const std::u16string& focusClass, KeyKind kind) {
+        if (raw_.empty()) return false;
+        const bool goesOn = excelCellEditorOpened(exe, u"EXCEL7", focusClass) &&
+                            (kind == KeyKind::Char || kind == KeyKind::Backspace || kind == KeyKind::Boundary ||
+                             kind == KeyKind::Navigation);
+        if (!goesOn) raw_.clear();
+        return goesOn;
+    }
+    void cancel() { raw_.clear(); }
 
 private:
     std::u16string raw_;

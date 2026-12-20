@@ -711,17 +711,21 @@ namespace {
 // the editor, also a composition-only CUAS context. Both contexts as ConsoleDoc ("shell" =
 // what the cell shows). `carry` = the #206 fix (TextService::OnSetFocus + carryWord).
 struct ExcelCell {
-    // How the TIP handles the focus changes: None = 1.3.47 (word dropped); FirstBuild = the
-    // first #206 build (carry decided only when OnSetFocus names a document, any pending
-    // carry cleared at the next focus change — never fired on the real machine); Fix = now
-    // (word_carry.h WordCarry).
-    enum class Carry { None, FirstBuild, Fix };
+    // How the TIP handles the move: None = 1.3.47 (word dropped); FirstBuild = the first #206
+    // build (carry decided only when OnSetFocus names a document, cleared at the next focus
+    // change); SecondBuild = the second (carry kept until a document, replayed only by
+    // kMsgCarryWord, cancelled by any key); Fix = now (word_carry.h WordCarry::keyArrives:
+    // the next key replays it). Both builds never replayed on the real machine.
+    enum class Carry { None, FirstBuild, SecondBuild, Fix };
     Settings st;
     TypingSession s;
     ConsoleDoc grid, editor;
     WordCarry carry;
     std::u16string firstBuildRaw;
     bool replayed = false;
+    // kMsgCarryWord handled before the next key. Real machine (log of the second build: no
+    // "waits", no "composed again" line): never — the next key came first.
+    bool messageFirst = false;
     ExcelCell() {
         configureDefaults(s, st);
         field();
@@ -731,7 +735,8 @@ struct ExcelCell {
         s.setHostDropsPassedKeys(true);
     }
     // TextService::OnSetFocus as Excel 2024 (CUAS) delivers the grid -> cell editor move on the
-    // real machine: GetFocus() is the editor at once, the document comes second.
+    // real machine (confirmed by the second build's log): GetFocus() is the editor at once,
+    // first with no document (the word still in progress), then the editor's document.
     void onSetFocus(Carry how, bool document) {
         const bool word = s.wordActive();
         const bool composing = s.wordMode() == OutputMode::Composition;
@@ -740,7 +745,7 @@ struct ExcelCell {
             firstBuildRaw.clear();
             if (document && carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL6", word, composing))
                 firstBuildRaw = raw;
-        } else if (how == Carry::Fix) {
+        } else if (how != Carry::None) {
             carry.focusChanged("excel.exe", u"EXCEL7", u"EXCEL6", word, composing, raw);
         }
         if (word) {  // the composition left in the grid's context never reaches the cell
@@ -749,16 +754,26 @@ struct ExcelCell {
         }
         s.resetContext();
     }
-    // kMsgCarryWord (posted by each OnSetFocus that leaves a carry pending).
-    void onCarryMessage(Carry how, bool document) {
-        std::u16string raw;
-        if (how == Carry::FirstBuild && document) raw.swap(firstBuildRaw);
-        if (how == Carry::Fix) raw = carry.take(document);
+    void replay(const std::u16string& raw) {
         if (raw.empty() || s.wordActive()) return;
         field();  // evaluateHost in the editor, then the replay
         CHECK(replayWord(s, raw, editor));
         CHECK(editor.comp);
         replayed = true;
+    }
+    // kMsgCarryWord (posted by each OnSetFocus that leaves a carry pending).
+    void onCarryMessage(Carry how, bool document) {
+        std::u16string raw;
+        if (how == Carry::FirstBuild && document) raw.swap(firstBuildRaw);
+        if (how == Carry::SecondBuild || how == Carry::Fix) raw = carry.take(document);
+        replay(raw);
+    }
+    // OnTestKeyDown / OnKeyDown of the first key typed in the editor, before the session sees it.
+    void nextKeyArrives(Carry how, char c) {
+        if (how == Carry::SecondBuild) carry.cancel();  // "a key came first, it starts afresh"
+        if (how != Carry::Fix) return;
+        const KeyKind kind = c == '\n' ? KeyKind::Boundary : KeyKind::Char;
+        if (carry.keyArrives("excel.exe", u"EXCEL6", kind)) replay(carry.take(true));
     }
     std::string type(const char* keys, Carry how) {
         const char first[2] = {keys[0], 0};
@@ -766,13 +781,17 @@ struct ExcelCell {
         CHECK(grid.comp);  // the first key composes in the grid
         CHECK(s.wordActive());
         CHECK_EQ(s.rawKeys().size(), size_t(1));
-        onSetFocus(how, false);    // "word dropped (1 keys, other window, class EXCEL7 -> EXCEL6)"
-        onCarryMessage(how, false);
-        onSetFocus(how, true);     // the editor's document: no word in progress any more
-        onCarryMessage(how, true);
-        if (how == Carry::Fix) carry.keyArrived();  // OnTestKeyDown of the next key
+        onSetFocus(how, false);  // "… word carried over (1 keys, …, class EXCEL7 -> EXCEL6, no document)"
+        if (messageFirst) onCarryMessage(how, false);
+        onSetFocus(how, true);   // "carried word kept (focus change inside the cell editor, document)"
+        if (messageFirst) onCarryMessage(how, true);
+        if (keys[1]) nextKeyArrives(how, keys[1]);
         field();
         typeImm(s, editor, keys + 1);
+        if (!messageFirst) {  // the posted messages, handled late: nothing pending any more
+            onCarryMessage(how, true);
+            onCarryMessage(how, true);
+        }
         return utf16ToUtf8(editor.shell + (editor.comp ? editor.compText : std::u16string()));
     }
 };
@@ -799,6 +818,36 @@ TEST(excel_cell_first_build_carry_never_fires_without_a_document) {
     ExcelCell a2;
     CHECK_EQ(a2.type("ddi\n", ExcelCell::Carry::FirstBuild), std::string("di\n"));
     CHECK(!a2.replayed);
+}
+
+TEST(excel_cell_second_build_carry_cancelled_by_the_next_key) {
+    // Second #206 build on the real machine: "carried over (… no document)", "kept (…
+    // document)", then the next key's word start — kMsgCarryWord came after it, the key had
+    // cancelled the carry: "iệt tiếng", "di" as before.
+    ExcelCell a1;
+    CHECK_EQ(a1.type("vieetj tieengs\n", ExcelCell::Carry::SecondBuild), std::string("iệt tiếng\n"));
+    CHECK(!a1.replayed);
+    ExcelCell a2;
+    CHECK_EQ(a2.type("ddi\n", ExcelCell::Carry::SecondBuild), std::string("di\n"));
+    CHECK(!a2.replayed);
+    // It only worked if the message won the race.
+    ExcelCell a3;
+    a3.messageFirst = true;
+    CHECK_EQ(a3.type("ddi\n", ExcelCell::Carry::SecondBuild), std::string("đi\n"));
+}
+
+TEST(excel_cell_carry_replayed_by_the_next_key_or_the_message) {
+    // Whichever comes first replays it, exactly once.
+    for (bool messageFirst : {false, true}) {
+        ExcelCell a1;
+        a1.messageFirst = messageFirst;
+        CHECK_EQ(a1.type("vieetj tieengs\n", ExcelCell::Carry::Fix), std::string("việt tiếng\n"));
+        CHECK(a1.replayed);
+        CHECK(!a1.carry.pending());
+        ExcelCell a2;
+        a2.messageFirst = messageFirst;
+        CHECK_EQ(a2.type("ddi\n", ExcelCell::Carry::Fix), std::string("đi\n"));
+    }
 }
 
 TEST(excel_cell_first_key_carried_into_the_cell_editor) {
@@ -835,8 +884,24 @@ TEST(excel_cell_carry_waits_for_the_editor_document) {
     CHECK(!c.focusChanged("excel.exe", u"EXCEL6", u"EXCEL7", false, true, u""));
     // A key before the replay: dropped (the key starts afresh).
     CHECK(c.focusChanged("excel.exe", u"EXCEL7", u"EXCEL<", true, true, u"a"));
-    c.keyArrived();
+    c.cancel();
     CHECK(!c.pending());
+    // The next key in the cell editor goes on with it (letter, ⌫, Enter / Tab / Esc, arrows);
+    // F-keys, chords or a key outside the editor end it.
+    CHECK(c.focusChanged("excel.exe", u"EXCEL7", u"EXCEL6", true, true, u"v"));
+    CHECK(c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Char));
+    CHECK(c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Boundary));
+    CHECK(c.keyArrives("excel.exe", u"EXCEL<", KeyKind::Backspace));
+    CHECK(c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Navigation));
+    CHECK(c.pending());
+    CHECK(!c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Chord));
+    CHECK(!c.pending());
+    CHECK(c.focusChanged("excel.exe", u"EXCEL7", u"EXCEL6", true, true, u"v"));
+    CHECK(!c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Other));
+    CHECK(c.focusChanged("excel.exe", u"EXCEL7", u"EXCEL6", true, true, u"v"));
+    CHECK(!c.keyArrives("excel.exe", u"EXCEL7", KeyKind::Char));  // back in the grid (Esc'd)
+    CHECK(!c.pending());
+    CHECK(!c.keyArrives("excel.exe", u"EXCEL6", KeyKind::Char));  // nothing pending
     // A new word in progress at a focus change that carries nothing replaces a pending one.
     CHECK(c.focusChanged("excel.exe", u"EXCEL7", u"EXCEL6", true, true, u"t"));
     CHECK(!c.focusChanged("excel.exe", u"EXCEL6", u"EXCEL7", true, true, u"x"));

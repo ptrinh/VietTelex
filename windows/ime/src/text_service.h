@@ -104,6 +104,9 @@ private:
     bool hookTypesThisKey() const;
     // (#206) Excel: the word carried from the grid into the cell editor (word_carry.h).
     void carryWord();
+    // (#206) A key with a carry pending: true = it goes on with the carried word (claimed,
+    // replayed first in its edit session); false = the carry ended (logged why).
+    bool carryGoesOnWithKey(const KeyInput* k);
     // `adoptTyped`: the keys of the word in progress pass to the app as typed and are on
     // the focus root (kTypedWordProp): the hook adopts that word (kDirectAdoptTyped).
     // `inlineAutocomplete` (#173): a Chromium address bar (kDirectInlineAutocomplete).
@@ -232,6 +235,8 @@ private:
     uint64_t lastKeyTick_ = 0;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
     WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
+    bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)
+    uint32_t carryKeyGen_ = 0;
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
     TypedKeyNote typedNote_;            // key event typedWord_ was last fed for (typed_word.h)

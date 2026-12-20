@@ -1169,9 +1169,11 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
                 PostMessageW(h, kAppCommandMsg, static_cast<WPARAM>(AppCommand::StateChanged), on ? 1 : 0);
     }
     hookTextEditSink(focus);
-    // (#206) Re-compose the carried word once this focus change has unwound (posted: handled
-    // before the next key, which is input and comes after posted messages).
-    if (carry_.pending() && !(toolWnd_ && PostMessageW(toolWnd_, kMsgCarryWord, 0, 0))) carry_.keyArrived();
+    // (#206) Show the carried word as soon as this focus change has unwound. Not relied on:
+    // on the real machine the next key came first every time — that key replays the word
+    // itself (carryGoesOnWithKey); this only makes a slow typist see the first letter at once.
+    if (carry_.pending() && !(toolWnd_ && PostMessageW(toolWnd_, kMsgCarryWord, 0, 0)))
+        config::log("Excel: carry message not posted -> the next key replays the carried word");
     return S_OK;
 }
 
@@ -1179,9 +1181,13 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
 // (now focused), in one edit session; the key that follows goes on with it. Not when a key
 // already started a word here, nor in a field that is not a composition-only context.
 void TextService::carryWord() {
-    if (!carry_.pending()) return;
+    if (!carry_.pending()) {
+        config::log("Excel: carry message: nothing pending (a key took the carried word or it ended)");
+        return;
+    }
     if (session_.wordActive() || !threadMgr_) {
-        carry_.keyArrived();
+        carry_.cancel();
+        config::log("Excel: carry message: a word is in progress -> carried word dropped");
         return;
     }
     ITfDocumentMgr* dm = nullptr;
@@ -1190,39 +1196,60 @@ void TextService::carryWord() {
         dm->GetTop(&top);
         dm->Release();
     }
-    // No document focused yet (CUAS: the editor's comes with a later OnSetFocus, which posts
-    // this again): the carry stays pending.
-    const std::u16string raw = carry_.take(top != nullptr);
-    if (!top) {
+    if (!top) {  // CUAS: the editor's document comes with a later OnSetFocus (posts this again)
         config::log("Excel: carried word waits for the cell editor's document");
         return;
     }
-    Ref<TextService> self(this);
-    Ref<ITfContext> c(top);
+    // Synchronous only: a session queued for later could run after the next key started a word
+    // of its own. Refused (document locked): the carry stays for the next key.
+    bool ran = false;
+    const HRESULT hr = RunEditSession(top, clientId_, TF_ES_SYNC | TF_ES_READWRITE, [&](TfEditCookie ec) -> HRESULT {
+        ran = true;
+        const std::u16string raw = carry_.take(true);
+        evaluateHostAtWordStart(top);
+        if (host_ != HostText::CompositionOnly) {
+            config::log("Excel: cell editor is no composition-only field -> carried word dropped");
+            return S_OK;
+        }
+        // One word, one typist: this one is the TIP's (also when the hook's ack was there).
+        directActive_ = false;
+        session_.setCompositionOnlyContext(true);
+        TsfTextSink sink(this, top, ec);
+        ownKeyEdit_ = true;
+        const bool ok = replayWord(session_, raw, sink);
+        ownKeyEdit_ = false;
+        config::log(ok ? "Excel: carried word composed again in the cell editor (" + std::to_string(raw.size()) +
+                             " keys, carry message)"
+                       : std::string("Excel: carried word could not be composed again"));
+        return S_OK;
+    });
     top->Release();
-    const HRESULT hr = RunEditSession(c.get(), clientId_, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
-                                      [self, c, raw](TfEditCookie ec) -> HRESULT {
-                                          TextService* t = self.get();
-                                          if (t->session_.wordActive()) return S_OK;  // a key came first
-                                          t->evaluateHostAtWordStart(c.get());
-                                          if (t->host_ != HostText::CompositionOnly) {
-                                              config::log("Excel: cell editor is no composition-only field -> carried word dropped");
-                                              return S_OK;
-                                          }
-                                          // One word, one typist: this one is the TIP's (also when
-                                          // the hook's ack was already there).
-                                          t->directActive_ = false;
-                                          t->session_.setCompositionOnlyContext(true);
-                                          TsfTextSink sink(t, c.get(), ec);
-                                          t->ownKeyEdit_ = true;
-                                          const bool ok = replayWord(t->session_, raw, sink);
-                                          t->ownKeyEdit_ = false;
-                                          config::log(ok ? "Excel: carried word composed again in the cell editor (" +
-                                                               std::to_string(raw.size()) + " keys)"
-                                                         : std::string("Excel: carried word could not be composed again"));
-                                          return S_OK;
-                                      });
-    if (FAILED(hr)) config::log("Excel: carried word dropped (edit session refused)");
+    if (!ran) {
+        char buf[112];
+        std::snprintf(buf, sizeof buf, "Excel: carry message: edit session refused (hr 0x%08lx) -> the next key replays it",
+                      static_cast<unsigned long>(hr));
+        config::log(buf);
+    }
+}
+
+// (#206) The carry is still pending when a key reaches the TIP (OnTestKeyDown, or OnKeyDown in a
+// host that skipped it). Decided once per key (keyGen_); every ending is logged.
+bool TextService::carryGoesOnWithKey(const KeyInput* k) {
+    if (!carry_.pending()) return false;
+    if (carryForKey_ && carryKeyGen_ == keyGen_) return true;
+    const char* why = nullptr;
+    if (!k) why = "a key the TIP does not type (English, game)";
+    else if (directActive_) why = "the hook types this key";
+    else if (host_ != HostText::CompositionOnly) why = "not a composition-only field";
+    else if (!carry_.keyArrives(config::exeName(), focusClass_, k->kind)) why = "a key that does not go on with a word, or not in the cell editor";
+    if (why) {
+        carry_.cancel();
+        config::log(std::string("Excel: carried word dropped: ") + why);
+        return false;
+    }
+    carryForKey_ = true;
+    carryKeyGen_ = keyGen_;
+    return true;
 }
 
 // WebView2 (new Teams, new Outlook…): the TIP runs in msedgewebview2.exe; per-app rules
@@ -1549,7 +1576,6 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         lastKeyTick_ = GetTickCount64();  // #207
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
-        carry_.keyArrived();  // a carry still pending: this key came first, it starts afresh
     }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
     const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
@@ -1601,6 +1627,7 @@ HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
         acceptedSpace_ = hints::AcceptedSpace();
     }
     if (!prepared) {  // English, modifiers, games...
+        if (!isModifierVk(static_cast<uint32_t>(wp))) carryGoesOnWithKey(nullptr);  // (#206) ends a pending carry
         publishTypedWord();
         *eaten = retypeAsUs(ctx, wp, false) ? TRUE : FALSE;
         return S_OK;
@@ -1609,6 +1636,9 @@ HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
         evaluateHostAtWordStart(ctx);
         hostEval_.noteTest(keyGen_, ctx);  // OnKeyDown of this key reuses it
     }
+    // (#206) Excel: the word carried from the grid is still pending — this key goes on with it
+    // (claimed here, the keys replayed in its OnKeyDown) or ends it.
+    const bool carrying = carryGoesOnWithKey(&k);
     publishTypedWord();
     if (directActive_) {  // the hook types in this field
         notePassedBy(k);
@@ -1621,13 +1651,14 @@ HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
     // writable, keyboard-enabled context (password / PIN fields included).
     // A web page with no editable element focused (NoEditableContext): claim nothing — its
     // single-key shortcuts must get the genuine key event (Gmail "#", j / k / x).
-    if (host_ == HostText::Ignore || host_ == HostText::Literal || (!session_.wordActive() && noEditableHere(ctx))) {
+    if (host_ == HostText::Ignore || host_ == HostText::Literal ||
+        (!session_.wordActive() && !carrying && noEditableHere(ctx))) {
         notePassedBy(k);
         noteHintKey(k, ctx, false);
         *eaten = retypeAsUs(ctx, wp, false) ? TRUE : FALSE;
         return S_OK;
     }
-    *eaten = session_.wantsKey(k) ? TRUE : FALSE;
+    *eaten = (carrying || session_.wantsKey(k)) ? TRUE : FALSE;
     if (*eaten && !session_.wordActive() && directWanted_) testClaim_.claimed(keyGen_);
     if (!*eaten) {
         notePassedBy(k);                        // retro English: one engine call, no edit session
@@ -1664,7 +1695,6 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
-        carry_.keyArrived();
     }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
     const HRESULT hr = keyDownBody(ctx, wp, lp, eaten);
@@ -1707,13 +1737,22 @@ HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* ea
         return S_OK;
     }
     if (!prepareKey(wp, true, k)) {
+        if (!isModifierVk(static_cast<uint32_t>(wp))) carryGoesOnWithKey(nullptr);  // (#206)
         *eaten = retypeAsUs(ctx, wp, true) ? TRUE : FALSE;  // #121
         return S_OK;
     }
     const bool evaluatedInTest = hostEval_.takeForKeyDown(keyGen_, ctx);
     if (!session_.wordActive() && !evaluatedInTest) evaluateHostAtWordStart(ctx);
-    if (directActive_ || host_ == HostText::Ignore || host_ == HostText::Literal || !session_.wantsKey(k) ||
-        (!session_.wordActive() && noEditableHere(ctx))) {
+    // (#206) The carried word (decided in OnTestKeyDown, or here for a host that skipped it):
+    // its keys are replayed first, in this key's own edit session — it has the document.
+    const bool carrying = carryGoesOnWithKey(&k);
+    std::u16string carryRaw;
+    if (carrying) {
+        carryRaw = carry_.take(true);
+        carryForKey_ = false;
+    }
+    if (directActive_ || host_ == HostText::Ignore || host_ == HostText::Literal ||
+        (!carrying && !session_.wantsKey(k)) || (!session_.wordActive() && !carrying && noEditableHere(ctx))) {
         if (!passNoted_) session_.noteKeyPassedBy(k);  // a host that skipped OnTestKeyDown
         passNoted_ = false;
         *eaten = retypeAsUs(ctx, wp, true) ? TRUE : FALSE;  // #121; else the key goes to the app
@@ -1734,6 +1773,14 @@ HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* ea
             if (pageWordStart && !sink.hasCaret()) {
                 noCaret = true;  // the key goes to the app as typed
                 return S_OK;
+            }
+            if (!carryRaw.empty() && !session_.wordActive()) {  // (#206)
+                session_.setCompositionOnlyContext(true);
+                const bool ok = replayWord(session_, carryRaw, sink);
+                config::log(ok ? "Excel: carried word composed again in the cell editor (" +
+                                     std::to_string(carryRaw.size()) + " keys, with the next key)"
+                               : std::string("Excel: carried word could not be composed again"));
+                carryRaw.clear();
             }
             // Literal fields (password, PIN, number, e-mail): checked where a word would
             // start, so a field switch inside one context is caught too.
