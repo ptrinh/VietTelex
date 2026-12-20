@@ -240,6 +240,7 @@ final class ReEditAfterAppRoundTripTests: XCTestCase {
             anchored = activations
             return v
         }
+        _ = anchor.observe(epoch)                              // click vào ô (neo đầu tiên)
         for _ in "vieet" { XCTAssertEqual(key(), .stable) }   // gõ trong ô của trang Chrome
         XCTAssertEqual(key(), .stable)                         // ⌘Tab (Chrome còn ở trước)
         activations += 1                                       // app kia lên trước
