@@ -181,6 +181,14 @@ enum KeyboardTransparency {
     /// tối đo từ stock iOS 27 (#202020), sáng xấp xỉ kính sáng.
     static func systemBackdrop(dark: Bool) -> RGBA { dark ? RGBA(hex: 0x202020) : RGBA(hex: 0xD4D6DC) }
 
+    /// Alpha tối thiểu để render server coi vùng là "có nội dung" (alpha 0 ⇒ chạm rơi sang app host).
+    static let touchAlpha = 0.01
+    /// Nền bắt chạm phủ toàn bàn phím (KeyboardView + view gốc controller — HAI lớp chồng nhau).
+    /// Phải CÙNG SẮC kính hệ thống: bản cũ đen 1% × 2 lớp làm vùng phím tối hơn ~2% so với phần
+    /// kính iOS tự vẽ ngoài cửa sổ extension (dải bo góc trên đỉnh iOS 27, dải 🌐/🎤) ⇒ lệch tông
+    /// thấy được (#212: #D1D2D9 → #CDCED5). Màu ≈ kính ⇒ trộn 1% gần như không đổi gì.
+    static func touchCatcher(dark: Bool) -> RGBA { systemBackdrop(dark: dark).alpha(touchAlpha) }
+
     /// Giữ `ink` nếu còn đọc được trên `bg`; không thì đen/trắng (cái tương phản hơn).
     static func readable(_ ink: RGBA, on bg: RGBA) -> RGBA {
         guard RGBA.contrast(ink, bg) < minLabelContrast else { return ink }
