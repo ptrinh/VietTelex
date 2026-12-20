@@ -28,6 +28,14 @@ class FeedbackSoundTest {
         for (id in listOf("rock", "pop", "water", "vintage", "custom", "loud")) assertTrue(id, Feedback.needsPool(true, 50, id))
     }
 
+    /** #210: TẮT Âm thanh phím ⇒ im hẳn — cả click khi cù nhân vật; BẬT (kiểu nào cũng vậy) ⇒ click hệ thống. */
+    @Test fun offSilencesBuddyClick() {
+        assertFalse(Feedback.buddyClickAllowed(false))
+        assertTrue(Feedback.buddyClickAllowed(true))
+        assertEquals(KeySoundSynth.Route.SILENT, KeySoundSynth.route(false, 50, true, "system"))
+        assertFalse(Feedback.needsPool(false, 50, "system"))
+    }
+
     /** Piano: chỉ kiểu piano đi đường nốt; loại phím không nhãn ⇒ sự kiện piano; kiểu khác giữ 3 tiếng. */
     @Test fun pianoRouting() {
         assertTrue(Feedback.isPiano("piano"))

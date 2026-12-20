@@ -31,18 +31,68 @@ class KeySoundTests {
         assertEquals("pop", KeyboardSettings.load { if (it == Keys.KEY_SOUND_STYLE) "pop" else null }.keySoundStyle)
     }
 
-    /** TẮT ⇒ tiếng hệ thống; BẬT ⇒ tiếng riêng (không kèm hệ thống); Rung/Im lặng hoặc 0 % ⇒ im. */
-    @Test fun routeOffSystemOnCustom() {
-        assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(false, 50, true))
-        assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(false, 50, false))
+    /** TẮT ⇒ im hẳn (#210); BẬT ⇒ tiếng riêng (không kèm hệ thống); Rung/Im lặng hoặc 0 % ⇒ im. */
+    @Test fun routeOffSilentOnCustom() {
         assertEquals(KeySoundSynth.Route.CUSTOM, KeySoundSynth.route(true, 50, true))
         assertEquals(KeySoundSynth.Route.SILENT, KeySoundSynth.route(true, 50, false))
         assertEquals(KeySoundSynth.Route.SILENT, KeySoundSynth.route(true, 0, true))
-        // Kiểu "Hệ thống" (19/10/2026) ⇒ như TẮT: playSoundEffect (hệ thống tự theo Rung/Im lặng).
+        // Kiểu "Hệ thống" (19/10/2026) ⇒ playSoundEffect (hệ thống tự theo Rung/Im lặng).
         assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(true, 50, true, "system"))
         assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(true, 0, false, "system"))
         assertEquals(KeySoundSynth.Route.CUSTOM, KeySoundSynth.route(true, 50, true, "rock"))
         assertEquals(KeySoundSynth.Route.CUSTOM, KeySoundSynth.route(true, 50, true, "loud"))   // lạ ⇒ mặc định
+    }
+
+    /**
+     * #210 (1.6.46): TẮT không còn là click hệ thống (trùng kiểu "Hệ thống") mà im hẳn — mọi kiểu,
+     * mọi âm lượng, mọi chế độ chuông. Click hệ thống CHỈ còn qua BẬT + "Hệ thống".
+     */
+    @Test fun offIsSilentNotSystemClick() {
+        for (style in listOf(null, "system", "subtle", "wood", "piano", "custom", "loud"))
+            for (vol in listOf(0, 50, 100))
+                for (ringer in listOf(true, false))
+                    assertEquals("$style/$vol/$ringer", KeySoundSynth.Route.SILENT, KeySoundSynth.route(false, vol, ringer, style))
+        assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(true, 50, true, "system"))
+        assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(true, 50, false, "system"))
+        for (st in KeySoundStyle.entries) if (st != KeySoundStyle.SYSTEM)
+            assertTrue("$st", KeySoundSynth.route(true, 50, true, st.id) != KeySoundSynth.Route.SYSTEM)
+    }
+
+    /** Migration #210: TẮT + click hệ thống đang kêu (bản cập nhật) ⇒ BẬT + "Hệ thống"; một lần. */
+    @Test fun keySoundOffMigrationSystemClickOnTurnsOnSystemStyle() {
+        // TẮT theo mặc định (key vắng) và TẮT ghi rõ (kiểu cũ bất kỳ) ⇒ cùng kết quả.
+        for (prefs in listOf(emptyMap<String, Any>(), mapOf(Keys.KEY_SOUND to false, Keys.KEY_SOUND_STYLE to "wood"))) {
+            val w = KeySoundMigration.plan({ prefs[it] }, systemClickOn = true, freshInstall = false)
+            assertEquals("$prefs", mapOf(Keys.KEY_SOUND_OFF_MIGRATED to true, Keys.KEY_SOUND to true,
+                Keys.KEY_SOUND_STYLE to "system"), w)
+            val after = KeyboardSettings.load { (prefs + w!!)[it] }
+            assertTrue(after.keySound); assertEquals("system", after.keySoundStyle)
+            assertEquals(KeySoundSynth.Route.SYSTEM, KeySoundSynth.route(after.keySound, after.keySoundVolume, true, after.keySoundStyle))
+        }
+    }
+
+    /** Click hệ thống tắt (trước không nghe gì) / đã BẬT / cài mới ⇒ chỉ ghi cờ, không đổi cài đặt. */
+    @Test fun keySoundOffMigrationLeavesOthersUnchanged() {
+        val flagOnly = mapOf(Keys.KEY_SOUND_OFF_MIGRATED to true)
+        assertEquals(flagOnly, KeySoundMigration.plan({ null }, systemClickOn = false, freshInstall = false))
+        assertEquals(flagOnly, KeySoundMigration.plan({ if (it == Keys.KEY_SOUND) false else null }, false, false))
+        val on = mapOf(Keys.KEY_SOUND to true, Keys.KEY_SOUND_STYLE to "wood")
+        assertEquals(flagOnly, KeySoundMigration.plan({ on[it] }, systemClickOn = true, freshInstall = false))
+        // Cài mới: mặc định mới (TẮT = im); không ghi keySound (dấu hiệu "người dùng cũ" của onboarding).
+        val fresh = KeySoundMigration.plan({ null }, systemClickOn = true, freshInstall = true)
+        assertEquals(flagOnly, fresh)
+        assertEquals("cài mới vẫn là người mới", mapOf(OnboardingFlow.DONE_KEY to false), OnboardingFlow.upgradeWrites(fresh!!.keys))
+    }
+
+    /** Chạy đúng một lần: có cờ ⇒ null (kể cả khi người dùng tắt lại sau đó, click hệ thống vẫn bật). */
+    @Test fun keySoundOffMigrationRunsOnce() {
+        val prefs = HashMap<String, Any>()
+        KeySoundMigration.plan({ prefs[it] }, true, false)!!.let { prefs.putAll(it) }
+        assertEquals(true, prefs[Keys.KEY_SOUND])
+        prefs[Keys.KEY_SOUND] = false   // người dùng tắt hẳn ⇒ phải giữ TẮT
+        assertNull(KeySoundMigration.plan({ prefs[it] }, true, false))
+        assertNull(KeySoundMigration.plan({ prefs[it] }, false, true))
+        assertFalse(Keys.KEY_SOUND_OFF_MIGRATED in BackupSettings.all.map { it.key })
     }
 
     /** Trang "Âm thanh gõ": "Hệ thống" đầu, "Âm của bạn" cuối, mỗi kiểu đúng một lần; chỉ "Hệ thống" không SoundPool. */

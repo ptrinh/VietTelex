@@ -998,7 +998,7 @@ object L10nTable {
         put("Bàn phím thành khung nhỏ, kéo đặt đâu cũng được. Bật nhanh: giữ 😊 → 🪟.", "The keyboard becomes a small window you can drag anywhere. Quick: hold 😊 → 🪟.")
         put("Gõ Telex/VNI bằng bàn phím Bluetooth/USB, DeX, Chromebook; Ctrl/Alt vẫn tới app.", "Type Telex/VNI on Bluetooth/USB keyboards, DeX, Chromebook; Ctrl/Alt still reach apps.")
         put("Ô chữ lớn nổi trên phím vừa chạm.", "A big letter pops up over the key you tap.")
-        put("Tiếng phím riêng của VietTelex: chọn kiểu, âm lượng. Tắt: dùng tiếng của hệ thống.", "VietTelex’s own key sounds: pick a style and volume. Off: the system click.")
+        put("Tiếng phím khi gõ: chọn kiểu (Hệ thống = tiếng click của máy), âm lượng. Tắt: không có tiếng.", "Key sounds while typing: pick a style (System = the device click) and volume. Off: no sound.")
         put("Theme có nhãn Plus và ảnh nền thuộc VietTelex Plus; các theme khác miễn phí.", "Themes marked Plus and wallpapers are part of VietTelex Plus; other themes are free.")
         put("Gõ như thường — chú chuột thò lên ở phím bạn sắp gõ. Gõ trúng lúc nó lên là đập được!", "Type as usual — a mole pops up on the key you’re about to type. Hit it while it’s up!")
         put("Ảnh được thu nhỏ, nén ngay trên máy, không gửi đi đâu. Lớp phủ giúp chữ dễ đọc.", "Photos are shrunk on device and never sent anywhere. The overlay keeps labels readable.")

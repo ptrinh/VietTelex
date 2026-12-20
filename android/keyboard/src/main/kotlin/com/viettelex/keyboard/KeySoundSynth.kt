@@ -73,7 +73,7 @@ enum class KeySoundStyle(val id: String, val viTitle: String) {
     val usesPool: Boolean get() = this != SYSTEM
 
     companion object {
-        /** Bật "Âm thanh phím" lần đầu ⇒ "Nhẹ nhàng" (bật công tắc phải NGHE khác đi; "Hệ thống" = như lúc tắt). */
+        /** Bật "Âm thanh phím" lần đầu ⇒ "Nhẹ nhàng" (bật công tắc phải NGHE khác đi; "Hệ thống" = click của máy). */
         val DEFAULT = SUBTLE
         /** Kiểu tổng hợp 3 tiếng (chữ / xoá / chức năng) — có công thức [KeySoundSynth.baseRecipe]. */
         val PRESETS = listOf(SUBTLE, WOOD, MECHANICAL, TYPEWRITER, BUBBLE, ROCK, POP, WATER, VINTAGE, PHAO, JINGLE, SCIFI,
@@ -1284,13 +1284,14 @@ object KeySoundSynth {
     enum class Route { SYSTEM, CUSTOM, SILENT }
 
     /**
-     * Đường âm cho một lần bấm. TẮT ⇒ [Route.SYSTEM] (AudioManager.playSoundEffect như cũ —
-     * theo "Âm thanh khi chạm" của máy). BẬT ⇒ tiếng riêng, KHÔNG kèm tiếng hệ thống; im khi
-     * máy ở chế độ Rung/Im lặng (như Gboard/AOSP LatinIME) hoặc âm lượng 0.
+     * Đường âm cho một lần bấm. TẮT ⇒ [Route.SILENT] — không tiếng nào (#210, 1.6.46; trước đó TẮT =
+     * playSoundEffect, trùng kiểu "Hệ thống"). BẬT + kiểu "Hệ thống" ⇒ [Route.SYSTEM]
+     * (AudioManager.playSoundEffect — theo "Âm thanh khi chạm" của máy). BẬT + kiểu khác ⇒ tiếng riêng,
+     * KHÔNG kèm tiếng hệ thống; im khi máy ở chế độ Rung/Im lặng hoặc âm lượng 0.
      */
     fun route(enabled: Boolean, volumePercent: Int, ringerNormal: Boolean, style: String? = null): Route = when {
-        !enabled -> Route.SYSTEM
-        !KeySoundStyle.needsPool(style) -> Route.SYSTEM   // kiểu "Hệ thống": như lúc tắt
+        !enabled -> Route.SILENT
+        !KeySoundStyle.needsPool(style) -> Route.SYSTEM   // kiểu "Hệ thống": click của máy
         !ringerNormal || volumePercent <= 0 -> Route.SILENT
         else -> Route.CUSTOM
     }
