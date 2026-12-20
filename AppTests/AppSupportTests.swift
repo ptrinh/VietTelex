@@ -1843,6 +1843,70 @@ final class SelfUpdaterSafetyTests: XCTestCase {
     }
 }
 
+// Issue #208: cập nhật báo xong nhưng vẫn chạy bản cũ. Đích cài từng hard-code
+// ~/Library/Input Methods; bản đang chạy ở /Library/Input Methods thì bản mới thành
+// một bản THỨ HAI còn macOS vẫn khởi động bản cũ. Đích phải là chính bundle đang chạy.
+final class SelfUpdaterDestinationTests: XCTestCase {
+    private let home = "/Users/tester"
+    private let userApp = "/Users/tester/Library/Input Methods/VietTelex.app"
+    private let systemApp = "/Library/Input Methods/VietTelex.app"
+
+    private func dest(_ running: String, writable: Set<String>) -> SelfUpdater.Destination {
+        SelfUpdater.destination(runningBundlePath: running, home: home,
+                                isWritableDirectory: { writable.contains($0) })
+    }
+
+    func testUserInstallUpdatesInPlace() {
+        XCTAssertEqual(dest(userApp, writable: ["/Users/tester/Library/Input Methods"]),
+                       .install(userApp))
+    }
+
+    /// Lỗi gốc: bản ở /Library (ghi được) phải được ghi đè TẠI CHỖ, không sang ~/Library.
+    func testSystemInstallUpdatesInPlaceWhenWritable() {
+        XCTAssertEqual(dest(systemApp, writable: ["/Library/Input Methods"]), .install(systemApp))
+    }
+
+    /// /Library của root: từ chối rõ ràng, không lặng lẽ cài bản thứ hai vào ~/Library.
+    func testSystemInstallNotWritableIsRefused() {
+        XCTAssertEqual(dest(systemApp, writable: ["/Users/tester/Library/Input Methods"]),
+                       .notWritable(systemApp))
+    }
+
+    func testUserInstallNotWritableIsRefused() {
+        XCTAssertEqual(dest(userApp, writable: []), .notWritable(userApp))
+    }
+
+    /// Đường dẫn chưa chuẩn hoá (".." / "//") vẫn trỏ đúng bundle đang chạy.
+    func testRunningPathIsStandardized() {
+        XCTAssertEqual(dest("/Library/Input Methods/../Input Methods//VietTelex.app",
+                            writable: ["/Library/Input Methods"]),
+                       .install(systemApp))
+    }
+
+    /// Bản thừa (ngoài Input Methods) giữ hành vi cũ: cài vào ~/Library/Input Methods.
+    func testStrayCopyFallsBackToUserInputMethods() {
+        XCTAssertEqual(dest("/Users/tester/Downloads/VietTelex.app", writable: []), .install(userApp))
+    }
+
+    func testOtherInputMethodsCopy() {
+        XCTAssertEqual(SelfUpdater.otherInputMethodsCopy(dest: userApp, home: home), systemApp)
+        XCTAssertEqual(SelfUpdater.otherInputMethodsCopy(dest: systemApp, home: home), userApp)
+    }
+
+    /// Lý do từ chối phải đọc được ở cả hai ngôn ngữ và mang đường dẫn (%@).
+    func testNotWritableMessageTranslated() throws {
+        let key = "Update location not writable %@"
+        for lang in ["vi", "en"] {
+            let path = try XCTUnwrap(Bundle.main.path(forResource: lang, ofType: "lproj"))
+            let bundle = try XCTUnwrap(Bundle(path: path))
+            let s = bundle.localizedString(forKey: key, value: "∅", table: nil)
+            XCTAssertNotEqual(s, "∅", lang)
+            XCTAssertNotEqual(s, key, lang)
+            XCTAssertTrue(s.contains("%@"), lang)
+        }
+    }
+}
+
 // Bảng Ứng dụng: chú thích "cách gõ an toàn" dùng đúng tên cách gõ (Phím thật / Gạch chân),
 // mỗi cách gõ có một dòng giải thích (tooltip picker) cả hai ngôn ngữ, nút Nhập… có bản Việt.
 final class ModeTableStringsTests: XCTestCase {

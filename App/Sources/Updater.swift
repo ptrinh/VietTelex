@@ -446,8 +446,9 @@ enum UpdateNotifier {
     }
 }
 
-/// In-place self-update. The bundle lives in USER-writable
-/// ~/Library/Input Methods, so no admin rights are needed:
+/// In-place self-update over the RUNNING bundle (normally in USER-writable
+/// ~/Library/Input Methods, so no admin rights are needed; a copy in root-owned
+/// /Library/Input Methods is refused with a readable error — issue #208):
 /// download the release app.zip → verify the Developer ID signature →
 /// ditto over the installed bundle → exit (macOS relaunches the IME on the
 /// next keystroke; already-open apps may need an input-source flip, same as
@@ -481,8 +482,12 @@ enum SelfUpdater {
         // up on EVERY exit path (success falls through to exit(0) after the removal).
         let work = FileManager.default.temporaryDirectory
             .appendingPathComponent("viettelex-update-\(UUID().uuidString)", isDirectory: true)
+        // Quyết định đích TRƯỚC khi tải (đang ở main thread): không ghi được thì báo lỗi
+        // ngay qua hộp thoại thất bại bên dưới, khỏi tải 10 MB vô ích.
+        let destination = Result { try installDestination() }
         Task.detached {
             do {
+                let dest = try destination.get()
                 let (tmp, response) = try await URLSession.shared.download(from: zipURL)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else {
                     throw NSError(domain: "SelfUpdater", code: 1,
@@ -516,7 +521,9 @@ enum SelfUpdater {
                                   userInfo: [NSLocalizedDescriptionKey: reason])
                 }
 
-                let dest = ("~/Library/Input Methods/VietTelex.app" as NSString).expandingTildeInPath
+                // `dest` = ĐÚNG bundle đang chạy (issue #208): trước đây đích luôn là
+                // ~/Library/Input Methods, nên bản cài ở /Library/Input Methods được
+                // "cập nhật" thành một bản thứ hai ở ~/Library còn macOS vẫn chạy bản cũ.
                 // Stop the event tap BEFORE the bundle under us is replaced. Apple's
                 // update guidance (and Quinn in forums/thread/703188) is to quit the code
                 // whose bundle you are about to swap: TCC identifies us by code signature,
@@ -569,6 +576,62 @@ enum SelfUpdater {
                     }
                 }
             }
+        }
+    }
+
+    static let userInputMethodsRelative = "Library/Input Methods"
+    static let systemInputMethodsDir = "/Library/Input Methods"
+    static let bundleName = "VietTelex.app"
+
+    enum Destination: Equatable {
+        /// Ghi đè bundle tại đường dẫn này.
+        case install(String)
+        /// Bundle đang chạy nằm ở thư mục không ghi được (vd /Library/Input Methods của
+        /// root): báo lỗi rõ ràng, KHÔNG lặng lẽ cài bản thứ hai vào ~/Library.
+        case notWritable(String)
+    }
+
+    /// Nơi cài bản cập nhật. Pure — pinned by SelfUpdaterDestinationTests (issue #208).
+    /// - Bundle đang chạy nằm trong một thư mục "Input Methods" chuẩn ⇒ ghi đè chính nó
+    ///   (thư mục cha ghi được) hoặc từ chối (không ghi được).
+    /// - Chạy từ chỗ khác (bản thừa) ⇒ giữ hành vi cũ: cài vào ~/Library/Input Methods.
+    static func destination(runningBundlePath: String, home: String,
+                            isWritableDirectory: (String) -> Bool) -> Destination {
+        let running = (runningBundlePath as NSString).standardizingPath
+        guard SingleInstance.isInstalledLocation(running, home: home) else {
+            let userDir = (home as NSString).appendingPathComponent(userInputMethodsRelative)
+            return .install((userDir as NSString).appendingPathComponent(bundleName))
+        }
+        let parent = (running as NSString).deletingLastPathComponent
+        return isWritableDirectory(parent) ? .install(running) : .notWritable(running)
+    }
+
+    /// Bản VietTelex.app ở thư mục "Input Methods" CÒN LẠI (user ↔ máy) so với `dest` —
+    /// hai bản cùng bundle id thì LaunchServices có thể khởi động bản cũ. Chỉ để ghi log.
+    static func otherInputMethodsCopy(dest: String, home: String) -> String {
+        let userDir = (home as NSString).appendingPathComponent(userInputMethodsRelative)
+        let d = (dest as NSString).standardizingPath
+        let otherDir = d.hasPrefix(userDir + "/") ? systemInputMethodsDir : userDir
+        return (otherDir as NSString).appendingPathComponent(bundleName)
+    }
+
+    /// Đích thật cho bản đang chạy; ném lỗi đọc được khi không ghi được.
+    static func installDestination() throws -> String {
+        let home = NSHomeDirectory()
+        let fm = FileManager.default
+        switch destination(runningBundlePath: Bundle.main.bundlePath, home: home,
+                           isWritableDirectory: { fm.isWritableFile(atPath: $0) }) {
+        case .install(let dest):
+            DebugLog.log("self-update: installing over \(dest) (running \(Bundle.main.bundlePath))")
+            let other = otherInputMethodsCopy(dest: dest, home: home)
+            if fm.fileExists(atPath: other) {
+                DebugLog.log("self-update: another copy exists at \(other) — macOS may launch it instead of \(dest)")
+            }
+            return dest
+        case .notWritable(let path):
+            DebugLog.log("self-update: refused — \(path) is not writable without admin rights")
+            throw NSError(domain: "SelfUpdater", code: 7, userInfo: [NSLocalizedDescriptionKey:
+                String(format: VTLocalized("Update location not writable %@"), path)])
         }
     }
 
