@@ -40,6 +40,7 @@ internal object SettingCaption {
     const val keyboardDismissButton = "Hiện ⌄ ở góc phải thanh gợi ý; chạm để ẩn bàn phím." // l10n-key
     const val swipeDownDismiss = "Vuốt xuống bắt đầu từ thanh gợi ý để ẩn bàn phím (cần bật Thanh gợi ý)." // l10n-key
     const val suggestInNoSuggestFields = "Vẫn gợi ý ở ô mà ứng dụng tắt gợi ý (ô chat, thanh địa chỉ); không học từ ở đó." // l10n-key
+    const val emojiSuggest = "Emoji hợp với từ đang gõ (yêu → ❤️)." // l10n-key
     const val phraseSuggestions = "Gõ dở đã gợi ý cả cụm hay đi liền (cong → công ty) và cụm bạn hay gõ." // l10n-key
     const val properNameSuggestions = "Gõ đầu tên riêng đã gợi ý tên viết hoa đúng: cầu → Cầu Giấy, hồ chí → Hồ Chí Minh." // l10n-key
     const val rawKeysSuggestion = "Ô đầu thanh gợi ý hiện đúng phím đã gõ (vieetj). Tắt để nhường chỗ cho gợi ý khác." // l10n-key
@@ -131,7 +132,7 @@ internal object SettingCaption {
         vni, autoCapitalize, simpleTelex, freeMarking, quickTelex, consonantShorthand, modernTone,
         teencode, profileHint, customProfile, spaceSwipeLanguage, userDictionary, autoRestore,
         contextualEnglish, retroEnglish, englishByFrequency, vniMixedNote, liveSpellCheck, reEditWord, autoCircumflex, autoFixAdjacent,
-        smartTouch, autoCorrect, adjacentFooter, showSuggestions, keepToolStrip, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips,
+        smartTouch, autoCorrect, adjacentFooter, showSuggestions, keepToolStrip, suggestionCount, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields, emojiSuggest, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips,
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, shortcutsInAddressBar, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
         spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, emojiKeyPlacementTranslate, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,

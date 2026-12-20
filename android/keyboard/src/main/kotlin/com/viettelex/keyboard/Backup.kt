@@ -90,6 +90,7 @@ object BackupSettings {
         Spec(Keys.SHORTCUTS_IN_ADDRESS_BAR, SettingKind.Bool(false)),   // "Gõ tắt ở thanh địa chỉ" — cùng khoá iOS
         Spec(Keys.ADD_TONES_CHIP, SettingKind.Bool(false)),
         Spec(Keys.NUMBER_CHIPS, SettingKind.Bool(true)),
+        Spec(Keys.EMOJI_SUGGEST, SettingKind.Bool(true)),   // "Gợi ý emoji" — cùng khoá iOS
         Spec(Keys.PHRASE_SUGGESTIONS, SettingKind.Bool(false)),   // "Gợi ý cả cụm từ" — cùng khoá iOS
         Spec(Keys.PROPER_NAME_SUGGESTIONS, SettingKind.Bool(true)),   // "Gợi ý tên riêng" — cùng khoá iOS
         Spec(Keys.RAW_KEYS_SUGGESTION, SettingKind.Bool(true)),   // "Gợi ý chữ gõ thô" — cùng khoá iOS
