@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.24",
   "build": 172,
   "windows": {
-    "version": "1.3.46",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.46/VietTelex-1.3.46-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.46/VietTelex-1.3.46-arm64.msi",
-    "notes": "Biểu tượng Vᴛ ở khay hệ thống sắc nét hơn khi màn hình đặt tỉ lệ 125% hoặc 150%.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.46/VietTelex-1.3.46-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.46/VietTelex-1.3.46-portable-arm64.zip"
+    "version": "1.3.47",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.47/VietTelex-1.3.47-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.47/VietTelex-1.3.47-arm64.msi",
+    "notes": "Sửa lỗi Excel mất chữ đầu khi gõ vào ô; trình duyệt Chromium không bỏ dấu được sau khi đổi cửa sổ; Cài đặt cuộn được bằng bàn phím.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.47/VietTelex-1.3.47-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.47/VietTelex-1.3.47-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.43",
