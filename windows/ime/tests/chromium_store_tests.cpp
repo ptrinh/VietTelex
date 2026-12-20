@@ -383,6 +383,115 @@ TEST(chromium_store_issue207_tone_key_after_a_pause_edits_a_word_in_the_same_foc
     CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("học sinhf "));
 }
 
+// #207 on 1.3.48 (Vivaldi): "go tieng viet", Left x5 to "tieng|", then "e" "s" -> expected
+// "tiếng". The session reaches back with a vowel key (#169) when the key is settled ...
+namespace {
+// Arrow keys: the session hears each one first (Navigation: the open word is committed), then
+// the page moves its caret and the store reports it.
+void arrowsTo(ChromeRig& r, size_t at) {
+    KeyInput k;
+    k.kind = KeyKind::Navigation;
+    if (!(r.s.wantsKey(k) && r.s.handleKey(k, r.doc))) r.s.noteKeyPassedBy(k);
+    clickAt(r, at);
+}
+}  // namespace
+
+TEST(chromium_store_issue207_arrows_then_vowel_and_tone_keys_edit_the_word) {
+    for (int settled = 0; settled < 2; ++settled) {
+        ChromeRig r(0);
+        r.type("go tieng viet");
+        r.doc.catchUp();
+        arrowsTo(r, 8);  // "go tieng| viet", reported by the store
+        r.s.setKeyAfterPause(settled != 0);
+        r.key('e');
+        r.key('s');
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string(settled ? "go tiếng viet" : "go tiengé viet"));
+        CHECK(!r.s.prefersComposition());
+        CHECK(!r.s.asyncStoreLagged());
+    }
+    // a / o / w the same way ("can" + a -> "cân", "to" + o -> "tô", "tu" + w -> "tư").
+    for (const char* k : {"a", "o", "w"}) {
+        ChromeRig r(0);
+        r.type(*k == 'a' ? "can nha" : *k == 'o' ? "to nha" : "tu nha");
+        r.doc.catchUp();
+        arrowsTo(r, *k == 'a' ? 3 : 2);
+        r.s.setKeyAfterPause(true);
+        r.key(*k);
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text),
+                 std::string(*k == 'a' ? "cân nha" : *k == 'o' ? "tô nha" : "tư nha"));
+    }
+}
+
+// ... and the key IS settled now: arrows put no text in flight. On 1.3.48 the clock restarted
+// at every key, arrows included, so "e" typed within 500 ms of the last arrow was not settled.
+TEST(async_key_clock_arrows_do_not_restart_the_text_clock) {
+    const uint64_t t = 100'000;
+    // What 1.3.48 decided: the last key (an arrow) 200 ms before "e".
+    CHECK(!asyncStoreSettled(t + 1400, t + 1200));
+    AsyncKeyClock c;
+    c.key(t, false, false);                  // "t" of "viet", the last letter
+    CHECK(!c.key(t + 400, true, false));     // Left: 400 ms after "t"
+    c.selectionReported();
+    for (int i = 1; i < 5; ++i) {            // Left x4 more, each reported by the store
+        c.key(t + 400 + 200 * i, true, false);
+        c.selectionReported();
+    }
+    CHECK(c.key(t + 1400, false, false));   // "e": 200 ms after the last arrow, its move reported
+    CHECK(!c.key(t + 1450, false, false));  // "s": right after "e" (handled as the open word)
+}
+
+TEST(async_key_clock_caret_move_must_reach_the_store) {
+    const uint64_t t = 100'000;
+    {   // no selection report since the last arrow: the move may be in flight -> 500 ms rule
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 1000, true, false);
+        c.selectionReported();
+        c.key(t + 1100, true, false);  // the last arrow, not reported yet
+        CHECK(!c.settledAt(t + 1300));
+        CHECK(!c.settledAt(t + 1100 + kAsyncSettleMs - 1));
+        CHECK(c.settledAt(t + 1100 + kAsyncSettleMs));
+    }
+    {   // reported, but too soon after the arrow (an earlier arrow's report may be late)
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 1000, true, false);
+        c.selectionReported();
+        CHECK(!c.settledAt(t + 1000 + kAsyncNavSettleMs - 1));
+        CHECK(c.settledAt(t + 1000 + kAsyncNavSettleMs));
+    }
+    {   // text still in flight: arrows right after a letter change nothing
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 100, true, false);
+        c.selectionReported();
+        CHECK(!c.settledAt(t + 300));
+        CHECK(c.settledAt(t + kAsyncSettleMs));
+    }
+    {   // an injected key is in flight, and never settled itself
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        CHECK(!c.key(t + 1000, true, true));
+        CHECK(!c.settledAt(t + 1200));
+        CHECK(c.settledAt(t + 1000 + kAsyncSettleMs));
+    }
+    {   // a focus change counts the same way (activation = keys never seen)
+        AsyncKeyClock c;
+        CHECK(c.settledAt(t));
+        c.activated(t);
+        CHECK(!c.settledAt(t + 100));
+        CHECK(c.settledAt(t + kAsyncSettleMs));
+    }
+    // Only caret moves are caret-only: Delete edits text, Alt+Left is the browser's Back.
+    CHECK(isCaretOnlyVk(vk::Left, false, false));
+    CHECK(isCaretOnlyVk(vk::End, false, false));
+    CHECK(isCaretOnlyVk(vk::Next, false, false));
+    CHECK(!isCaretOnlyVk(vk::Left, true, false));
+    CHECK(!isCaretOnlyVk(vk::Home, false, true));
+    CHECK(!isCaretOnlyVk(vk::Delete, false, false));
+    CHECK(!isCaretOnlyVk(vk::Back, false, false));
+}
+
 TEST(async_store_settled_only_long_after_the_last_key) {
     CHECK(asyncStoreSettled(1000, 0));  // no key seen yet
     CHECK(!asyncStoreSettled(10'000, 10'000));

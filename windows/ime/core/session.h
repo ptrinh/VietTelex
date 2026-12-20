@@ -453,6 +453,58 @@ inline bool asyncStoreSettled(uint64_t nowMs, uint64_t lastKeyMs) {
     return lastKeyMs == 0 || (nowMs >= lastKeyMs && nowMs - lastKeyMs >= kAsyncSettleMs);
 }
 
+// #207 on 1.3.48 (Vivaldi): "go tieng viet", ← ← ← ← ← to "tieng|", then "e" "s" stayed
+// "tienges"-like instead of "tiếng". Every key — the arrows too — restarted the 500 ms
+// "nothing in flight" clock, so a letter typed right after the arrows was never settled and
+// could not reach back into the word. A caret-only key (arrows, Home / End, PgUp / PgDn,
+// Ctrl+ them; not Alt / Win: Alt+← is the browser's Back) puts no TEXT in flight; what may
+// still be in flight after it is only the caret move. So the verdict for a key is:
+//   * the last key that may change text (a letter, ⌫, Delete, Enter, a chord, a key we
+//     injected...) is at least kAsyncSettleMs old, and
+//   * no caret-only key came after it, or the last one is kAsyncSettleMs old, or the store
+//     has REPORTED a selection change since the last one (OnEndEdit, selection changed —
+//     not our own edit) and it is at least kAsyncNavSettleMs old: the move reached the
+//     store. (A report of an earlier arrow of the same burst could arrive after the last
+//     one; the minimum age makes that race unlikely, and its absence only costs the old
+//     500 ms wait.)
+// Same verdict for a focus change (setSettledAfterFocus).
+constexpr uint64_t kAsyncNavSettleMs = 150;
+inline bool isCaretOnlyVk(uint32_t v, bool alt, bool win) {
+    if (alt || win) return false;
+    return v == vk::Left || v == vk::Right || v == vk::Up || v == vk::Down || v == vk::Home ||
+           v == vk::End || v == vk::Prior || v == vk::Next;
+}
+class AsyncKeyClock {
+public:
+    // A key event (not a modifier) offered to the TIP at `nowMs`; returns whether nothing
+    // was in flight when it came (the verdict before this key). `injected`: typed by our
+    // hook / retype — never settled, and counted as text.
+    bool key(uint64_t nowMs, bool caretOnly, bool injected) {
+        const bool settled = !injected && settledAt(nowMs);
+        if (caretOnly && !injected) {
+            lastNav_ = nowMs;
+            reportAfterNav_ = false;
+        } else {
+            lastText_ = nowMs;
+        }
+        return settled;
+    }
+    // The store reported a selection change that is not our own edit.
+    void selectionReported() { reportAfterNav_ = true; }
+    // An activation: keys typed with another keyboard just before were never seen here.
+    void activated(uint64_t nowMs) { lastText_ = nowMs; }
+    bool settledAt(uint64_t nowMs) const {
+        if (!asyncStoreSettled(nowMs, lastText_)) return false;
+        if (lastNav_ == 0 || lastNav_ < lastText_ || asyncStoreSettled(nowMs, lastNav_)) return true;
+        return reportAfterNav_ && nowMs >= lastNav_ && nowMs - lastNav_ >= kAsyncNavSettleMs;
+    }
+
+private:
+    uint64_t lastText_ = 0;  // 0 = no key seen yet
+    uint64_t lastNav_ = 0;
+    bool reportAfterNav_ = false;
+};
+
 // Characters that may belong to a word already on screen (ASCII letters + Latin
 // letters with diacritics). Used to find the word before the caret for re-edit.
 bool isWordCharForReEdit(char16_t c);
