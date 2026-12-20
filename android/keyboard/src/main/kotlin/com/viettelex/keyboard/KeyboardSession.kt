@@ -428,6 +428,8 @@ class KeyboardSession(
     private var addTonesChip = false
     /** "Gợi ý cả cụm từ" ([KeyboardSettings.phraseSuggestions]) — tắt ⇒ SuggestJob không tra cụm. */
     private var phrasesOn = false
+    /** "Gợi ý emoji" ([KeyboardSettings.emojiSuggest]) — tắt ⇒ không tra emoji khi gõ. */
+    private var emojiSuggestOn = true
     /** "Gợi ý tên riêng" ([KeyboardSettings.properNameSuggestions]) — tắt ⇒ SuggestJob không tra tên. */
     private var properNamesOn = false
     /** "Gợi ý chữ gõ thô" ([KeyboardSettings.rawKeysSuggestion]) — tắt ⇒ không ô phím thô khi đang gõ. */
@@ -597,6 +599,7 @@ class KeyboardSession(
         addTonesChip = settings.addTonesChip
         numberChipsOn = settings.numberChips
         phrasesOn = settings.phraseSuggestions
+        emojiSuggestOn = settings.emojiSuggest
         properNamesOn = settings.properNameSuggestions
         rawKeysOn = settings.rawKeysSuggestion
         slotWant = SuggestionCount.resolved(settings.suggestionCount)
@@ -1685,12 +1688,14 @@ class KeyboardSession(
         if (slip != null && slip != word) { if (word == null) word = slip else word2 = slip }
         var emojis: List<String> = emptyList()
         val cLow = composed.lowercase()
-        lastWord?.let { emojis = EmojiSuggest.emojis(it.lowercase() + " " + cLow) }
-        if (emojis.isEmpty()) emojis = EmojiSuggest.emojis(composed)
-        if (emojis.isEmpty()) emojis = EmojiSuggest.emojis(raw.lowercase())
-        // Bảng biên soạn không có → từ khoá tiếng Anh CLDR ("japan", "pizza") + mã nước IN HOA
-        // ("JP"). Từ có dấu / âm tiết Việt không dấu không bao giờ khớp (EmojiSearch.typing).
-        if (emojis.isEmpty()) emojis = EmojiSearch.typing(lastWord, composed, raw)
+        if (emojiSuggestOn) {   // "Gợi ý emoji" tắt ⇒ không tra, ô emoji nhường cho từ (#191)
+            lastWord?.let { emojis = EmojiSuggest.emojis(it.lowercase() + " " + cLow) }
+            if (emojis.isEmpty()) emojis = EmojiSuggest.emojis(composed)
+            if (emojis.isEmpty()) emojis = EmojiSuggest.emojis(raw.lowercase())
+            // Bảng biên soạn không có → từ khoá tiếng Anh CLDR ("japan", "pizza") + mã nước IN HOA
+            // ("JP"). Từ có dấu / âm tiết Việt không dấu không bao giờ khớp (EmojiSearch.typing).
+            if (emojis.isEmpty()) emojis = EmojiSearch.typing(lastWord, composed, raw)
+        }
         // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ; không ô nguyên văn ⇒ slotWant từ).
         // 1 ô có nguyên văn: không đệm — ô duy nhất hiện ứng viên thật, không có thì nguyên văn (SuggestionSlots.arrange).
         if (emojis.isEmpty() && wordSlots > 0 && (slotWant > 1 || literal == null)) {

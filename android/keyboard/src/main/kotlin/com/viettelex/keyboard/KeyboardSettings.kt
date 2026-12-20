@@ -25,6 +25,8 @@ data class KeyboardSettings(
     var keepToolStrip: Boolean = false,
     /** Chip "Thêm dấu" tự hiện khi chữ trước con trỏ không dấu — mặc định TẮT (hiệu năng thắng). */
     var addTonesChip: Boolean = false,
+    /** "Gợi ý emoji" ([EmojiSuggest], [EmojiSearch.typing]) — mặc định BẬT như iOS; tắt ⇒ không tra emoji mỗi phím (#191). */
+    var emojiSuggest: Boolean = true,
     /** "Gợi ý cả cụm từ" ([PhraseSuggest]) — mặc định TẮT (tắt ⇒ 0 việc thêm mỗi phím). */
     var phraseSuggestions: Boolean = false,
     /** "Gợi ý tên riêng" ([ProperNames]) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra). */
@@ -222,6 +224,7 @@ data class KeyboardSettings(
             s.filterSensitive = b(Keys.FILTER_SENSITIVE, s.filterSensitive)
             s.addTonesChip = b(Keys.ADD_TONES_CHIP, s.addTonesChip)
             s.numberChips = b(Keys.NUMBER_CHIPS, s.numberChips)
+            s.emojiSuggest = b(Keys.EMOJI_SUGGEST, s.emojiSuggest)
             s.phraseSuggestions = b(Keys.PHRASE_SUGGESTIONS, s.phraseSuggestions)
             s.properNameSuggestions = b(Keys.PROPER_NAME_SUGGESTIONS, s.properNameSuggestions)
             s.rawKeysSuggestion = b(Keys.RAW_KEYS_SUGGESTION, s.rawKeysSuggestion)

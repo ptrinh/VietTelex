@@ -106,6 +106,11 @@ object Keys {
      */
     const val ADD_TONES_CHIP = "addTonesChip"
     /**
+     * "Gợi ý emoji" (#191, Bool, mặc định BẬT): đang gõ thì ô cuối thanh gợi ý hiện emoji hợp với từ
+     * ("yêu" → ❤️). Tắt ⇒ không tra emoji, ô đó nhường cho từ. Cùng khoá iOS.
+     */
+    const val EMOJI_SUGGEST = "emojiSuggest"
+    /**
      * "Gợi ý cả cụm từ" (#191, Bool, mặc định TẮT): đang gõ dở thêm một ô cụm hay đi liền ("cong" →
      * "Công ty", [PhraseSuggest]). Tắt ⇒ không tra thêm gì. Cùng khoá iOS.
      */

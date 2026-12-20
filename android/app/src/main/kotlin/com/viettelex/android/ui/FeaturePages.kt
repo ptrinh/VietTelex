@@ -135,6 +135,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Thanh gợi ý", "suggestion học từ", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Giữ thanh công cụ", "thanh công cụ toolbar tool strip nút tắt gợi ý keep buttons", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Nút ẩn bàn phím", "ẩn bàn phím hide dismiss keyboard chevron ⌄ đóng close", FeaturePage.SuaLoi), // l10n-key
+            FeatureSearchEntry("Gợi ý emoji", "emoji biểu tượng cảm xúc gợi ý emoji suggestion", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý cả cụm từ", "cụm từ gợi ý cả cụm phrase predict công ty", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý tên riêng", "tên riêng địa danh tỉnh thành phố đường phố quận huyện nhân vật viết hoa proper name place capital", FeaturePage.SuaLoi), // l10n-key
             FeatureSearchEntry("Gợi ý chữ gõ thô", "chữ gõ thô phím thô nguyên văn ô đầu telex raw keys keystrokes literal typed", FeaturePage.SuaLoi), // l10n-key
@@ -522,6 +523,8 @@ private fun SuaLoiPage(onBack: () -> Unit) {
                 SettingDeps.SuggestionRow.InNoSuggestFields ->
                     BoolToggle(Keys.SUGGEST_IN_NO_SUGGEST_FIELDS, Prefs.D.suggestInNoSuggestFields, tr("Gợi ý cả khi ứng dụng tắt gợi ý"),
                         tr(SettingCaption.suggestInNoSuggestFields))
+                SettingDeps.SuggestionRow.Emoji ->
+                    BoolToggle(Keys.EMOJI_SUGGEST, Prefs.D.emojiSuggest, tr("Gợi ý emoji"), tr(SettingCaption.emojiSuggest))
                 SettingDeps.SuggestionRow.Phrases ->
                     BoolToggle(Keys.PHRASE_SUGGESTIONS, Prefs.D.phraseSuggestions, tr("Gợi ý cả cụm từ"), tr(SettingCaption.phraseSuggestions))
                 SettingDeps.SuggestionRow.ProperNames ->
