@@ -799,8 +799,7 @@ void TextService::evaluateHost(ITfContext* ctx) {
     // compose its web fields from the first letter instead of paying one word per launch.
     if (session_.asyncStore() && !session_.asyncStoreLagged() && config::webStoreLagged()) {
         session_.restoreAsyncLag();
-        config::log("in-place: this app's web store lagged in an earlier run -> its web fields compose from the "
-                    "first letter");
+        config::log("in-place: web store lagged in an earlier run -> compose from the first letter");
     }
     // A control kind of this app that already undid an in-place edit (app_policy.h
     // UnreliableControls): compose from the first letter. Sync stores only.
