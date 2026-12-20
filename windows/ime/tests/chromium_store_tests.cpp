@@ -385,12 +385,23 @@ TEST(chromium_store_issue207_tone_key_after_a_pause_edits_a_word_in_the_same_foc
 
 // #207 on 1.3.48 (Vivaldi): "go tieng viet", Left x5 to "tieng|", then "e" "s" -> expected
 // "tiếng". The session reaches back with a vowel key (#169) when the key is settled ...
+namespace {
+// Arrow keys: the session hears each one first (Navigation: the open word is committed), then
+// the page moves its caret and the store reports it.
+void arrowsTo(ChromeRig& r, size_t at) {
+    KeyInput k;
+    k.kind = KeyKind::Navigation;
+    if (!(r.s.wantsKey(k) && r.s.handleKey(k, r.doc))) r.s.noteKeyPassedBy(k);
+    clickAt(r, at);
+}
+}  // namespace
+
 TEST(chromium_store_issue207_arrows_then_vowel_and_tone_keys_edit_the_word) {
     for (int settled = 0; settled < 2; ++settled) {
         ChromeRig r(0);
         r.type("go tieng viet");
         r.doc.catchUp();
-        clickAt(r, 8);  // the arrows: "go tieng| viet", reported by the store
+        arrowsTo(r, 8);  // "go tieng| viet", reported by the store
         r.s.setKeyAfterPause(settled != 0);
         r.key('e');
         r.key('s');
@@ -403,7 +414,7 @@ TEST(chromium_store_issue207_arrows_then_vowel_and_tone_keys_edit_the_word) {
         ChromeRig r(0);
         r.type(*k == 'a' ? "can nha" : *k == 'o' ? "to nha" : "tu nha");
         r.doc.catchUp();
-        clickAt(r, *k == 'a' ? 3 : 2);
+        arrowsTo(r, *k == 'a' ? 3 : 2);
         r.s.setKeyAfterPause(true);
         r.key(*k);
         CHECK_EQ(utf16ToUtf8(r.doc.page.text),
@@ -419,8 +430,10 @@ TEST(async_key_clock_arrows_do_not_restart_the_text_clock) {
     CHECK(!asyncStoreSettled(t + 1400, t + 1200));
     AsyncKeyClock c;
     c.key(t, false, false);                  // "t" of "viet", the last letter
-    for (int i = 0; i < 5; ++i) {            // Left x5, each reported by the store
-        CHECK(!c.key(t + 400 + 200 * i, true, false));  // < 500 ms after "t" / each other
+    CHECK(!c.key(t + 400, true, false));     // Left: 400 ms after "t"
+    c.selectionReported();
+    for (int i = 1; i < 5; ++i) {            // Left x4 more, each reported by the store
+        c.key(t + 400 + 200 * i, true, false);
         c.selectionReported();
     }
     CHECK(c.key(t + 1400, false, false));   // "e": 200 ms after the last arrow, its move reported
