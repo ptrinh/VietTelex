@@ -279,7 +279,9 @@ final class ReEditWordTests: XCTestCase {
 
     func testMidWordCaretGoesToWordEndAndKeepsEditing() {
         XCTAssertEqual(midWord("đau", at: 2, "sj", suffix: " nhé"), ["đạu", " nhé"])
-        XCTAssertEqual(midWord("đau", at: 2, "s ", suffix: "nhé"), ["đáu ", "nhé"])
+        XCTAssertEqual(midWord("đau", at: 2, "s ", suffix: " nhé"), ["đáu ", " nhé"])
+        // phần sau con trỏ dính chữ khác ("đa|unhé" không phải một âm tiết) ⇒ s là chữ thường
+        XCTAssertEqual(midWord("đau", at: 2, "s", suffix: "nhé"), ["đas", "unhé"])
     }
 
     func testMidWordVniDigit() {
