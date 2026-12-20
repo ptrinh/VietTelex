@@ -165,8 +165,10 @@ object Keys {
     /** Bool — "Rung theo hệ thống" (Android, mặc định TẮT): rung phím bằng hiệu ứng bàn phím của máy
      *  (performHapticFeedback) thay cho mô-tơ tự điều khiển; khi bật, [HAPTIC_STRENGTH] không dùng. */
     const val HAPTIC_SYSTEM = "hapticSystem"
-    /** Bool — âm thanh phím riêng ([KeySoundSynth]), mặc định TẮT (= tiếng hệ thống như cũ). */
+    /** Bool — "Âm thanh phím" ([KeySoundSynth]), mặc định TẮT (= không tiếng nào, từ 1.6.46 / #210). */
     const val KEY_SOUND = "keySound"
+    /** Bool — đã chạy migration một lần "TẮT = im" ([KeySoundMigration]). Không vào bản sao lưu. */
+    const val KEY_SOUND_OFF_MIGRATED = "keySoundOffSilentMigrated1"
     /** Int 0…100 (%) — âm lượng âm phím riêng, mặc định 50. */
     const val KEY_SOUND_VOLUME = "keySoundVolume"
     /** String — kiểu âm phím ([KeySoundStyle.id]): system|subtle|wood|mechanical|typewriter|bubble|rock|pop|water|vintage|phao|jingle|piano|dantranh|trong|boo|guitar|custom, mặc định subtle. */

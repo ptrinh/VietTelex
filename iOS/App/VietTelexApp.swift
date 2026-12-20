@@ -12,6 +12,11 @@ struct VietTelexApp: App {
         // Onboarding (docs/ONBOARDING-SPEC.md §5): nhận diện người dùng cũ TRƯỚC mọi chuyển đổi bên
         // dưới (chúng ghi key vào App Group ngay lần mở đầu của người mới).
         OnboardingFlow.migrate(UserDefaults(suiteName: AppFlavor.appGroup), settingKeys: Self.onboardingSettingKeys)
+        // #210: "Âm thanh phím" TẮT giờ là im hẳn ⇒ người dùng cũ đang TẮT chuyển sang BẬT + "iOS" (y như cũ).
+        // Một lần, TRƯỚC RowAdjust (nó ghi dấu hiệu "app đã mở" ngay lần mở đầu của cài mới).
+        KeySoundMigration.migrateIfNeeded(UserDefaults(suiteName: AppFlavor.appGroup),
+                                          markers: Self.onboardingSettingKeys.union(OnboardingFlow.appLaunchMarkers)
+                                            .union(KeyGeometry.StockSize.userStateKeys))
         // Apple Intelligence (Sửa lỗi, Plus): màn Plus / Tính Năng hỏi model có dùng được không.
         AIAvailability.probe = { IntelligenceEngine.status() }
         // "Chiều cao hàng phím": mức 0 = bàn phím iPhone gốc (bỏ công tắc "Kích thước như bàn

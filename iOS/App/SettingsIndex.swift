@@ -320,7 +320,7 @@ enum SettingCaption {
     static let keyPreview = LK("Ô chữ lớn nổi trên phím vừa chạm.")
     static let keyPressHighlight = LK("Phím đổi màu trong lúc chạm, kể cả khi tắt phóng to chữ.")
     static let hapticFeedback = LK("Rung nhẹ mỗi lần chạm phím.")
-    static let keySound = LK("Tiếng phím riêng của VietTelex: chọn kiểu, âm lượng. Tắt: dùng tiếng của hệ thống.")
+    static let keySound = LK("Tiếng phím khi gõ: chọn kiểu (iOS = tiếng bấm của hệ thống), âm lượng. Tắt: không có tiếng.")
     // Giao diện
     static let plusThemes = LK("Theme có nhãn Plus và ảnh nền thuộc VietTelex Plus; các theme khác miễn phí.")
     static let systemBackdrop = LK("Giữ màu phím của theme, nền dùng lớp kính của iOS (liền với dải 🌐 🎤).")

@@ -2358,3 +2358,41 @@ struct VoicePool {
 
     static func chordScale(_ n: Int) -> Float { 1 / Float(max(1, n)).squareRoot() }
 }
+
+/// Migration MỘT LẦN cho #210 (cùng Android 1.6.46): "Âm thanh phím" TẮT trước đây = playInputClick, trùng
+/// kiểu "iOS" (`system`); nay TẮT = im hẳn. Người dùng cũ đang TẮT (ghi rõ hay theo mặc định) ⇒ BẬT + "iOS":
+/// giữ y hành vi cũ (playInputClick vẫn theo Cài đặt → Âm thanh → Tiếng bấm bàn phím — extension không đọc
+/// được setting đó, nhưng tiếng bấm tắt thì "iOS" cũng im). Đã BẬT ⇒ không đổi. Cài mới (App Group chưa có
+/// dấu hiệu nào của app/bàn phím đã chạy — `markers`) ⇒ mặc định mới, KHÔNG ghi `keySound` (key đó là dấu
+/// hiệu "người dùng cũ" của onboarding, OnboardingFlow.upgradeWrites). Luôn ghi cờ `flagKey` (không vào
+/// bản sao lưu) ⇒ lần sau chỉ một lần đọc bool.
+enum KeySoundMigration {
+    static let flagKey = "keySoundOffSilentMigrated1"
+
+    /// Thuần: các key cần ghi (gồm cờ), nil = đã chạy. `keySound` nil = chưa từng ghi (mặc định TẮT).
+    static func plan(alreadyRan: Bool, keySound: Bool?, existingUser: Bool) -> [String: Any]? {
+        guard !alreadyRan else { return nil }
+        if keySound == true || !existingUser { return [flagKey: true] }
+        return [flagKey: true, "keySound": true, "keySoundStyle": KeySoundStyle.system.rawValue]
+    }
+
+    /// Người dùng cũ = App Group có ít nhất một key trong `markers`, hoặc onboarding đã xong (`onboardingDone`
+    /// = true — app chỉ ghi false ở lần mở đầu của cài mới).
+    static func isExistingUser(_ d: UserDefaults, markers: Set<String>) -> Bool {
+        if d.object(forKey: OnboardingFlow.doneKey) != nil, d.bool(forKey: OnboardingFlow.doneKey) { return true }
+        return !Set(d.dictionaryRepresentation().keys).isDisjoint(with: markers)
+    }
+
+    /// Đọc `d`, tính rồi ghi (cờ TRƯỚC — tiến trình kia thấy cờ thì không chuyển lần hai). Trả các key đã
+    /// tính (để bàn phím áp trong bộ nhớ khi ghi không được — thiếu Toàn quyền), nil = đã chạy.
+    @discardableResult
+    static func migrateIfNeeded(_ d: UserDefaults?, markers: Set<String>) -> [String: Any]? {
+        guard let d, !d.bool(forKey: flagKey) else { return nil }
+        let on: Bool? = d.object(forKey: "keySound") != nil ? d.bool(forKey: "keySound") : nil
+        guard let w = plan(alreadyRan: false, keySound: on, existingUser: isExistingUser(d, markers: markers))
+        else { return nil }
+        d.set(true, forKey: flagKey)
+        for (k, v) in w where k != flagKey { d.set(v, forKey: k) }
+        return w
+    }
+}

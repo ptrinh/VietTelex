@@ -1,10 +1,11 @@
 import XCTest
 import AVFoundation
 
-/// Âm thanh phím riêng (28/09/2026): TẮT ⇒ click hệ thống như cũ; BẬT ⇒ KeySound, không kêu đôi.
+/// Âm thanh phím riêng (28/09/2026): TẮT ⇒ im hẳn (#210); BẬT + "iOS" ⇒ click hệ thống; BẬT ⇒ KeySound, không kêu đôi.
 final class KeySoundTests: XCTestCase {
     override func tearDown() {
         KeyboardView.customSoundEnabled = false
+        KeyboardView.systemClickEnabled = false
         KeyboardView.pianoEnabled = false
         KeyboardView.pianoPedal = PianoPedal()
         KeyboardView.debugLastClickRoute = nil
@@ -40,13 +41,23 @@ final class KeySoundTests: XCTestCase {
         XCTAssertEqual(KeySoundSynth.gain(forPercent: 300), 1)
     }
 
-    /// TẮT ⇒ đường click hệ thống; BẬT ⇒ đường riêng, KHÔNG gọi playInputClick.
-    func testRouteOffSystemOnCustom() {
+    /// TẮT ⇒ im hẳn (#210); "iOS" ⇒ click hệ thống; BẬT ⇒ đường riêng, KHÔNG gọi playInputClick.
+    func testRouteOffSilentSystemClickOnCustom() {
         KeyboardView.customSoundEnabled = false
+        KeyboardView.systemClickEnabled = false
+        KeyboardView.clickLetter()
+        XCTAssertEqual(KeyboardView.debugLastClickRoute, "silent")
+        KeyboardView.clickDelete()
+        XCTAssertEqual(KeyboardView.debugLastClickRoute, "silent")
+        KeyboardView.clickModifier()
+        XCTAssertEqual(KeyboardView.debugLastClickRoute, "silent")
+
+        KeyboardView.systemClickEnabled = true
         KeyboardView.clickLetter()
         XCTAssertEqual(KeyboardView.debugLastClickRoute, "system")
         KeyboardView.clickDelete()
         XCTAssertEqual(KeyboardView.debugLastClickRoute, "system")
+        KeyboardView.systemClickEnabled = false
 
         KeyboardView.customSoundEnabled = true
         KeyboardView.clickLetter()
@@ -68,6 +79,88 @@ final class KeySoundTests: XCTestCase {
         XCTAssertFalse(KeyboardViewController.customKeySoundActive(setting: true, style: "system", fullAccess: false))
         // Giá trị lạ ⇒ mặc định (tổng hợp) ⇒ vẫn đường riêng.
         XCTAssertTrue(KeyboardViewController.customKeySoundActive(setting: true, style: "loud", fullAccess: true))
+    }
+
+    /// #210: click hệ thống CHỈ khi "Âm thanh phím" BẬT mà không đi đường riêng; TẮT ⇒ không gì cả.
+    func testSystemClickOnlyWhenOn() {
+        for style in ["system", "subtle", "piano", "custom", "loud"] {
+            for fa in [true, false] {
+                XCTAssertFalse(KeyboardViewController.systemKeyClickActive(setting: false, style: style, fullAccess: fa), "\(style)/\(fa)")
+                XCTAssertFalse(KeyboardViewController.customKeySoundActive(setting: false, style: style, fullAccess: fa))
+            }
+        }
+        XCTAssertTrue(KeyboardViewController.systemKeyClickActive(setting: true, style: "system", fullAccess: true))
+        XCTAssertTrue(KeyboardViewController.systemKeyClickActive(setting: true, style: "system", fullAccess: false))
+        XCTAssertTrue(KeyboardViewController.systemKeyClickActive(setting: true, style: "subtle", fullAccess: false), "thiếu Toàn quyền ⇒ click hệ thống")
+        XCTAssertFalse(KeyboardViewController.systemKeyClickActive(setting: true, style: "subtle", fullAccess: true), "không kêu đôi")
+    }
+
+    private func withSuite(_ name: String, _ body: (UserDefaults) throws -> Void) rethrows {
+        let d = UserDefaults(suiteName: name)!
+        d.removePersistentDomain(forName: name)
+        defer { d.removePersistentDomain(forName: name) }
+        try body(d)
+    }
+
+    /// Migration #210 (thuần): người dùng cũ TẮT ⇒ BẬT + "iOS"; đã BẬT / cài mới ⇒ chỉ cờ; đã chạy ⇒ nil.
+    func testKeySoundMigrationPlan() {
+        let flag = KeySoundMigration.flagKey
+        for off: Bool? in [nil, false] {
+            let w = KeySoundMigration.plan(alreadyRan: false, keySound: off, existingUser: true)
+            XCTAssertEqual(w?[flag] as? Bool, true)
+            XCTAssertEqual(w?["keySound"] as? Bool, true)
+            XCTAssertEqual(w?["keySoundStyle"] as? String, "system")
+        }
+        for (on, existing) in [(true, true), (nil, false), (false, false)] as [(Bool?, Bool)] {
+            let w = KeySoundMigration.plan(alreadyRan: false, keySound: on, existingUser: existing)
+            XCTAssertEqual(w?.keys.sorted(), [flag], "\(String(describing: on))/\(existing)")
+        }
+        XCTAssertNil(KeySoundMigration.plan(alreadyRan: true, keySound: false, existingUser: true))
+        XCTAssertFalse(BackupSettings.all.map(\.key).contains(flag), "cờ không vào bản sao lưu")
+    }
+
+    /// Bàn phím đọc App Group: người dùng cũ (có dấu hiệu) đang TẮT ⇒ settings BẬT + "iOS", ghi cờ; chạy một lần.
+    func testKeySoundMigrationExistingUserViaLoad() {
+        withSuite("vt-keysound-mig-old") { d in
+            d.set(true, forKey: "numberRow")             // dấu hiệu người dùng cũ
+            let saved = UserDefaultsProvider.shared
+            UserDefaultsProvider.shared = d
+            defer { UserDefaultsProvider.shared = saved }
+            let s = KeyboardSettings.load()
+            XCTAssertTrue(s.keySound)
+            XCTAssertEqual(s.keySoundStyle, "system")
+            XCTAssertTrue(d.bool(forKey: KeySoundMigration.flagKey))
+            XCTAssertTrue(KeyboardViewController.systemKeyClickActive(setting: s.keySound, style: s.keySoundStyle, fullAccess: false))
+            // Người dùng tắt lại ⇒ giữ TẮT (không chuyển lần hai).
+            d.set(false, forKey: "keySound")
+            XCTAssertFalse(KeyboardSettings.load().keySound)
+            XCTAssertNil(KeySoundMigration.migrateIfNeeded(d, markers: ["numberRow"]))
+        }
+    }
+
+    /// Cài mới (App Group trống / chỉ onboarding chưa xong) ⇒ giữ TẮT, không ghi keySound — onboarding vẫn coi là người mới.
+    func testKeySoundMigrationFreshInstallKeepsOffAndOnboarding() {
+        withSuite("vt-keysound-mig-new") { d in
+            d.set(false, forKey: OnboardingFlow.doneKey)
+            let w = KeySoundMigration.migrateIfNeeded(d, markers: ["numberRow", "keySound"])
+            XCTAssertEqual(w?.keys.sorted(), [KeySoundMigration.flagKey])
+            XCTAssertNil(d.object(forKey: "keySound"))
+            XCTAssertEqual(OnboardingFlow.upgradeWrites(existingKeys: [KeySoundMigration.flagKey], settingKeys: ["keySound"]),
+                           [OnboardingFlow.doneKey: false])
+        }
+        // Đã BẬT kiểu riêng ⇒ không đổi.
+        withSuite("vt-keysound-mig-on") { d in
+            d.set(true, forKey: "keySound"); d.set("wood", forKey: "keySoundStyle")
+            KeySoundMigration.migrateIfNeeded(d, markers: ["keySound"])
+            XCTAssertEqual(d.string(forKey: "keySoundStyle"), "wood")
+        }
+        // Onboarding đã xong (người dùng cũ, chưa đổi cài đặt nào) ⇒ chuyển.
+        withSuite("vt-keysound-mig-done") { d in
+            d.set(true, forKey: OnboardingFlow.doneKey)
+            KeySoundMigration.migrateIfNeeded(d, markers: [])
+            XCTAssertTrue(d.bool(forKey: "keySound"))
+            XCTAssertEqual(d.string(forKey: "keySoundStyle"), "system")
+        }
     }
 
     /// Trang "Âm thanh gõ": "iOS" đầu, "Âm của bạn" cuối, mỗi kiểu đúng một lần; chỉ "iOS" không cần engine.
@@ -291,6 +384,7 @@ final class KeySoundTests: XCTestCase {
         let saved = UserDefaultsProvider.shared
         UserDefaultsProvider.shared = d
         defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: "vt-keysound-theme") }
+        d.set(true, forKey: KeySoundMigration.flagKey)   // chỉ thử đọc kiểu; migration #210 có test riêng
         d.set("theme", forKey: "keySoundStyle")
         XCTAssertEqual(KeyboardSettings.load().keySoundStyle, "subtle")
         d.set("piano", forKey: "keySoundStyle")
@@ -428,6 +522,7 @@ final class KeySoundTests: XCTestCase {
         XCTAssertEqual(KeyboardView.debugLastClickRoute, "piano:72")
         // Hệ thống ("iOS") vẫn là click hệ thống.
         KeyboardView.customSoundEnabled = false
+        KeyboardView.systemClickEnabled = true
         KeyboardView.clickLetter("a")
         XCTAssertEqual(KeyboardView.debugLastClickRoute, "system")
     }
@@ -1037,6 +1132,7 @@ final class KeySoundTests: XCTestCase {
         let saved = UserDefaultsProvider.shared
         UserDefaultsProvider.shared = d
         defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: "vt-keysound-style") }
+        d.set(true, forKey: KeySoundMigration.flagKey)   // chỉ thử đọc kiểu; migration #210 có test riêng
         d.set("mechanical", forKey: "keySoundStyle")
         XCTAssertEqual(KeyboardSettings.load().keySoundStyle, "mechanical")
         d.set("system", forKey: "keySoundStyle")

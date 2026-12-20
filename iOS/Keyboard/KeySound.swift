@@ -1,8 +1,8 @@
 // KeySound — âm phím RIÊNG của VietTelex (setting "Âm thanh phím", mặc định TẮT).
 //
-// TẮT ⇒ giữ nguyên hành vi cũ: UIDevice.playInputClick (theo Cài đặt → Âm thanh →
-// Tiếng bấm bàn phím), không dựng engine, không tốn gì thêm.
-// BẬT + kiểu "iOS" (`system`) ⇒ cũng là playInputClick: controller không bật đường riêng, engine
+// TẮT ⇒ im hẳn (#210; trước đó TẮT = playInputClick, trùng kiểu "iOS" — người dùng cũ được chuyển sang
+// BẬT + "iOS" một lần, KeySoundMigration), không dựng engine, không tốn gì thêm.
+// BẬT + kiểu "iOS" (`system`) ⇒ UIDevice.playInputClick (theo Cài đặt → Âm thanh → Tiếng bấm bàn phím): controller không bật đường riêng, engine
 // KHÔNG dựng (startNow từ chối cả khi bị gọi nhầm) ⇒ 0 chi phí, không cần Full Access.
 // BẬT ⇒ phát 3 tiếng (chữ / xoá / phím chức năng như stock) theo KIỂU đã chọn
 // (`keySoundStyle`: 5 kiểu tổng hợp + âm tự chọn) và âm lượng thanh trượt, KHÔNG kèm

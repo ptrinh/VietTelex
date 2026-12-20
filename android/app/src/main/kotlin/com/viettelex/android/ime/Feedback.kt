@@ -22,25 +22,26 @@ import com.viettelex.keyboard.VoicePool
 import java.io.File
 
 /**
- * Âm + rung ở TOUCH-DOWN (spec §8). Âm: AudioManager.playSoundEffect — chỉ kêu khi
- * "Âm thanh khi chạm" của hệ thống bật. Rung: toggle hapticFeedback (mặc định TẮT) +
+ * Âm + rung ở TOUCH-DOWN (spec §8). Âm: xem dưới (setting keySound). Rung: toggle hapticFeedback (mặc định TẮT) +
  * độ mạnh hapticStrength 10…100 % (giống iOS). Rung bằng Vibrator (quyền VIBRATE, qua
  * [KeyVibrator] — hiệu ứng rẻ pin nhất: primitive TICK có scale / one-shot ngắn) chứ không
  * performHapticFeedback: KEYBOARD_TAP bị hệ thống bỏ qua khi "Phản hồi khi chạm"/"Rung bàn
  * phím" tắt (FLAG_IGNORE_GLOBAL_SETTING vô hiệu từ API 33) và không chỉnh được độ mạnh.
  * Tắt rung ⇒ không lấy Vibrator, không dựng gì. Máy không có motor ⇒ performHapticFeedback.
  *
- * Âm thanh phím riêng (setting keySound, mặc định TẮT ⇒ playSoundEffect như trên): BẬT ⇒
+ * Âm thanh phím (setting keySound, mặc định TẮT ⇒ IM HẲN, không playSoundEffect — #210, 1.6.46;
+ * trước đó TẮT = click hệ thống, trùng kiểu "Hệ thống"; người đang nghe click được chuyển sang
+ * BẬT + "Hệ thống" một lần, [com.viettelex.keyboard.KeySoundMigration]). BẬT ⇒
  * tiếng theo kiểu keySoundStyle ([KeySoundSynth] 5 kiểu tổng hợp, hoặc âm tự chọn trong
  * noBackupFilesDir) qua SoundPool nạp sẵn, theo âm lượng thanh trượt, KHÔNG kèm tiếng hệ
- * thống; im khi máy ở Rung/Im lặng (như Gboard/AOSP LatinIME). SoundPool rảnh không tốn
+ * thống; im khi máy ở Rung/Im lặng. SoundPool rảnh không tốn
  * CPU (không có luồng render liên tục như AVAudioEngine iOS), không xin audio focus / wake lock.
  * Ẩn bàn phím ([onHidden]) chỉ DỪNG tiếng đang kêu (autoPause — không còn stream active giữ
  * đường ra âm thanh), GIỮ mẫu đã nạp: hiện lại cùng kiểu ⇒ 0 lần nạp, phím đầu kêu ngay (trước
  * 10/11/2026 dựng lại SoundPool + nạp 3–30 mẫu mỗi lần hiện, phím đầu im tới khi nạp xong).
  * Nhả hẳn ([releaseSound]): hẹn giờ ẩn 3 phút / thiếu RAM (IME releaseIdle), đổi kiểu, tắt âm.
- * Kiểu "Hệ thống" (keySoundStyle = system) ⇒ y như TẮT: playSoundEffect, không dựng SoundPool,
- * không đọc ringer — 0 chi phí.
+ * Kiểu "Hệ thống" (keySoundStyle = system) ⇒ AudioManager.playSoundEffect (chỉ kêu khi "Âm thanh
+ * khi chạm" của máy bật), không dựng SoundPool, không đọc ringer — 0 chi phí.
  *
  * Kiểu "Piano" (Phil 19/10/2026): mỗi phím một nốt ([PianoMap]); SoundPool maxStreams 16 = 8 giọng
  * thường + 8 giọng ngân, xoay vòng [VoicePool] — bấm nhiều ngón cùng lúc (ACTION_POINTER_DOWN) mỗi
@@ -523,8 +524,9 @@ class Feedback(private val ctx: Context) {
         return v
     }
 
-    /** Cù nhân vật: chỉ click hệ thống (tự tắt theo cài đặt âm bàn phím), không phát mẫu riêng/rung. */
-    fun buddyClick() { audio.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD) }
+    /** Cù nhân vật: chỉ click hệ thống (tự tắt theo cài đặt âm của máy), không phát mẫu riêng/rung.
+     *  Tắt Âm thanh phím ⇒ im (#210: TẮT là không có tiếng). */
+    fun buddyClick() { if (buddyClickAllowed(soundEnabled)) audio.playSoundEffect(AudioManager.FX_KEYPRESS_STANDARD) }
 
     /** Nấc nhẹ (vuốt ⌫ thêm/bớt một từ): chỉ rung, không âm. */
     fun tick(view: View) {
@@ -563,6 +565,9 @@ class Feedback(private val ctx: Context) {
         /** "Éc" chỉ khi đường âm riêng đang phát (Âm thanh phím bật, âm lượng > 0, máy không im) — test được. */
         fun squeakAllowed(route: KeySoundSynth.Route): Boolean =
             com.viettelex.keyboard.MolePolicy.shouldSqueak(route == KeySoundSynth.Route.CUSTOM)
+
+        /** Click khi cù nhân vật: chỉ khi Âm thanh phím bật (TẮT = im hẳn, #210) — test được. */
+        fun buddyClickAllowed(soundEnabled: Boolean): Boolean = soundEnabled
 
         /** Tiếng sóng vỗ chỉ khi đường âm riêng đang phát (như "éc") — test được. */
         fun surfAllowed(route: KeySoundSynth.Route): Boolean = route == KeySoundSynth.Route.CUSTOM

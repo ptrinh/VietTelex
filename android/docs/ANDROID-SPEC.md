@@ -279,11 +279,14 @@ Toàn bộ thuật toán, trọng số, ngưỡng, hợp đồng seed giữ nguy
   `changeCount`); đọc nội dung chỉ khi user chạm.
 
 ## 8. Âm thanh & rung
-- Âm: `AudioManager.playSoundEffect(FX_KEYPRESS_*)` ở touch-down, tôn trọng cài đặt
-  âm bàn phím của hệ thống.
-- "Âm thanh phím" (`keySound`, mặc định TẮT; `keySoundVolume` 0–100, mặc định 50): BẬT ⇒
+- Âm ở touch-down. "Âm thanh phím" (`keySound`, mặc định TẮT; `keySoundVolume` 0–100, mặc định 50):
+  TẮT ⇒ im hẳn (từ 1.6.46, #210; trước đó TẮT = `playSoundEffect`, trùng kiểu "Hệ thống").
+  BẬT + kiểu "Hệ thống" ⇒ `AudioManager.playSoundEffect(FX_KEYPRESS_*)` (chỉ kêu khi "Âm thanh
+  khi chạm" của máy bật). Migration một lần (`KeySoundMigration`, cờ `keySoundOffSilentMigrated1`):
+  bản cập nhật, `keySound` TẮT và `Settings.System.SOUND_EFFECTS_ENABLED` = 1 ⇒ BẬT + "Hệ thống".
+- BẬT + kiểu khác ⇒
   SoundPool phát 3 click tổng hợp (`KeySoundSynth`: chữ / xoá / còn lại), KHÔNG kèm
-  playSoundEffect; im khi ringer ≠ NORMAL (Rung/Im lặng — như AOSP LatinIME, đọc lại ≤ 2 s/lần).
+  playSoundEffect; im khi ringer ≠ NORMAL (Rung/Im lặng, đọc lại ≤ 2 s/lần).
   WAV tất định ghi 1 lần vào cacheDir; SoundPool dựng lúc hiện, nhả khi ẩn. TẮT ⇒ 0 chi phí.
 - `keySoundStyle` (subtle|wood|mechanical|typewriter|bubble|custom, mặc định subtle): 5 kiểu tổng hợp
   (công thức ở iOS/Shared/KeySoundSynth.swift, checksum chung 2 nền tảng) hoặc âm tự chọn —

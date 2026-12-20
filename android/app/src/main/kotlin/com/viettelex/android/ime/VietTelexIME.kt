@@ -362,6 +362,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         // lần ghi cờ đó đánh dấu theme "cũ" + đổi mốc file ⇒ lần mở bàn phím sau dựng lại ImeTheme
         // thừa (ImeRenderBudgetTest.warmReopenRebuildsNothing).
         VTPrefs.migrateDynamicSnippets(prefs, sync = true)
+        VTPrefs.migrateKeySoundOff(this, prefs, sync = true)   // #210: TẮT = im ⇒ ai đang nghe click hệ thống giữ tiếng
         com.viettelex.android.plus.PlusPrefs.install(this)   // PlusGate đọc cờ Plus từ prefs chung
         KeyboardData.install(AssetBlobs.provider(assets))
         // Emoji mới hơn mức API chắc có → hỏi font hệ thống (ẩn emoji máy không vẽ được).

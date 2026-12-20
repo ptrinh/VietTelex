@@ -2,6 +2,7 @@ package com.viettelex.android.shared
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.viettelex.keyboard.KeySoundMigration
 import com.viettelex.keyboard.KeyboardSettings
 import com.viettelex.keyboard.Keys
 import com.viettelex.keyboard.TemplateItem
@@ -37,6 +38,33 @@ object VTPrefs {
         val e = p.edit()
         Templates.migrateDynamicBuiltins(json, alreadyRan = false)?.let { e.putString(Keys.USER_TEMPLATES, it) }
         e.putBoolean(Keys.DYNAMIC_SNIPPETS_MIGRATED, true)
+        if (sync) e.commit() else e.apply()
+    }
+
+    /**
+     * Một lần (#210): "Âm thanh phím" TẮT giờ là im hẳn ⇒ ai đang nghe click hệ thống (TẮT +
+     * "Âm thanh khi chạm" của máy bật, bản cập nhật — không phải cài mới) chuyển sang BẬT + kiểu
+     * "Hệ thống" ([KeySoundMigration]).
+     * Đã chạy ⇒ chỉ một lần đọc bool, không đọc Settings.System. [sync] như [migrateDynamicSnippets].
+     */
+    fun migrateKeySoundOff(ctx: Context, p: SharedPreferences, sync: Boolean = false) {
+        if (p.getBoolean(Keys.KEY_SOUND_OFF_MIGRATED, false)) return
+        val systemClickOn = runCatching {
+            android.provider.Settings.System.getInt(ctx.contentResolver,
+                android.provider.Settings.System.SOUND_EFFECTS_ENABLED, 0) != 0
+        }.getOrDefault(false)
+        // Cài mới (chưa từng cập nhật) ⇒ người mới, nhận mặc định mới; lỗi ⇒ coi như cập nhật (giữ tiếng).
+        val freshInstall = runCatching {
+            val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            info.firstInstallTime == info.lastUpdateTime
+        }.getOrDefault(false)
+        val all = p.all
+        val writes = KeySoundMigration.plan({ all[it] }, systemClickOn, freshInstall) ?: return
+        val e = p.edit()
+        for ((k, v) in writes) when (v) {
+            is Boolean -> e.putBoolean(k, v)
+            is String -> e.putString(k, v)
+        }
         if (sync) e.commit() else e.apply()
     }
 

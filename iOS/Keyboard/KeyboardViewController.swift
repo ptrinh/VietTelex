@@ -680,16 +680,23 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     /// Âm thanh phím: BẬT + Full Access ⇒ tiếng riêng (engine dựng nền), không kèm click hệ
-    /// thống. TẮT hoặc thiếu Full Access ⇒ click hệ thống như cũ, không dựng engine (0 chi phí).
+    /// thống. BẬT mà thiếu Full Access ⇒ click hệ thống, không dựng engine (0 chi phí).
     /// Âm lượng 0 % ⇒ im hẳn (không quay về click hệ thống). Kiểu "iOS" (`system`) ⇒ click hệ
-    /// thống, không engine, không cần Full Access.
+    /// thống, không engine, không cần Full Access. TẮT ⇒ im hẳn (#210).
     static func customKeySoundActive(setting: Bool, style: String, fullAccess: Bool) -> Bool {
         setting && fullAccess && KeySoundStyle.needsEngine(style)
+    }
+
+    /// Click hệ thống (playInputClick): chỉ khi "Âm thanh phím" BẬT mà không đi đường riêng. TẮT ⇒ im (#210).
+    static func systemKeyClickActive(setting: Bool, style: String, fullAccess: Bool) -> Bool {
+        setting && !customKeySoundActive(setting: setting, style: style, fullAccess: fullAccess)
     }
 
     private func applyKeySound(_ settings: KeyboardSettings) {
         let on = Self.customKeySoundActive(setting: settings.keySound, style: settings.keySoundStyle, fullAccess: hasFullAccess)
         KeyboardView.customSoundEnabled = on
+        KeyboardView.systemClickEnabled = Self.systemKeyClickActive(setting: settings.keySound, style: settings.keySoundStyle,
+                                                                    fullAccess: hasFullAccess)
         // Piano / Đàn tranh / Ghi-ta: nốt theo phím (resolve một lần lúc hiện, không mỗi phím); pedal về trạng thái nhả.
         let instrument = KeyInstrument.of(settings.keySoundStyle)
         KeyboardView.pianoEnabled = on && instrument != nil

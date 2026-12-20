@@ -161,6 +161,21 @@ struct KeyboardSettings {
     /// Test: số lần load() (mỗi lần hiện bàn phím đúng MỘT lần — KeyboardStartupTests).
     nonisolated(unsafe) static var debugLoadCount = 0
     #endif
+    /// Dấu hiệu "app / bàn phím đã từng chạy" bàn phím thấy được (app dùng tập rộng hơn, kèm key sao lưu).
+    static let keySoundMigrationMarkers: Set<String> = KeyGeometry.StockSize.userStateKeys
+        .union(OnboardingFlow.appLaunchMarkers).union(["keySoundVolume", "keySoundStyle"])
+    /// Kết quả migration khi bàn phím KHÔNG ghi được App Group (thiếu Toàn quyền): áp trong bộ nhớ, tính một
+    /// lần mỗi process (không quét App Group mỗi lần hiện). App chạy là ghi thật.
+    nonisolated(unsafe) private static var keySoundMigrationMemo: (id: ObjectIdentifier, writes: [String: Any])?
+    /// #210 phía bàn phím (KeySoundMigration): bàn phím có thể chạy bản mới TRƯỚC khi app được mở.
+    static func keySoundMigration(_ d: UserDefaults) -> [String: Any]? {
+        if d.bool(forKey: KeySoundMigration.flagKey) { return nil }
+        if let m = keySoundMigrationMemo, m.id == ObjectIdentifier(d) { return m.writes }
+        guard let w = KeySoundMigration.migrateIfNeeded(d, markers: keySoundMigrationMarkers) else { return nil }
+        if !d.bool(forKey: KeySoundMigration.flagKey) { keySoundMigrationMemo = (ObjectIdentifier(d), w) }
+        return w
+    }
+
     static func load() -> KeyboardSettings {
         #if DEBUG
         debugLoadCount += 1
@@ -183,6 +198,10 @@ struct KeyboardSettings {
         if d.object(forKey: "keySound") != nil { s.keySound = d.bool(forKey: "keySound") }
         if d.object(forKey: "keySoundVolume") != nil { s.keySoundVolume = max(0, min(100, d.integer(forKey: "keySoundVolume"))) }
         if let v = d.string(forKey: "keySoundStyle"), KeySoundStyle(rawValue: v) != nil { s.keySoundStyle = v }
+        if let w = keySoundMigration(d) {   // #210: một lần; đã chạy ⇒ chỉ một lần đọc bool
+            if let v = w["keySound"] as? Bool { s.keySound = v }
+            if let v = w["keySoundStyle"] as? String { s.keySoundStyle = v }
+        }
         if d.object(forKey: "autoFixAdjacent") != nil { s.autoFixAdjacent = d.bool(forKey: "autoFixAdjacent") }
         if d.object(forKey: "contextualEnglish") != nil { s.contextualEnglish = d.bool(forKey: "contextualEnglish") }
         if d.object(forKey: RetroEnglishUI.autoKey) != nil { s.retroEnglishAuto = d.bool(forKey: RetroEnglishUI.autoKey) }

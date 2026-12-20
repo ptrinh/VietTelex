@@ -86,7 +86,7 @@ internal object SettingCaption {
     const val keyPreview = "Ô chữ lớn nổi trên phím vừa chạm." // l10n-key
     const val keyPressHighlight = "Phím đổi màu trong lúc chạm, kể cả khi tắt phóng to chữ." // l10n-key
     const val hapticFeedback = "Rung nhẹ mỗi lần chạm phím." // l10n-key
-    const val keySound = "Tiếng phím riêng của VietTelex: chọn kiểu, âm lượng. Tắt: dùng tiếng của hệ thống." // l10n-key
+    const val keySound = "Tiếng phím khi gõ: chọn kiểu (Hệ thống = tiếng click của máy), âm lượng. Tắt: không có tiếng." // l10n-key
     // Giao diện
     const val plusThemes = "Theme có nhãn Plus và ảnh nền thuộc VietTelex Plus; các theme khác miễn phí." // l10n-key
     const val materialYou = "Tắt để bàn phím dùng màu xám trung tính, không đổi theo hình nền." // l10n-key

@@ -1069,7 +1069,7 @@ enum L10n {
         "Xuống dòng không gửi (ô chat trên web): giữ lâu Return, hoặc chạm ⇧ rồi Return.": "New line without sending (web chats): long-press Return, or tap ⇧ then Return.",
         "Ô chữ lớn nổi trên phím vừa chạm.": "A big letter pops up over the key you tap.",
         "Phím đổi màu trong lúc chạm, kể cả khi tắt phóng to chữ.": "Keys change color while touched, even with key preview off.",
-        "Tiếng phím riêng của VietTelex: chọn kiểu, âm lượng. Tắt: dùng tiếng của hệ thống.": "VietTelex’s own key sounds: pick a style and volume. Off: the system click.",
+        "Tiếng phím khi gõ: chọn kiểu (iOS = tiếng bấm của hệ thống), âm lượng. Tắt: không có tiếng.": "Key sounds while typing: pick a style (iOS = the system click) and volume. Off: no sound.",
         "Theme có nhãn Plus và ảnh nền thuộc VietTelex Plus; các theme khác miễn phí.": "Themes marked Plus and wallpapers are part of VietTelex Plus; other themes are free.",
         "Giữ màu phím của theme, nền dùng lớp kính của iOS (liền với dải 🌐 🎤).": "Keeps the theme’s keys on iOS’s glass background (matches the 🌐 🎤 strip).",
         "Gõ như thường — chú chuột thò lên ở phím bạn sắp gõ. Gõ trúng lúc nó lên là đập được!": "Type as usual — a mole pops up on the key you’re about to type. Hit it while it’s up!",

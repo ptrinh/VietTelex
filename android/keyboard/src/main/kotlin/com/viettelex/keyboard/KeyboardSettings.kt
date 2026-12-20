@@ -57,7 +57,7 @@ data class KeyboardSettings(
     var hapticFeedback: Boolean = false,
     /** Độ mạnh rung 10…100 % ([HapticStrength]) — chỉ dùng khi hapticFeedback bật. */
     var hapticStrength: Int = HapticStrength.DEFAULT,
-    /** Âm thanh phím riêng — mặc định TẮT (tắt ⇒ AudioManager.playSoundEffect như cũ, 0 chi phí). */
+    /** Âm thanh phím — mặc định TẮT (tắt ⇒ im hẳn, 0 chi phí; click hệ thống = BẬT + kiểu "Hệ thống"). */
     var keySound: Boolean = false,
     /** Âm lượng âm phím riêng 0…100 %. */
     var keySoundVolume: Int = 50,

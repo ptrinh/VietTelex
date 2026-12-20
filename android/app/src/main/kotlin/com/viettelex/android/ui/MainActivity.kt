@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
         SettingsProcess.install(this)
         PlusPrefs.install(this)
         com.viettelex.android.shared.UiLang.install(this)   // ngôn ngữ giao diện (mặc định Tiếng Việt)
+        com.viettelex.android.shared.VTPrefs.migrateKeySoundOff(this, Prefs.of(this))   // #210 (một lần)
         migrateThemeSettings(this)   // Tuỳ chỉnh nâng cao chung cũ → theo theme; "Trắng hồng" → Hệ thống + nhấn hồng
         ThemeAssetFlow.gcAsync(this)  // tệp tải về không còn theme nào dùng (luồng nền)
         plus = PlusController(
