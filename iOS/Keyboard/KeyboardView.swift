@@ -33,7 +33,15 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
 
     /// Gần-trong-suốt nhưng KHÔNG clear: vùng alpha 0 không nhận touch ở cấp hệ thống
     /// (touch rơi sang app host). Dùng cho mọi nền phủ vùng bàn phím.
-    static let touchableClear = UIColor(white: 0, alpha: 0.01)
+    /// Sắc theo kính hệ thống sáng/tối (KeyboardTransparency.touchCatcher) — đen 1% làm tối vùng
+    /// phím so với dải kính iOS tự vẽ quanh cửa sổ extension (#212).
+    static func touchableClear(dark: Bool) -> UIColor { dark ? touchableDark : touchableLight }
+    private static let touchableLight = KeyboardTransparency.touchCatcher(dark: false).ui
+    private static let touchableDark = KeyboardTransparency.touchCatcher(dark: true).ui
+    /// Báo sáng/tối của nền bắt chạm cho view gốc controller (lớp thứ hai nằm dưới) — giữ cùng sắc.
+    var onTouchFillDark: ((Bool) -> Void)?
+    /// Test: nền bắt chạm hiện tại.
+    var debugTouchFill: UIColor? { backgroundColor }
 
     /// Strip gợi ý khi mở ở mức "Chiều cao thanh gợi ý" = Thấp (bố cục cũ). 36 → 30 (25/09/2026,
     /// so ảnh stock: vùng bar stock ≈53pt, VietTelex ≈59pt), +4 đệm trên ⇒ 34. Mức Vừa (mặc định
@@ -387,7 +395,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // Gõ chậm chạm giữa phím nên không bị; gõ nhanh hay lệch vào khe. hitInsets /
         // nearest-key router chỉ có tác dụng SAU khi touch đã tới process này.
         // Alpha 0.01: đủ để render server coi là "có nội dung", mắt không thấy.
-        backgroundColor = Self.touchableClear
+        backgroundColor = Self.touchableClear(dark: false)
         // Vùng hàng: khung đặt tay mỗi lượt layout (layoutRowsArea) — thang ưu tiên cũ (rows height
         // @900 nhường host, trần +60, đỉnh = strip @997, sàn cao @998, sàn đỉnh headroom @999, đỉnh
         // ≥ 0) giờ là KeyRowLayout.rowsArea; xem lịch sử constraint ở đó.
@@ -2484,6 +2492,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let clear = themeSettings.clearBackground(systemDark: systemDark, wallpaperActive: wallpaperActive)
         themeBackdrop.backgroundColor = clear ? nil : palette.background?.ui
         themeBackdrop.isHidden = clear || palette.background == nil
+        // Nền bắt chạm (của view này + view gốc controller) cùng sắc kính sáng/tối — đen 1% × 2 lớp
+        // làm vùng phím tối hơn dải kính iOS 27 tự vẽ trên đỉnh / dải 🌐 (#212).
+        let touchFill = Self.touchableClear(dark: systemDark)
+        if backgroundColor != touchFill { backgroundColor = touchFill }
+        onTouchFillDark?(systemDark)
         applyBackgroundGradient(hidden: clear)
         applyDecoration(hidden: clear)
         applyAurora(hidden: clear)

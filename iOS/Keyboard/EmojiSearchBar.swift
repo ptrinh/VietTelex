@@ -27,7 +27,7 @@ final class EmojiSearchBar: UIView {
                                            pad: UIDevice.current.userInterfaceIdiom == .pad)
         super.init(frame: .zero)
         let ink: UIColor = dark ? .white : .black
-        backgroundColor = KeyboardView.touchableClear
+        backgroundColor = KeyboardView.touchableClear(dark: dark)
         // Cùng nền ô tìm ở lưới emoji (≈ tertiarySystemFill) — chuyển qua lại không đổi màu.
         field.backgroundColor = UIColor(red: 118 / 255, green: 118 / 255, blue: 128 / 255, alpha: dark ? 0.24 : 0.12)
         field.layer.cornerRadius = 9

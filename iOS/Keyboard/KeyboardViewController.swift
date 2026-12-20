@@ -236,8 +236,14 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.onSpaceFlick = { [weak self] in self?.toggleLanguage() }
         wireKeyCommands()
         keyboard.translatesAutoresizingMaskIntoConstraints = false
-        // Như KeyboardView: nền trong suốt = touch xuyên sang app host (rớt phím).
-        view.backgroundColor = KeyboardView.touchableClear
+        // Như KeyboardView: nền trong suốt = touch xuyên sang app host (rớt phím). Sắc theo sáng/tối
+        // của KeyboardView (hai lớp chồng nhau — đen làm lệch tông với kính iOS, #212).
+        view.backgroundColor = KeyboardView.touchableClear(dark: presentationDark)
+        keyboard.onTouchFillDark = { [weak self] dark in
+            guard let v = self?.view else { return }
+            let c = KeyboardView.touchableClear(dark: dark)
+            if v.backgroundColor != c { v.backgroundColor = c }
+        }
         view.addSubview(keyboard)
         keyboardEdges = [
             keyboard.leftAnchor.constraint(equalTo: view.leftAnchor),
