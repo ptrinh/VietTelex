@@ -85,6 +85,7 @@ struct HookState {
     FgApp app;
     HookArming arming;
     HWND ackHwnd = nullptr;    // window carrying kDirectOnProp (the TIP stays out there)
+    uint32_t armedPublished = 0;  // kDirectArmedProp value on ackHwnd (0 = none; #206)
     uint64_t editSeq = 0;      // bumps on every injected edit (echo checks use the latest)
     bool suspended = false;    // game / fullscreen / Chế độ game: every key passes through
     // Observe-only Ctrl+Shift watcher (input_switch.h): keeps the keyboard hook installed
@@ -199,6 +200,7 @@ public:
 bool foregroundVietnamese() { return fgVietnamese(h->fgHwnd, h->app); }
 
 void markNoDirect(DWORD tid, const char* why);
+void publishArmed();
 
 // Hook thread: a debug line is queued, never written inside the hook callback (a slow disk
 // would hold every key; foreground.h appLogDeferred).
@@ -361,7 +363,10 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (h->adoption.pending()) {
         if (foregroundVietnamese()) {
             const WordAdoption::Start st = h->adoption.begin(typedWordOnForeground(), k, h->session);
-            if (st != WordAdoption::Start::Unknown) h->arming.armNow();
+            if (st != WordAdoption::Start::Unknown) {
+                h->arming.armNow(kb->time);
+                publishArmed();
+            }
             h->trail.invalidate();
             if (appLogging())
                 hookLog(std::string("TIP handover: word in progress ") +
@@ -375,7 +380,9 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     // Engaged mid-focus: the TIP may be composing this word — start at the next boundary.
     const bool boundary = k.kind == KeyKind::Boundary || k.kind == KeyKind::Navigation || k.kind == KeyKind::Chord ||
                           (k.kind == KeyKind::Char && k.ch == U' ');
-    if (!h->arming.key(boundary) || (!h->session.wordActive() && !foregroundVietnamese())) {
+    const bool armedForKey = h->arming.key(boundary, kb->time);
+    publishArmed();  // (#206) armed by this boundary: the TIP learns from when (no-op otherwise)
+    if (!armedForKey || (!h->session.wordActive() && !foregroundVietnamese())) {
         h->trail.invalidate();  // not typed by us (English, yielding, password field...)
         h->adoption.drop();
         return passKey(code, wp, lp, *kb, k);
@@ -498,7 +505,8 @@ LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
         // Pending split text (JetBrains) goes now — best effort: it lands after this click.
         splitFlush({}, "click");
         dropWord();  // caret probably moved
-        h->arming.click();
+        h->arming.click(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
+        publishArmed();
     }
     return CallNextHookEx(nullptr, code, wp, lp);
 }
@@ -517,11 +525,25 @@ void markNoDirect(DWORD tid, const char* why) {
 // kDirectOnProp: the TIP stays out of a window only while this is set (handover ack).
 void setAck(HWND w) {
     if (h->ackHwnd == w) return;
-    if (h->ackHwnd) RemovePropW(h->ackHwnd, kDirectOnProp);
+    if (h->ackHwnd) {
+        RemovePropW(h->ackHwnd, kDirectOnProp);
+        if (h->armedPublished) RemovePropW(h->ackHwnd, kDirectArmedProp);
+    }
+    h->armedPublished = 0;
     h->ackHwnd = w;
     // Value = our main window: the TIP ignores the ack once this app is gone (killed: no
     // cleanup), instead of leaving the field to nobody (app_policy.h propFromLiveApp).
     if (w) SetPropW(w, kDirectOnProp, reinterpret_cast<HANDLE>(g_mainWnd));
+}
+
+// (#206) kDirectArmedProp next to the ack: from when the hook types (app_policy.h
+// hookTookKey). Written only when it changes — once per arming, never per key.
+void publishArmed() {
+    const uint32_t v = h->ackHwnd ? h->arming.published() : 0;
+    if (v == h->armedPublished) return;
+    if (v) SetPropW(h->ackHwnd, kDirectArmedProp, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(v)));
+    else RemovePropW(h->ackHwnd, kDirectArmedProp);
+    h->armedPublished = v;
 }
 
 // Raw input (RIDEV_INPUTSINK: every key system-wide) only feeds the hook watchdog, so it
@@ -676,9 +698,10 @@ DWORD WINAPI hookThreadMain(void*) {
                         h->arming.disengaged();
                         h->adoption.drop();
                     } else if (!wasEngaged) {  // same window: keep state
-                        h->arming.engaged(f->fresh);
+                        h->arming.engaged(f->fresh, GetTickCount());
                         h->adoption.engaged(!f->fresh && f->adopt);
                     }
+                    publishArmed();
                     break;
                 }
                 case kCmdDisableHere:
@@ -704,6 +727,7 @@ DWORD WINAPI hookThreadMain(void*) {
                     // resume mid-word: typing starts at the next boundary.
                     syncHooks();
                     if (!on && h->wanted) h->arming.engaged(false);
+                    publishArmed();
                     hookLog(h->suspended ? "suspended (game / fullscreen): hooks removed" : "resumed");
                     break;
                 }

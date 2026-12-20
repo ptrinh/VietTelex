@@ -47,6 +47,54 @@ inline bool propFromLiveApp(uintptr_t propValue, uintptr_t liveAppWindow) {
     return static_cast<uint32_t>(liveAppWindow) != 0 &&
            static_cast<uint32_t>(propValue) == static_cast<uint32_t>(liveAppWindow);
 }
+// (#206, Excel cell) The ack alone said "the hook types here" from the moment the hook was
+// engaged; engaged MID-FOCUS (a TIP handover) the hook only types after a word boundary it
+// sees itself (direct_policy.h HookArming). The low-level hook sees a key when it is typed,
+// the TIP when the app gets to it — later, a burst later in a busy app (the first key of an
+// Excel cell opens the cell editor). A space that went past the hook before it was engaged
+// never armed it, and the TIP, seeing the ack, stayed out of the next word: typed by nobody
+// ("tieengs" stayed raw in the cell; keys from software, LLKHF_INJECTED, never arm it at all).
+// So the hook also publishes WHEN it started typing: this property on the same window as
+// kDirectOnProp, value = kArmedSinceEngaged (a fresh foreground: every key of this window)
+// or the message time (ms, GetTickCount clock) of the key / click that armed it. Absent =
+// engaged but not typing yet. The TIP stays out of a word start only for a key typed at or
+// after that time — every key before it went past the hook untouched and is the TIP's.
+// (Handovers whose word the hook adopts at its first key — kDirectAdoptTyped — keep the ack
+// alone: there the TIP composes nothing.)
+constexpr const wchar_t* kDirectArmedProp = L"VietTelex.DirectArmed";
+constexpr uint32_t kArmedSinceEngaged = 1;
+inline uint32_t armedPropValue(bool sinceEngaged, uint32_t armedAtMs) {
+    if (sinceEngaged) return kArmedSinceEngaged;
+    return armedAtMs < 2 ? 2 : armedAtMs;  // 0 = absent, 1 = since engaged
+}
+// TIP, at a key: did the hook (acked here) already handle this key — typed it, or let it
+// through on purpose? `armedProp` = kDirectArmedProp read on the window (0 = absent),
+// `keyTimeMs` = GetMessageTime of the key. Compared on 32 bits with wrap-around. A key in the
+// same millisecond as the arming key counts as the hook's: a word typed by both would be
+// garbage, one typed by nobody only stays raw.
+inline bool hookTookKey(uintptr_t armedProp, uint32_t keyTimeMs) {
+    const uint32_t v = static_cast<uint32_t>(armedProp);
+    if (v == 0) return false;
+    if (v == kArmedSinceEngaged) return true;
+    return static_cast<int32_t>(keyTimeMs - v) >= 0;
+}
+
+// (#206) Typing into a SELECTED Excel cell (not in edit mode): the first key reaches the TIP
+// in the grid (focus class EXCEL7); the composition it starts makes Excel open the cell
+// editor (EXCEL6; the formula bar, EXCEL<, with in-cell editing off) and move the focus
+// there — the composition left in the grid's context never reaches the cell ("vieetj" ->
+// "iệt"). Such a focus change carries the word in progress over: the TIP composes it again
+// in the editor. Only this transition, only a composing word (`exe` lower-case, as
+// config::exeName; classes as GetClassNameW).
+inline bool excelCellEditorOpened(const std::string& exe, const std::u16string& fromClass,
+                                  const std::u16string& toClass) {
+    return exe == "excel.exe" && fromClass == u"EXCEL7" && (toClass == u"EXCEL6" || toClass == u"EXCEL<");
+}
+inline bool carriesWordAcrossFocus(const std::string& exe, const std::u16string& fromClass,
+                                   const std::u16string& toClass, bool wordActive, bool composing) {
+    return wordActive && composing && excelCellEditorOpened(exe, fromClass, toClass);
+}
+
 // The hook (not the TIP) types for this mode.
 inline bool hookTypes(AppMode m) { return m == AppMode::HookFallback || m == AppMode::Direct; }
 

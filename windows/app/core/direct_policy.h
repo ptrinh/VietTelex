@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "app_policy.h"  // kDirectArmedProp / armedPropValue (shared with the TIP)
+
 namespace vtx {
 
 // (1) UIPI: SendInput from VietTelex.exe cannot reach a HIGHER-integrity process, and a
@@ -89,25 +91,49 @@ bool foregroundLanguage(int tipProp, bool console, bool hklIsVietTelex, bool sto
 // (1.1.5) When the hook starts typing in a window. Engaged by a foreground change: at once
 // (nothing is mid-word). Engaged mid-focus (the TIP handed a field over): the TIP may be
 // composing a word right now — wait for a word boundary so the two never type one word.
+//
+// (#206) Times are message times (ms, the GetTickCount clock: KBDLLHOOKSTRUCT / MSLLHOOKSTRUCT
+// .time). The hook publishes when it armed (app_policy.h kDirectArmedProp, published()): the
+// TIP then knows that a key typed before that went past the hook untouched and is its own.
 class HookArming {
 public:
-    void engaged(bool freshWindow) { armed_ = freshWindow; }
-    void disengaged() { armed_ = false; }
+    void engaged(bool freshWindow, uint32_t nowMs = 0) {
+        armed_ = freshWindow;
+        sinceEngaged_ = freshWindow;
+        armedAt_ = nowMs;
+    }
+    void disengaged() {
+        armed_ = false;
+        sinceEngaged_ = false;
+    }
     // Called for every user key before the hook acts; true = the hook may handle it.
     // `boundary`: space, Enter, Tab, Esc, navigation, a chord, or a mouse click.
-    bool key(bool boundary) {
+    bool key(bool boundary, uint32_t timeMs = 0) {
         if (armed_) return true;
-        if (boundary) armed_ = true;
+        if (boundary) arm(timeMs);
         return false;
     }
-    void click() { armed_ = true; }
+    void click(uint32_t timeMs = 0) {
+        if (!armed_) arm(timeMs);
+    }
     // (1.3.16) A TIP handover whose word in progress the hook adopted (word_adopt.h): the
     // TIP composes nothing there, the hook types from this key on.
-    void armNow() { armed_ = true; }
+    void armNow(uint32_t timeMs = 0) {
+        if (!armed_) arm(timeMs);
+    }
     bool armed() const { return armed_; }
+    // kDirectArmedProp value: 0 = not typing yet.
+    uint32_t published() const { return armed_ ? armedPropValue(sinceEngaged_, armedAt_) : 0; }
 
 private:
+    void arm(uint32_t timeMs) {
+        armed_ = true;
+        sinceEngaged_ = false;
+        armedAt_ = timeMs;
+    }
     bool armed_ = false;
+    bool sinceEngaged_ = false;  // armed by a fresh engagement (foreground change)
+    uint32_t armedAt_ = 0;
 };
 
 // (1.1.5) The TIP's side of the handover, decided at each word start: stay out (the hook

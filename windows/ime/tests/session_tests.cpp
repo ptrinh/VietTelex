@@ -10,6 +10,7 @@
 #include "app_policy.h"
 #include "tip_caches.h"
 #include "typed_word.h"
+#include "word_carry.h"
 #include "ipc.h"
 #include "test.h"
 
@@ -700,6 +701,104 @@ TEST(imm_host_cuas_flagged_composes_and_never_loses_boundaries) {
     // A new field starts over (the TIP re-flags it if it is CUAS too).
     s.resetContext();
     CHECK(!s.hostDropsPassedKeys());
+}
+
+namespace {
+// (#206) Excel 2024 (32-bit, CUAS), a SELECTED cell, keys typed as a fast burst. The first
+// key reaches the TIP in the grid (EXCEL7): a CUAS composition-only context. The composition
+// it starts makes Excel open the cell editor (EXCEL6) and move the focus there; the
+// composition left in the grid's context never reaches the cell. Every later key is typed in
+// the editor, also a composition-only CUAS context. Both contexts as ConsoleDoc ("shell" =
+// what the cell shows). `carry` = the #206 fix (TextService::OnSetFocus + carryWord).
+struct ExcelCell {
+    Settings st;
+    TypingSession s;
+    ConsoleDoc grid, editor;
+    ExcelCell() {
+        configureDefaults(s, st);
+        field();
+    }
+    void field() {  // TextService::evaluateHost at a word start in a CUAS context
+        s.setCompositionOnlyContext(true);
+        s.setHostDropsPassedKeys(true);
+    }
+    std::string type(const char* keys, bool carry) {
+        const char first[2] = {keys[0], 0};
+        typeImm(s, grid, first);
+        CHECK(grid.comp);  // the first key composes in the grid
+        // OnSetFocus(EXCEL6), the word in progress has 1 key.
+        CHECK(s.wordActive());
+        CHECK_EQ(s.rawKeys().size(), size_t(1));
+        const bool carries = carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL6", s.wordActive(),
+                                                    s.wordMode() == OutputMode::Composition);
+        CHECK(carries);
+        const std::u16string raw = carry && carries ? s.rawKeys() : std::u16string();
+        // The grid's composition is ended in a context that is no longer the cell's: lost.
+        grid.comp = false;
+        grid.compText.clear();
+        s.resetContext();  // OnSetFocus
+        if (!raw.empty()) {  // kMsgCarryWord: evaluateHost in the editor, then the replay
+            field();
+            CHECK(replayWord(s, raw, editor));
+            CHECK(editor.comp);
+        }
+        field();
+        typeImm(s, editor, keys + 1);
+        return utf16ToUtf8(editor.shell + (editor.comp ? editor.compText : std::u16string()));
+    }
+};
+}  // namespace
+
+TEST(excel_cell_first_key_lost_when_the_word_is_dropped) {
+    // The reproduction of the lost first letter (1.3.47, debug log "focus changed mid-word ->
+    // word dropped (1 keys, other window)"), with the TIP typing every word: "iệt", "hông".
+    // (The raw second word of the report is the hook handover: app_tests excel_cell_*.)
+    ExcelCell a1;
+    CHECK_EQ(a1.type("vieetj tieengs\n", false), std::string("iệt tiếng\n"));
+    ExcelCell a2;
+    CHECK_EQ(a2.type("khoong dduwowcj\n", false), std::string("hông được\n"));
+}
+
+TEST(excel_cell_first_key_carried_into_the_cell_editor) {
+    ExcelCell a1;
+    CHECK_EQ(a1.type("vieetj tieengs\n", true), std::string("việt tiếng\n"));
+    ExcelCell a2;
+    CHECK_EQ(a2.type("khoong dduwowcj\n", true), std::string("không được\n"));
+    ExcelCell a3;
+    CHECK_EQ(a3.type("tooi\n", true), std::string("tôi\n"));
+    // The first key decides the word: "dd" -> "đ", "aa" -> "â" across the move.
+    ExcelCell a4;
+    CHECK_EQ(a4.type("ddi\n", true), std::string("đi\n"));
+    ExcelCell a5;
+    CHECK_EQ(a5.type("aan\n", true), std::string("ân\n"));
+    // A one-letter cell: the carried word is committed by Enter in the editor.
+    ExcelCell a6;
+    CHECK_EQ(a6.type("a\n", true), std::string("a\n"));
+}
+
+TEST(excel_cell_carry_only_from_grid_to_cell_editor) {
+    CHECK(carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL6", true, true));
+    CHECK(carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL<", true, true));  // formula bar
+    CHECK(!carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL6", false, true)); // F2 / double-click: no word
+    CHECK(!carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"EXCEL6", true, false)); // in place: nothing lost
+    CHECK(!carriesWordAcrossFocus("excel.exe", u"EXCEL6", u"EXCEL7", true, true));  // Enter / Esc: the cell is done
+    CHECK(!carriesWordAcrossFocus("excel.exe", u"EXCEL6", u"EXCEL<", true, true));
+    CHECK(!carriesWordAcrossFocus("excel.exe", u"EXCEL7", u"Chrome_WidgetWin_1", true, true));  // Copilot pane
+    CHECK(!carriesWordAcrossFocus("winword.exe", u"EXCEL7", u"EXCEL6", true, true));
+    CHECK(!carriesWordAcrossFocus("", u"", u"", true, true));
+    // The replay: only a short word, only into a session with no word in progress.
+    Settings st;
+    TypingSession s;
+    configureDefaults(s, st);
+    s.setCompositionOnlyContext(true);
+    ConsoleDoc d;
+    CHECK(!replayWord(s, u"", d));
+    CHECK(!replayWord(s, std::u16string(kMaxCarriedKeys + 1, u'a'), d));
+    CHECK(!d.comp);
+    CHECK(replayWord(s, u"ddu", d));
+    CHECK_EQ(utf16ToUtf8(d.compText), std::string("đu"));
+    CHECK(!replayWord(s, u"x", d));  // a word is in progress: nothing replayed over it
+    CHECK_EQ(utf16ToUtf8(d.compText), std::string("đu"));
 }
 
 TEST(imm_host_without_the_fix_loses_keys) {

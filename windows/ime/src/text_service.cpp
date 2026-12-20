@@ -13,6 +13,7 @@
 #include "display_attribute.h"
 #include "edit_session.h"
 #include "tsf_sink.h"
+#include "word_carry.h"
 
 namespace vtx::tip {
 
@@ -404,6 +405,19 @@ bool TextService::directServesHere() const {
     return hookReachesHere(app);
 }
 
+// (#206, Excel cell) The ack says the hook is engaged here; engaged mid-focus it types only
+// from a boundary it saw itself. A key typed before that went past it untouched: the TIP
+// types it, else nobody does (the second word of a cell stayed raw). Handovers the hook
+// adopts at its first key (kDirectAdoptTyped: WPF list, address bar, misreading Edit) keep
+// the ack alone — the TIP composes nothing there.
+bool TextService::hookTypesThisKey() const {
+    if (!directServesHere()) return false;
+    if (directAdopt_) return true;
+    HWND f = GetFocus();
+    HWND root = f ? GetAncestor(f, GA_ROOT) : nullptr;
+    return root && hookTookKey(reinterpret_cast<uintptr_t>(GetPropW(root, kDirectArmedProp)), keyMsgTime_);
+}
+
 // A classic Edit / RichEdit read through its own messages, around the transitory-extension
 // parent store (Win10 Notepad with text in it: that store read nothing before the caret
 // while the letters were on screen). The TIP runs on the window's own thread: SendMessage
@@ -472,7 +486,7 @@ bool TextService::typingEnabled() const {
     AppMode m = config::appMode();
     // AutoCAD: a composition there crashes the app — the hook types or nobody does.
     const bool compose = composeWhileHookAbsent(m, config::exeName());
-    if (directActive_ || directWanted_) return compose && !directServesHere();  // not (yet) typed by the hook: compose
+    if (directActive_ || directWanted_) return compose && !hookTypesThisKey();  // not (yet) typed by the hook: compose
     if (m == AppMode::Direct) return compose && !directServesHere();  // the hook types; else compose
     return m == AppMode::Composition || m == AppMode::InPlace;
 }
@@ -510,7 +524,7 @@ bool TextService::requestDirect(const char* why, bool adoptTyped, bool inlineAut
                          (inlineAutocomplete ? kDirectInlineAutocomplete : 0));
         config::log(std::string(why) + " (requested; composing until the hook acks)");
     }
-    if (!directServesHere()) return false;
+    if (!hookTypesThisKey()) return false;
     directActive_ = true;
     session_.reset();
     config::log("handover acked: the hook types in this field");
@@ -722,7 +736,12 @@ void TextService::evaluateHostAtWordStart(ITfContext* ctx) {
         // A Chromium address bar falls back to its own rule (fieldPolicyAtWordStart:
         // composition, text still readable), exactly as before #173.
         if (!addressBarHandover_) session_.setCompositionOnlyContext(true);
-    } else if (directWanted_ && !directActive_ && directServesHere()) {
+    } else if (directActive_ && !hookTypesThisKey()) {
+        // (#206) Acked, but the hook has not typed since (no boundary it saw) or this key went
+        // past it before it did: this word is the TIP's.
+        directActive_ = false;
+        config::log("hook engaged but not typing yet (this key went past it) -> this word composes here");
+    } else if (directWanted_ && !directActive_ && hookTypesThisKey()) {
         directActive_ = true;  // the hook acked since the request
         config::log("handover acked: the hook types in this field");
     }
@@ -1029,6 +1048,10 @@ UINT TextService::inputScopesAtSelection(ITfContext* ctx, TfEditCookie ec, int* 
 
 // ---------------------------------------------------------------- thread manager events
 
+namespace {
+constexpr UINT kMsgCarryWord = WM_APP + 0x5E;  // (#206) compose the carried word in the new field
+}  // namespace
+
 STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     learnFlush();  // Học từ bạn gõ: the held word is final, a new field has no context
     learnResetKeys();
@@ -1040,11 +1063,31 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     acceptedSpace_ = hints::AcceptedSpace();
     acceptAct_ = -1;
     {
-        // Diagnostics: a focus change that ends a word mid-way (no text, only its length).
         HWND nf = GetFocus();
-        if (session_.wordActive() && config::logging())
-            config::log("focus changed mid-word -> word dropped (" + std::to_string(session_.rawKeys().size()) +
-                        " keys, " + (nf == focusWnd_ ? "same window" : "other window") + ")");
+        // (#206) Excel: the composition of the first key typed into a selected cell made Excel
+        // open the cell editor and move the focus there — the word goes on in the editor
+        // (app_policy.h carriesWordAcrossFocus, word_carry.h); any other change drops it.
+        carryRaw_.clear();
+        WCHAR ncls[64] = {};
+        if (nf && session_.wordActive()) GetClassNameW(nf, ncls, 64);
+        if (focus && carriesWordAcrossFocus(config::exeName(), focusClass_, reinterpret_cast<const char16_t*>(ncls),
+                                            session_.wordActive(), session_.wordMode() == OutputMode::Composition))
+            carryRaw_ = session_.rawKeys();
+        // Diagnostics: a focus change that ends a word mid-way (no text, only its length; in
+        // Excel also the window classes, for the carry above).
+        if (session_.wordActive() && config::logging()) {
+            std::string classes;
+            if (config::exeName() == "excel.exe") {
+                classes = ", class ";
+                for (char16_t ch : focusClass_) classes += (ch >= 0x20 && ch < 0x7F) ? static_cast<char>(ch) : '?';
+                classes += " -> ";
+                for (const WCHAR* p = ncls; *p; ++p) classes += (*p >= 0x20 && *p < 0x7F) ? static_cast<char>(*p) : '?';
+            }
+            config::log((carryRaw_.empty() ? std::string("focus changed mid-word -> word dropped (")
+                                           : std::string("Excel: cell editor opened mid-word -> word carried over (")) +
+                        std::to_string(session_.rawKeys().size()) + " keys, " +
+                        (nf == focusWnd_ ? "same window" : "other window") + classes + ")");
+        }
         focusWnd_ = nf;
     }
     if (composition_) endCompositionAsync();
@@ -1119,7 +1162,52 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
                 PostMessageW(h, kAppCommandMsg, static_cast<WPARAM>(AppCommand::StateChanged), on ? 1 : 0);
     }
     hookTextEditSink(focus);
+    // (#206) Re-compose the carried word once this focus change has unwound (posted: handled
+    // before the next key, which is input and comes after posted messages).
+    if (!carryRaw_.empty() && !(toolWnd_ && PostMessageW(toolWnd_, kMsgCarryWord, 0, 0))) carryRaw_.clear();
     return S_OK;
+}
+
+// (#206) kMsgCarryWord: the word in progress of the grid, composed again in the cell editor
+// (now focused), in one edit session; the key that follows goes on with it. Not when a key
+// already started a word here, nor in a field that is not a composition-only context.
+void TextService::carryWord() {
+    if (carryRaw_.empty()) return;
+    const std::u16string raw = carryRaw_;
+    carryRaw_.clear();
+    if (session_.wordActive() || !threadMgr_) return;
+    ITfDocumentMgr* dm = nullptr;
+    if (FAILED(threadMgr_->GetFocus(&dm)) || !dm) return;
+    ITfContext* top = nullptr;
+    dm->GetTop(&top);
+    dm->Release();
+    if (!top) return;
+    Ref<TextService> self(this);
+    Ref<ITfContext> c(top);
+    top->Release();
+    const HRESULT hr = RunEditSession(c.get(), clientId_, TF_ES_ASYNCDONTCARE | TF_ES_READWRITE,
+                                      [self, c, raw](TfEditCookie ec) -> HRESULT {
+                                          TextService* t = self.get();
+                                          if (t->session_.wordActive()) return S_OK;  // a key came first
+                                          t->evaluateHostAtWordStart(c.get());
+                                          if (t->host_ != HostText::CompositionOnly) {
+                                              config::log("Excel: cell editor is no composition-only field -> carried word dropped");
+                                              return S_OK;
+                                          }
+                                          // One word, one typist: this one is the TIP's (also when
+                                          // the hook's ack was already there).
+                                          t->directActive_ = false;
+                                          t->session_.setCompositionOnlyContext(true);
+                                          TsfTextSink sink(t, c.get(), ec);
+                                          t->ownKeyEdit_ = true;
+                                          const bool ok = replayWord(t->session_, raw, sink);
+                                          t->ownKeyEdit_ = false;
+                                          config::log(ok ? "Excel: carried word composed again in the cell editor (" +
+                                                               std::to_string(raw.size()) + " keys)"
+                                                         : std::string("Excel: carried word could not be composed again"));
+                                          return S_OK;
+                                      });
+    if (FAILED(hr)) config::log("Excel: carried word dropped (edit session refused)");
 }
 
 // WebView2 (new Teams, new Outlook…): the TIP runs in msedgewebview2.exe; per-app rules
@@ -1443,7 +1531,11 @@ bool TextService::keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp) {
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
-    if (!isModifierVk(static_cast<uint32_t>(wp))) lastKeyTick_ = GetTickCount64();  // #207
+    if (!isModifierVk(static_cast<uint32_t>(wp))) {
+        lastKeyTick_ = GetTickCount64();  // #207
+        keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
+        carryRaw_.clear();  // a carry still pending: this key came first, it starts afresh
+    }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
     const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
                                 static_cast<uint32_t>(GetMessageTime())};
@@ -1554,7 +1646,11 @@ void TextService::noteTypedKeyAtKeyDown(WPARAM wp) {
 STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
-    if (!isModifierVk(static_cast<uint32_t>(wp))) lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
+    if (!isModifierVk(static_cast<uint32_t>(wp))) {
+        lastKeyTick_ = GetTickCount64();  // #207 (hosts that skip OnTestKeyDown)
+        keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
+        carryRaw_.clear();
+    }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
     const HRESULT hr = keyDownBody(ctx, wp, lp, eaten);
     keyRepeat_.keyDownDone({static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
@@ -1851,6 +1947,9 @@ LRESULT CALLBACK TextService::toolWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp
             return 0;
         case kMsgToolApply:
             if (self) self->applyTextToolResult();
+            return 0;
+        case kMsgCarryWord:
+            if (self) self->carryWord();
             return 0;
         case WM_COPYDATA: {
             const auto* cds = reinterpret_cast<const COPYDATASTRUCT*>(lp);
