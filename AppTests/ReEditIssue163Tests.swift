@@ -212,6 +212,50 @@ final class ReEditIMKAcceptanceTests: XCTestCase {
     }
 }
 
+// MARK: - Tone key after an app round trip (Windows #207, macOS tap path)
+
+/// Windows #207 (sửa ở Windows 1.3.47): trang web Chrome, gõ "vieet" (màn hình "viêt"),
+/// sang app khác rồi quay lại, gõ "j" ⇒ "viêtj" thay vì "việt". Ghi lại quyết định của
+/// đường tap macOS cho cùng chuỗi phím — hôm nay cũng TỪ CHỐI, có chủ đích (#111):
+///  • ⌘Tab là tổ hợp ⌘ ⇒ tap reset engine (chữ "viêt" ở lại màn hình), KHÔNG bật cờ
+///    ranh giới ⇒ ReEditTapGate mở cho "j";
+///  • nhưng Chrome nhận activateServer khi quay lại, SAU phím vật lý cuối cùng mà tap
+///    neo (⌘Tab trong app kia) ⇒ FocusAnchor thấy epoch lệch ⇒ "re-edit(tap): skipped
+///    (focus changed since last key/click)" ⇒ "j" là chữ thường.
+/// Quay lại bằng click cũng vậy (click tới tap TRƯỚC activateServer). Muốn sửa như
+/// Windows thì phải nới đúng chỗ này (vd. chỉ khi app vừa đi rồi về, không click, đã
+/// ≥ 500 ms kể từ phím cuối) — test này đổi theo.
+final class ReEditAfterAppRoundTripTests: XCTestCase {
+
+    func testToneKeyAfterCommandTabRoundTripIsRefusedByFocusAnchor() {
+        var anchor = FocusAnchor()
+        var epoch: UInt64 = 40
+        for _ in "vieet" { _ = anchor.observe(epoch) }   // gõ trong ô của trang Chrome
+        _ = anchor.observe(epoch)                         // ⌘Tab (keyDown, Chrome còn ở trước)
+        epoch &+= 1                                       // app kia activate
+        _ = anchor.observe(epoch)                         // ⌘Tab quay về (keyDown trong app kia)
+        epoch &+= 1                                       // Chrome: activateServer
+        // "j": engine rỗng (tổ hợp ⌘ đã reset), phím trước không phải ranh giới.
+        XCTAssertEqual(ReEditTapGate.verdict(engineIsEmpty: true, reEditEnabled: true,
+                                             isDiacriticKey: true, emitMode: .backspace,
+                                             lastKeyWasBoundary: false),
+                       .open(afterNavigation: false))
+        XCTAssertFalse(anchor.observe(epoch), "#111: phím đầu sau activateServer không tin AX")
+        XCTAssertTrue(anchor.observe(epoch), "phím thứ hai: như cũ (nhưng từ đã bị bỏ)")
+    }
+
+    /// App kia không có ô chữ (không activateServer): chỉ lần quay về Chrome làm lệch
+    /// epoch — vẫn từ chối.
+    func testRoundTripThroughAppWithoutTextFieldIsAlsoRefused() {
+        var anchor = FocusAnchor()
+        let epoch: UInt64 = 9
+        for _ in "vieet" { _ = anchor.observe(epoch) }
+        _ = anchor.observe(epoch)                         // ⌘Tab đi
+        _ = anchor.observe(epoch)                         // ⌘Tab về (app kia không activate)
+        XCTAssertFalse(anchor.observe(epoch &+ 1))        // Chrome activateServer rồi "j"
+    }
+}
+
 // MARK: - Debug-log timestamp (first line 18446744073709.6)
 
 final class DebugLogElapsedTests: XCTestCase {
