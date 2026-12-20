@@ -18,6 +18,23 @@ final class MockProxy: TextProxyLike {
     var hasSelection = false
     func insertText(_ t: String) { text += t }
     func deleteBackward() { if !text.isEmpty { text.removeLast() } }
+    /// adjustTextPosition: chuyển chữ giữa `text` và `textAfter` (UTF-16). false = `canMoveCaret` tắt.
+    var canMoveCaret = true
+    func moveCaret(by utf16Offset: Int) -> Bool {
+        guard canMoveCaret else { return false }
+        let before = Array(text.utf16), after = Array(textAfter.utf16)
+        if utf16Offset >= 0 {
+            guard utf16Offset <= after.count else { return false }
+            text += String(decoding: after[..<utf16Offset], as: UTF16.self)
+            textAfter = String(decoding: after[utf16Offset...], as: UTF16.self)
+        } else {
+            let k = before.count + utf16Offset
+            guard k >= 0 else { return false }
+            textAfter = String(decoding: before[k...], as: UTF16.self) + textAfter
+            text = String(decoding: before[..<k], as: UTF16.self)
+        }
+        return true
+    }
 }
 
 final class EngineBridgeTests: XCTestCase {

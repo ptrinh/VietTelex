@@ -113,6 +113,32 @@ enum CompositionSync {
         return !Character(c[c.count - w.count - 1]).isLetter
     }
 
+    /// #209: phần còn lại của từ (dãy chữ liền) ngay SAU con trỏ; nil nếu không có, dài quá 12, không
+    /// dựng sẵn (NFC), hoặc dính tiếp chữ số / ký tự nối rồi chữ ("đau3", "dau.com"). Dấu câu cuối câu
+    /// ("đau.", "đau,") thì được. = Kotlin ReEdit.leadingWord.
+    static func leadingWord(_ after: String) -> String? {
+        var end = after.startIndex
+        var n = 0
+        while end < after.endIndex, after[end].isLetter {
+            end = after.index(after: end)
+            n += 1
+            if n > 12 { return nil }
+        }
+        guard n > 0 else { return nil }
+        if end < after.endIndex {
+            let next = after[end]
+            if next.isNumber { return nil }
+            if "@._-/\\#&=+%~:".contains(next) {
+                let k = after.index(after: end)
+                if k < after.endIndex, after[k].isLetter || after[k].isNumber { return nil }
+            }
+        }
+        let word = String(after[..<end])
+        guard word.unicodeScalars.elementsEqual(
+            word.precomposedStringWithCanonicalMapping.unicodeScalars) else { return nil }
+        return word
+    }
+
     /// Từ (dãy chữ liền) ngay trước con trỏ, nil nếu ký tự cuối không phải chữ hoặc
     /// văn bản không ở dạng dựng sẵn (NFC) — sửa dấu trên ô NFD là cắt vào dấu tổ hợp.
     static func trailingWord(_ context: String) -> String? {

@@ -563,4 +563,28 @@ class IcProxyTest {
         assertEquals(listOf(EditorPort.PortKey.ENTER), ed.keys)
         assertTrue(ed.actions.isEmpty())
     }
+
+    // #209: sửa dấu khi con trỏ giữa từ — xoá phần từ SAU con trỏ, con trỏ đứng yên.
+
+    @Test fun deleteAfterRemovesExactTextAndKeepsCaret() {
+        val ed = FakeEditor("đau nhé", selStart = 2)
+        val p = proxy(ed)
+        assertEquals("u nh", p.contextAfterInput(4))
+        p.batch { assertTrue(deleteAfter("u")); deleteCodePoints(2); insertText("đáu") }
+        assertEquals("đáu nhé", ed.text)
+        assertEquals(3, ed.selStart)
+        assertFalse(tracker.onUpdate(ed.selStart, ed.selEnd))      // của mình, không phải đổi từ ngoài
+    }
+
+    @Test fun deleteAfterRefusesMismatchAndUnsafeFields() {
+        val ed = FakeEditor("đau", selStart = 2)
+        val p = proxy(ed)
+        assertFalse(p.deleteAfter("x"))
+        assertEquals("đau", ed.text)
+        p.uriField = true
+        assertFalse(p.deleteAfter("u"))
+        p.uriField = false; p.rawKeys = true
+        assertFalse(p.deleteAfter("u"))
+        assertEquals("đau", ed.text)
+    }
 }

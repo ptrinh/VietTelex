@@ -55,4 +55,10 @@ class MockProxy(var isSecureField: Boolean = false) : TextProxy {
     override val canReopen: Boolean get() = reopen ?: reEdit
     override val hasSelection: Boolean get() = selection
     override fun contextAfterInput(): String? = after
+    override fun deleteAfter(text: String): Boolean {
+        val a = after ?: return false
+        if (!reEdit || !a.startsWith(text)) return false
+        after = a.substring(text.length)
+        return true
+    }
 }

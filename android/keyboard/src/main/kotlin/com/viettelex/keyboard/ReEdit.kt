@@ -65,6 +65,32 @@ object ReEdit {
         return before.substring(start)
     }
 
+    /**
+     * Phần còn lại của từ (toàn chữ cái) ngay SAU con trỏ trong [after] (#209, con trỏ giữa từ); null nếu
+     * không có, dài quá [MAX_WORD], hoặc dính tiếp vào chữ số / ký tự nối rồi chữ ("đau3", "dau.com",
+     * "a_b"). Dấu câu cuối câu ("đau.", "đau,") thì được.
+     */
+    fun leadingWord(after: String): String? {
+        var end = 0
+        var n = 0
+        while (end < after.length) {
+            val cp = after.codePointAt(end)
+            if (!Character.isLetter(cp)) break
+            end += Character.charCount(cp)
+            if (++n > MAX_WORD) return null
+        }
+        if (n == 0) return null
+        if (end < after.length) {
+            val next = after.codePointAt(end)
+            if (Character.isDigit(next)) return null
+            if (next in GLUE) {
+                val k = end + Character.charCount(next)
+                if (k < after.length && Character.isLetterOrDigit(after.codePointAt(k))) return null
+            }
+        }
+        return after.substring(0, end)
+    }
+
     /** Ký tự ngay sau con trỏ không phải chữ/số (hoặc cuối ô) — tức con trỏ ở CUỐI từ. */
     fun atWordEnd(after: String): Boolean =
         after.isEmpty() || !Character.isLetterOrDigit(after.codePointAt(0))

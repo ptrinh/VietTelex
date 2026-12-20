@@ -18,6 +18,13 @@ protocol TextProxyLike {
     var contextAfterInput: String? { get }
     /// Đang có vùng chọn khác rỗng (selectedText, iOS 16+).
     var hasSelection: Bool { get }
+    /// Dời con trỏ `utf16Offset` đơn vị (adjustTextPosition) — #209: sửa dấu khi con trỏ GIỮA từ dời
+    /// con trỏ về cuối từ rồi thay cả từ. false = proxy không dời được (caller không sửa gì).
+    func moveCaret(by utf16Offset: Int) -> Bool
+}
+
+extension TextProxyLike {
+    func moveCaret(by utf16Offset: Int) -> Bool { false }
 }
 
 /// Shared settings (App Group on device; in-memory defaults in tests).
@@ -1396,7 +1403,9 @@ final class EngineBridge {
               let ctx = proxy.contextBeforeInput,
               let word = CompositionSync.trailingWord(ctx) else { return false }
         if let after = proxy.contextAfterInput, let next = after.first, next.isLetter {
-            return false                               // đang ở giữa từ
+            // #209: con trỏ GIỮA từ — chỉ phím dấu thanh / móc (a e o vẫn là chữ chèn thêm).
+            guard !vietnameseOnly, isReEditKey(ch) else { return false }
+            return seedMidWord(head: word, after: after, key: ch, proxy: proxy)
         }
         guard engine.seed(word) else { return false }  // seed tự reset khi không khớp
         let action = engine.feed(ch)
@@ -1420,6 +1429,39 @@ final class EngineBridge {
         TouchLog.edit(bs: bs, insertLen: insert.count, insert: insert)
         for _ in 0..<bs { proxy.deleteBackward() }
         if !insert.isEmpty { proxy.insertText(insert) }
+        editingFinishedWord = true
+        return true
+    }
+
+    /// #209: phím dấu thanh / móc khi con trỏ nằm GIỮA một từ ("đa|u" + s): dấu áp cho CẢ từ ("đáu"),
+    /// con trỏ về CUỐI từ và engine giữ từ đó như seedWordBeforeCaret — phím dấu kế vẫn đổi dấu, gõ
+    /// tiếp thì nối sau từ. `head` = phần từ trước con trỏ (vừa đọc từ context). = Kotlin seedMidWord.
+    ///
+    /// Chỉ nhận khi cả từ còn là tiếng Việt (isValidPrefix — "tuong" chờ móc), phím biến đổi nó mà
+    /// không đổi số ký tự và KẾT QUẢ là âm tiết hoàn chỉnh (isValidSyllable). Kết quả tính bằng engine
+    /// thử bật bỏ dấu tự do (như freeMarkWord). UITextDocumentProxy không xoá được chữ SAU con trỏ ⇒
+    /// dời con trỏ qua phần sau (adjustTextPosition, cùng hàng lệnh với deleteBackward/insertText) rồi
+    /// thay cả từ. Phần trước/sau đều đã đối chiếu với context host trước khi dời.
+    private func seedMidWord(head: String, after: String, key ch: Character, proxy: TextProxyLike) -> Bool {
+        guard let tail = CompositionSync.leadingWord(after) else { return false }
+        let word = head + tail
+        guard word.count <= 12,
+              SyllableValidator.isValidPrefix(word.lowercased(), teencode: settings.teencode) else { return false }
+        var trial = engine
+        trial.freeMarking = true
+        guard trial.seed(word) else { return false }
+        _ = trial.feed(ch)
+        let target = trial.composed
+        guard target != word, target.count == word.count,
+              SyllableValidator.isValidSyllable(target, teencode: settings.teencode) else { return false }
+        let snapshot = engine
+        guard engine.seed(target), proxy.moveCaret(by: tail.utf16.count) else {
+            engine = snapshot
+            return false
+        }
+        TouchLog.edit(bs: word.count, insertLen: target.count, insert: target)
+        for _ in 0..<word.count { proxy.deleteBackward() }
+        proxy.insertText(target)
         editingFinishedWord = true
         return true
     }

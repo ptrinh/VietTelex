@@ -284,6 +284,25 @@ class IcProxy(
     /** 2 UTF-16 đủ cho một code point ngoài BMP. */
     override fun contextAfterInput(): String? = conn()?.textAfter(2)?.toString()
 
+    /** #209: phần từ sau con trỏ — chỉ đọc khi phím dấu rơi giữa từ. */
+    override fun contextAfterInput(max: Int): String? = conn()?.textAfter(max)?.toString()
+
+    /**
+     * #209: xoá đúng [text] ngay sau con trỏ bằng deleteSurroundingText(0, n) — đồng bộ thứ tự với
+     * deleteSurroundingTextInCodePoints/commitText cùng batch. Chỉ ô ghi COMMIT ([canReEdit]); đọc lại
+     * chữ sau con trỏ, lệch ⇒ false (không xoá mù). Con trỏ đứng yên: đẩy mốc cùng vị trí cho tracker.
+     */
+    override fun deleteAfter(text: String): Boolean {
+        if (text.isEmpty() || !canReEdit) return false
+        val c = conn() ?: return false
+        if (c.textAfter(text.length)?.toString() != text) return false
+        afterCache = null
+        if (!c.deleteSurrounding(0, text.length)) { fail("deleteSurroundingText after"); return false }
+        val cur = tracker.cursor
+        if (cur >= 0 && !tracker.hasSelection) tracker.movedTo(cur) else tracker.unknown()
+        return true
+    }
+
     override fun clearAll() {
         val c = conn() ?: return
         c.commitText("")                     // xoá selection (nếu có)
