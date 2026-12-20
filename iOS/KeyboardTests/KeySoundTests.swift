@@ -384,6 +384,7 @@ final class KeySoundTests: XCTestCase {
         let saved = UserDefaultsProvider.shared
         UserDefaultsProvider.shared = d
         defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: "vt-keysound-theme") }
+        d.set(true, forKey: KeySoundMigration.flagKey)   // chỉ thử đọc kiểu; migration #210 có test riêng
         d.set("theme", forKey: "keySoundStyle")
         XCTAssertEqual(KeyboardSettings.load().keySoundStyle, "subtle")
         d.set("piano", forKey: "keySoundStyle")
@@ -1131,6 +1132,7 @@ final class KeySoundTests: XCTestCase {
         let saved = UserDefaultsProvider.shared
         UserDefaultsProvider.shared = d
         defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: "vt-keysound-style") }
+        d.set(true, forKey: KeySoundMigration.flagKey)   // chỉ thử đọc kiểu; migration #210 có test riêng
         d.set("mechanical", forKey: "keySoundStyle")
         XCTAssertEqual(KeyboardSettings.load().keySoundStyle, "mechanical")
         d.set("system", forKey: "keySoundStyle")
