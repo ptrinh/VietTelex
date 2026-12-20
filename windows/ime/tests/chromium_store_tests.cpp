@@ -399,6 +399,82 @@ TEST(chromium_store_lag_latch_survives_focus_changes_but_not_for_sync_stores) {
     CHECK(!r.s.prefersComposition());
 }
 
+// 2026-12 (Edge, a plain <textarea>, fresh msedge.exe each time): "vieetj" sent as one fast
+// burst as the first word came out "viêtj" / "vieetj" on EVERY browser launch (the #139
+// latch lived only as long as the process); sent slowly it was "việt". The latch is now
+// remembered per app (TIP: HKCU\Software\VietTelex\WebStoreLag\<exe>): the session reports
+// the news once, and a later run restores it before the first word.
+TEST(chromium_store_lag_latch_news_once_per_process_for_the_tip_to_remember) {
+    ChromeRig r(1000);  // first launch: a fast burst, the store never catches up
+    r.type("vieetj");
+    CHECK(noLetterLost(r.doc.page.text, "việt"));  // the #139 cost: unaccented, no letter lost
+    CHECK(utf16ToUtf8(r.doc.page.text) != std::string("việt"));
+    CHECK(r.s.asyncStoreLagged());
+    CHECK(r.s.takeAsyncLagNews());   // -> TIP: config::rememberWebStoreLag()
+    CHECK(!r.s.takeAsyncLagNews());  // once
+    r.type(" ");
+    refocus(r);
+    r.type("tooi ");
+    CHECK(!r.s.takeAsyncLagNews());  // later fields compose: nothing new to remember
+    // Typed slowly (the store keeps up): in place, nothing to remember.
+    ChromeRig slow(0);
+    CHECK_EQ(slow.type("vieetj "), std::string("việt "));
+    CHECK(!slow.s.asyncStoreLagged());
+    CHECK(!slow.s.takeAsyncLagNews());
+}
+
+TEST(chromium_store_remembered_lag_composes_the_first_word_of_a_new_launch) {
+    // Second launch: the TIP restores the latch at the first word start (evaluateHost:
+    // setAsyncStore(true), then restoreAsyncLag()). The same fast burst is right.
+    ChromeRig r(1000);
+    r.s.restoreAsyncLag();
+    CHECK(r.s.prefersComposition());
+    CHECK(r.s.asyncStoreLagged());
+    CHECK(!r.s.takeAsyncLagNews());  // already remembered: no second write
+    CHECK_EQ(r.type("vieetj tooi "), std::string("việt tôi "));
+    CHECK(!r.s.contextFellBack());
+    refocus(r);  // later fields of that launch too
+    CHECK(r.s.prefersComposition());
+    CHECK_EQ(r.type("OOngs "), std::string("việt tôi Ống "));
+}
+
+TEST(chromium_store_remembered_lag_leaves_sync_stores_in_place) {
+    // The same app's classic (sync) fields keep in-place: the latch steers async stores only,
+    // whatever order the TIP calls setAsyncStore / restoreAsyncLag in.
+    ChromeRig r(0);
+    r.s.setAsyncStore(false);
+    r.s.restoreAsyncLag();
+    CHECK(!r.s.prefersComposition());
+    r.s.resetContext();
+    r.s.setAsyncStore(false);
+    CHECK(!r.s.prefersComposition());
+    r.s.resetContext();
+    r.s.setAsyncStore(true);  // a web field later in that run
+    CHECK(r.s.prefersComposition());
+}
+
+TEST(chromium_store_unreadable_context_is_no_lag_news) {
+    // "cannot read the text around the caret" in an async store composes that app's web
+    // fields for this run (as before) but is not lag: nothing is remembered for later runs.
+    struct Unreadable : ChromiumLaggingStore {
+        bool canReadContext() override { return false; }
+    };
+    Settings settings;
+    TypingSession s;
+    s.setOutputMode(OutputMode::InPlace);
+    SessionOptions o;
+    o.engineFlags = settings.engineFlags();
+    s.configure(o);
+    s.setAsyncStore(true);
+    Unreadable doc;
+    KeyInput k;
+    k.kind = KeyKind::Char;
+    k.ch = U'a';
+    s.handleKey(k, doc);
+    CHECK(s.asyncStoreLagged());
+    CHECK(!s.takeAsyncLagNews());
+}
+
 // Field report 2026-11 (Windows 11 Start search, Telex): the FIRST word lost its tone key
 // after "aa" ("taafng" -> "tâfng", "taangf taangf" -> "tângf tầng"); later words were fine.
 // Modelled as Chromium's store: the replace "a" -> "â" reaches the page as delete + insert,

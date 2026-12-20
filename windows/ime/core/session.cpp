@@ -88,15 +88,17 @@ void TypingSession::setOutputMode(OutputMode m) {
     wordMode_ = effectiveMode();
 }
 
-void TypingSession::fallBack(const char* why) {
+void TypingSession::fallBack(const char* why, bool lag) {
     if (asyncStore_) {
         // Chromium & co: the store is readable, only late. Its failures are lag, not an
         // unreadable field: compose (the IME-native path), never hand the field to the
         // hook — blind backspace+retype into a web editor is what loses letters there.
         if (!preferComposition_ && opt_.log) opt_.log(why);
         preferComposition_ = true;
-        if (!asyncLagged_ && opt_.log)
-            opt_.log("in-place: this app's web store lags -> its web fields compose from now on");
+        if (!asyncLagged_) {
+            if (opt_.log) opt_.log("in-place: this app's web store lags -> its web fields compose from now on");
+            asyncLagNews_ = lag;  // the TIP remembers it for later runs (takeAsyncLagNews)
+        }
         asyncLagged_ = true;
         return;
     }
@@ -167,6 +169,11 @@ void TypingSession::setAsyncStore(bool on) {
     // A store of this app already lagged in another field (#139): do not pay the first
     // word again, compose from the first letter.
     if (on && asyncLagged_ && !preferComposition_) setPreferComposition(true);
+}
+
+void TypingSession::restoreAsyncLag() {
+    asyncLagged_ = true;  // no news: it is already remembered
+    if (asyncStore_ && !preferComposition_) setPreferComposition(true);
 }
 
 void TypingSession::setPreferComposition(bool on) {
@@ -557,7 +564,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
             !asyncStore_ && !notTextField_)
             wordStartCtx_ = sink.textBeforeCaret(kWordStartCtx);
         if (wordMode_ == OutputMode::InPlace && !sink.blind() && !sink.canReadContext()) {
-            fallBack("in-place: cannot read the text around the caret -> composition for this field");
+            fallBack("in-place: cannot read the text around the caret -> composition for this field", false);
             wordMode_ = OutputMode::Composition;
         }
     }

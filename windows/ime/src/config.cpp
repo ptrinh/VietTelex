@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include <map>
 #include <vector>
 
 #include "app_language.h"
@@ -281,6 +282,60 @@ std::string activeApp() {
     std::string id = narrowLower(activeExeW().c_str());
     ReleaseSRWLockShared(&g_lock);
     return id;
+}
+
+namespace {
+constexpr wchar_t kRegWebStoreLag[] = L"Software\\VietTelex\\WebStoreLag";
+SRWLOCK g_lagLock = SRWLOCK_INIT;
+std::map<std::string, bool> g_lagKnown;  // app identity -> remembered (this process)
+}  // namespace
+
+bool webStoreLagged() {
+    if (!canUseRegistry()) return false;
+    AcquireSRWLockShared(&g_lock);
+    const std::wstring exe = activeExeW();
+    ReleaseSRWLockShared(&g_lock);
+    if (exe.empty()) return false;
+    const std::string id = narrowLower(exe.c_str());
+    AcquireSRWLockExclusive(&g_lagLock);
+    auto it = g_lagKnown.find(id);
+    if (it == g_lagKnown.end()) {
+        DWORD v = 0, sz = sizeof v;
+        const bool on = RegGetValueW(HKEY_CURRENT_USER, kRegWebStoreLag, exe.c_str(), RRF_RT_REG_DWORD, nullptr, &v,
+                                     &sz) == ERROR_SUCCESS &&
+                        v != 0;
+        it = g_lagKnown.emplace(id, on).first;
+    }
+    const bool on = it->second;
+    ReleaseSRWLockExclusive(&g_lagLock);
+    return on;
+}
+
+void rememberWebStoreLag() {
+    if (!canUseRegistry()) return;
+    AcquireSRWLockShared(&g_lock);
+    const std::wstring exe = activeExeW();
+    ReleaseSRWLockShared(&g_lock);
+    if (exe.empty()) return;
+    const std::string id = narrowLower(exe.c_str());
+    AcquireSRWLockExclusive(&g_lagLock);
+    const bool known = g_lagKnown[id];
+    g_lagKnown[id] = true;
+    ReleaseSRWLockExclusive(&g_lagLock);
+    if (known) return;
+    bool stored = false;
+    HKEY k;
+    if (RegCreateKeyExW(HKEY_CURRENT_USER, kRegWebStoreLag, 0, nullptr, 0, KEY_SET_VALUE, nullptr, &k, nullptr) ==
+        ERROR_SUCCESS) {
+        const DWORD v = 1;
+        stored = RegSetValueExW(k, exe.c_str(), 0, REG_DWORD, reinterpret_cast<const BYTE*>(&v), sizeof v) ==
+                 ERROR_SUCCESS;
+        RegCloseKey(k);
+    }
+    if (InterlockedCompareExchange(&g_debug, 0, 0))
+        debugFileWrite("tip", "web store lag remembered for " + id +
+                                  (stored ? " (registry): later runs compose its web fields from the first letter"
+                                          : " -> not stored (registry not writable here)"));
 }
 
 void reloadVietnamese() {
