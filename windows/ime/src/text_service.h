@@ -97,6 +97,12 @@ private:
     void readSuspendProp();              // focus change: a suspension set before we had focus
     bool appRunning() const;
     bool directServesHere() const;
+    // (#206) directServesHere() AND the hook already handled the key being processed: for a
+    // handover it did not adopt, only a key typed after the hook armed (app_policy.h
+    // hookTookKey) — a key that went past it before is this TIP's.
+    bool hookTypesThisKey() const;
+    // (#206) Excel: the word carried from the grid into the cell editor (word_carry.h).
+    void carryWord();
     // `adoptTyped`: the keys of the word in progress pass to the app as typed and are on
     // the focus root (kTypedWordProp): the hook adopts that word (kDirectAdoptTyped).
     // `inlineAutocomplete` (#173): a Chromium address bar (kDirectInlineAutocomplete).
@@ -223,6 +229,8 @@ private:
     // a focus change long after it lets the next key re-edit in an async store (#207,
     // session.h asyncStoreSettled).
     uint64_t lastKeyTick_ = 0;
+    uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
+    std::u16string carryRaw_;           // (#206) raw keys of a word carried over a focus change
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
     TypedKeyNote typedNote_;            // key event typedWord_ was last fed for (typed_word.h)

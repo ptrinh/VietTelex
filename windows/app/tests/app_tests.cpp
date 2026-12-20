@@ -529,6 +529,154 @@ TEST(fake_conhost_handover_mid_word_needs_arming) {
     CHECK(good.type("gox thuwr tieengs ") == u"gõ thử tiếng ");
 }
 
+TEST(hook_arming_publishes_when_it_started_typing) {
+    // (#206) kDirectArmedProp: 0 while engaged but waiting, the arming key's time after.
+    HookArming a;
+    CHECK_EQ(a.published(), 0u);
+    a.engaged(true, 5000);  // foreground change: every key of this window
+    CHECK_EQ(a.published(), kArmedSinceEngaged);
+    a.engaged(false, 6000);  // TIP handover mid-focus
+    CHECK_EQ(a.published(), 0u);
+    CHECK(!a.key(false, 6010));
+    CHECK_EQ(a.published(), 0u);
+    CHECK(!a.key(true, 6020));  // the space arms the hook (and still goes to the TIP)
+    CHECK_EQ(a.published(), 6020u);
+    CHECK(a.key(true, 6030));
+    CHECK_EQ(a.published(), 6020u);  // the first arming time stays
+    a.disengaged();
+    CHECK_EQ(a.published(), 0u);
+    a.engaged(false, 7000);
+    a.click(7100);
+    CHECK_EQ(a.published(), 7100u);
+    a.engaged(false, 8000);
+    a.armNow(8200);  // word adopted (word_adopt.h)
+    CHECK_EQ(a.published(), 8200u);
+    a.engaged(false, 9000);
+    CHECK(!a.key(true, 0));  // a time of 0 / 1 never reads as "absent" / "since engaged"
+    CHECK_EQ(a.published(), 2u);
+}
+
+TEST(tip_stays_out_only_for_keys_the_hook_took) {
+    CHECK(!hookTookKey(0, 1234));                   // engaged, never armed: every key is the TIP's
+    CHECK(hookTookKey(kArmedSinceEngaged, 0));      // fresh foreground: all of them the hook's
+    CHECK(hookTookKey(kArmedSinceEngaged, 1234));
+    CHECK(!hookTookKey(6020, 6019));                // typed before the arming space: the TIP's
+    CHECK(hookTookKey(6020, 6020));                 // same millisecond: the hook's (never two typists)
+    CHECK(hookTookKey(6020, 6100));
+    CHECK(hookTookKey(0xFFFFFFF0u, 0x10));          // tick wrap-around
+    CHECK(!hookTookKey(0x10, 0xFFFFFFF0u));
+    // A 32-bit TIP reads the property a 64-bit app set: the value fits 32 bits.
+    CHECK(hookTookKey(static_cast<uintptr_t>(armedPropValue(false, 6020)), 6020));
+}
+
+namespace {
+// (#206) Excel's cell editor (EXCEL6, CUAS: composition only) after the TIP asked the hook to
+// type there (Direct, no adoption) at the first word start — 1.3.47 report: A1 "vieetj
+// tieengs" -> "...iệt tieengs". A key goes past the low-level hook when it is TYPED and
+// reaches the TIP when Excel gets to it: a burst is all past the hook before Excel has
+// handled its first key (opening the editor). `hookFrom` = the first key the hook was
+// engaged for (npos: engaged after the whole cell went by); `injected` = keys from software
+// (LLKHF_INJECTED), never handled by the hook. The ack is on the window from the TIP's second
+// key on, and the TIP reads the hook's final arming time already then (the worst case: in a
+// burst the hook arms before Excel gets to the keys typed ahead of the arming key).
+struct ExcelEditorRig {
+    bool fix = true;  // #206: kDirectArmedProp read with hookTookKey; else the ack alone
+    size_t hookFrom = 0;
+    bool injected = false;
+    FakeConsole cell;
+    TypingSession tip, hook;
+    Settings st;
+    ExcelEditorRig() {
+        SessionOptions o;
+        o.engineFlags = st.engineFlags();
+        o.autoRestore = st.autoRestore;
+        tip.configure(o);
+        tip.setOutputMode(OutputMode::Composition);
+        tip.setCompositionOnlyContext(true);
+        o.reEditWord = false;
+        hook.configure(o);
+        hook.setOutputMode(OutputMode::InPlace);
+    }
+    static bool boundary(const KeyInput& k) { return k.kind == KeyKind::Char && k.ch == U' '; }
+    static uint32_t timeOf(size_t i) { return 50000 + 40 * static_cast<uint32_t>(i); }
+    std::u16string type(const std::string& keys) {
+        // What the hook publishes, from the keys in the order they were typed.
+        HookArming probe;
+        for (size_t i = 0; i < keys.size(); ++i) {
+            if (i == hookFrom) probe.engaged(false, timeOf(i));
+            if (i >= hookFrom && !injected) probe.key(boundary(classifyKey(vkOf(keys[i]), Modifiers{})), timeOf(i));
+        }
+        const uint32_t armedProp = probe.published();
+        HookArming arm;
+        ConsoleTipSink tipSink(cell);
+        for (size_t i = 0; i < keys.size(); ++i) {
+            const KeyInput k = classifyKey(vkOf(keys[i]), Modifiers{});
+            // 1) WH_KEYBOARD_LL in VietTelex.exe (hook_fallback.cpp keyboardProc)
+            if (i == hookFrom) arm.engaged(false, timeOf(i));
+            if (i >= hookFrom && !injected && arm.key(boundary(k), timeOf(i)) && hook.wantsKey(k)) {
+                InjectSink inj(cell);
+                const bool eaten = hook.handleKey(k, inj);
+                if (inj.sent) {
+                    if (!eaten) cell.screen += static_cast<char16_t>(k.ch);
+                    continue;
+                }
+                if (eaten) continue;
+            }
+            // 2) the TIP in excel.exe (TextService::typingEnabled -> hookTypesThisKey)
+            const bool acked = i > 0;
+            const bool hookHasIt = fix ? acked && hookTookKey(armedProp, timeOf(i)) : acked;
+            const bool tipOut = !tip.wordActive() && hookHasIt;
+            if (!tipOut && tip.wantsKey(k) && tip.handleKey(k, tipSink)) continue;
+            // 3) the cell editor
+            cell.screen += static_cast<char16_t>(k.ch);
+        }
+        tip.flush(tipSink);
+        return cell.screen;
+    }
+};
+constexpr size_t kNever = static_cast<size_t>(-1);
+}  // namespace
+
+TEST(excel_cell_second_word_raw_when_the_hook_never_saw_a_boundary) {
+    // 1.3.47: the hook was engaged after the burst went by (or the keys were injected): it
+    // never armed, the TIP saw the ack and stayed out of word 2 — typed by nobody.
+    ExcelEditorRig burst;
+    burst.fix = false;
+    burst.hookFrom = kNever;
+    CHECK(burst.type("vieetj tieengs nawm ") == u"việt tieengs nawm ");
+    ExcelEditorRig injected;
+    injected.fix = false;
+    injected.injected = true;
+    CHECK(injected.type("vieetj tieengs nawm ") == u"việt tieengs nawm ");
+    // Engaged in the middle of word 2: it arms at the space after it, word 2 stays raw.
+    ExcelEditorRig late;
+    late.fix = false;
+    late.hookFrom = 9;
+    CHECK(late.type("vieetj tieengs nawm ") == u"việt tieengs năm ");
+}
+
+TEST(excel_cell_every_word_typed_once_with_the_arming_time) {
+    ExcelEditorRig burst;
+    burst.hookFrom = kNever;
+    CHECK(burst.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+    ExcelEditorRig injected;
+    injected.injected = true;
+    CHECK(injected.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+    // Word 2 went past the hook before it armed: the TIP's; word 3 the hook's.
+    ExcelEditorRig late;
+    late.hookFrom = 9;
+    CHECK(late.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+    // Typing at a human pace (the hook engaged right after the first key): the hook types
+    // from word 2 on, as before (1.3.36), the TIP never types a word twice.
+    ExcelEditorRig paced;
+    paced.hookFrom = 1;
+    CHECK(paced.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+    ExcelEditorRig pacedOld;
+    pacedOld.fix = false;
+    pacedOld.hookFrom = 1;
+    CHECK(pacedOld.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+}
+
 TEST(debug_log_line_format_and_rotation) {
     LogStamp t{2026, 9, 26, 14, 3, 7, 5};
     // Compact (1.3.18): time only (the date is on a day line), pid + exe on every line
