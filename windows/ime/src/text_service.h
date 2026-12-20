@@ -229,10 +229,9 @@ private:
     bool directAdopt_ = false;          // the request carried kDirectAdoptTyped (1.3.16)
     bool directInlineAc_ = false;       // ...and kDirectInlineAutocomplete (#173)
     uint64_t directAskTick_ = 0;        // GetTickCount64 when the request was posted
-    // GetTickCount64 of the last non-modifier key event this thread offered us (0 = none):
-    // a focus change long after it lets the next key re-edit in an async store (#207,
-    // session.h asyncStoreSettled).
-    uint64_t lastKeyTick_ = 0;
+    // When nothing is in flight to an async store (#207, session.h AsyncKeyClock): a key or a
+    // focus change then lets the next key re-edit there.
+    AsyncKeyClock keyClock_;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
     WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
     bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)

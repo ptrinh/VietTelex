@@ -52,6 +52,10 @@ uint8_t modBit(uint32_t v) {
 }
 
 bool keyDown(int vkey) { return (GetKeyState(vkey) & 0x8000) != 0; }
+// #207: a key that only moves the caret (session.h isCaretOnlyVk).
+bool caretOnlyKey(WPARAM wp) {
+    return isCaretOnlyVk(static_cast<uint32_t>(wp), keyDown(VK_MENU), keyDown(VK_LWIN) || keyDown(VK_RWIN));
+}
 
 }  // namespace
 
@@ -117,7 +121,7 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     consoleHost_ = (flags & TF_TMAE_CONSOLE) != 0;
     // #207: keys typed with another keyboard just before this activation were never seen
     // here; count the activation as a key so a focus change right after it is not "settled".
-    lastKeyTick_ = GetTickCount64();
+    keyClock_.activated(GetTickCount64());
 
     config::init((flags & TF_TMAE_SECUREMODE) != 0);
     applyConfig(true);
@@ -1102,7 +1106,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     // #207: back from another window, the word on screen can only be continued by re-edit;
     // in a browser (async store) that is allowed for the first key of this focus when no key
     // went to the page for a while (nothing in flight, the store shows the page).
-    session_.setSettledAfterFocus(asyncStoreSettled(GetTickCount64(), lastKeyTick_));
+    session_.setSettledAfterFocus(keyClock_.settledAt(GetTickCount64()));
     chord_.disarm();
     altZLatch_.reset();
     parentFailed_ = false;
@@ -1312,6 +1316,8 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
     }
     BOOL selChanged = FALSE;
     if (FAILED(record->GetSelectionStatus(&selChanged)) || !selChanged) return S_OK;
+    // #207: the store shows a caret move (an arrow reached it) — not our own key's edit.
+    if (!ownKeyEdit_) keyClock_.selectionReported();
     chord_.disarm();  // a click between Ctrl+Shift press and release is not a toggle
     TsfTextSink ro(this, ctx, ecReadOnly);
     if (hint_ && host_ != HostText::NormalViaParent) {
@@ -1574,12 +1580,10 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
-        // #207: no key for a while before this one = nothing in flight (session.h
-        // setKeyAfterPause). Never for a key our hook / retype injected: it is in flight.
-        const uint64_t now = GetTickCount64();
-        session_.setKeyAfterPause(asyncStoreSettled(now, lastKeyTick_) &&
-                                  !isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo())));
-        lastKeyTick_ = now;
+        // #207: nothing in flight before this key (session.h setKeyAfterPause, AsyncKeyClock:
+        // arrows put no text in flight). Never for a key our hook / retype injected.
+        session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp),
+                                                isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))));
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
@@ -1699,10 +1703,8 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
     *eaten = FALSE;
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
-        const uint64_t now = GetTickCount64();
-        if (asyncStoreSettled(now, lastKeyTick_) && !isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo())))
+        if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))))
             session_.setKeyAfterPause(true);
-        lastKeyTick_ = now;
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
