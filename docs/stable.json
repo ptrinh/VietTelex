@@ -76,8 +76,8 @@
     "notes": "Nút Cập nhật: khi không xin được quyền quản trị, báo rõ lý do và có nút \"Mở Terminal\" để chạy sẵn lệnh apt."
   },
   "android": {
-    "version": "1.6.47",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.47/VietTelex-android-1.6.47.apk",
+    "version": "1.6.48",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.48/VietTelex-android-1.6.48.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
