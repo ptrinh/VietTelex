@@ -2155,10 +2155,11 @@ final class KeyboardViewController: UIInputViewController {
 
     /// Cụm tự học theo thói quen gõ (LearnedPhrases, main — vài lần tra bảng cá nhân) đứng trước cụm
     /// tĩnh `fixed` của lượt nền. Công tắc tắt / tiếng Anh / gõ dưới 2 chữ / chưa nạp seed ⇒ trả `fixed`.
+    /// `fixed` dài hơn `limit(forSlots:)` (gõ trọn âm tiết có nhiều cụm mạnh — "hôm") ⇒ tổng theo nó.
     private func withLearnedPhrases(composed: String, pool: [VNSuggest.Match],
                                     fixed: [PhraseSuggest.Phrase]) -> [PhraseSuggest.Phrase] {
         guard phraseSetting, !bridge.englishMode, composed.count >= PhraseSuggest.minTyped else { return fixed }
-        let limit = PhraseSuggest.limit(forSlots: slotWant)
+        let limit = max(PhraseSuggest.limit(forSlots: slotWant), fixed.count)
         guard limit > 0, let seed = SeedPairs.ifLoaded else { return fixed }
         let fs = filterSensitive
         let learned = LearnedPhrases.build(
@@ -2355,6 +2356,8 @@ final class KeyboardViewController: UIInputViewController {
             let wantPlan = correctionHintActive && wordTouchesOk && !english
             // Gợi ý cả cụm từ: số cụm theo số ô; tắt / tiếng Anh ⇒ 0 (không tra gì)
             let phraseLimit = phraseSetting && !english ? PhraseSuggest.limit(forSlots: slotWant) : 0
+            // gõ trọn âm tiết có nhiều cụm mạnh ("hôm") ⇒ cụm lấy mọi ô trừ ứng viên chính
+            let phraseWide = PhraseSuggest.wideLimit(forSlots: slotWant)
             // Gợi ý tên riêng: tắt / tiếng Anh ⇒ không chạm ProperNames (không nạp dữ liệu)
             let namesOn = properNamesSetting && !english
             let fs = filterSensitive
@@ -2380,7 +2383,7 @@ final class KeyboardViewController: UIInputViewController {
                     : nil
                 if phraseLimit > 0 { SeedPairs.warm() }   // bảng seed cho cụm tự học (main đọc ifLoaded)
                 let phrases = phraseLimit == 0 ? [] : PhraseSuggest.build(
-                    composed, pool: pool, prev: prev, limit: phraseLimit, prev2: prev2,
+                    composed, pool: pool, prev: prev, limit: phraseLimit, wide: phraseWide, prev2: prev2,
                     allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
                 let names = namesOn ? ProperNames.lookup(composed, prev: prev, prev2: prev2) : []
                 DispatchQueue.main.async {

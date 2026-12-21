@@ -16,6 +16,13 @@ package com.viettelex.keyboard
  * s ≥ [TRI_LINK], hơn hạng 2 ≥ [TRI_MARGIN] ("hồ chí" → minh), thưởng [TRI_BONUS] (một chạm
  * thêm cả âm tiết gần như chắc chắn). Mắt xích mỗi đầu cụm không phụ thuộc ngữ cảnh ⇒ cache
  * theo id (gõ thêm chữ, đầu cụm lặp lại). Ngưỡng chọn bằng tay trên bảng in PhraseSuggestTests.table.
+ *
+ * **Gõ trọn âm tiết có nhiều cụm mạnh** (#191 tiếp, "hôm" → hôm nay / hôm qua): chữ đang gõ là đúng
+ * một âm tiết lexicon, không kém tần suất ứng viên đầu pool (gõ thiếu dấu "cong" — ý là "công" — không
+ * tính), và có ≥ [EXACT_MIN] cụm đạt ngưỡng thường bắt đầu bằng chính nó ⇒ cụm được lấy tới [wideLimitFor]
+ * ô (mọi ô trừ ứng viên chính). Mắt xích của riêng đầu cụm đó xét rộng hơn: [WIDE_PER_HEAD] đầu của
+ * topNext, PMI ≥ [WIDE_PMI] (đầu cụm đã chốt bằng chữ gõ ⇒ nới nhẹ; dưới 3,5 nhiễu mảnh từ ghép "quan đến",
+ * "giới thứ", "bình toàn"). Gõ tiền tố / cụm yếu ⇒ y như cũ ([limitFor]).
  */
 object PhraseSuggest {
     const val MIN_PMI = 4.0
@@ -29,6 +36,11 @@ object PhraseSuggest {
     const val NEXT_PER_HEAD = 3
     /** Gõ ít hơn 2 chữ ⇒ không gợi ý cụm (một chữ cái quá mơ hồ). */
     const val MIN_TYPED = 2
+    /** Gõ trọn âm tiết: số cụm đạt ngưỡng thường (đầu = chữ gõ) tối thiểu để cụm lấy hết các ô sau ô chính. */
+    const val EXACT_MIN = 2
+    /** Gõ trọn âm tiết (đã đủ [EXACT_MIN]): xét [WIDE_PER_HEAD] âm tiết kế đầu, PMI ≥ [WIDE_PMI]. */
+    const val WIDE_PER_HEAD = 6
+    const val WIDE_PMI = 3.5
 
     /** Một cụm: âm tiết chữ thường (dạng lexicon) + điểm xếp hạng. */
     class Phrase(val parts: List<String>, val score: Double) {
@@ -43,42 +55,74 @@ object PhraseSuggest {
     }
 
     /**
+     * Số cụm tối đa khi gõ TRỌN một âm tiết có nhiều cụm mạnh ("hôm"): mọi ô trừ ô ứng viên chính
+     * (3 ô ⇒ 2, 5 ô ⇒ 4); không bao giờ ít hơn [limitFor].
+     */
+    fun wideLimitFor(slots: Int): Int = maxOf(limitFor(slots), slots - 1)
+
+    /**
      * Tối đa [limit] cụm (điểm giảm dần) cho chữ đang gõ [typed] với pool VNSuggest [pool] (đã
      * xếp theo tần suất), sau từ [prev] (và [prev2] — chỉ để lọc). [allowed] (từ, từ trước, từ trước
      * nữa) = lọc nhạy cảm cho TỪNG âm tiết trong cụm theo ngữ cảnh của nó. limit = 0 ⇒ không tra gì.
+     * [wide] (> [limit], thường [wideLimitFor]): trần khi [typed] là trọn âm tiết có ≥ [EXACT_MIN] cụm
+     * mạnh — xem đầu file; mặc định = [limit] (hành vi cũ).
      */
     fun build(typed: String, pool: List<VNSuggest.Match>, prev: String?, limit: Int,
               prev2: String? = null,
               allowed: (word: String, after: String?, prev2: String?) -> Boolean = { _, _, _ -> true },
-              lm: SyllableLM? = SyllableLM.shared): List<Phrase> {
+              lm: SyllableLM? = SyllableLM.shared, wide: Int = limit): List<Phrase> {
         if (limit <= 0 || lm == null || Cp.count(typed) < MIN_TYPED) return emptyList()
         // đầu cụm: chữ đang gõ (đúng âm tiết) trước, rồi pool; trùng id ⇒ bỏ
         val heads = ArrayList<Int>(HEADS + 1)
-        VNSuggest.lexiconId(typed).let { if (it >= 0) heads.add(it) }
+        val typedId = VNSuggest.lexiconId(typed)
+        if (typedId >= 0) heads.add(typedId)
         for (m in pool) {
             if (heads.size > HEADS) break
             if (m.id >= 0 && m.id !in heads) heads.add(m.id)
         }
         val prevLow = prev?.lowercase()
         val out = ArrayList<Phrase>()
+        var exact = false
         for (h in heads) {
-            val ls = links(h, lm)
-            if (ls.isEmpty()) continue
-            val hw = ls[0].parts[0]
-            if (!allowed(hw, prevLow, prev2)) continue
-            val headTerm = FW * VNSuggest.freq(h)
-            for (l in ls) {
-                if (headTerm + l.score < MIN_TOTAL) continue
-                if (!allowed(l.parts[1], hw, prevLow)) continue
-                // âm tiết thứ ba bị lọc ⇒ bỏ cả cụm (cắt còn hai có thể thành tên dở: "hồ chí")
-                if (l.parts.size == 3 && !allowed(l.parts[2], l.parts[1], hw)) continue
-                out.add(Phrase(l.parts, headTerm + l.score))
+            val n = emit(h, links(h, lm), prevLow, prev2, allowed, out)
+            // gõ trọn âm tiết (không kém tần suất ứng viên đầu pool — pool xếp tần suất giảm dần) có
+            // ≥ EXACT_MIN cụm mạnh ⇒ thêm mắt xích rộng của riêng nó, trần thành [wide]
+            if (h == typedId && wide > limit && n >= EXACT_MIN &&
+                (pool.isEmpty() || VNSuggest.freq(h) >= pool[0].freq)) {
+                exact = true
+                emit(h, links(h + WIDE_KEY, lm), prevLow, prev2, allowed, out)
             }
         }
-        // điểm giảm dần, hoà giữ thứ tự sinh; trùng chữ ⇒ giữ bản đầu
+        // điểm giảm dần, hoà giữ thứ tự sinh; trùng chữ ⇒ giữ bản đầu. Ô nới rộng ([wide]) chỉ cho cụm
+        // bắt đầu bằng chữ đang gõ ("hổm nay" khi gõ "hôm" vẫn theo [limit]).
         out.sortWith { a, b -> b.score.compareTo(a.score) }
+        val tw = if (exact) VNSuggest.display(typedId) else null
         val seen = HashSet<String>()
-        return out.filter { seen.add(it.text) }.take(limit)
+        val res = ArrayList<Phrase>()
+        for (p in out) {
+            if (res.size >= maxOf(limit, if (exact) wide else 0)) break
+            if (res.size >= (if (p.parts[0] == tw) wide else limit)) continue
+            if (seen.add(p.text)) res.add(p)
+        }
+        return res
+    }
+
+    /** Thêm cụm của đầu cụm [h] (mắt xích [ls]) qua ngưỡng tổng + lọc nhạy cảm; trả số cụm đã thêm. */
+    private fun emit(h: Int, ls: List<Link>, prevLow: String?, prev2: String?,
+                     allowed: (String, String?, String?) -> Boolean, out: MutableList<Phrase>): Int {
+        if (ls.isEmpty()) return 0
+        val hw = ls[0].parts[0]
+        if (!allowed(hw, prevLow, prev2)) return 0
+        val headTerm = FW * VNSuggest.freq(h)
+        var n = 0
+        for (l in ls) {
+            if (headTerm + l.score < MIN_TOTAL) continue
+            if (!allowed(l.parts[1], hw, prevLow)) continue
+            // âm tiết thứ ba bị lọc ⇒ bỏ cả cụm (cắt còn hai có thể thành tên dở: "hồ chí")
+            if (l.parts.size == 3 && !allowed(l.parts[2], l.parts[1], hw)) continue
+            out.add(Phrase(l.parts, headTerm + l.score)); n++
+        }
+        return n
     }
 
     private const val FW = SuggestRank.NEXT_FREQ_WEIGHT / 255.0
@@ -86,7 +130,13 @@ object PhraseSuggest {
     /** Mắt xích của một đầu cụm (không phụ thuộc ngữ cảnh): âm tiết + điểm s (đã cộng thưởng trigram). */
     private class Link(val parts: List<String>, val score: Double)
 
-    /** Cache theo id đầu cụm — gõ tiếp một chữ, pool đổi nhưng đầu cụm lặp lại ⇒ không tra lại vnlm. */
+    /** Khoá cache mắt xích RỘNG của đầu cụm h = h + WIDE_KEY (id lexicon < 2^24). */
+    private const val WIDE_KEY = 1 shl 24
+
+    /**
+     * Cache theo id đầu cụm — gõ tiếp một chữ, pool đổi nhưng đầu cụm lặp lại ⇒ không tra lại vnlm.
+     * Khoá ≥ WIDE_KEY = mắt xích rộng (chỉ tính khi gõ trọn âm tiết có nhiều cụm mạnh).
+     */
     private const val CACHE = 1024
     private val cache = object : LinkedHashMap<Int, List<Link>>(64, 0.75f, true) {
         override fun removeEldestEntry(e: MutableMap.MutableEntry<Int, List<Link>>?) = size > CACHE
@@ -101,18 +151,20 @@ object PhraseSuggest {
             if (cacheLm !== lm) { cache.clear(); cacheLm = lm }
             cache[h]?.let { return it }
         }
-        val ls = computeLinks(h, lm)
+        val ls = if (h >= WIDE_KEY) computeLinks(h - WIDE_KEY, lm, WIDE_PER_HEAD, WIDE_PMI)
+            else computeLinks(h, lm, NEXT_PER_HEAD, MIN_PMI)
         synchronized(cache) { if (cacheLm === lm) cache[h] = ls }
         return ls
     }
 
-    private fun computeLinks(h: Int, lm: SyllableLM): List<Link> {
+    /** [per] âm tiết kế đầu của topNext, giữ khi PMI ≥ [minPmi] và s ≥ [MIN_LINK]. */
+    private fun computeLinks(h: Int, lm: SyllableLM, per: Int, minPmi: Double): List<Link> {
         val hw = VNSuggest.display(h)
-        val top = SuggestRank.topNext(hw, null, NEXT_PER_HEAD, lm) ?: return emptyList()
+        val top = SuggestRank.topNext(hw, null, per, lm) ?: return emptyList()
         var out: ArrayList<Link>? = null
         for (i in 0 until top.n) {
             val s = top.scores[i]
-            if (s < MIN_LINK || s - FW * VNSuggest.freq(top.ids[i]) < MIN_PMI) continue
+            if (s < MIN_LINK || s - FW * VNSuggest.freq(top.ids[i]) < minPmi) continue
             val nw = VNSuggest.display(top.ids[i])
             val mw = third(hw, nw, lm)
             val parts = if (mw != null) listOf(hw, nw, mw) else listOf(hw, nw)
