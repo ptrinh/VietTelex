@@ -546,6 +546,7 @@ final class KeyboardViewController: UIInputViewController {
         if language == .en { bridge.setEnglish(true, proxy: Proxy(p: textProxy)); warmUpEnglish() }
         keyboard.configureSpaceFlick(enabled: spaceFlickSetting, language: language)
         keyboard.trackpadSpeed = settings.trackpadSpeed
+        keyboard.doubleSpacePeriodEnabled = settings.doubleSpacePeriod   // "Bấm cách 2 lần ra dấu chấm" (#216)
         keyboard.configureKeyAlternates(numbers: settings.longPressNumbers, symbols: settings.longPressSymbols,
                                         holdShift: settings.holdShiftSymbols,
                                         flickDown: settings.flickDownAlternates)

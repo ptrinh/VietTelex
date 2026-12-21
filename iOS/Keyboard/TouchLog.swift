@@ -212,7 +212,7 @@ enum TouchLogFormat {
                 + " spell=\(b(s.liveSpellCheck)) restore=\(b(s.autoRestore)) teen=\(b(s.teencode)) hat=\(b(s.autoCircumflex))"
                 + " ctxEn=\(b(s.contextualEnglish)) retroEn=\(b(s.retroEnglishAuto)) freqEn=\(b(s.englishByFrequency))"
                 + " reEdit=\(b(s.reEditWord)) adjFix=\(b(s.autoFixAdjacent)) autoCorrect=\(b(s.autoCorrect))"
-                + " caps=\(b(s.autoCapitalize)) spaceAfterPunct=\(b(s.autoSpaceAfterPunct))",
+                + " caps=\(b(s.autoCapitalize)) spaceAfterPunct=\(b(s.autoSpaceAfterPunct)) dblSpace=\(b(s.doubleSpacePeriod))",
             "suggest: on=\(b(s.showSuggestions)) count=\(s.suggestionCount) filter=\(b(s.filterSensitive))"
                 + " noSuggestFields=\(b(s.suggestInNoSuggestFields)) emoji=\(b(s.emojiSuggest)) paste=\(b(s.pasteButton))"
                 + " numbers=\(b(s.numberChips)) math=\(b(s.mathResults)) addTones=\(b(s.addTonesChip))"

@@ -108,6 +108,8 @@ data class KeyboardSettings(
     var swipeKeyCommands: Boolean = false,
     /** Tự thêm dấu cách sau . , ? ! ; : ([AutoSpace]) — mặc định TẮT; tắt ⇒ không đọc context. */
     var autoSpaceAfterPunct: Boolean = false,
+    /** "Bấm cách 2 lần ra dấu chấm" ([DoubleSpacePeriod]) — mặc định BẬT; tắt ⇒ cách nhanh lần 2 vẫn là cách (#216). */
+    var doubleSpacePeriod: Boolean = true,
     /** Telex cho bàn phím cứng — mặc định BẬT; tắt ⇒ IME không đụng KeyEvent. */
     var hardwareTelex: Boolean = true,
     /** Gõ tắt — mặc định BẬT, bảng mặc định RỖNG (như macOS; "Thêm bộ gợi ý" trong app). */
@@ -255,6 +257,7 @@ data class KeyboardSettings(
             s.trackpadSpeed = TrackpadSpeed.of(get(Keys.TRACKPAD_SPEED))
             s.swipeKeyCommands = b(Keys.SWIPE_KEY_COMMANDS, s.swipeKeyCommands)
             s.autoSpaceAfterPunct = b(Keys.AUTO_SPACE_AFTER_PUNCT, s.autoSpaceAfterPunct)
+            s.doubleSpacePeriod = b(Keys.DOUBLE_SPACE_PERIOD, s.doubleSpacePeriod)
             s.hardwareTelex = b(Keys.HARDWARE_TELEX, s.hardwareTelex)
             s.shortcutsEnabled = b(Keys.SHORTCUTS_ENABLED, s.shortcutsEnabled)
             s.shortcutsInAddressBar = b(Keys.SHORTCUTS_IN_ADDRESS_BAR, s.shortcutsInAddressBar)

@@ -113,6 +113,7 @@ enum BackupSettings {
         Spec(key: "holdShiftSymbols", kind: .bool(true)),
         Spec(key: "flickDownAlternates", kind: .bool(false)),
         Spec(key: "autoSpaceAfterPunct", kind: .bool(false)),
+        Spec(key: DoubleSpacePeriod.key, kind: .bool(true)),   // "Bấm cách 2 lần ra dấu chấm" — cùng khoá Android
         Spec(key: "keyboardTransparency", kind: .int(0, 0...100)),
         Spec(key: "keyLabelTransparency", kind: .int(0, 0...100)),
         // "Hiệu ứng khi bấm phím" (Plus, KeyEffect) — cùng khoá + id Android; lạ ⇒ bỏ qua (máy giữ Không).

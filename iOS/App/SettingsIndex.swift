@@ -171,6 +171,7 @@ enum SettingsIndex {
             E(viTitle: LK("Hàng phím số"), keywords: "number row số", location: .page(.phim), key: "numberRow"),
             E(viTitle: LK("Hàng số cao bằng hàng chữ"), keywords: "number row height cao số", location: .page(.phim)),
             E(viTitle: LK("Phím cạnh dấu cách"), keywords: "dấu phẩy dấu chấm comma period key next to space", location: .page(.phim)),
+            E(viTitle: LK("Bấm cách 2 lần ra dấu chấm"), keywords: "dấu chấm cách 2 lần hai lần chạm đúp phím cách double space period full stop shortcut", location: .page(.phim), key: DoubleSpacePeriod.key),
             E(viTitle: LK("Về bàn chữ sau ký hiệu"), keywords: "123 ký hiệu symbols bàn số quay về chữ letters tự động luôn tắt auto always", location: .page(.phim)),
             E(viTitle: LK("Cỡ phím chấm và phẩy"), keywords: "larger keys phím lớn dấu phẩy dấu chấm shift xoá comma period backspace bấm nhầm", location: .page(.phim)),
             E(viTitle: LK("Giữ phím ra ký tự đặc biệt"), keywords: "ký hiệu symbol @ # giữ lâu", location: .page(.phim)),
@@ -312,6 +313,7 @@ enum SettingCaption {
     static let flickDownAlternates = LK("Vuốt xuống trên phím để gõ ký tự ở góc phím (y → 6). Hàng trên cùng: vuốt lên cũng ra số.")
     static let holdShiftSymbols = LK("Giữ ⇧ rồi chạm phím chữ để gõ ký tự ở góc phím: q w e → 1 2 3.")
     static let autoSpaceAfterPunct = LK("Gõ . , ? ! ; : tự thêm dấu cách sau (trừ trong số, email, đường dẫn).")
+    static let doubleSpacePeriod = LK("Chạm phím cách hai lần thật nhanh ra dấu chấm và dấu cách. Tắt: lần thứ hai vẫn là dấu cách.")
     static let symbolReturn = LK("Tự động: sau , ? ! ; & $ @ và dấu nháy; dấu . : ) thì ở lại. Luôn: sau mọi ký hiệu.")
     static let trackpadSpeed = LK("Giữ phím cách rồi kéo để di con trỏ; mức này chỉnh độ tăng tốc.")
     static let swipeKeyCommandsIos = LK("Vuốt C, X, V lên quá hàng trên cùng: sao chép, cắt, dán (cần Toàn quyền).")
@@ -369,7 +371,7 @@ enum SettingCaption {
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
         shortcuts, shortcutsInAddressBar, systemTextReplacement, templates, textTools, translate, numberRow,
         numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,
-        holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsIos, oneHandIos, gesturesFooterIos,
+        holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, doubleSpacePeriod, symbolReturn, trackpadSpeed, swipeKeyCommandsIos, oneHandIos, gesturesFooterIos,
         keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes, systemBackdrop,
         moleGame, spotlightPhoto, wallpaper, transparency, rowHeightIos, keyboardRaise, suggestionBarHeight,
         suggestionInk, spaceLogo, splitKeyboardIos, resetAppearance, advancedStyle, fontScaleIos,

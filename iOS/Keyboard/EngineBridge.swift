@@ -144,6 +144,9 @@ struct KeyboardSettings {
     var trackpadSpeed = TrackpadSpeed.defaultValue
     /// Tự thêm dấu cách sau . , ? ! ; : (AutoSpace) — mặc định TẮT; tắt ⇒ không đọc context.
     var autoSpaceAfterPunct = false
+    /// "Bấm cách 2 lần ra dấu chấm" (DoubleSpacePeriod, #216) — mặc định BẬT. Bàn phím bên thứ ba không
+    /// đọc được công tắc "." của iOS nên có công tắc riêng. Giống Android.
+    var doubleSpacePeriod = DoubleSpacePeriod.defaultValue
     /// "Vuốt phím để sao chép/dán" (KeyCommandGesture) — mặc định TẮT ⇒ router không theo dõi gì thêm.
     var swipeKeyCommands = false
     /// Tự sửa từ gõ sai ở dấu cách (AutoCorrect) — thử nghiệm, mặc định TẮT. Giống Android.
@@ -232,6 +235,7 @@ struct KeyboardSettings {
             ("longPressNumbers", \.longPressNumbers), ("longPressSymbols", \.longPressSymbols),
             ("holdShiftSymbols", \.holdShiftSymbols), ("flickDownAlternates", \.flickDownAlternates),
             ("autoCorrect", \.autoCorrect), ("autoSpaceAfterPunct", \.autoSpaceAfterPunct),
+            (DoubleSpacePeriod.key, \.doubleSpacePeriod),
             ("swipeKeyCommands", \.swipeKeyCommands)]
         for (k, kp) in flags where d.object(forKey: k) != nil { s[keyPath: kp] = d.bool(forKey: k) }
         s.suggestionCount = SuggestionCount.load(d)

@@ -292,6 +292,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         else if (key == Keys.SWIPE_TYPING) { swipeSetting = settings().swipeTyping; updateSwipeTyping() }
         else if (key == Keys.SWIPE_ENGLISH) session.swipeEnglish = settings().swipeEnglish
         else if (key == Keys.AUTO_CAPITALIZE) session.autoCapitalize = settings().autoCapitalize
+        else if (key == Keys.DOUBLE_SPACE_PERIOD) keyboard?.doubleSpacePeriod = settings().doubleSpacePeriod   // ô Thử gõ: áp ngay
         else if (key == Keys.SWIPE_FUTO) { futoSetting = settings().swipeFuto; updateSwipeTyping() }
         else if (key == Keys.SMART_TOUCH) { smartTouchSetting = settings().smartTouch; warmSmartTouch() }
         else if (key == Keys.HARDWARE_TELEX) hwSetting = settings().hardwareTelex
@@ -933,6 +934,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         st.setExtras(clipButton = settings.clipboardHistory, open = false)
         kb.clipAvailable = settings.clipboardHistory
         kb.templatesAsList = settings.templatesAsList
+        kb.doubleSpacePeriod = settings.doubleSpacePeriod   // "Bấm cách 2 lần ra dấu chấm" (#216)
         ImeTrace.begin("VT.startInput.kbConfigure")
         configuringKb = true
         try { kb.configure(field.returnLabel, field.kind, needsGlobe(), settings.showSpaceLogo,

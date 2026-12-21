@@ -113,6 +113,7 @@ object BackupSettings {
         Spec(Keys.HOLD_SHIFT_SYMBOLS, SettingKind.Bool(true)),
         Spec(Keys.FLICK_DOWN_ALTERNATES, SettingKind.Bool(false)),
         Spec(Keys.AUTO_SPACE_AFTER_PUNCT, SettingKind.Bool(false)),
+        Spec(Keys.DOUBLE_SPACE_PERIOD, SettingKind.Bool(true)),   // "Bấm cách 2 lần ra dấu chấm" — cùng khoá iOS
         Spec(Keys.KEYBOARD_TRANSPARENCY, SettingKind.IntRange(0, 0..100)),
         Spec(Keys.KEY_LABEL_TRANSPARENCY, SettingKind.IntRange(0, 0..100)),
         // Hệ thống: "Dùng màu hình nền (Material You)" — chỉ Android dùng ([SystemColors]).
