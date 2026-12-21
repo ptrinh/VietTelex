@@ -76,8 +76,8 @@
     "notes": "Nhật ký gỡ lỗi (VIETTELEX_DEBUG=1) không còn ghi mã từng phím chữ: phím chữ/số/cách/dấu câu chỉ ghi loại, nên không ráp lại được chữ đã gõ."
   },
   "android": {
-    "version": "1.6.50",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.50/VietTelex-android-1.6.50.apk",
+    "version": "1.6.51",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.51/VietTelex-android-1.6.51.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
