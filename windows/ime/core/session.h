@@ -474,6 +474,19 @@ inline bool asyncStoreSettled(uint64_t nowMs, uint64_t lastKeyMs) {
 //     one; the minimum age makes that race unlikely, and its absence only costs the old
 //     500 ms wait.)
 // Same verdict for a focus change (setSettledAfterFocus).
+//
+// #207 on 1.3.50 (Vivaldi address bar, a page textarea, Edge's new-tab search box — all the
+// same): with "e" timed by the clock, ← ×5 then "e" "s" gave "tiếng" whenever "e" came about
+// 150 ms or more after the last arrow, "tiengé" when it came ~100 ms after it — although the
+// store had already reported the move (its reports arrive well within that). A fast typist's
+// hand goes from ← to "e" in about that time. So the minimum age is waived when the store
+// has reported at least as many caret moves as there were caret-only keys since the text
+// clock settled: each arrow that moves the caret is reported once, an earlier arrow's late
+// report cannot complete the count while the last one's is still missing. Counting starts
+// with an arrow that comes once the text clock has settled (a late report of the typing is
+// no arrow's); an arrow before that stops counting until the next text key. Arrows that move
+// nothing (at the field's edge) or reports Chromium merged leave the count short: the
+// 150 ms / 500 ms rules above, as before.
 constexpr uint64_t kAsyncNavSettleMs = 150;
 inline bool isCaretOnlyVk(uint32_t v, bool alt, bool win) {
     if (alt || win) return false;
@@ -490,25 +503,43 @@ public:
         if (caretOnly && !injected) {
             lastNav_ = nowMs;
             reportAfterNav_ = false;
+            // Counted only once the text clock has settled (see kAsyncNavSettleMs); an arrow
+            // before that leaves reports nobody can tell apart: no count until the next text.
+            if (asyncStoreSettled(nowMs, lastText_)) ++navs_;
+            else uncounted_ = true;
         } else {
             lastText_ = nowMs;
+            navs_ = reports_ = 0;
+            uncounted_ = false;
         }
         return settled;
     }
-    // The store reported a selection change that is not our own edit.
-    void selectionReported() { reportAfterNav_ = true; }
+    // The store reported a selection change that is not our own edit. Counted only after a
+    // counted arrow, i.e. once the text clock has settled (see kAsyncNavSettleMs).
+    void selectionReported() {
+        reportAfterNav_ = true;
+        if (navs_ > 0) ++reports_;
+    }
     // An activation: keys typed with another keyboard just before were never seen here.
-    void activated(uint64_t nowMs) { lastText_ = nowMs; }
+    void activated(uint64_t nowMs) {
+        lastText_ = nowMs;
+        navs_ = reports_ = 0;
+        uncounted_ = false;
+    }
     bool settledAt(uint64_t nowMs) const {
         if (!asyncStoreSettled(nowMs, lastText_)) return false;
         if (lastNav_ == 0 || lastNav_ < lastText_ || asyncStoreSettled(nowMs, lastNav_)) return true;
-        return reportAfterNav_ && nowMs >= lastNav_ && nowMs - lastNav_ >= kAsyncNavSettleMs;
+        if (!reportAfterNav_ || nowMs < lastNav_) return false;
+        return (!uncounted_ && reports_ >= navs_) || nowMs - lastNav_ >= kAsyncNavSettleMs;
     }
 
 private:
     uint64_t lastText_ = 0;  // 0 = no key seen yet
     uint64_t lastNav_ = 0;
     bool reportAfterNav_ = false;
+    int navs_ = 0;     // caret-only keys since the text clock settled
+    int reports_ = 0;  // caret moves the store reported since then
+    bool uncounted_ = false;  // an arrow came before the text clock settled
 };
 
 // Characters that may belong to a word already on screen (ASCII letters + Latin

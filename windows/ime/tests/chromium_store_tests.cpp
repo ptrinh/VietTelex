@@ -452,13 +452,15 @@ TEST(async_key_clock_caret_move_must_reach_the_store) {
         CHECK(!c.settledAt(t + 1100 + kAsyncSettleMs - 1));
         CHECK(c.settledAt(t + 1100 + kAsyncSettleMs));
     }
-    {   // reported, but too soon after the arrow (an earlier arrow's report may be late)
+    {   // a report after the last arrow, but fewer reports than arrows (an earlier arrow's
+        // report may be the late one): not before kAsyncNavSettleMs
         AsyncKeyClock c;
         c.key(t, false, false);
         c.key(t + 1000, true, false);
+        c.key(t + 1030, true, false);
         c.selectionReported();
-        CHECK(!c.settledAt(t + 1000 + kAsyncNavSettleMs - 1));
-        CHECK(c.settledAt(t + 1000 + kAsyncNavSettleMs));
+        CHECK(!c.settledAt(t + 1030 + kAsyncNavSettleMs - 1));
+        CHECK(c.settledAt(t + 1030 + kAsyncNavSettleMs));
     }
     {   // text still in flight: arrows right after a letter change nothing
         AsyncKeyClock c;
@@ -490,6 +492,68 @@ TEST(async_key_clock_caret_move_must_reach_the_store) {
     CHECK(!isCaretOnlyVk(vk::Home, false, true));
     CHECK(!isCaretOnlyVk(vk::Delete, false, false));
     CHECK(!isCaretOnlyVk(vk::Back, false, false));
+}
+
+// #207 on 1.3.50 (Vivaldi address bar, a page textarea, Edge's new-tab search box): timed
+// on a test machine, ← ×5 then "e" "s" gave "tiếng" when "e" came ~150 ms after the last
+// arrow and "tiengé" at ~100 ms — the store had reported every move by then, only the
+// 150 ms minimum age stood in the way. Every arrow reported -> settled at once.
+TEST(async_key_clock_every_arrow_reported_settles_without_the_minimum_age) {
+    const uint64_t t = 100'000;
+    {
+        AsyncKeyClock c;
+        c.key(t, false, false);  // "t" of "tieng viet", the last letter
+        for (int i = 0; i < 5; ++i) {
+            c.key(t + 1000 + 60 * i, true, false);  // Left x5, 60 ms apart
+            CHECK(!c.settledAt(t + 1000 + 60 * i + 10));
+            c.selectionReported();  // the store shows each move
+        }
+        CHECK(c.key(t + 1240 + 100, false, false));  // "e" 100 ms after the last arrow
+        CHECK(!c.key(t + 1240 + 180, false, false)); // "s" right after "e": the open word
+    }
+    {   // the last arrow's report still missing: 4 reports for 5 arrows -> 500 ms rule
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        for (int i = 0; i < 5; ++i) c.key(t + 1000 + 60 * i, true, false);
+        for (int i = 0; i < 4; ++i) c.selectionReported();
+        CHECK(!c.settledAt(t + 1340));
+        CHECK(c.settledAt(t + 1240 + kAsyncNavSettleMs));  // a report after it: the old rule
+    }
+    {   // an arrow at the field's edge moves nothing (no report): the count stays short
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 1000, true, false);
+        c.selectionReported();
+        c.key(t + 1060, true, false);  // Home again: already there
+        CHECK(!c.settledAt(t + 1100));
+        CHECK(c.settledAt(t + 1060 + kAsyncSettleMs));
+    }
+    {   // an arrow while the typing was still in flight: its report and the typing's own
+        // cannot be told apart -> no counting until the next letter, the old rules
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 300, true, false);       // Left 300 ms after the last letter: uncounted
+        c.key(t + 600, true, false);       // Left after the text clock settled
+        c.selectionReported();      // could be the first arrow's, late
+        CHECK(!c.settledAt(t + 650));
+        CHECK(c.settledAt(t + 600 + kAsyncNavSettleMs));
+        c.key(t + 2000, false, false);     // a letter: counting again from here
+        c.key(t + 3000, true, false);
+        c.selectionReported();
+        CHECK(c.settledAt(t + 3040));
+    }
+    {   // a report that comes while the text clock runs (the typing's own) counts for nothing
+        AsyncKeyClock c;
+        c.key(t, false, false);
+        c.key(t + 600, true, false);
+        c.key(t + 700, false, false);      // a letter
+        c.selectionReported();             // the letter's report
+        c.key(t + 1300, true, false);      // Left
+        c.key(t + 1330, true, false);      // Left
+        c.selectionReported();             // one report for two arrows
+        CHECK(!c.settledAt(t + 1400));
+        CHECK(c.settledAt(t + 1330 + kAsyncNavSettleMs));
+    }
 }
 
 TEST(async_store_settled_only_long_after_the_last_key) {
