@@ -176,7 +176,7 @@ object TouchLogFormat {
                 " spell=${b(s.liveSpellCheck)} restore=${b(s.autoRestore)} teen=${b(s.teencode)}" +
                 " ctxEn=${b(s.contextualEnglish)} retroEn=${b(s.retroEnglishAuto)} freqEn=${b(s.englishByFrequency)}" +
                 " reEdit=${b(s.reEditWords)} hat=${b(s.autoCircumflex)} adjFix=${b(s.autoFixAdjacent)} autoCorrect=${b(s.autoCorrect)}" +
-                " caps=${b(s.autoCapitalize)} spaceAfterPunct=${b(s.autoSpaceAfterPunct)} hwTelex=${b(s.hardwareTelex)}",
+                " caps=${b(s.autoCapitalize)} spaceAfterPunct=${b(s.autoSpaceAfterPunct)} dblSpace=${b(s.doubleSpacePeriod)} hwTelex=${b(s.hardwareTelex)}",
             "suggest: on=${b(s.showSuggestions)} count=${s.suggestionCount} filter=${b(s.filterSensitive)}" +
                 " learn=${b(s.learnWords)} noSuggestFields=${b(s.suggestInNoSuggestFields)}" +
                 " numbers=${b(s.numberChips)} math=${b(s.mathResults)} addTones=${b(s.addTonesChip)}" +

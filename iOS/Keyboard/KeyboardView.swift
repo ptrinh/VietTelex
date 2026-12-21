@@ -301,6 +301,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private var trackpadGesture = TrackpadGesture()
     /// "Độ nhạy con trỏ" — controller đặt lúc hiện (KeyboardSettings); áp khi bắt đầu kéo.
     var trackpadSpeed = TrackpadSpeed.defaultValue
+    /// "Bấm cách 2 lần ra dấu chấm" (#216) — controller đặt lúc hiện (KeyboardSettings.doubleSpacePeriod).
+    var doubleSpacePeriodEnabled = DoubleSpacePeriod.defaultValue
     private var backspaceHoldStart: TimeInterval = 0
 
     // Màu lấy từ theme (KeyboardTheme.swift — token tập trung một chỗ). Theme
@@ -4736,7 +4738,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if self.consumeSpaceFlick() { return }    // flick đổi ngôn ngữ: không ra dấu cách
             if let space { self.fxMark(space) }
             let now = CACurrentMediaTime()
-            if now - self.lastSpaceTap < 0.35 {
+            // "Bấm cách 2 lần ra dấu chấm" tắt (#216) ⇒ lần hai là cách thường, không kết câu.
+            if DoubleSpacePeriod.fires(enabled: self.doubleSpacePeriodEnabled, sinceLast: now - self.lastSpaceTap) {
                 Self.chordSentenceEnd()               // ". " tự chèn = kết câu ⇒ vòng hợp âm cách về đầu
                 self.tapped(.doubleSpacePeriod)
             } else {

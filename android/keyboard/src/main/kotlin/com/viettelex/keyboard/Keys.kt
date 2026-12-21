@@ -72,6 +72,11 @@ object Keys {
     const val SWIPE_KEY_COMMANDS = "swipeKeyCommands"
     /** Tự thêm dấu cách sau . , ? ! ; : ([AutoSpace]) — mặc định TẮT. Giống iOS. */
     const val AUTO_SPACE_AFTER_PUNCT = "autoSpaceAfterPunct"
+    /**
+     * "Bấm cách 2 lần ra dấu chấm" (#216, Bool, mặc định BẬT ⇒ y như trước): chạm phím cách hai lần
+     * nhanh ⇒ ". ". Tắt ⇒ lần chạm thứ hai là dấu cách thường ([DoubleSpacePeriod]). Cùng khoá iOS.
+     */
+    const val DOUBLE_SPACE_PERIOD = "doubleSpacePeriod"
     /** Ngôn ngữ đang gõ ("vi" | "en") — trạng thái bàn phím, KHÔNG sao lưu. */
     const val KEYBOARD_LANGUAGE = "keyboardLanguage"
     /** String: tên gói các app luôn gõ Tiếng Anh, cách nhau bằng xuống dòng ([EnglishApps]). Android. */

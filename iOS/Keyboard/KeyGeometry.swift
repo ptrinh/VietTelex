@@ -639,6 +639,24 @@ enum KeepToolStrip {
     }
 }
 
+/// "Bấm cách 2 lần ra dấu chấm" (#216, 21/12/2026; Tính năng → Phím & cử chỉ; khoá App Group
+/// `doubleSpacePeriod`, cùng chuỗi và cùng cửa sổ 350 ms với Android DoubleSpacePeriod; mặc định BẬT ⇒
+/// y như trước): chạm phím cách lần hai trong `window` ⇒ `.doubleSpacePeriod` (". "). Tắt ⇒ dấu cách
+/// thường, không kết câu. Bàn phím bên thứ ba không đọc được công tắc "." của iOS nên có công tắc riêng.
+/// KeyboardView giữ công tắc trong một biến (controller đặt lúc hiện) — không đọc App Group mỗi phím.
+enum DoubleSpacePeriod {
+    static let key = "doubleSpacePeriod"
+    static let defaultValue = true
+    static func load(_ d: UserDefaults?) -> Bool {
+        guard let d, d.object(forKey: key) != nil else { return defaultValue }
+        return d.bool(forKey: key)
+    }
+    /// Hai lần chạm phím cách cách nhau dưới chừng này (giây) ⇒ ". ".
+    static let window: TimeInterval = 0.35
+    /// `sinceLast` = thời gian từ lần chạm phím cách trước (giây).
+    static func fires(enabled: Bool, sinceLast: TimeInterval) -> Bool { enabled && sinceLast < window }
+}
+
 /// "Vuốt xuống để ẩn bàn phím" (#193, 04/12/2026; Tính năng → Phím & cử chỉ; khoá App Group
 /// `swipeDownDismiss`, cùng chuỗi và cùng ngưỡng Android SwipeDownDismiss; mặc định TẮT): ngón chạm
 /// xuống TRONG thanh gợi ý rồi kéo xuống đủ xa và đủ thẳng ⇒ `dismissKeyboard()`. Tắt ⇒ không tạo

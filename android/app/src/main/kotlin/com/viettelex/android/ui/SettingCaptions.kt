@@ -77,6 +77,7 @@ internal object SettingCaption {
     const val flickDownAlternates = "Vuốt xuống trên phím để gõ ký tự ở góc phím (y → 6). Hàng trên cùng: vuốt lên cũng ra số." // l10n-key
     const val holdShiftSymbols = "Giữ ⇧ rồi chạm phím chữ để gõ ký tự ở góc phím: q w e → 1 2 3." // l10n-key
     const val autoSpaceAfterPunct = "Gõ . , ? ! ; : tự thêm dấu cách sau (trừ trong số, email, đường dẫn)." // l10n-key
+    const val doubleSpacePeriod = "Chạm phím cách hai lần thật nhanh ra dấu chấm và dấu cách. Tắt: lần thứ hai vẫn là dấu cách." // l10n-key
     const val symbolReturn = "Tự động: sau , ? ! ; & $ @ và dấu nháy; dấu . : ) thì ở lại. Luôn: sau mọi ký hiệu." // l10n-key
     const val trackpadSpeed = "Giữ phím cách rồi kéo để di con trỏ; mức này chỉnh độ tăng tốc." // l10n-key
     const val swipeKeyCommandsAndroid = "Vuốt C, X, V, A, Z, Y lên: sao chép, cắt, dán, chọn hết, hoàn tác, làm lại." // l10n-key
@@ -136,7 +137,7 @@ internal object SettingCaption {
         mathResults, addTones, filterSensitive, swipeTyping, swipeEnglish, swipeFuto,
         swipePractice, shortcuts, shortcutsInAddressBar, templates, templatesAsList, textTools, numberRow, numberRowFullHeight,
         spaceSideKey, largeKeys, iphoneBottomRow, hapticSystem, emojiKeyPlacement, emojiKeyPlacementTranslate, customSymbols, keyLabelSize, longPressNumbers, longPressSymbols,
-        holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
+        holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, doubleSpacePeriod, symbolReturn, trackpadSpeed, swipeKeyCommandsAndroid, oneHandAndroid, floatingKeyboard,
         hardwareTelex, keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes,
         materialYou, moleGame, spotlightPhoto, wallpaper, transparency, transparencyHostApp, rowHeightClamp,
         keyboardRaise, suggestionBarHeight, suggestionInk, spaceLogo, splitKeyboardAndroid, resetAppearance,

@@ -161,6 +161,7 @@ internal data class FeatureSearchEntry(
             FeatureSearchEntry("Hàng phím số", "number row số", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Hàng số cao bằng hàng chữ", "number row tall height cao số", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Phím cạnh dấu cách", "dấu phẩy dấu chấm cả hai comma period both key next to space", FeaturePage.Phim), // l10n-key
+            FeatureSearchEntry("Bấm cách 2 lần ra dấu chấm", "dấu chấm cách 2 lần hai lần chạm đúp phím cách double space period full stop shortcut", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Về bàn chữ sau ký hiệu", "123 ký hiệu symbols bàn số quay về chữ letters tự động luôn tắt auto always", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Cỡ phím chấm và phẩy", "larger keys phím lớn dấu phẩy dấu chấm comma period bấm nhầm phím cách", FeaturePage.Phim), // l10n-key
             FeatureSearchEntry("Nút emoji", "emoji biểu tượng cảm xúc thanh trên top bar toolbar dịch translate", FeaturePage.Phim), // l10n-key
@@ -849,6 +850,9 @@ private fun PhimPage(onBack: () -> Unit, feedbackOpen: Boolean, setFeedbackOpen:
         RowDivider()
         BoolToggle(Keys.AUTO_SPACE_AFTER_PUNCT, Prefs.D.autoSpaceAfterPunct, tr("Tự thêm dấu cách sau dấu câu"),
             tr(SettingCaption.autoSpaceAfterPunct))
+        RowDivider()
+        BoolToggle(Keys.DOUBLE_SPACE_PERIOD, Prefs.D.doubleSpacePeriod, tr("Bấm cách 2 lần ra dấu chấm"),
+            tr(SettingCaption.doubleSpacePeriod))
         RowDivider()
         SymbolReturnRow()
     }

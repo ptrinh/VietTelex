@@ -185,6 +185,41 @@ final class SuggestionFillTests: XCTestCase {
 
 final class DoubleSpacePeriodTests: XCTestCase {
 
+    // MARK: công tắc "Bấm cách 2 lần ra dấu chấm" (#216)
+
+    /// Bật (mặc định) ⇒ cách nhanh lần hai ra ". " như trước; tắt ⇒ luôn là dấu cách (không kết câu).
+    func testSwitchDecidesSecondSpace() {
+        XCTAssertTrue(DoubleSpacePeriod.defaultValue, "mặc định bật — người dùng cũ không đổi gì")
+        XCTAssertTrue(DoubleSpacePeriod.fires(enabled: true, sinceLast: 0.2))
+        XCTAssertFalse(DoubleSpacePeriod.fires(enabled: true, sinceLast: DoubleSpacePeriod.window), "chậm ⇒ cách thường")
+        XCTAssertFalse(DoubleSpacePeriod.fires(enabled: true, sinceLast: 1))
+        XCTAssertFalse(DoubleSpacePeriod.fires(enabled: false, sinceLast: 0.2), "tắt ⇒ cách thường")
+        XCTAssertFalse(DoubleSpacePeriod.fires(enabled: false, sinceLast: 0))
+        XCTAssertEqual(DoubleSpacePeriod.window, 0.35, accuracy: 1e-9)   // cùng 350 ms Android
+    }
+
+    func testKeySharedWithAndroidAndLoads() {
+        XCTAssertEqual(DoubleSpacePeriod.key, "doubleSpacePeriod")
+        XCTAssertTrue(DoubleSpacePeriod.load(nil))
+        let d = UserDefaults(suiteName: "vt-double-space-tests")!
+        d.removePersistentDomain(forName: "vt-double-space-tests")
+        let saved = UserDefaultsProvider.shared
+        UserDefaultsProvider.shared = d
+        defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: "vt-double-space-tests") }
+        XCTAssertTrue(DoubleSpacePeriod.load(d), "chưa đặt ⇒ bật")
+        XCTAssertTrue(KeyboardSettings.load().doubleSpacePeriod)
+        d.set(false, forKey: DoubleSpacePeriod.key)
+        XCTAssertFalse(DoubleSpacePeriod.load(d))
+        XCTAssertFalse(KeyboardSettings.load().doubleSpacePeriod)
+        d.set(true, forKey: DoubleSpacePeriod.key)
+        XCTAssertTrue(KeyboardSettings.load().doubleSpacePeriod)
+    }
+
+    func testInBackupDefaultOn() {
+        let spec = BackupSettings.all.first { $0.key == DoubleSpacePeriod.key }
+        if case .bool(let def)? = spec?.kind { XCTAssertTrue(def) } else { XCTFail("doubleSpacePeriod phải là .bool trong sao lưu") }
+    }
+
     // Có chữ trước space → thành ". ".
     func testAfterWord() {
         XCTAssertTrue(TypingHeuristics.doubleSpaceMakesPeriod(

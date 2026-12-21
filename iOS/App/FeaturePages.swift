@@ -669,6 +669,8 @@ struct PhimPage: View {
     @AppStorage(TrackpadSpeed.key, store: featureDefaults) private var trackpadSpeed = TrackpadSpeed.defaultValue.rawValue
     /// Tự thêm dấu cách sau . , ? ! ; : — mặc định TẮT (KeyboardSettings.autoSpaceAfterPunct).
     @AppStorage("autoSpaceAfterPunct", store: featureDefaults) private var autoSpaceAfterPunct = false
+    /// "Bấm cách 2 lần ra dấu chấm" — mặc định BẬT (DoubleSpacePeriod, #216).
+    @AppStorage(DoubleSpacePeriod.key, store: featureDefaults) private var doubleSpacePeriod = DoubleSpacePeriod.defaultValue
     /// "off" | "left" | "right" — bàn phím đọc lúc hiện (OneHand.resolve).
     @AppStorage("oneHandMode", store: featureDefaults) private var oneHandMode = "off"
     /// "Phím cạnh dấu cách": "comma" (mặc định) | "period" | "both" | "at" | "off" — bàn phím đọc lúc hiện (SpaceSideKey).
@@ -739,6 +741,7 @@ struct PhimPage: View {
                     settingToggle(L("Vuốt xuống để ẩn bàn phím"), L(SettingCaption.swipeDownDismiss), isOn: $swipeDownDismiss)
                 }
                 settingToggle(L("Tự thêm dấu cách sau dấu câu"), L(SettingCaption.autoSpaceAfterPunct), isOn: $autoSpaceAfterPunct)
+                settingToggle(L("Bấm cách 2 lần ra dấu chấm"), L(SettingCaption.doubleSpacePeriod), isOn: $doubleSpacePeriod)
                 VStack(alignment: .leading, spacing: 6) {
                     settingTitle(L("Về bàn chữ sau ký hiệu"), L(SettingCaption.symbolReturn))
                     Picker(L("Về bàn chữ sau ký hiệu"), selection: Binding(

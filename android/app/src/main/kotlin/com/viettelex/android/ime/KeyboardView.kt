@@ -19,6 +19,7 @@ import com.viettelex.keyboard.SymbolReturn
 import com.viettelex.keyboard.KeyLabelSize
 import com.viettelex.keyboard.KeyLabelFitter
 import com.viettelex.keyboard.DomainPopup
+import com.viettelex.keyboard.DoubleSpacePeriod
 import com.viettelex.keyboard.EmojiKeyAction
 import com.viettelex.keyboard.EmojiKeyMenu
 import com.viettelex.keyboard.KeyAlternates
@@ -320,6 +321,8 @@ class KeyboardView(
     /** "Hiện mẫu câu theo dòng" (#175): bảng ☰ mỗi mẫu một dòng, nhãn + nội dung. */
     var templatesAsList = false
         set(v) { if (field != v) { field = v; refreshTemplatesPane() } }
+    /** "Bấm cách 2 lần ra dấu chấm" (#216; IME đặt lúc startInput từ [com.viettelex.keyboard.KeyboardSettings.doubleSpacePeriod]). */
+    var doubleSpacePeriod = true
     /** Lịch sử clipboard đang bật ⇒ bảng ☰ có nút 📋 (#175). IME đặt cùng nút 📋 của thanh gợi ý. */
     var clipAvailable = false
         set(v) { if (field != v) { field = v; refreshTemplatesPane() } }
@@ -661,9 +664,10 @@ class KeyboardView(
         val now = SystemClock.uptimeMillis()
         // Bàn số: space luôn literal (không double-space → ". ").
         val pad = plane == Plane.PHONE || plane == Plane.NUMPAD
-        val dbl = !pad && now - lastSpaceTap < DOUBLE_SPACE_MS
-        if (dbl) feedback.sentenceEnd()           // ". " tự chèn = kết câu ⇒ vòng hợp âm cách (Piano / Ghi-ta) về đầu
-        emit(if (dbl) Key.DoubleSpacePeriod else Key.Space)
+        // "Bấm cách 2 lần ra dấu chấm" tắt (#216) ⇒ lần hai là cách thường, không kết câu.
+        val k = DoubleSpacePeriod.key(doubleSpacePeriod, pad, now - lastSpaceTap)
+        if (k == Key.DoubleSpacePeriod) feedback.sentenceEnd()   // ". " tự chèn = kết câu ⇒ vòng hợp âm cách (Piano / Ghi-ta) về đầu
+        emit(k)
         lastSpaceTap = now
     }
     private val newlineFire: () -> Unit = { emit(Key.Newline) }
@@ -2994,7 +2998,6 @@ class KeyboardView(
         const val BIG_DIGIT_SP = 32f
         const val SIDE_SP = 20f
         const val HINT_SP = 10f
-        const val DOUBLE_SPACE_MS = 350L
         const val SPACE_HOLD_MS = 300L
         const val BS_HOLD_MS = 500L
         const val BS_INTERVAL = 90L
