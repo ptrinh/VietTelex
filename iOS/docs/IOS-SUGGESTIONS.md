@@ -196,7 +196,8 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
   "vie" → "Việt Nam", "hồ" → "Hồ Chí Minh", "xin" → "xin lỗi". Khác thử nghiệm trên: không thay ô từ
   kế tiếp; ô nguyên văn + ứng viên chính giữ nguyên, cụm chiếm ô **word2** (5 ô ⇒ 2 cụm, ô 3–4), ứng
   viên đơn còn lại dời phải (`merge`, bỏ cụm trùng ứng viên đơn). Ô cuối đang là emoji ⇒ 3 ô không có
-  chỗ cho cụm (emoji giữ ưu tiên cũ).
+  chỗ cho cụm (emoji giữ ưu tiên cũ). Gõ trọn âm tiết có nhiều cụm mạnh ⇒ cụm lấy mọi ô sau ứng viên
+  chính (mục dưới).
   - **Luật**: đầu cụm = chữ đang gõ (nếu là âm tiết — "việt", "xin") + 16 ứng viên đầu pool (tần
     suất tĩnh). Âm tiết kế = 3 đầu của `topNext(đầu)` (bigram; KHÔNG theo từ trước — trigram (từ
     trước, đầu) thưa, ra "phố hỏi cửa"), giữ khi **PMI ≥ 4** (P(kế|đầu) ≥ ~55× bình thường: loại
@@ -206,6 +207,21 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
     chỉ khi dòng trigram (đầu, kế) có hạng 1 PMI ≥ 5, s ≥ 12, hơn hạng 2 ≥ 3 ("hồ chí" → minh 14,1 vs
     4,4), +1 điểm; không nối nếu trùng đầu cụm ("viện trưởng viện") hay dừng giữa tên riêng
     (DisplayCase.chains: "phố hồ chí"). Chữ < 2 ký tự ⇒ không.
+  - **Gõ TRỌN âm tiết có nhiều cụm mạnh** (12/2026, "hôm" trước dấu cách): chữ đang gõ là đúng một âm
+    tiết lexicon, tần suất ≥ ứng viên đầu pool (gõ thiếu dấu "cong" — ý là "công" 206 > "cong" 117 —
+    không tính), và có **≥ 2** cụm đạt ngưỡng thường bắt đầu bằng chính nó ⇒ cụm của ĐẦU CỤM ĐÓ lấy tới
+    `wideLimit(forSlots:)` = số ô − 1 (mọi ô trừ ứng viên chính: 3 ô ⇒ 2, 5 ô ⇒ 4), thay ứng viên đơn
+    yếu / từ đệm `topWords`; cụm đầu khác ("hổm nay") vẫn theo trần thường. Mắt xích của riêng đầu cụm
+    này xét **6** âm tiết kế đầu (thay 3), **PMI ≥ 3,5** (đầu cụm đã chốt bằng chữ gõ nên nới nhẹ; bảng
+    931 đầu cụm có ≥ 2 cụm mạnh: dải 3,5–4 gần như sạch — "cảm nhận", "rất tốt", "ý nghĩa", "tin rằng";
+    3,0–3,5 bắt đầu lẫn mảnh từ ghép "bình toàn", "quyền sử", "trò quan"; 2,5–3,0 nhiều hơn "quan đến",
+    "giới thứ", "cuối thế"); s ≥ 10,5 và tổng ≥ 15,5 như cũ. Ví dụ "hôm" (3 ô, không ô nguyên văn):
+    trước `[hổm][hôm nay][mua]` (từ đệm) hoặc `[hổm][hôm qua][mua]`; nay `[hổm][hôm nay][hôm qua]`.
+    "hôm trước" KHÔNG lên: PMI 2,9 và chỉ hạng 6 theo P(kế | hôm) (nay 13,9 · qua 12,5 · đó 11,4 · sau
+    11,2 · ấy 10,9 · trước 10,7) — từ kế tiếp sau dấu cách ("qua, nay, trước") đến từ seed/cá nhân, không
+    phải LM tĩnh. Gõ tiền tố / thiếu dấu / chỉ một cụm mạnh ("việt") ⇒ y như cũ. Cụm tự học
+    (`LearnedPhrases.combine`) dùng trần = max(`limit(forSlots:)`, số cụm tĩnh). Chi phí: mắt xích rộng
+    chỉ tính cho đúng chữ đang gõ khi đã đủ điều kiện, cache chung (khoá id + 2^24).
   - **Lọc / hoa-thường**: từng âm tiết qua SensitiveWords theo âm tiết trước (cặp/bộ ba); âm tiết thứ
     ba bị lọc ⇒ bỏ cả cụm. Có mắt xích chuỗi tên riêng ⇒ Hoa Đầu Mọi Âm Tiết ("Việt Nam"), không thì
     DisplayCase từng âm tiết; rồi SuggestionCase theo chữ đã gõ ("Cong" → "Công ty").

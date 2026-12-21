@@ -285,6 +285,8 @@ class SuggestJob internal constructor(
     private val wantPlan: Boolean = false,
     /** Số cụm "Gợi ý cả cụm từ" ([PhraseSuggest]); 0 = công tắc tắt ⇒ không tra. */
     private val phraseLimit: Int = 0,
+    /** Trần số cụm khi gõ trọn âm tiết có nhiều cụm mạnh ([PhraseSuggest.wideLimitFor]). */
+    private val phraseWide: Int = phraseLimit,
     /** Lọc từ nhạy cảm (cho cụm). */
     private val filterSensitive: Boolean = true,
     /** "Gợi ý tên riêng" ([ProperNames]) bật — tắt ⇒ không tra, dữ liệu tên không nạp. */
@@ -319,7 +321,8 @@ class SuggestJob internal constructor(
         // Gợi ý cả cụm từ: cùng lượt nền, chỉ khi công tắc bật (limit > 0)
         if (phraseLimit > 0) SeedPairs.warm()   // bảng seed cho cụm tự học (main đọc ifLoaded)
         val phrases = if (phraseLimit > 0) PhraseSuggest.build(composed, pool, prev, phraseLimit, prev2,
-            allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() })
+            allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() },
+            wide = phraseWide)
             else emptyList()
         // Gợi ý tên riêng: cùng lượt nền; tắt ⇒ không chạm ProperNames (không nạp dữ liệu)
         val names = if (properNames) ProperNames.lookup(composed, prev, prev2) else emptyList()
@@ -1406,11 +1409,12 @@ class KeyboardSession(
     /**
      * Cụm tự học theo thói quen gõ ([LearnedPhrases], main — vài lần tra bảng cá nhân) đứng trước cụm
      * tĩnh [fixed] của lượt nền. Công tắc tắt / tiếng Anh / gõ dưới 2 chữ / chưa nạp seed ⇒ trả [fixed].
+     * [fixed] dài hơn [PhraseSuggest.limitFor] (gõ trọn âm tiết có nhiều cụm mạnh — "hôm") ⇒ tổng theo nó.
      */
     private fun withLearnedPhrases(composed: String, pool: List<VNSuggest.Match>,
                                    fixed: List<PhraseSuggest.Phrase>): List<PhraseSuggest.Phrase> {
         if (!phrasesOn || bridge.englishMode || Cp.count(composed) < PhraseSuggest.MIN_TYPED) return fixed
-        val limit = PhraseSuggest.limitFor(slotWant)
+        val limit = maxOf(PhraseSuggest.limitFor(slotWant), fixed.size)
         val seed = SeedPairs.ifLoaded
         if (limit == 0 || seed == null) return fixed
         val fs = filterSensitive
@@ -1474,7 +1478,8 @@ class KeyboardSession(
             return SuggestionPlan.Background(SuggestJob(suggestReq, generation, b, composed,
                 b.rawWord, b.predictedCommit, b.autoFixAdjacent, lastWord, refreshNumberChip(proxy), refreshMathChip(proxy),
                 lastWord2, wantPlan = correctionHintOn && wordTouchesOk,
-                phraseLimit = if (phrasesOn) PhraseSuggest.limitFor(slotWant) else 0, filterSensitive = filterSensitive,
+                phraseLimit = if (phrasesOn) PhraseSuggest.limitFor(slotWant) else 0,
+                phraseWide = if (phrasesOn) PhraseSuggest.wideLimitFor(slotWant) else 0, filterSensitive = filterSensitive,
                 properNames = properNamesOn))
         }
         val prev = lastWord

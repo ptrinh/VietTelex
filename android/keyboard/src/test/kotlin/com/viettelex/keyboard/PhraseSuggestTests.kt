@@ -18,9 +18,10 @@ class PhraseSuggestTests {
     private val sensitive: (String, String?, String?) -> Boolean =
         { w, a, p2 -> SensitiveWords.filter(listOf(w), true, after = a, prev2 = p2).isNotEmpty() }
 
-    private fun phrases(typed: String, limit: Int = 3, prev: String? = null,
+    private fun phrases(typed: String, limit: Int = 3, prev: String? = null, wide: Int = limit,
                         allowed: (String, String?, String?) -> Boolean = sensitive): List<String> =
-        PhraseSuggest.build(typed, VNSuggest.matches(typed, 24, typed.lowercase()), prev, limit, allowed = allowed).map { it.text }
+        PhraseSuggest.build(typed, VNSuggest.matches(typed, 24, typed.lowercase()), prev, limit, allowed = allowed,
+            wide = wide).map { it.text }
 
     @Test fun examples() {
         assertEquals("công ty", phrases("cong").first())
@@ -36,8 +37,11 @@ class PhraseSuggestTests {
 
     /** Liên kết yếu (ghép tự do, không phải cụm cố định) ⇒ không có cụm bắt đầu bằng từ đó. */
     @Test fun weakAssociationGivesNoPhrase() {
-        for (head in listOf("tôi", "là", "không", "có", "của", "và", "được", "họ"))
+        for (head in listOf("tôi", "là", "không", "có", "của", "và", "được", "họ")) {
             assertTrue(head, PhraseSuggest.build(head, emptyList(), null, 5).isEmpty())
+            // gõ trọn âm tiết nhưng không có cụm mạnh ⇒ ô nới rộng không mở
+            assertTrue(head, PhraseSuggest.build(head, emptyList(), null, 1, wide = 4).isEmpty())
+        }
         // "công việc" (PMI 3,2 < 4) không lên dù hay gặp
         assertFalse("công việc" in phrases("cong", 10))
         // một chữ cái quá mơ hồ
@@ -50,6 +54,41 @@ class PhraseSuggestTests {
         assertEquals(1, PhraseSuggest.limitFor(3))
         assertEquals(1, PhraseSuggest.limitFor(4))
         assertEquals(2, PhraseSuggest.limitFor(5))
+        assertEquals(0, PhraseSuggest.wideLimitFor(1))
+        assertEquals(1, PhraseSuggest.wideLimitFor(2))
+        assertEquals(2, PhraseSuggest.wideLimitFor(3))
+        assertEquals(4, PhraseSuggest.wideLimitFor(5))
+    }
+
+    /**
+     * Gõ TRỌN âm tiết có nhiều cụm mạnh (#191 tiếp): "hôm" → hôm nay (PMI 6,4) / hôm qua (4,8) lấy mọi
+     * ô sau ứng viên chính. "hôm trước" KHÔNG lên: PMI 2,9 < [PhraseSuggest.WIDE_PMI] và chỉ hạng 6 theo
+     * P(kế | hôm) (sau nay, qua, đó, sau, ấy) — dữ liệu vnlm.bin, không ép. "hổm nay" (đầu cụm khác chữ
+     * gõ) vẫn theo trần thường.
+     */
+    @Test fun exactSyllableTakesWideSlots() {
+        assertEquals(listOf("hôm nay"), phrases("hôm", 1))                    // không nới ⇒ như cũ
+        assertEquals(listOf("hôm nay", "hôm qua"), phrases("hôm", 1, wide = 2))
+        val four = phrases("hôm", 1, wide = 4)
+        assertEquals(four.toString(), listOf("hôm nay", "hôm qua"), four)     // không "hổm nay", không "hôm trước"
+        // mắt xích rộng (hạng 4–6, PMI ≥ 3,5): "cảm xúc" (PMI 6,1, hạng 4), "cảm hứng", "cảm nhận" chỉ lên
+        // khi gõ trọn "cảm" (top-3 thường: ơn, thấy, giác)
+        val cam = phrases("cảm", 1, wide = 4)
+        assertEquals(cam.toString(), 4, cam.size)
+        assertTrue(cam.toString(), cam.all { it.startsWith("cảm ") })
+        assertTrue(cam.toString(), cam.any { it.split(' ')[1] in setOf("xúc", "hứng", "nhận") })
+        assertFalse(phrases("cảm", 3).toString(), phrases("cảm", 3).any { it.startsWith("cảm xúc") })
+        // lọc nhạy cảm vẫn áp cho mắt xích rộng
+        assertFalse(phrases("cảm", 1, wide = 4) { w, _, _ -> w != "xúc" }.any { "xúc" in it.split(' ') })
+    }
+
+    /** Gõ TIỀN TỐ / thiếu dấu (không phải âm tiết đúng ý) ⇒ không nới, như cũ. */
+    @Test fun prefixKeepsNormalLimit() {
+        for (t in listOf("ho", "hô", "vie", "ng", "cam")) assertEquals(t, phrases(t, 1), phrases(t, 1, wide = 4))
+        // "cong" là âm tiết nhưng kém tần suất "công" (ứng viên đầu pool) ⇒ không nới
+        assertEquals(phrases("cong", 1), phrases("cong", 1, wide = 4))
+        // "việt": một cụm mạnh (< EXACT_MIN) ⇒ như cũ
+        assertEquals(listOf("việt nam"), phrases("việt", 1, wide = 4))
     }
 
     @Test fun sensitiveFiltered() {
@@ -119,6 +158,27 @@ class PhraseSuggestTests {
         assertEquals(five.toString(), 2, five.count { ' ' in it })
         // gõ đủ âm tiết, không ứng viên đơn nào khác: cụm vẫn lên
         assertTrue(words(typing(true, "vieejt")).toString(), "Việt Nam" in words(typing(true, "vieejt")))
+    }
+
+    /**
+     * Qua session (ô nguyên văn "hoom" bật mặc định): 4 ô ⇒ [hoom][ứng viên chính][hôm nay][hôm qua]
+     * thay ứng viên đơn yếu / từ đệm; tiền tố "ho" ⇒ vẫn một cụm.
+     */
+    @Test fun sessionExactSyllable() {
+        val off = typing(false, "hoom", 4)
+        val on = typing(true, "hoom", 4)
+        assertEquals(off.literal, on.literal)
+        assertEquals(off.word, on.word)                         // ứng viên chính giữ nguyên
+        assertEquals(words(on).toString(), listOf("hôm nay", "hôm qua"), words(on).drop(1).map { it.lowercase() })
+        // không ô nguyên văn (Gợi ý chữ gõ thô tắt), 3 ô: [hổm][hôm nay][hôm qua] — hết ô cho từ đệm
+        val s = KeyboardSession(UserLangModel(), null) { 1_000_000L }
+        s.startInput(KeyboardSettings(phraseSuggestions = true, rawKeysSuggestion = false, suggestionCount = 3), FieldTraits())
+        val p = MockProxy()
+        for (c in "hoom") s.handle(Key.Letter(c), p)
+        val bare = s.suggestionsNow(p)!!
+        assertEquals(null, bare.literal)
+        assertEquals(words(bare).toString(), listOf("hôm nay", "hôm qua"), words(bare).drop(1).map { it.lowercase() })
+        assertEquals(1, words(typing(true, "ho", 4)).count { ' ' in it })
     }
 
     /** Chạm cụm: chèn cả cụm + dấu cách, học từng âm tiết (từ kế tiếp tính sau "ty"). */
