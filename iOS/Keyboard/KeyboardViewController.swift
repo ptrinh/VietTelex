@@ -141,6 +141,9 @@ final class KeyboardViewController: UIInputViewController {
     /// "Vuốt phím để sao chép/dán" (Phím & cử chỉ, mặc định TẮT) — KeyCommandGesture.
     private var keyCommandsSetting = false
     private var language: KeyboardLanguage = .vi
+    /// #218: ô khai mã OTP mà người dùng chủ động vuốt chọn Tiếng Việt ⇒ Telex bật cho riêng ô
+    /// đó (không đổi `language`, không lưu). Rời ô / bàn phím ẩn ⇒ bỏ.
+    private var literalOverride = LiteralFieldOverride()
 
     override init(nibName nibNameOrNil: String?, bundle nibBundleOrNil: Bundle?) {
         super.init(nibName: nibNameOrNil, bundle: nibBundleOrNil)
@@ -677,6 +680,7 @@ final class KeyboardViewController: UIInputViewController {
         postFrame.cancel(); warmupsDeferred = false
         revealContent(force: true)
         pasteOnce.ended()   // ẩn bàn phím: lời mời dán đang hiện coi như đã bỏ qua
+        literalOverride.fieldLeft()   // #218: Tiếng Việt chọn tay ở ô OTP chỉ sống tới khi bàn phím ẩn
         closeClipboardPanel()
         ai?.close()
         learnSettledSwipe()
@@ -939,15 +943,28 @@ final class KeyboardViewController: UIInputViewController {
         guard force || FieldTraits.needsReconfigure(old: old, new: t) else { return }
         fieldTraits = t
         if !force { TouchLog.traits(t.logDescription); pasteOnce.ended() }   // đổi ô
+        // #218: rời ô OTP đã bật Tiếng Việt bằng tay ⇒ về literal, engine về ngôn ngữ toàn cục.
+        // reset TRƯỚC (không còn từ đang soạn) ⇒ setEnglish không chạm chữ ở ô mới.
+        if old != t, literalOverride.active {
+            literalOverride.fieldLeft()
+            bridge.reset()
+            bridge.setEnglish(language == .en, proxy: Proxy(p: textProxy))
+        }
+        let telexLiteral = literalOverride.telexLiteral(t)
         // Ô URL/username/OTP: gõ literal. KHÔNG dựa vào autocorrect == .no —
         // Safari/Chrome/Spotlight tắt autocorrect ở ô tìm kiếm (xem FieldPolicy).
         // Ô email: Telex BẬT (tìm người nhận theo tên) + bảo vệ địa chỉ (EmailTokenGuard).
         // Đổi chế độ giữa từ → bỏ từ đang gõ (engine không còn khớp cách chèn).
         // Ô URL thuần: như ô email — Telex BẬT, cụm có "." "/" ":" trở về phím thô.
-        if bridge.passthrough != t.telexLiteral || bridge.emailField != t.tokenGuarded {
+        if bridge.passthrough != telexLiteral || bridge.emailField != t.tokenGuarded {
             bridge.reset()
-            bridge.passthrough = t.telexLiteral
+            bridge.passthrough = telexLiteral
             bridge.emailField = t.tokenGuarded
+        }
+        // Phím cách nói thật (#218): ô OTP đang literal ⇒ hiện như Tiếng Anh, không "VI".
+        let shownLanguage = literalOverride.shownLanguage(global: language, traits: t)
+        if keyboard.spaceLanguage != shownLanguage {
+            keyboard.configureSpaceFlick(enabled: spaceFlickSetting, language: shownLanguage)
         }
         // Omnibox (inline autocomplete tự viết lại chữ) / ô email (app đổi chữ thành chip người
         // nhận): không với lại từ đã chốt, không gõ tắt.
@@ -3435,14 +3452,32 @@ extension KeyboardViewController {
         defer { applyingEdit = false }
         learnSettledSwipe()
         let accepted = bridge.openWordAccepted
-        language = language.toggled
-        UserDefaults.standard.set(language.rawValue, forKey: KeyboardLanguage.storageKey)
-        commitAndLearn(bridge.flickLanguage(toEnglish: language == .en,
-                                            convertWord: keyboard.spaceFlickConvertsWord,
-                                            proxy: Proxy(p: textProxy)),
-                       accepted: accepted)
-        if language == .en { warmUpEnglish() }
-        keyboard.spaceLanguage = language
+        // #218: ô khai OTP ⇒ vuốt chỉ bật/tắt Telex cho RIÊNG ô này (LiteralFieldOverride), xuất
+        // phát từ ngôn ngữ đang HIỆN trên phím cách; ngôn ngữ toàn cục giữ nguyên, không lưu.
+        let target = literalOverride.shownLanguage(global: language, traits: fieldTraits).toggled
+        let fieldOnly = literalOverride.choose(target, in: fieldTraits)
+        if !fieldOnly {
+            language = target
+            UserDefaults.standard.set(language.rawValue, forKey: KeyboardLanguage.storageKey)
+        }
+        let engineLanguage = literalOverride.engineLanguage(global: language, traits: fieldTraits)
+        if fieldOnly, let t = fieldTraits {
+            // Chốt từ đang gõ (nếu có) theo chế độ cũ, rồi mới đổi literal ↔ Telex.
+            let p = Proxy(p: textProxy)
+            let final = bridge.isComposing ? bridge.boundary("", proxy: p, expand: false) : ""
+            bridge.reset()
+            bridge.passthrough = literalOverride.telexLiteral(t)
+            bridge.setEnglish(engineLanguage == .en, proxy: p)
+            commitAndLearn(final, accepted: accepted)
+            TouchLog.write("lang flick: OTP field → \(literalOverride.active ? "telex" : "literal")")
+        } else {
+            commitAndLearn(bridge.flickLanguage(toEnglish: language == .en,
+                                                convertWord: keyboard.spaceFlickConvertsWord,
+                                                proxy: Proxy(p: textProxy)),
+                           accepted: accepted)
+        }
+        if engineLanguage == .en { warmUpEnglish() }
+        keyboard.spaceLanguage = literalOverride.shownLanguage(global: language, traits: fieldTraits)
         swipeSuggest = nil
         restoreUndo = nil; undoOfferActive = false
         suggestionGen += 1

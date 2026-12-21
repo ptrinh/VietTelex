@@ -302,6 +302,55 @@ extension FieldTraits {
     }
 }
 
+/// Lối thoát ở ô khai mã OTP (#218) — THUẦN. Một số app khai ô chat thường là
+/// `.oneTimeCode` ⇒ bàn số lớn, và bảng chữ gõ literal (đúng cho mã chữ-số "AA3D", không thành
+/// "Â3Đ"). Mặc định GIỮ literal; người dùng chủ động vuốt phím cách chọn Tiếng Việt ở ô đó ⇒
+/// Telex/VNI bật cho RIÊNG ô đó tới khi rời ô (trait đổi / bàn phím ẩn). Không lưu thành cài
+/// đặt, không đụng ngôn ngữ toàn cục; không bao giờ áp ở ô mật khẩu / username / email / URL.
+/// Phím cách hiện đúng trạng thái: đang literal ⇒ như chế độ Tiếng Anh, bật Telex ⇒ "VI".
+struct LiteralFieldOverride: Equatable {
+    /// Ô được mở Telex bằng tay: khai `.oneTimeCode`, không secure, không phải ô email / URL, và
+    /// đang literal thật (`telexLiteral`).
+    static func eligible(_ t: FieldTraits?) -> Bool {
+        guard let t, t.contentType == .oneTimeCode, !t.secure else { return false }
+        guard t.keyboardType != .emailAddress, t.keyboardType != .URL else { return false }
+        return t.telexLiteral
+    }
+
+    /// Người dùng đã chọn Tiếng Việt ở ô hiện tại.
+    private(set) var active = false
+
+    /// Người dùng chọn ngôn ngữ `lang` bằng tay (vuốt phím cách) ở ô `t`. true = ô đủ điều kiện,
+    /// lựa chọn thuộc về ô này — caller KHÔNG đổi/lưu ngôn ngữ toàn cục. false = ô thường, đổi
+    /// ngôn ngữ toàn cục như cũ.
+    mutating func choose(_ lang: KeyboardLanguage, in t: FieldTraits?) -> Bool {
+        guard Self.eligible(t) else { active = false; return false }
+        active = lang == .vi
+        return true
+    }
+
+    /// Rời ô (trait đổi / bàn phím ẩn): quay về literal.
+    mutating func fieldLeft() { active = false }
+
+    /// Engine bỏ Telex ở ô `t`?
+    func telexLiteral(_ t: FieldTraits) -> Bool {
+        t.telexLiteral && !(active && Self.eligible(t))
+    }
+
+    /// Ngôn ngữ của engine (Tiếng Anh = phím chữ nguyên văn): override bật ⇒ Tiếng Việt, còn
+    /// lại theo ngôn ngữ toàn cục.
+    func engineLanguage(global: KeyboardLanguage, traits t: FieldTraits?) -> KeyboardLanguage {
+        active && Self.eligible(t) ? .vi : global
+    }
+
+    /// Ngôn ngữ hiện trên phím cách (và là điểm xuất phát của lần vuốt kế): ô OTP đang literal
+    /// ⇒ `.en` dù ngôn ngữ toàn cục là Tiếng Việt — "VI" lúc gõ literal là nói dối.
+    func shownLanguage(global: KeyboardLanguage, traits t: FieldTraits?) -> KeyboardLanguage {
+        guard Self.eligible(t) else { return global }
+        return active ? .vi : .en
+    }
+}
+
 /// Dải gợi ý hiện gì ở ô hiện tại — song sinh Android StripMode (#113). Chiều cao dải KHÔNG
 /// phụ thuộc chế độ này (giữ theo công tắc toàn cục, e72ae43) — chỉ nội dung đổi.
 enum StripMode: Equatable {
