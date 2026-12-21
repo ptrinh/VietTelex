@@ -1,3 +1,14 @@
+viettelex (1.0.44) UNRELEASED; urgency=medium
+
+  * Nhật ký gỡ lỗi (VIETTELEX_DEBUG=1) không còn ghi mã từng phím chữ: phím
+    chữ/số/cách/dấu câu chỉ ghi loại, nên không ráp lại được chữ đã gõ.
+  * ---
+  * The debug log (VIETTELEX_DEBUG=1) no longer records the code of each
+    character key: letters, digits, space and punctuation are logged by class
+    only, so the typed text cannot be reconstructed.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Mon, 21 Dec 2026 14:00:00 +0700
+
 viettelex (1.0.43) UNRELEASED; urgency=medium
 
   * Nút Cập nhật: khi không xin được quyền quản trị, báo rõ lý do và có nút

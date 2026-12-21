@@ -103,14 +103,30 @@ static void testLogger() {
     log.context("1.0.23", fe, s);  // changed: one settings line
     CHECK(out.size() == afterHeader + 1);
     CHECK(contains(out.back(), "method=vni"));
-    log.line("key sym=97 mode=0 dist=0 before=3");
-    log.line("key sym=97 mode=0 dist=0 before=3");
-    log.line("key sym=98 mode=0 dist=0 before=4");
+    log.line("key letter mode=0 dist=0 before=3");
+    log.line("key letter mode=0 dist=0 before=3");
+    log.line("key 0xff08 mode=0 dist=0 before=4");
     CHECK(out[out.size() - 2] == "vt   ×2");
-    CHECK(out.back() == "vt key sym=98 mode=0 dist=0 before=4");
+    CHECK(out.back() == "vt key 0xff08 mode=0 dist=0 before=4");
+}
+
+// Privacy: a "key" line must not spell what was typed (keysyms in order = the text).
+static void testKeyLabel() {
+    CHECK(keyLabel('a') == "letter");
+    CHECK(keyLabel('Z') == "letter");
+    CHECK(keyLabel(0xe2) == "letter");        // â (Latin-1)
+    CHECK(keyLabel(0x1001ea1) == "letter");   // ạ (Unicode keysym)
+    CHECK(keyLabel('7') == "digit");
+    CHECK(keyLabel(' ') == "space");
+    CHECK(keyLabel('.') == "punct");
+    CHECK(keyLabel(0xff08) == "0xff08");      // BackSpace keeps its keysym
+    CHECK(keyLabel(0xff51) == "0xff51");      // Left
+    CHECK(keyLabel(0xfe52) == "0xfe52");      // dead circumflex
+    CHECK(keyLabel('a') == keyLabel('s'));    // two letters are indistinguishable
 }
 
 int main() {
+    testKeyLabel();
     testSettingsLine();
     testHeader();
     testCollapser();

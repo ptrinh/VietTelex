@@ -1,6 +1,7 @@
 // debug_log.cpp — see debug_log.h.
 #include "viettelex/debug_log.h"
 
+#include <cstdio>
 #include <cstdlib>
 #include <dirent.h>
 #include <fstream>
@@ -12,6 +13,19 @@ namespace viettelex::debuglog {
 bool enabled() {
     static const bool on = std::getenv("VIETTELEX_DEBUG") != nullptr;
     return on;
+}
+
+std::string keyLabel(unsigned long keysym) {
+    if (keysym >= 0xfe00 && keysym <= 0xffff) {
+        char buf[16];
+        std::snprintf(buf, sizeof buf, "0x%04lx", keysym);
+        return buf;
+    }
+    if (keysym == 0x20) return "space";
+    if (keysym >= 0x30 && keysym <= 0x39) return "digit";
+    if ((keysym >= 0x41 && keysym <= 0x5a) || (keysym >= 0x61 && keysym <= 0x7a)) return "letter";
+    if (keysym < 0x7f || (keysym >= 0xa0 && keysym <= 0xbf) || keysym == 0xd7 || keysym == 0xf7) return "punct";
+    return keysym == 0 ? "none" : "letter";  // Latin-1 letters, other legacy sets, Unicode keysyms
 }
 
 namespace {

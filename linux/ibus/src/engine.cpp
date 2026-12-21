@@ -537,7 +537,7 @@ gboolean processKeyEvent(IBusEngine *engine, guint keyval, guint keycode, guint 
             // Length only: the text before the caret is the user's (privacy contract).
             std::string before;
             bool ok = client.textBeforeCursorTail(24, before);
-            debugLog().line("key sym=" + std::to_string(keyval) + " fwd=" + std::to_string(int(ev.forwarded)) +
+            debugLog().line("key " + vt::debuglog::keyLabel(keyval) + " fwd=" + std::to_string(int(ev.forwarded)) +
                             " mode=" + std::to_string(int(self->session->displayMode())) +
                             " dist=" + std::to_string(int(self->session->surroundingDistrusted())) +
                             " before=" + (ok ? std::to_string(before.size()) : std::string("?")));

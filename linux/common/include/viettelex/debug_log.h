@@ -22,6 +22,12 @@ namespace viettelex::debuglog {
 
 bool enabled();  // VIETTELEX_DEBUG set in the IM daemon's environment (read once)
 
+// Key for a "key …" line WITHOUT what was typed: a character key collapses to its class
+// ("letter", "digit", "space", "punct") — the keysyms in order would spell the text — while
+// function / editing / modifier / dead keys (0xfe00–0xffff: BackSpace, arrows, Return, Shift…)
+// keep their keysym in hex, since they carry no text and are what diagnosis needs.
+std::string keyLabel(unsigned long keysym);
+
 // Process environment that explains most "works here, not there" reports.
 struct Env {
     std::string os;           // /etc/os-release PRETTY_NAME

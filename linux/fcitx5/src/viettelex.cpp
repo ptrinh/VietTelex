@@ -481,7 +481,7 @@ public:
                 // Length only: the text before the caret is the user's (privacy contract).
                 std::string before;
                 bool ok = client.textBeforeCursorTail(24, before);
-                debugLog().line("key sym=" + std::to_string(ev.keysym) + " mode=" +
+                debugLog().line("key " + vt::debuglog::keyLabel(ev.keysym) + " mode=" +
                                 std::to_string(int(st->session.displayMode())) +
                                 " dist=" + std::to_string(int(st->session.surroundingDistrusted())) +
                                 " before=" + (ok ? std::to_string(before.size()) : std::string("?")));
