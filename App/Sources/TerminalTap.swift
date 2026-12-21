@@ -2526,12 +2526,29 @@ final class TerminalTapController {
     /// the focused field until a focus change fired activateServer. Called from
     /// IMK handle() per real key; no-ops (one lock read) while already active.
     func noteIMKKeyProvesSelected() {
-        let healed: Bool = activationLock.withLock {
-            guard !activation.isActive else { return false }
-            activation.selectionChanged(isVietTelex: true)
-            return activation.isActive
-        }
+        // Also records the proof (issue #217): the throttled TIS reconcile below must not
+        // turn the tap dormant while keys keep reaching IMK. Still one lock trip per key.
+        let healed: Bool = activationLock.withLock { activation.noteIMKKey() }
         if healed { DebugLog.log("imk-key self-heal: key reached IMK while imeActive=false → imeActive=true") }
+    }
+
+    /// MAIN (the tap's throttled reconcile): TIS reports a source other than VietTelex.
+    /// `tisID` is only for the log. Issue #217: a key that reached IMK since the last
+    /// switch event outranks the TIS read — flipping on it made one key per word go raw.
+    func reconcileNotSelected(tisID: String?) {
+        let outcome: IMEActivation.ReconcileOutcome = activationLock.withLock {
+            let o = activation.reconcileNotSelected()
+            if o == .deactivated { lastSwitchEventNs = DispatchTime.now().uptimeNanoseconds }
+            return o
+        }
+        switch outcome {
+        case .alreadyInactive:
+            break
+        case .deactivated:
+            DebugLog.log("reconcile: VietTelex not selected (TIS=\(tisID ?? "?")) → tap dormant (healed stale imeActive)")
+        case .contradictedByIMKKey:
+            DebugLog.log("reconcile: TIS=\(tisID ?? "?") but keys reached IMK since the last switch → stay active (#217)")
+        }
     }
 
     /// TAP-thread confined: only ever touched inside the tap callback (and
@@ -3570,8 +3587,7 @@ final class TerminalTapController {
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     if !TelexInputController.isVietTelexSelected() {
-                        self.selectionChanged(isVietTelex: false)
-                        DebugLog.log("reconcile: VietTelex not selected → tap dormant (healed stale imeActive)")
+                        self.reconcileNotSelected(tisID: SwitchHotkey.currentInputSourceID())
                     }
                 }
             }
