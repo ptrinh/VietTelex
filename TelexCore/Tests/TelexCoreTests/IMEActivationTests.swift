@@ -103,4 +103,70 @@ final class IMEActivationTests: XCTestCase {
         XCTAssertEqual(IMEActivation(isActive: true), IMEActivation(isActive: true))
         XCTAssertNotEqual(IMEActivation(isActive: true), IMEActivation(isActive: false))
     }
+
+    // MARK: - Issue #217: TIS read contradicted by keys reaching IMK
+
+    /// Replays the reporter's log (Helium, macOS 26.6.2): activateServer, a TIS
+    /// notification that wrongly reads "not VietTelex", a key reaching IMK (self-heal),
+    /// then one throttled reconcile per word that ALSO reads "not VietTelex". Before the
+    /// fix every reconcile put the tap dormant and the next key went to the app raw,
+    /// unseen by the engine ("we" → "ưe"). A key reaching IMK since the last switch
+    /// event proves VietTelex is selected — the reconcile must not flip it.
+    func testIssue217ReconcileContradictedByIMKKeyStaysActive() {
+        var s = IMEActivation()
+        s.activate()                                   // activateServer
+        s.selectionChanged(isVietTelex: false)         // wrong TIS read (log 81.6)
+        XCTAssertFalse(s.isActive)
+        XCTAssertTrue(s.noteIMKKey(), "first IMK key heals the false latch")
+        XCTAssertTrue(s.isActive)
+        for word in 0..<20 {                           // one reconcile per word
+            XCTAssertEqual(s.reconcileNotSelected(), .contradictedByIMKKey, "word \(word)")
+            XCTAssertTrue(s.isActive, "word \(word): tap went dormant mid-typing")
+            XCTAssertFalse(s.noteIMKKey(), "no heal needed: never went dormant")
+        }
+    }
+
+    /// The reconcile's purpose survives: a real switch to ABC whose events all read
+    /// the OUTGOING source (VietTelex) leaves isActive stale true; no key reaches IMK
+    /// any more, so the reconcile corrects it.
+    func testMissedSwitchAwayStillReconciled() {
+        var s = IMEActivation()
+        s.activate()
+        s.noteIMKKey()                                 // typing Vietnamese
+        s.deactivate(stillSelected: true)              // switch to ABC, read the outgoing source
+        XCTAssertTrue(s.isActive)
+        XCTAssertEqual(s.reconcileNotSelected(), .deactivated)
+        XCTAssertFalse(s.isActive)
+        XCTAssertEqual(s.reconcileNotSelected(), .alreadyInactive)
+    }
+
+    /// Same, when the stale latch came through the TIS notification instead.
+    func testMissedSwitchViaNotificationStillReconciled() {
+        var s = IMEActivation()
+        s.activate()
+        s.noteIMKKey()
+        s.selectionChanged(isVietTelex: true)          // notification read the outgoing source
+        XCTAssertEqual(s.reconcileNotSelected(), .deactivated)
+        XCTAssertFalse(s.isActive)
+    }
+
+    /// No IMK key since activateServer (e.g. a tap-swallowed app) — nothing contradicts
+    /// TIS, so the reconcile behaves as before.
+    func testReconcileWithoutIMKProofFlips() {
+        var s = IMEActivation()
+        s.activate()
+        XCTAssertEqual(s.reconcileNotSelected(), .deactivated)
+        XCTAssertFalse(s.isActive)
+    }
+
+    /// noteIMKKey is the self-heal: true only when it flipped a false latch on.
+    func testNoteIMKKeyReportsHeal() {
+        var s = IMEActivation()
+        XCTAssertTrue(s.noteIMKKey())
+        XCTAssertFalse(s.noteIMKKey())
+        XCTAssertTrue(s.isActive)
+        XCTAssertTrue(s.imkKeySinceSwitch)
+        s.activate()
+        XCTAssertFalse(s.imkKeySinceSwitch, "a lifecycle event starts a new proof window")
+    }
 }
