@@ -18,8 +18,8 @@ class PhraseSuggestTests {
     private val sensitive: (String, String?, String?) -> Boolean =
         { w, a, p2 -> SensitiveWords.filter(listOf(w), true, after = a, prev2 = p2).isNotEmpty() }
 
-    private fun phrases(typed: String, limit: Int = 3, prev: String? = null,
-                        allowed: (String, String?, String?) -> Boolean = sensitive, wide: Int = limit): List<String> =
+    private fun phrases(typed: String, limit: Int = 3, prev: String? = null, wide: Int = limit,
+                        allowed: (String, String?, String?) -> Boolean = sensitive): List<String> =
         PhraseSuggest.build(typed, VNSuggest.matches(typed, 24, typed.lowercase()), prev, limit, allowed = allowed,
             wide = wide).map { it.text }
 
@@ -79,7 +79,7 @@ class PhraseSuggestTests {
         assertTrue(cam.toString(), cam.any { it.split(' ')[1] in setOf("xúc", "hứng", "nhận") })
         assertFalse(phrases("cảm", 3).toString(), phrases("cảm", 3).any { it.startsWith("cảm xúc") })
         // lọc nhạy cảm vẫn áp cho mắt xích rộng
-        assertFalse(phrases("cảm", 1, allowed = { w, _, _ -> w != "xúc" }, wide = 4).any { "xúc" in it.split(' ') })
+        assertFalse(phrases("cảm", 1, wide = 4) { w, _, _ -> w != "xúc" }.any { "xúc" in it.split(' ') })
     }
 
     /** Gõ TIỀN TỐ / thiếu dấu (không phải âm tiết đúng ý) ⇒ không nới, như cũ. */
