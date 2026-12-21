@@ -688,3 +688,114 @@ final class RetypeAfterBackspaceFlowTests: XCTestCase {
         XCTAssertEqual(Array(got.titles.dropFirst()), Array(ref.titles.dropFirst()))
     }
 }
+
+/// #218 (controller thật): ô chat khai `.oneTimeCode` — bảng chữ gõ literal, phím cách hiện như
+/// Tiếng Anh; vuốt phím cách chọn Tiếng Việt ⇒ Telex bật cho ô đó (không lưu ngôn ngữ toàn cục);
+/// đổi ô / ẩn bàn phím ⇒ về literal.
+final class OTPFieldEscapeHatchTests: XCTestCase {
+    final class OTPProxy: NSObject, UITextDocumentProxy {
+        var text = ""
+        var documentContextBeforeInput: String? { String(text.suffix(256)) }
+        var documentContextAfterInput: String? { "" }
+        var selectedText: String? { nil }
+        var documentInputMode: UITextInputMode? { nil }
+        var documentIdentifier: UUID = UUID()
+        func adjustTextPosition(byCharacterOffset offset: Int) {}
+        func setMarkedText(_ markedText: String, selectedRange: NSRange) {}
+        func unmarkText() {}
+        var hasText: Bool { !text.isEmpty }
+        func insertText(_ s: String) { text += s }
+        func deleteBackward() { if !text.isEmpty { text.removeLast() } }
+        var autocapitalizationType: UITextAutocapitalizationType = .none
+        var keyboardType: UIKeyboardType = .default
+        var returnKeyType: UIReturnKeyType = .default
+        var keyboardAppearance: UIKeyboardAppearance = .default
+        var autocorrectionType: UITextAutocorrectionType = .default
+        var textContentType: UITextContentType! = .oneTimeCode
+        var isSecureTextEntry = false
+    }
+
+    @MainActor private func show(_ vc: KeyboardViewController) {
+        vc.beginAppearanceTransition(true, animated: false)
+        vc.view.layoutIfNeeded()
+        vc.endAppearanceTransition()
+        vc.view.layoutIfNeeded()
+    }
+
+    @MainActor private func hide(_ vc: KeyboardViewController) {
+        vc.beginAppearanceTransition(false, animated: false)
+        vc.endAppearanceTransition()
+    }
+
+    @MainActor private func type(_ vc: KeyboardViewController, _ s: String) {
+        for c in s { vc.debugHandle(c == " " ? .space : .letter(c)); KeyboardBenchTests.spin(0.01) }
+    }
+
+    @MainActor func testOTPFieldLiteralUntilVietnameseChosenThenClearedOnLeave() {
+        let saved = UserDefaultsProvider.shared
+        let savedLang = UserDefaults.standard.string(forKey: KeyboardLanguage.storageKey)
+        let d = KeyboardBenchTests.makeDefaults("C")
+        d.set(true, forKey: "spaceSwipeLanguage")
+        UserDefaultsProvider.shared = d
+        UserDefaults.standard.set("vi", forKey: KeyboardLanguage.storageKey)
+        KeyboardViewController.debugHermetic = true
+        defer {
+            UserDefaultsProvider.shared = saved
+            UserDefaults.standard.set(savedLang, forKey: KeyboardLanguage.storageKey)
+            KeyboardViewController.debugHermetic = false
+        }
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 402, height: 874))
+        win.isHidden = false
+        let vc = KeyboardViewController()
+        let proxy = OTPProxy()
+        vc.debugProxy = proxy
+        vc.loadViewIfNeeded()
+        vc.view.frame = CGRect(x: 0, y: 874 - 290, width: 402, height: 290)
+        win.addSubview(vc.view)
+        show(vc)
+        defer { hide(vc); vc.view.removeFromSuperview(); win.isHidden = true }
+        let kb = vc.debugKeyboard
+
+        // Mặc định: literal, phím cách không "VI".
+        type(vc, "aa")
+        XCTAssertEqual(proxy.text, "aa")
+        XCTAssertEqual(kb.spaceLanguage, .en)
+
+        // Vuốt chọn Tiếng Việt ⇒ Telex ở ô này; ngôn ngữ toàn cục không bị ghi.
+        kb.onSpaceFlick?()
+        XCTAssertEqual(kb.spaceLanguage, .vi)
+        XCTAssertEqual(UserDefaults.standard.string(forKey: KeyboardLanguage.storageKey), "vi")
+        type(vc, " aa ")
+        XCTAssertEqual(proxy.text, "aa â ")
+
+        // Vuốt về Tiếng Anh ⇒ lại literal.
+        kb.onSpaceFlick?()
+        XCTAssertEqual(kb.spaceLanguage, .en)
+        type(vc, "aa ")
+        XCTAssertEqual(proxy.text, "aa â aa ")
+
+        // Bật lại rồi rời ô (trait đổi sang ô chat thường) và quay lại ô OTP ⇒ literal.
+        kb.onSpaceFlick?()
+        XCTAssertEqual(kb.spaceLanguage, .vi)
+        proxy.textContentType = nil
+        vc.selectionDidChange(nil)
+        XCTAssertEqual(kb.spaceLanguage, .vi)                        // ô chat: ngôn ngữ toàn cục
+        proxy.textContentType = .oneTimeCode
+        vc.selectionDidChange(nil)
+        XCTAssertEqual(kb.spaceLanguage, .en)
+        proxy.text = ""
+        type(vc, "aa")
+        XCTAssertEqual(proxy.text, "aa")
+
+        // Bật lại rồi ẩn bàn phím ⇒ lần hiện sau literal.
+        kb.onSpaceFlick?()
+        type(vc, " ")
+        hide(vc)
+        show(vc)
+        XCTAssertEqual(vc.debugKeyboard.spaceLanguage, .en)
+        proxy.text = ""
+        type(vc, "aa")
+        XCTAssertEqual(proxy.text, "aa")
+        XCTAssertEqual(UserDefaults.standard.string(forKey: KeyboardLanguage.storageKey), "vi")
+    }
+}

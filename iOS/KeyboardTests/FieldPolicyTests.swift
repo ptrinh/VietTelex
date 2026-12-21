@@ -327,3 +327,77 @@ final class EmailTokenGuardTests: XCTestCase {
         XCTAssertFalse(g.synced)
     }
 }
+
+/// #218: ô chat khai `.oneTimeCode` — literal mặc định, lối thoát Tiếng Việt bằng vuốt phím cách,
+/// chỉ cho riêng ô đó, không bao giờ ở ô mật khẩu / username / email / URL.
+final class LiteralFieldOverrideTests: XCTestCase {
+    private let otp = FieldTraits(contentType: .oneTimeCode)
+
+    func testOTPFieldLiteralByDefault() {
+        let o = LiteralFieldOverride()
+        XCTAssertTrue(LiteralFieldOverride.eligible(otp))
+        XCTAssertTrue(o.telexLiteral(otp))                          // "AA3D" không thành "Â3Đ"
+        XCTAssertEqual(o.engineLanguage(global: .vi, traits: otp), .vi)
+        // phím cách không nói "VI" khi đang gõ literal
+        XCTAssertEqual(o.shownLanguage(global: .vi, traits: otp), .en)
+        XCTAssertEqual(o.shownLanguage(global: .en, traits: otp), .en)
+    }
+
+    func testExplicitVietnameseTurnsTelexOnForField() {
+        var o = LiteralFieldOverride()
+        XCTAssertTrue(o.choose(.vi, in: otp))                       // thuộc về ô — không đổi ngôn ngữ toàn cục
+        XCTAssertTrue(o.active)
+        XCTAssertFalse(o.telexLiteral(otp))
+        XCTAssertEqual(o.shownLanguage(global: .vi, traits: otp), .vi)
+        XCTAssertEqual(o.engineLanguage(global: .en, traits: otp), .vi)   // toàn cục EN vẫn gõ Telex ở ô này
+        XCTAssertTrue(o.choose(.en, in: otp))                       // về Tiếng Anh ⇒ lại literal
+        XCTAssertFalse(o.active)
+        XCTAssertTrue(o.telexLiteral(otp))
+        XCTAssertEqual(o.shownLanguage(global: .vi, traits: otp), .en)
+    }
+
+    func testClearedWhenFieldLeft() {
+        var o = LiteralFieldOverride()
+        _ = o.choose(.vi, in: otp)
+        o.fieldLeft()
+        XCTAssertTrue(o.telexLiteral(otp))
+        XCTAssertEqual(o.shownLanguage(global: .vi, traits: otp), .en)
+    }
+
+    func testNeverAppliesToCredentialOrAddressFields() {
+        let others = [
+            FieldTraits(contentType: .oneTimeCode, secure: true),
+            FieldTraits(contentType: .password),
+            FieldTraits(contentType: .newPassword),
+            FieldTraits(contentType: .username),
+            FieldTraits(contentType: .emailAddress),
+            FieldTraits(contentType: .URL),
+            FieldTraits(keyboardType: .emailAddress, contentType: .oneTimeCode),
+            FieldTraits(keyboardType: .URL, contentType: .oneTimeCode),
+            FieldTraits(keyboardType: .emailAddress),
+            FieldTraits(keyboardType: .URL),
+        ]
+        for t in others {
+            var o = LiteralFieldOverride()
+            XCTAssertFalse(LiteralFieldOverride.eligible(t), t.logDescription)
+            XCTAssertFalse(o.choose(.vi, in: t), t.logDescription)  // ô thường: đổi ngôn ngữ toàn cục như cũ
+            XCTAssertFalse(o.active, t.logDescription)
+            XCTAssertEqual(o.telexLiteral(t), t.telexLiteral, t.logDescription)
+            XCTAssertEqual(o.shownLanguage(global: .vi, traits: t), .vi, t.logDescription)
+        }
+        // Override còn sót (ô OTP trước) cũng không lọt sang ô mật khẩu.
+        var o = LiteralFieldOverride()
+        _ = o.choose(.vi, in: otp)
+        XCTAssertTrue(o.telexLiteral(FieldTraits(contentType: .password)))
+        XCTAssertEqual(o.engineLanguage(global: .en, traits: FieldTraits(contentType: .password)), .en)
+    }
+
+    func testOrdinaryFieldUnaffected() {
+        var o = LiteralFieldOverride()
+        let chat = FieldTraits()
+        XCTAssertFalse(o.choose(.en, in: chat))
+        XCTAssertFalse(o.telexLiteral(chat))
+        XCTAssertEqual(o.shownLanguage(global: .en, traits: chat), .en)
+        XCTAssertEqual(o.shownLanguage(global: .vi, traits: nil), .vi)
+    }
+}
