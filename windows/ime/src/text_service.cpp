@@ -8,6 +8,7 @@
 #include "retro_english.h"
 #include <viettelex/vtx_engine.h>
 #include "ipc.h"
+#include "screen_view.h"
 #include "text_tool_ipc.h"
 #include "version.h"
 #include "display_attribute.h"
@@ -160,6 +161,7 @@ STDMETHODIMP TextService::Deactivate() {
     destroyToolWindow();
     clearLangProp();
     clearTypedWord();
+    clearAddressBarView();
     if (composition_ && compositionContext_) {
         // Best effort: close our composition so the app keeps plain text.
         ITfContext* ctx = compositionContext_;
@@ -583,6 +585,73 @@ void TextService::clearTypedWord() {
     typedWordPublished_ = 0;
 }
 
+// (#207) The address bar is classified at a word start (fieldPolicyAtWordStart), so after a
+// focus change the hook was asked only at the first key — which then reached the field as
+// typed: "tieng|" + e s gave "tiengé" even with the view below. The first caret move the
+// store reports in this focus (the click or arrow that puts the caret back after the word)
+// now runs the same classification and asks the hook then; the word start finds the request
+// made (or the ack) and goes on exactly as before. Once per focus, Chromium browsers only.
+void TextService::offerAddressBarEarly(ITfContext* ctx, TfEditCookie ec) {
+    if (addressBarProbed_) return;
+    if (!isChromiumNativeOmniboxBrowser(config::exeName())) return;
+    addressBarProbed_ = true;
+    if (directWanted_ || addressBarCompose_ || addressBarHandover_ || !typingEnabled()) return;
+    int buf[32];
+    const UINT n = inputScopesAtSelection(ctx, ec, buf, 32);
+    if (n > 0 && classifyInputScopes(buf, n) == FieldPolicy::Literal) return;
+    PageUrl pageUrl = PageUrl::Unknown;
+    if (omniboxNeedsPageUrl(config::exeName(), buf, n)) pageUrl = pageUrlAtSelection(ctx, ec);
+    if (!omniboxOfferedToHook(fieldPrefersComposition(config::exeName(), buf, n, pageUrl),
+                              session_.inPlaceButForPreference(), addressBarCompose_))
+        return;
+    const DirectAsk ask = askDirectForAddressBar();
+    if (ask == DirectAsk::Refused) return;  // the word start decides (composition), as before
+    addressBarHandover_ = true;
+    keysPassAsTyped_ = true;
+    publishTypedWord();
+    config::log(ask == DirectAsk::Acked ? "browser address bar (IS_URL): the hook types here (asked at a caret move)"
+                                        : "browser address bar (IS_URL): offered to the hook at a caret move (#207)");
+}
+
+// (#207) The text around the caret of the address bar handed to the hook, stamped with the
+// input the browser is handling (screen_view.h). Only while "Sửa dấu từ đã gõ" is on.
+void TextService::publishAddressBarView(ITfContext* ctx, TfEditCookie ec) {
+    if (!addressBarHandover_ || !directWanted_ || !directInlineAc_ || !settings_ || !settings_->reEditWord ||
+        config::secureMode()) {
+        clearAddressBarView();
+        return;
+    }
+    HWND f = GetFocus();
+    HWND root = f ? GetAncestor(f, GA_ROOT) : nullptr;
+    if (!root || f != directFocus_) {
+        clearAddressBarView();
+        return;
+    }
+    if (root != viewWnd_) clearAddressBarView();
+    TsfTextSink ro(this, ctx, ec);
+    ScreenView v;
+    v.selection = ro.hasSelection();
+    v.before = ro.textBeforeCaret(kScreenViewMaxBefore);
+    v.after = ro.charAfterCaret();
+    const uint32_t stamp = static_cast<uint32_t>(GetMessageTime());
+    writeScreenView(
+        [root](const wchar_t* name, uint32_t value) {
+            SetPropW(root, name, reinterpret_cast<HANDLE>(static_cast<uintptr_t>(value)));
+        },
+        v, ++viewGen_, stamp);
+    viewWnd_ = root;
+}
+
+void TextService::clearAddressBarView() {
+    if (!viewWnd_) return;
+    if (IsWindow(viewWnd_)) {
+        RemovePropW(viewWnd_, kScreenViewStampProp);
+        RemovePropW(viewWnd_, kScreenViewInfoProp);
+        for (const wchar_t* name : kScreenViewTextProp) RemovePropW(viewWnd_, name);
+    }
+    viewWnd_ = nullptr;
+}
+
 // Switch hotkey (Ctrl+Shift chord, Alt+Z). Besides the state, tell VietTelex.exe that the
 // USER switched (AppCommand::UserSwitched: the floating V/E indicator) — a focus change
 // only sends StateChanged.
@@ -951,6 +1020,7 @@ bool TextService::fieldPolicyAtWordStart(ITfContext* ctx, TfEditCookie ec) {
             addressBarHandover_ = false;
             keysPassAsTyped_ = false;
             clearTypedWord();
+            clearAddressBarView();
         }
         addressBarCompose_ = true;  // settled for this focus: not asked again at every word
         session_.setPreferComposition(true);
@@ -1156,6 +1226,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     keysPassAsTyped_ = keptPassAsTyped;
     addressBarHandover_ = false;  // the next field is classified afresh (#173)
     addressBarCompose_ = false;
+    addressBarProbed_ = false;    // ...also at its first caret move (#207)
+    clearAddressBarView();
     typedNote_.reset();
     hostEval_.invalidate();
     testClaim_.reset();
@@ -1319,6 +1391,13 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
     // #207: the store shows a caret move (an arrow reached it) — not our own key's edit.
     if (!ownKeyEdit_) keyClock_.selectionReported();
     chord_.disarm();  // a click between Ctrl+Shift press and release is not a toggle
+    // (#207) Chromium address bar: hand it to the hook at the first caret move of the focus,
+    // then keep the hook's view of the caret current (screen_view.h). Our own edits never
+    // happen there (the hook types it).
+    if (!ownKeyEdit_ && !composition_) {
+        offerAddressBarEarly(ctx, ecReadOnly);
+        if (addressBarHandover_ || viewWnd_) publishAddressBarView(ctx, ecReadOnly);
+    }
     TsfTextSink ro(this, ctx, ecReadOnly);
     if (hint_ && host_ != HostText::NormalViaParent) {
         // A caret hint belongs to the text it was made for: a click / app-side move hides it.

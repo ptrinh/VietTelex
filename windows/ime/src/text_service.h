@@ -116,6 +116,12 @@ private:
     DirectAsk askDirectForAddressBar();
     void publishTypedWord();  // kTypedWordProp on the focus root (typed_word.h)
     void clearTypedWord();
+    // (#207) The Chromium address bar the hook types in: offered to the hook at the first caret
+    // move of the focus (not only at a word start), and the text around its caret published for
+    // the hook at every caret move (screen_view.h) so it can re-edit the word before the caret.
+    void offerAddressBarEarly(ITfContext* ctx, TfEditCookie ec);
+    void publishAddressBarView(ITfContext* ctx, TfEditCookie ec);
+    void clearAddressBarView();
     bool hookReachesHere(HWND app) const;  // UIPI: app integrity >= this process's
     bool retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, const char* why = nullptr,
                           bool releaseFirst = false);  // #134 IMM hosts
@@ -238,6 +244,9 @@ private:
     uint32_t carryKeyGen_ = 0;
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
+    bool addressBarProbed_ = false;     // (#207) offerAddressBarEarly ran for this focus
+    HWND viewWnd_ = nullptr;            // (#207) where the screen_view.h props are set
+    uint32_t viewGen_ = 0;              // ...its write counter
     TypedKeyNote typedNote_;            // key event typedWord_ was last fed for (typed_word.h)
     void noteTypedKeyAtKeyDown(WPARAM wp);  // a host that skipped OnTestKeyDown
     bool keysPassAsTyped_ = false;      // last evaluateHost: WPF default store, keys pass as typed

@@ -21,6 +21,7 @@
 #include "input_switch.h"
 #include "keymap.h"
 #include "portable.h"
+#include "screen_view.h"
 #include "session.h"
 #include <viettelex/vtx_engine.h>
 #include "settings_store.h"
@@ -108,6 +109,9 @@ struct HookState {
     // Chromium address bar handed over by the TIP (#173, direct_policy.h usesPlaceholderEdit):
     // replaces go out as U+202F, Backspace x (N + 1), text; the user's ⌫ drops the word.
     bool inlineAutocomplete = false;
+    // (#207) The last caret-moving input the hook saw (screen_view.h): the TIP's view of the
+    // address bar is taken only when it was made while the browser handled that input.
+    InputMoment input;
 };
 HookState* h = nullptr;        // hook thread only
 DWORD g_hookTid = 0;
@@ -140,10 +144,18 @@ public:
     std::vector<INPUT> inputs;
     unsigned backspaces = 0, units = 0;
     bool inlineAutocomplete = false;  // Chromium address bar: the U+202F placeholder sequence
+    // (#207) The TIP's view of the address bar around the caret, for this key only
+    // (screen_view.h): the session may re-edit the word before the caret from it.
+    const ScreenView* view = nullptr;
     bool blind() override { return true; }  // nothing can be read back from here
-    std::u16string textBeforeCaret(int) override { return {}; }
-    char16_t charAfterCaret() override { return 0; }
-    bool hasSelection() override { return false; }
+    bool reEditContext() override { return view != nullptr; }
+    std::u16string textBeforeCaret(int max) override {
+        if (!view || max <= 0) return {};
+        const std::u16string& b = view->before;
+        return b.size() <= static_cast<size_t>(max) ? b : b.substr(b.size() - static_cast<size_t>(max));
+    }
+    char16_t charAfterCaret() override { return view ? view->after : 0; }
+    bool hasSelection() override { return view && view->selection; }
     bool replaceBeforeCaret(const std::u16string& expect, const std::u16string& insert) override {
         // VK_BACK as a virtual key (never a Unicode 0x08), then Unicode text: see
         // direct_policy.h directEditEvents (terminals / AI CLIs expect DEL from Backspace).
@@ -211,6 +223,24 @@ void dropWord() {
     h->session.reset();
     h->trail.invalidate();
     h->adoption.drop();
+}
+
+// (#207) The TIP's view of the address bar on the foreground root (screen_view.h), if it shows
+// the field after the last input the hook saw (`seen`: that moment, taken before this key).
+bool addressBarViewForKey(const InputMoment& seen, ScreenView& out) {
+    HWND root = h->fgHwnd ? GetAncestor(h->fgHwnd, GA_ROOT) : nullptr;
+    if (!root) return false;
+    uint32_t stamp = 0;
+    if (!readScreenView(
+            [root](const wchar_t* name) {
+                return static_cast<uint32_t>(reinterpret_cast<uintptr_t>(GetPropW(root, name)));
+            },
+            stamp, out))
+        return false;
+    if (seen.viewIsCurrent(stamp)) return true;
+    if (appLogging() && !out.before.empty() && !out.selection)
+        hookLog("address bar: the field's view predates the last key / click -> no re-edit for this key");
+    return false;
 }
 
 // The TIP's record of the word in progress on the foreground root (typed_word.h).
@@ -344,6 +374,10 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     m.win = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
     m.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
     KeyInput k = classifyKey(kb->vkCode, m);
+    // (#207) The last input before this key (the address bar view must show the field after
+    // it); from now on this key is the last one. Shift / Ctrl alone move no caret.
+    const InputMoment inputBefore = h->input;
+    if (k.kind != KeyKind::Modifier) h->input.key(kb->time);
     if (k.kind == KeyKind::Modifier || k.kind == KeyKind::Other) {
         // Alt alone (menu bar), Win (Start, Win+Space), F-keys & co: the ⌫ trail is unsure.
         if (k.kind == KeyKind::Other || modifierDropsTrail(kb->vkCode)) h->trail.invalidate();
@@ -417,6 +451,13 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         const WordAdoption::Fix fix = h->adoption.takeFix();
         sink.replaceBeforeCaret(fix.expect, fix.insert);
     }
+    // (#207) Chromium address bar, a letter at a word start: the TIP's view of the field lets
+    // the session reach back into the word before the caret ("tieng|" + e -> "tiêng"), as the
+    // TIP does in a page. Only with "Sửa dấu từ đã gõ" on.
+    ScreenView view;
+    if (!fixing && h->inlineAutocomplete && h->settings.reEditWord && k.kind == KeyKind::Char &&
+        !h->session.wordActive() && addressBarViewForKey(inputBefore, view))
+        sink.view = &view;
     bool eaten = false;
     if (!h->session.wantsKey(k)) {
         // Like the TIP: the session still hears a key it lets through ("=" ">" of a "=>"
@@ -430,6 +471,10 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     } else {
         eaten = h->session.handleKey(k, sink);
     }
+    if (sink.view && appLogging() && h->session.wordActive() && h->session.shown().size() > 1)
+        hookLog("address bar: re-edit of the word before the caret (TIP's view, word length " +
+                std::to_string(h->session.shown().size()) + ")");
+    sink.view = nullptr;  // the next key types blind again
     if (sink.inputs.empty()) {
         h->trail.after(k, h->session, true, eaten, false);
         return eaten ? 1 : passKey(code, wp, lp, *kb, k);
@@ -497,7 +542,11 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
 }
 
 LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
+    // (#207) A release may move the caret too (Chromium selects all on a focusing click).
+    if (code == HC_ACTION && h && (wp == WM_LBUTTONUP || wp == WM_RBUTTONUP || wp == WM_MBUTTONUP))
+        h->input.buttonUp(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
     if (code == HC_ACTION && h && (wp == WM_LBUTTONDOWN || wp == WM_RBUTTONDOWN || wp == WM_MBUTTONDOWN)) {
+        h->input.buttonDown(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
         if (h->chord.armed()) {
             h->chord.disarm();  // a click between press and release is not a toggle
             PostThreadMessageW(g_hookTid, kCmdSyncHooks, 0, 0);  // watcher only: drop this hook
@@ -697,9 +746,11 @@ DWORD WINAPI hookThreadMain(void*) {
                     if (!f->install) {
                         h->arming.disengaged();
                         h->adoption.drop();
+                        h->input.reset();
                     } else if (!wasEngaged) {  // same window: keep state
                         h->arming.engaged(f->fresh, GetTickCount());
                         h->adoption.engaged(!f->fresh && f->adopt);
+                        h->input.reset();  // (#207) no input seen since the hook engaged here
                     }
                     publishArmed();
                     break;
