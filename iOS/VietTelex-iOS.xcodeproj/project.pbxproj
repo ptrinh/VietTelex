@@ -60,6 +60,7 @@
 		1908EB7F7DD2F05937E7AF8B /* SwipeSoundStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75EF5E8FC1AB07002E906E14 /* SwipeSoundStyles.swift */; };
 		190CF5484AD04F180D055523 /* KeyboardBuddyView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 052E6FE3AB0D95827A3C3A25 /* KeyboardBuddyView.swift */; };
 		19A0B9BFBF4CF5C3FEE6785B /* SensitiveWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF9F4445707DBA22FE5219CD /* SensitiveWords.swift */; };
+		19A223391D79E7699B721F55 /* TouchFillTintTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AC1F9B1B400043914EA63DAD /* TouchFillTintTests.swift */; };
 		19E10CBD380ADB2DE7B4FD84 /* futoswipe-LICENSE.md in Resources */ = {isa = PBXBuildFile; fileRef = 906FFAA7A51DC0B6F109763A /* futoswipe-LICENSE.md */; };
 		1A29E473944251EB70A23628 /* SensitiveWords.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF9F4445707DBA22FE5219CD /* SensitiveWords.swift */; };
 		1A2C01E06315B0AFB8E8ADFF /* ProperNamesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9D55C93D4125B2FB6727BC3 /* ProperNamesTests.swift */; };
@@ -957,6 +958,7 @@
 		AAEC220F2DD66A7EF33DC9B3 /* itim.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = itim.ttf; sourceTree = "<group>"; };
 		AB18A03E8841E48AA6919F8A /* pixel-key-cases.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "pixel-key-cases.txt"; sourceTree = "<group>"; };
 		AC1AFC01B017992B476A591C /* EmojiEnglishTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EmojiEnglishTests.swift; sourceTree = "<group>"; };
+		AC1F9B1B400043914EA63DAD /* TouchFillTintTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchFillTintTests.swift; sourceTree = "<group>"; };
 		AC3A07A6FB497AE36F5C1916 /* NightClub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightClub.swift; sourceTree = "<group>"; };
 		ACB2F6FA594ADB2FD293B9FA /* SwipeSoundPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeSoundPickerView.swift; sourceTree = "<group>"; };
 		ACF0C397A9C6E378B4465FAE /* DomainPopupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainPopupTests.swift; sourceTree = "<group>"; };
@@ -1497,6 +1499,7 @@
 				BF44D3DF90FF0D44BFF1C899 /* ThemeAssetTests.swift */,
 				D25A7509549E2D73C9ECCB39 /* ThemeFxTests.swift */,
 				19D3E94A29FB7A57CAC324FC /* ThemeJSONTests.swift */,
+				AC1F9B1B400043914EA63DAD /* TouchFillTintTests.swift */,
 				51063A0F650745F8BD1C658F /* TouchLogFormatTests.swift */,
 				6C928B7D91A4C54D1642E70F /* TouchTargetTests.swift */,
 				C0D2E54E996214AA4F8CB065 /* TrackpadTests.swift */,
@@ -2532,6 +2535,7 @@
 				BEE47459DDB7195093EED91A /* ThemeFxTests.swift in Sources */,
 				C06C5CECDA39AC0698E3B1B6 /* ThemeJSONTests.swift in Sources */,
 				962AD5E7A7B29DDBDD0C54B6 /* ThemeSpec.swift in Sources */,
+				19A223391D79E7699B721F55 /* TouchFillTintTests.swift in Sources */,
 				886F6649C089D64E44E1C2FC /* TouchGeometry.swift in Sources */,
 				59184856DB1424FEC29F3781 /* TouchLog.swift in Sources */,
 				A9283EF79B30B5314DE19E56 /* TouchLogAlerts.swift in Sources */,
@@ -2756,7 +2760,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 92;
+				CURRENT_PROJECT_VERSION = 93;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				DEVELOPMENT_TEAM = 84T567KMYD;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -2776,7 +2780,7 @@
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
-				MARKETING_VERSION = 1.3.36;
+				MARKETING_VERSION = 1.3.37;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -2870,7 +2874,7 @@
 				CLANG_WARN_UNREACHABLE_CODE = YES;
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 92;
+				CURRENT_PROJECT_VERSION = 93;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				DEPLOYMENT_POSTPROCESSING = YES;
 				DEVELOPMENT_TEAM = 84T567KMYD;
@@ -2886,7 +2890,7 @@
 				GCC_WARN_UNUSED_VARIABLE = YES;
 				IPHONEOS_DEPLOYMENT_TARGET = 16.0;
 				LLVM_LTO = YES_THIN;
-				MARKETING_VERSION = 1.3.36;
+				MARKETING_VERSION = 1.3.37;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
