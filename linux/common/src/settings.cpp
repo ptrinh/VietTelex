@@ -209,7 +209,9 @@ Settings parseConfig(const std::string &toml) {
         } else if (section == "experimental") {
             if (key == "no_underline" && v.kind == Value::Str) {
                 std::string m = lower(trim(v.s));
-                s.noUnderline = m == "forward-keys" ? NoUnderline::ForwardKeys : NoUnderline::Off;
+                s.noUnderline = m == "forward-keys"            ? NoUnderline::ForwardKeys
+                                : m == "forward-keys-x11-sync" ? NoUnderline::ForwardKeysX11Sync
+                                                               : NoUnderline::Off;
             }
         } else if (section == "app_modes") {
             if (v.kind == Value::Str && !key.empty()) {
@@ -268,7 +270,11 @@ std::string serializeConfig(const Settings &s) {
       << "filter_sensitive = " << b(s.filterSensitive) << "\n"
       << "learn_words = " << b(s.learnWords) << "\n"
       << "\n[experimental]\n"
-      << "no_underline = " << (s.noUnderline == NoUnderline::ForwardKeys ? "\"forward-keys\"" : "\"off\"") << "\n"
+      << "no_underline = "
+      << (s.noUnderline == NoUnderline::ForwardKeys          ? "\"forward-keys\""
+          : s.noUnderline == NoUnderline::ForwardKeysX11Sync ? "\"forward-keys-x11-sync\""
+                                                             : "\"off\"")
+      << "\n"
       << "\n[app_modes]\n";
     for (auto &kv : s.appModes) o << quote(kv.first) << " = " << quote(kv.second) << "\n";
     return o.str();

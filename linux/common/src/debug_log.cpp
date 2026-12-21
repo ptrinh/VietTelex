@@ -118,7 +118,9 @@ std::string settingsLine(const Settings &s) {
     o += std::string(" | display=") + modeName(s.displayMode) + " underline=" + b(s.preeditUnderline) +
          " redMisspelled=" + b(s.underlineMisspelled) + " termDirect=" + b(s.terminalDirect) + " ctrlCommit=" + b(s.ctrlCommitsWord) +
          " perApp=" + b(s.perAppState) + " sound=" + b(s.switchSound) + " defVi=" + b(s.defaultVietnamese) + " ui=" + s.uiLanguage +
-         " noUnderline=" + (s.noUnderline == NoUnderline::ForwardKeys ? "forward-keys" : "off");
+         " noUnderline=" + (s.noUnderline == NoUnderline::ForwardKeys          ? "forward-keys"
+                            : s.noUnderline == NoUnderline::ForwardKeysX11Sync ? "forward-keys-x11-sync"
+                                                                               : "off");
     o += std::string(" | auto: dblSpace=") + b(s.doubleSpacePeriod) + " caps=" + b(s.autoCapitalize) +
          " smartPunct=" + b(s.smartPunctuation) + " predict=" + b(s.wordPrediction) +
          " | hints: math=" + b(s.mathResults) + " number=" + b(s.numberChips) + " typo=" + b(s.typoHints) +

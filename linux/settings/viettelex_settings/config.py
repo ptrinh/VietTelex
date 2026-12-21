@@ -79,7 +79,7 @@ DEFAULTS = {
 }
 
 SECTION_ORDER = ["typing", "general", "experimental", "app_modes"]
-NO_UNDERLINE_MODES = ("off", "forward-keys")
+NO_UNDERLINE_MODES = ("off", "forward-keys", "forward-keys-x11-sync")
 APP_MODES = ("preedit", "surrounding", "direct", "off")
 INPUT_METHODS = ("telex", "vni")
 DISPLAY_MODES = ("preedit", "surrounding")
