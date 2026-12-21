@@ -273,12 +273,27 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
     // forwarded BackSpace keys — only on a host that keeps them in order with the commits, and
     // only where its text before the caret was proven (the Session verifies every delete and
     // the result of each one, and drops back to preedit on any doubt). A pin always wins.
-    if (s.noUnderline == NoUnderline::ForwardKeys && mode == DisplayMode::Preedit && !pinned && !unknown &&
+    if (s.noUnderline != NoUnderline::Off && mode == DisplayMode::Preedit && !pinned && !unknown &&
         !p.off && !p.passthrough && !field.terminal && !field.urlOrEmail && surroundingProven &&
         isChromiumApp(id) && hostOrdersForwardedKeys(field.host) && !field.forwardedKeysDropped) {
         mode = DisplayMode::Surrounding;
         p.deleteWithKeys = true;
         p.allowSurroundingEdits = false;  // no re-edit / ⌫ reopen: in-word edits only
+    }
+    // Same setting on an X11 session (docs/NO-UNDERLINE-SPIKE.md §5.3): Chromium / Electron through
+    // fcitx5-gtk (D-Bus + KeyEventOrderFix) gives no surrounding text, and a BackSpace the IM
+    // forwards lands behind later commits. Only when the client runs the module in sync mode
+    // are keys injected through the X server applied in order: Direct mode, every change before
+    // the caret = injected BackSpaces, the commit when they are back. Sync mode: seen in the
+    // client's environment, or — environment unreadable — promised by "forward-keys-x11-sync".
+    const bool x11Sync = field.x11Sync == ClientSyncMode::Yes ||
+                         (field.x11Sync == ClientSyncMode::Unknown && s.noUnderline == NoUnderline::ForwardKeysX11Sync);
+    if (s.noUnderline != NoUnderline::Off && x11Sync && mode == DisplayMode::Preedit && !pinned && !unknown &&
+        !p.off && !p.passthrough && !field.terminal && !field.urlOrEmail && isChromiumApp(id) &&
+        field.host == ClientHost::FcitxOrdered) {
+        mode = DisplayMode::Direct;
+        p.x11KeyEdit = true;
+        p.allowSurroundingEdits = false;
     }
     p.mode = mode;
     return p;

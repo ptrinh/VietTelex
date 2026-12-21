@@ -20,7 +20,12 @@ enum class DisplayMode { Preedit, Surrounding, Direct };
 // Wayland via IBus, KWin via Fcitx5's Wayland frontend), words are typed in place and fixed
 // with forwarded BackSpace KEY events instead of delete-surrounding (which web editors like
 // Draft.js / Lexical cannot follow). Off (default): those apps keep the preedit.
-enum class NoUnderline { Off, ForwardKeys };
+// ForwardKeysX11Sync ("forward-keys-x11-sync", config file only): ForwardKeys, and on an X11
+// session also Chromium / Electron apps whose environment cannot be read (Chrome overwrites its
+// own /proc/<pid>/environ) are taken to run the fcitx5-gtk module in sync mode — the user
+// starts them with FCITX_ENABLE_SYNC_MODE=1 (x11_key_edit.h). Plain ForwardKeys uses X11 key
+// edits only where the environment shows it.
+enum class NoUnderline { Off, ForwardKeys, ForwardKeysX11Sync };
 
 using ShortcutTable = std::map<std::string, std::string>;
 

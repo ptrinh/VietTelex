@@ -64,6 +64,9 @@ bool fcitxIBusIsGnomeShell(const std::string &rawProgram, bool gnomeWaylandSessi
 ClientHost fcitxClientHost(const std::string &frontendName, bool keyEventOrderFix,
                            const std::string &rawProgram = std::string(), bool gnomeWaylandSession = false);
 bool hostSupportsDirect(ClientHost h);
+// fcitx5-gtk sync mode of an X11 client, from its process environment (x11_key_edit.h).
+// Unknown: the environment could not be read, or holds nothing (Chrome overwrites it).
+enum class ClientSyncMode { No, Yes, Unknown };
 // [experimental] no_underline = "forward-keys" (docs/NO-UNDERLINE-SPIKE.md): does the
 // compositor deliver the IM's forwarded keys and its commits to the app in the order the IM
 // sent them? IBusWayland: mutter >= 3.38 queues ForwardKeyEvent and CommitText as Clutter
@@ -106,6 +109,10 @@ struct FieldHints {
     // The compositor drops the keys the IM forwards (gnome::mutterDeliversForwardedKeys:
     // mutter 50, or GNOME Shell's version not known yet) → no_underline "forward-keys" is off.
     bool forwardedKeysDropped = false;
+    // X11 session with key injection available: does the focused client run the fcitx5-gtk
+    // module in sync mode (x11edit::syncModeFromEnviron of the window's process)? No = not X11,
+    // not checked, or not in sync mode. See AppPolicy::x11KeyEdit.
+    ClientSyncMode x11Sync = ClientSyncMode::No;
 };
 
 struct AppPolicy {
@@ -120,6 +127,10 @@ struct AppPolicy {
     // [experimental] no_underline = "forward-keys": mode is Surrounding, but every delete is
     // sent as forwarded BackSpace keys (Session::setDeleteWithKeys). Never re-edit / reopen.
     bool deleteWithKeys = false;
+    // no_underline = "forward-keys" on X11 (FieldHints::x11SyncClient): mode is Direct, and the
+    // frontend sends every change before the caret as BackSpace + sentinel keys through the X
+    // server, committing the new text when the sentinel is back (x11edit::Queue).
+    bool x11KeyEdit = false;
 };
 
 // surroundingProven: the client actually delivered surrounding text for this focus (not

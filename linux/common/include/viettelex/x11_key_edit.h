@@ -1,0 +1,105 @@
+// x11_key_edit.h — [experimental] no_underline = "forward-keys" on an X11 session: Chromium /
+// Electron through the fcitx5-gtk module in SYNC mode (docs/NO-UNDERLINE-SPIKE.md §5.3).
+//
+// The Session runs in Direct mode there. Text goes out as commits; a change before the caret
+// (tone, ơ/ư, ...) is n BackSpace keys + one "sentinel" key injected through the X server
+// (XTest), and the new text is committed only when the sentinel comes back through the app and
+// the IM. Measured on Chrome 159 (X11, fcitx5-gtk 5.1.1): with the module in sync mode the
+// app handles every key the IM lets pass before the next key reaches the IM, so the injected
+// BackSpaces are applied before the commit — ordered by construction, no timer. In the default
+// async mode the module re-queues passed keys (gdk_event_put) behind later commits: not usable.
+//
+// Pure logic (no X, no Fcitx5): the frontend injects, this class decides what each key that
+// comes back means. Every injection is bracketed by the sentinel: [S, payload, S]. Keys that come
+// back before the first S were typed by the user before the injection reached the X server:
+// they are held (BackSpace included — a user BackSpace is never taken for one of ours) and
+// handed back in order once the second S is in. Between the two S only the payload is expected;
+// a user key there would have to reach the X server between two of our fake events.
+#pragma once
+
+#include "viettelex/app.h"
+
+#include <cstdint>
+#include <deque>
+#include <string>
+
+namespace viettelex::x11edit {
+
+// fcitx5-gtk sync mode, from a client's environment block ("K=V\0K=V\0…", as in
+// /proc/<pid>/environ): Yes when FCITX_ENABLE_SYNC_MODE or IBUS_ENABLE_SYNC_MODE is set to
+// anything but "", "0" or "false" (any case); Unknown when the block holds no variable at all
+// (Chromium overwrites its environment area with the process title); else No. The per-app
+// list FCITX_SYNC_MODE_APPS is not read: a miss only keeps the preedit.
+ClientSyncMode syncModeFromEnviron(const std::string &environ);
+
+struct Key {
+    uint32_t sym = 0;     // keysym (0 = none)
+    int code = 0;         // X keycode
+    uint32_t states = 0;  // frontend modifier bits, opaque here
+    bool release = false;
+    bool raw = false;     // from passAfter(): goes to the app as is, not to the Session
+};
+
+constexpr uint32_t kBackSpace = 0xff08;
+
+class Orphans;
+
+class Queue {
+public:
+    enum class Verdict {
+        NotMine,  // nothing on its way: process the key normally
+        Pass,     // one of our payload keys, or a key release: let it reach the app untouched
+        Swallow,  // filter it, nothing else
+        Hold,     // a user key typed while ours travel: filtered, kept for nextHeld()
+        Commit,   // an edit's closing sentinel: commit takeText(), then drain nextHeld()
+        Done,     // a replay's closing sentinel: drain nextHeld()
+    };
+
+    // An edit was injected: S, `backspaces` × BackSpace, S. `text` is committed at the second S.
+    void begin(int backspaces, std::string text);
+    // A held key the Session did not take was injected again: S, the key, S.
+    void replayInjected(int code);
+    // The Session started an edit while handling `k` but did not take `k` (a space that
+    // restores the word): `k` must reach the app after the edit, not before it. Filter it and
+    // call this; nextHeld() returns it first, with `raw` set.
+    void passAfter(const Key &k);
+    // Something injected has not fully come back yet.
+    bool busy() const { return active_; }
+    Verdict onKey(const Key &k, int sentinelCode);
+    std::string takeText();
+    // Next held key press to hand to the Session. False when none is left or something new is on
+    // its way (the rest then waits for it).
+    bool nextHeld(Key &out);
+    // Focus moved / reset while busy: what is still on its way is no longer ours to apply. The
+    // caller gets the text to commit (only if every BackSpace already reached the app: the old
+    // characters are gone, the new ones must not be), held keys are dropped, and our keys still
+    // travelling go to `orphans`.
+    std::string abandon(Orphans &orphans);
+    size_t heldCount() const { return held_.size(); }
+
+private:
+    bool active_ = false;
+    bool inside_ = false;  // first sentinel seen
+    bool edit_ = false;    // edit (BackSpaces + text) or replay (one key)
+    int bsLeft_ = 0;
+    int replayCode_ = 0;   // 0 = the replayed key went through
+    std::string text_;
+    std::deque<Key> held_;
+};
+
+// Our keys still travelling after an abandon(): swallowed wherever they arrive, so a BackSpace
+// meant for the old field never deletes in the new one (if that one also types through us).
+class Orphans {
+public:
+    void add(int backspaces, int sentinels, int replayCode);
+    bool empty() const { return bs_ == 0 && sentinels_ == 0 && replays_.empty() && releases_.empty(); }
+    // True = swallow this key (a press we sent, or the release of one swallowed before). The
+    // first press that is not ours ends the watch: ours went elsewhere (no IM there).
+    bool take(const Key &k, int sentinelCode);
+
+private:
+    int bs_ = 0, sentinels_ = 0;
+    std::deque<int> replays_, releases_;
+};
+
+}  // namespace viettelex::x11edit

@@ -1,3 +1,17 @@
+viettelex (1.0.45) UNRELEASED; urgency=medium
+
+  * Thử nghiệm (tắt sẵn): gõ không gạch chân trên X11 trong app
+    Chromium/Electron (Chrome, Teams…). Bật bằng no_underline = "forward-keys"
+    hoặc "forward-keys-x11-sync" trong mục [experimental] của config.toml;
+    app cần chạy với FCITX_ENABLE_SYNC_MODE=1.
+  * ---
+  * Experimental (off by default): typing without underline on X11 in
+    Chromium/Electron apps (Chrome, Teams…). Turn on with no_underline =
+    "forward-keys" or "forward-keys-x11-sync" under [experimental] in
+    config.toml; the app must run with FCITX_ENABLE_SYNC_MODE=1.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Mon, 21 Dec 2026 16:00:00 +0700
+
 viettelex (1.0.44) UNRELEASED; urgency=medium
 
   * Nhật ký gỡ lỗi (VIETTELEX_DEBUG=1) không còn ghi mã từng phím chữ: phím

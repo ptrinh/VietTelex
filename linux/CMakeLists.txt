@@ -6,7 +6,7 @@
 # libtelexcore is built by SwiftPM (swift toolchain on PATH) unless VT_CORE_LIB points at a
 # prebuilt libtelexcore.so.
 cmake_minimum_required(VERSION 3.16)
-project(viettelex-linux VERSION 1.0.44 LANGUAGES C CXX)
+project(viettelex-linux VERSION 1.0.45 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -116,7 +116,8 @@ add_library(viettelex-common STATIC
   common/src/auto_text.cpp
   common/src/debug_log.cpp
   common/src/switch_sound.cpp
-  common/src/dead_keys.cpp)
+  common/src/dead_keys.cpp
+  common/src/x11_key_edit.cpp)
 target_include_directories(viettelex-common PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/common/include")
 target_compile_definitions(viettelex-common PRIVATE VT_TEXT_TOOL_PATH="${VT_TEXT_TOOL_INSTALLED}")
 # dead_keys.cpp dlopen()s libxkbcommon for the locale Compose table (no build dependency).
@@ -165,6 +166,9 @@ if(VT_BUILD_TESTS)
   add_executable(test_switch_sound common/tests/test_switch_sound.cpp)
   target_link_libraries(test_switch_sound PRIVATE viettelex-common)
   add_test(NAME switch_sound COMMAND test_switch_sound)
+  add_executable(test_x11_key_edit common/tests/test_x11_key_edit.cpp)
+  target_link_libraries(test_x11_key_edit PRIVATE viettelex-common)
+  add_test(NAME x11_key_edit COMMAND test_x11_key_edit)
   if(VT_TEXT_TOOL)
     # test_common also runs the real helper end to end (runTextTool / TextToolRunner).
     set_tests_properties(common PROPERTIES ENVIRONMENT

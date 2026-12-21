@@ -699,7 +699,8 @@ class SettingsWindow(Adw.PreferencesWindow):
         self._update_no_underline_subtitle()
 
         def on():
-            return self.cfg.get("experimental", "no_underline") == "forward-keys"
+            # "forward-keys-x11-sync" (chỉ đặt trong file, SETTINGS.md §9) cũng là đang bật
+            return self.cfg.get("experimental", "no_underline") != "off"
 
         def toggled(s, _p):
             if s.get_active() == on():
@@ -735,7 +736,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def sync_launchers(self, announce=False):
         """Tạo / làm mới / gỡ file .desktop có cờ IME Wayland (launchers.py) — luồng nền."""
-        enabled = self.cfg.get("experimental", "no_underline") == "forward-keys"
+        enabled = self.cfg.get("experimental", "no_underline") != "off"
         session, desktop = self._session()
         fw = (getattr(self, "assessment", None) or {}).get("framework")
         appl = launchers.applicability(session, desktop, fw, self._gnome_major(desktop))
@@ -781,7 +782,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         return False
 
     def _update_no_underline_subtitle(self):
-        enabled = self.cfg.get("experimental", "no_underline") == "forward-keys"
+        enabled = self.cfg.get("experimental", "no_underline") != "off"
         session, desktop = self._session()
         fw = (getattr(self, "assessment", None) or {}).get("framework")
         appl = launchers.applicability(session, desktop, fw, self._gnome_major(desktop))
