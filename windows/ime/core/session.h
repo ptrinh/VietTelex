@@ -73,6 +73,12 @@ public:
     // A sink that types blind (the hook: SendInput, nothing can be read back). The session
     // then trusts its own tracking: no stale checks, no verification fallbacks.
     virtual bool blind() { return false; }
+    // A blind sink that shows, for this one key, the text around the caret as the TIP last
+    // saw it (the hook in a Chromium address bar, screen_view.h, #207): textBeforeCaret /
+    // charAfterCaret / hasSelection answer from that view, and a word start may re-edit the
+    // word before the caret from it (tryReEdit) even though the hook's own session has
+    // "Sửa dấu từ đã gõ" off (it cannot read anything else back).
+    virtual bool reEditContext() { return false; }
     // The text the store now holds in our active composition. False = unknown (no
     // composition, or the sink cannot read it); the session then assumes it shows.
     virtual bool compositionText(std::u16string& out) {

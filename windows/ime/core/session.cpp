@@ -582,7 +582,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
         }
     }
     const bool comp = wordMode_ == OutputMode::Composition;
-    if (vtx_is_empty(engine_) && mayReEdit() && !sink.hasSelection() &&
+    if (vtx_is_empty(engine_) && (mayReEdit() || sink.reEditContext()) && !sink.hasSelection() &&
         (!comp || !sink.compositionActive())) {
         if (tryReEdit(c, sink)) return true;
     } else if (opt_.verboseLog && vtx_is_empty(engine_) && opt_.reEditWord &&
