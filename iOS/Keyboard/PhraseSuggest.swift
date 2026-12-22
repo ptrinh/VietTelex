@@ -17,6 +17,13 @@
 // ô (mọi ô trừ ứng viên chính). Mắt xích của riêng đầu cụm đó xét rộng hơn: `widePerHead` đầu của
 // topNext, PMI ≥ `widePmi` (đầu cụm đã chốt bằng chữ gõ ⇒ nới nhẹ; dưới 3,5 nhiễu mảnh từ ghép "quan
 // đến", "giới thứ", "bình toàn"). Gõ tiền tố / cụm yếu ⇒ y như cũ (`limit(forSlots:)`).
+//
+// Ô LẤP (#191 tiếp, `fill`): đang gõ trọn âm tiết mà bar còn ô trống sau ứng viên đơn + cụm mạnh ⇒ lấp
+// bằng cụm bắt đầu bằng CHÍNH chữ gõ, ngưỡng nới nhẹ ("ảnh" → ảnh hưởng, ảnh chụp; "vài" → vài tuần,
+// vài giây) TRƯỚC khi đệm từ hay gõ chung chung. Mắt xích: `fillPerHead` đầu của topNext, PMI ≥
+// `fillPmi` (= sàn nhiễu `widePmi`: "quan đến" 2,8, "ảnh và" 2,9 vẫn loại), s ≥ `fillLink` (nới từ
+// `minLink`); mắt xích ngoài ngưỡng thường mà là mảnh từ ghép rẽ hai nhánh ("người đàn" → ông / bà) ⇒
+// bỏ (`fillForkLink`). Chỉ tính ở lượt nền khi pool + cụm chưa đủ ô; cache chung với các mắt xích khác.
 import Foundation
 
 enum PhraseSuggest {
@@ -36,6 +43,14 @@ enum PhraseSuggest {
     /// Gõ trọn âm tiết (đã đủ `exactMin`): xét `widePerHead` âm tiết kế đầu, PMI ≥ `widePmi`.
     static let widePerHead = 6
     static let widePmi = 3.5
+    /// Ô lấp (`fill`): xét `fillPerHead` âm tiết kế đầu, PMI ≥ `fillPmi`, s ≥ `fillLink`.
+    static let fillPerHead = 12
+    static let fillPmi = 3.5
+    static let fillLink = 10.0
+    /// Ô lấp: mắt xích mà hai âm tiết thứ ba hàng đầu đều mạnh tới mức này (và PMI ≥ `triPmi`) là mảnh
+    /// từ ghép ("người đàn") ⇒ bỏ. Chọn trên 427 đầu cụm tần suất cao: 12,0 còn loại cả "ảnh chụp"
+    /// (nhánh hai s 12,3), 13,0 lọt "người đàn" (12,7).
+    static let fillForkLink = 12.5
 
     /// Một cụm: âm tiết chữ thường (dạng lexicon) + điểm xếp hạng.
     struct Phrase: Equatable {
@@ -103,6 +118,36 @@ enum PhraseSuggest {
         return res
     }
 
+    /// Ô LẤP (#191 tiếp): tối đa `limit` cụm (điểm giảm dần) bắt đầu bằng CHÍNH chữ gõ `typed` theo
+    /// ngưỡng nới (`fillPmi` / `fillLink` / `fillPerHead`) — để lấp ô còn trống SAU ứng viên đơn + cụm
+    /// mạnh, trước từ đệm chung chung (`appendFill`). Chỉ khi `typed` là đúng một âm tiết lexicon không
+    /// kém tần suất ứng viên đầu pool (như ô nới rộng của `build`); lọc nhạy cảm `allowed` y như `build`.
+    static func fill(_ typed: String, pool: [VNSuggest.Match], prev: String?, limit: Int,
+                     prev2: String? = nil,
+                     allowed: (String, String?, String?) -> Bool = { _, _, _ in true },
+                     lm: SyllableLM? = SyllableLM.shared) -> [Phrase] {
+        guard limit > 0, let lm, typed.count >= minTyped, let h = VNSuggest.lexiconId(of: typed),
+              pool.isEmpty || VNSuggest.freq(id: h) >= pool[0].freq else { return [] }
+        var out: [Phrase] = []
+        emit(h, links(h + fillKey, lm: lm), prevLow: prev?.lowercased(), prev2: prev2, allowed: allowed, into: &out)
+        // điểm giảm dần, hoà giữ thứ tự sinh
+        let sorted = out.enumerated().sorted { a, b in
+            a.element.score != b.element.score ? a.element.score > b.element.score : a.offset < b.offset
+        }.map(\.element)
+        var seen = Set<String>(), res: [Phrase] = []
+        for p in sorted where res.count < limit && seen.insert(p.text).inserted { res.append(p) }
+        return res
+    }
+
+    /// Lấp `base` (ô đã có: ứng viên đơn + cụm) tới `need` bằng cụm lấp `fill` (đã hoa/thường hiển
+    /// thị), bỏ cụm trùng (không phân biệt hoa/thường) ô đã có; đủ ô ⇒ trả `base` nguyên vẹn.
+    static func appendFill(_ base: [String], fill: [String], need: Int) -> [String] {
+        guard base.count < need, !fill.isEmpty else { return base }
+        var seen = Set(base.map { $0.lowercased() }), out = base
+        for f in fill where out.count < need && seen.insert(f.lowercased()).inserted { out.append(f) }
+        return out
+    }
+
     /// Thêm cụm của đầu cụm `h` (mắt xích `ls`) qua ngưỡng tổng + lọc nhạy cảm; trả số cụm đã thêm.
     @discardableResult
     private static func emit(_ h: Int, _ ls: [Link], prevLow: String?, prev2: String?,
@@ -125,11 +170,13 @@ enum PhraseSuggest {
     /// Mắt xích của một đầu cụm (không phụ thuộc ngữ cảnh): âm tiết + điểm s (đã cộng thưởng trigram).
     private struct Link { let parts: [String]; let score: Double }
 
-    /// Khoá cache mắt xích RỘNG của đầu cụm h = h + wideKey (id lexicon < 2^24).
+    /// Khoá cache mắt xích RỘNG của đầu cụm h = h + wideKey (id lexicon < 2^24); mắt xích LẤP = h + fillKey.
     private static let wideKey = 1 << 24
+    private static let fillKey = 2 << 24
 
     /// Cache theo id đầu cụm — gõ thêm chữ, pool đổi nhưng đầu cụm lặp lại ⇒ không tra lại vnlm.
-    /// Khoá ≥ wideKey = mắt xích rộng (chỉ tính khi gõ trọn âm tiết có nhiều cụm mạnh).
+    /// Khoá ≥ wideKey = mắt xích rộng (chỉ tính khi gõ trọn âm tiết có nhiều cụm mạnh); ≥ fillKey = mắt
+    /// xích lấp (chỉ tính khi bar còn ô trống).
     private static let cacheLimit = 1024
     private static var cache: [Int: [Link]] = [:]
     private static weak var cacheLm: SyllableLM?
@@ -143,7 +190,8 @@ enum PhraseSuggest {
         if cacheLm !== lm { cache.removeAll(); cacheLm = lm }
         if let c = cache[h] { lock.unlock(); return c }
         lock.unlock()
-        let ls = h >= wideKey ? computeLinks(h - wideKey, lm: lm, per: widePerHead, minPmi: widePmi)
+        let ls = h >= fillKey ? computeLinks(h - fillKey, lm: lm, per: fillPerHead, minPmi: fillPmi, minLink: fillLink, fill: true)
+            : h >= wideKey ? computeLinks(h - wideKey, lm: lm, per: widePerHead, minPmi: widePmi)
             : computeLinks(h, lm: lm, per: nextPerHead, minPmi: minPmi)
         lock.lock()
         if cacheLm === lm {
@@ -154,16 +202,21 @@ enum PhraseSuggest {
         return ls
     }
 
-    /// `per` âm tiết kế đầu của topNext, giữ khi PMI ≥ `minPmi` và s ≥ `minLink`.
-    private static func computeLinks(_ h: Int, lm: SyllableLM, per: Int, minPmi: Double) -> [Link] {
+    /// `per` âm tiết kế đầu của topNext, giữ khi PMI ≥ `minPmi` và s ≥ `minLink`. `fill` (mắt xích lấp):
+    /// mắt xích không đạt ngưỡng thường mà là mảnh mở đầu của ≥ 2 cụm ba âm tiết mạnh (`fork`) ⇒ bỏ.
+    private static func computeLinks(_ h: Int, lm: SyllableLM, per: Int, minPmi: Double,
+                                     minLink: Double = PhraseSuggest.minLink, fill: Bool = false) -> [Link] {
         let hw = VNSuggest.display(h)
         guard let top = SuggestRank.topNext(hw, prev2: nil, limit: per, lm: lm) else { return [] }
         var out: [Link] = []
         for i in top.ids.indices {
             let s = top.scores[i]
-            if s < minLink || s - fw * Double(VNSuggest.freq(id: top.ids[i])) < minPmi { continue }
+            let pmi = s - fw * Double(VNSuggest.freq(id: top.ids[i]))
+            if s < minLink || pmi < minPmi { continue }
             let nw = VNSuggest.display(top.ids[i])
-            let mw = third(hw, nw, lm: lm)
+            let t = SuggestRank.topNext(nw, prev2: hw, limit: 2, lm: lm)
+            let mw = third(hw, t)
+            if fill, mw == nil, !(i < nextPerHead && pmi >= Self.minPmi && s >= Self.minLink), fork(t) { continue }
             let parts = mw.map { [hw, nw, $0] } ?? [hw, nw]
             if incompleteName(parts, lm: lm) { continue }
             out.append(Link(parts: parts, score: mw != nil ? s + triBonus : s))
@@ -171,15 +224,26 @@ enum PhraseSuggest {
         return out
     }
 
-    /// Âm tiết thứ ba sau (đầu, kế) — chỉ khi dòng trigram cho một ứng viên vượt hẳn; nil nếu không.
-    private static func third(_ hw: String, _ nw: String, lm: SyllableLM) -> String? {
-        guard let t = SuggestRank.topNext(nw, prev2: hw, limit: 2, lm: lm), t.trigram, let s = t.scores.first
-        else { return nil }
+    /// Âm tiết thứ ba sau (đầu `hw`, kế) — `t` = topNext(kế, đầu, 2); chỉ khi dòng trigram cho một ứng
+    /// viên vượt hẳn; nil nếu không.
+    private static func third(_ hw: String, _ t: SuggestRank.Top?) -> String? {
+        guard let t, t.trigram, let s = t.scores.first else { return nil }
         let margin = t.scores.count > 1 ? s - t.scores[1] : s
         if s - fw * Double(VNSuggest.freq(id: t.ids[0])) < triPmi || s < triLink || margin < triMargin { return nil }
         let mw = VNSuggest.display(t.ids[0])
         // "viện trưởng viện" (mảnh của chuỗi dài hơn) ⇒ không nối
         return mw == hw ? nil : mw
+    }
+
+    /// (đầu, kế) là MẢNH của từ ghép dài hơn rẽ hai nhánh ("người đàn" → ông / bà, "máy khử" → độc /
+    /// trùng): dòng trigram có hai ứng viên đầu đều mạnh (PMI ≥ `triPmi`, s ≥ `fillForkLink`) — `third`
+    /// không chọn được nhánh nào. `t` = topNext(kế, đầu, 2).
+    private static func fork(_ t: SuggestRank.Top?) -> Bool {
+        guard let t, t.trigram, t.ids.count >= 2 else { return false }
+        for j in 0..<2 where t.scores[j] < fillForkLink || t.scores[j] - fw * Double(VNSuggest.freq(id: t.ids[j])) < triPmi {
+            return false
+        }
+        return true
     }
 
     /// Cụm dừng giữa tên riêng: có mắt xích chuỗi tên (DisplayCase.chains) mà âm tiết hay theo sau

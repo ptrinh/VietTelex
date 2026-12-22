@@ -2193,12 +2193,7 @@ final class KeyboardViewController: UIInputViewController {
     private func placeWithPhrases(_ set: inout KeyboardView.SuggestionSet, words: [String],
                                   phrases: [PhraseSuggest.Phrase], composed: String,
                                   names: [ProperNames.Match] = [], wordLimit: Int? = nil) {
-        let lm = langModel
-        let shownPhrases = phrases.map { p in
-            caseForContext(lowercaseSuggestions ? p.text
-                           : PhraseSuggest.properCase(p.parts, after: lastWord) { DisplayCase.resolve($0, after: $1, learned: { lm.learnedCase($0) }) },
-                           typed: composed)
-        }
+        let shownPhrases = phrases.map { phraseDisplay($0, composed: composed) }
         let strongNames = names.filter(\.strong).map { caseForContext($0.name, typed: composed) }
         let weakNames = names.filter { !$0.strong }.map { caseForContext($0.name, typed: composed) }
         let shown = ProperNames.place(words.prefix(wordLimit ?? max(slotWant, 2)).map { caseForContext(displayCase($0, after: lastWord), typed: composed) },
@@ -2208,6 +2203,15 @@ final class KeyboardViewController: UIInputViewController {
         // ô nguyên văn (nếu có — "Gợi ý chữ gõ thô" tắt ⇒ không) chiếm một ô
         let wordSlots = set.literal == nil ? slotWant : slotWant - 1
         if wordSlots > 2 { set.moreWords = Array(shown.dropFirst(2).prefix(wordSlots - 2)) }
+    }
+
+    /// Chữ hiển thị của cụm: PhraseSuggest.properCase (hoa/thường đã học) rồi Shift / chữ đã gõ; ô địa
+    /// chỉ / tìm kiếm ⇒ chữ thường. = Android phraseCase + caseForContext.
+    private func phraseDisplay(_ p: PhraseSuggest.Phrase, composed: String) -> String {
+        let lm = langModel
+        return caseForContext(lowercaseSuggestions ? p.text
+                              : PhraseSuggest.properCase(p.parts, after: lastWord) { DisplayCase.resolve($0, after: $1, learned: { lm.learnedCase($0) }) },
+                              typed: composed)
     }
 
     /// Dạng tên riêng của ứng viên: học được > DisplayCase; từ đã có chữ hoa (thêm tay) giữ nguyên.
@@ -2376,6 +2380,8 @@ final class KeyboardViewController: UIInputViewController {
             let phraseLimit = phraseSetting && !english ? PhraseSuggest.limit(forSlots: slotWant) : 0
             // gõ trọn âm tiết có nhiều cụm mạnh ("hôm") ⇒ cụm lấy mọi ô trừ ứng viên chính
             let phraseWide = PhraseSuggest.wideLimit(forSlots: slotWant)
+            // ô lấp (#191 tiếp): cụm nới ngưỡng của chính chữ gõ, chỉ tra khi pool + cụm chưa đủ ô
+            let slots = slotWant
             // Gợi ý tên riêng: tắt / tiếng Anh ⇒ không chạm ProperNames (không nạp dữ liệu)
             let namesOn = properNamesSetting && !english
             let fs = filterSensitive
@@ -2403,6 +2409,9 @@ final class KeyboardViewController: UIInputViewController {
                 let phrases = phraseLimit == 0 ? [] : PhraseSuggest.build(
                     composed, pool: pool, prev: prev, limit: phraseLimit, wide: phraseWide, prev2: prev2,
                     allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
+                let fill = phraseLimit == 0 || pool.count + phrases.count >= slots ? [] : PhraseSuggest.fill(
+                    composed, pool: pool, prev: prev, limit: slots, prev2: prev2,
+                    allowed: { w, a, p2 in !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty })
                 let names = namesOn ? ProperNames.lookup(composed, prev: prev, prev2: prev2) : []
                 DispatchQueue.main.async {
                     guard let self, req == self.suggestReq, gen == self.suggestionGen,
@@ -2411,7 +2420,7 @@ final class KeyboardViewController: UIInputViewController {
                     else { return }
                     self.showComposingSuggestions(composed: composed, raw: raw, predicted: predicted,
                                                   pool: pool, pmi: pmi, fix: fix, slip: slip, english: en,
-                                                  plan: plan, phrases: phrases, names: names)
+                                                  plan: plan, phrases: phrases, fill: fill, names: names)
                 }
             }
             return
@@ -2526,6 +2535,7 @@ final class KeyboardViewController: UIInputViewController {
                                           slip: String? = nil, english: EnglishAssist.Result? = nil,
                                           plan: AutoCorrect.Plan? = nil,
                                           phrases fixedPhrases: [PhraseSuggest.Phrase] = [],
+                                          fill: [PhraseSuggest.Phrase] = [],
                                           names: [ProperNames.Match] = []) {
         var set = KeyboardView.SuggestionSet()
         let phrases = withLearnedPhrases(composed: composed, pool: pool, fixed: fixedPhrases)
@@ -2621,8 +2631,12 @@ final class KeyboardViewController: UIInputViewController {
         // từ). 1 ô có nguyên văn: không đệm — ô duy nhất hiện ứng viên thật, không có thì nguyên văn
         // (SuggestionSlots.arrange).
         if emojis.isEmpty, wordSlots > 0, slotWant > 1 || set.literal == nil {
-            let words = padWords([set.word, set.word2].compactMap { $0 } + set.moreWords,
-                                 need: wordSlots, typed: composed)
+            var base = [set.word, set.word2].compactMap { $0 } + set.moreWords
+            // ô còn trống: cụm lấp (PhraseSuggest.fill — bắt đầu bằng chính chữ gõ) trước từ đệm chung chung
+            if base.count < wordSlots, !fill.isEmpty {
+                base = PhraseSuggest.appendFill(base, fill: fill.map { phraseDisplay($0, composed: composed) }, need: wordSlots)
+            }
+            let words = padWords(base, need: wordSlots, typed: composed)
             set.word = words.first
             set.word2 = words.count > 1 ? words[1] : nil
             set.moreWords = Array(words.dropFirst(2))

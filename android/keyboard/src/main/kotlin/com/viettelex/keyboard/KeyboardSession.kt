@@ -287,6 +287,8 @@ class SuggestJob internal constructor(
     private val phraseLimit: Int = 0,
     /** Trần số cụm khi gõ trọn âm tiết có nhiều cụm mạnh ([PhraseSuggest.wideLimitFor]). */
     private val phraseWide: Int = phraseLimit,
+    /** Số ô bar cho ô lấp ([PhraseSuggest.fill]); 0 = công tắc tắt. Chỉ tra khi pool + cụm chưa đủ ô. */
+    private val phraseFill: Int = 0,
     /** Lọc từ nhạy cảm (cho cụm). */
     private val filterSensitive: Boolean = true,
     /** "Gợi ý tên riêng" ([ProperNames]) bật — tắt ⇒ không tra, dữ liệu tên không nạp. */
@@ -301,6 +303,8 @@ class SuggestJob internal constructor(
                  val plan: AutoCorrect.Plan? = null,
                  /** Cụm "Gợi ý cả cụm từ" (chữ thường, điểm giảm dần). */
                  val phrases: List<PhraseSuggest.Phrase> = emptyList(),
+                 /** Cụm lấp ô trống ([PhraseSuggest.fill]) — sau ứng viên đơn + cụm, trước từ đệm. */
+                 val fill: List<PhraseSuggest.Phrase> = emptyList(),
                  /** Tên riêng khớp ([ProperNames]): mạnh trước, yếu sau. */
                  val names: List<ProperNames.Match> = emptyList())
     fun compute(): Result {
@@ -324,9 +328,14 @@ class SuggestJob internal constructor(
             allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() },
             wide = phraseWide)
             else emptyList()
+        // Ô lấp (#191 tiếp): cụm nới ngưỡng của chính chữ gõ, chỉ tra khi pool + cụm chưa đủ ô
+        val fill = if (phraseLimit > 0 && pool.size + phrases.size < phraseFill) PhraseSuggest.fill(composed, pool, prev,
+            phraseFill, prev2,
+            allowed = { w, a, p2 -> SensitiveWords.filter(listOf(w), filterSensitive, after = a, prev2 = p2).isNotEmpty() })
+            else emptyList()
         // Gợi ý tên riêng: cùng lượt nền; tắt ⇒ không chạm ProperNames (không nạp dữ liệu)
         val names = if (properNames) ProperNames.lookup(composed, prev, prev2) else emptyList()
-        return Result(pool, fix, SuggestRank.inlinePmi(pool, prev, prev2 = prev2), slip, english, plan, phrases, names)
+        return Result(pool, fix, SuggestRank.inlinePmi(pool, prev, prev2 = prev2), slip, english, plan, phrases, fill, names)
     }
 }
 
@@ -1479,7 +1488,8 @@ class KeyboardSession(
                 b.rawWord, b.predictedCommit, b.autoFixAdjacent, lastWord, refreshNumberChip(proxy), refreshMathChip(proxy),
                 lastWord2, wantPlan = correctionHintOn && wordTouchesOk,
                 phraseLimit = if (phrasesOn) PhraseSuggest.limitFor(slotWant) else 0,
-                phraseWide = if (phrasesOn) PhraseSuggest.wideLimitFor(slotWant) else 0, filterSensitive = filterSensitive,
+                phraseWide = if (phrasesOn) PhraseSuggest.wideLimitFor(slotWant) else 0,
+                phraseFill = if (phrasesOn) slotWant else 0, filterSensitive = filterSensitive,
                 properNames = properNamesOn))
         }
         val prev = lastWord
@@ -1595,7 +1605,7 @@ class KeyboardSession(
         if (job.req != suggestReq || job.gen != generation || bridge !== job.bridge ||
             job.bridge.composedWord != job.composed || !suggestionsActive || barCollapsed) return null
         val set = composingSuggestions(job.composed, job.raw, job.predicted, result.pool, result.fix, result.pmi, result.slip,
-            result.english, result.phrases, result.names)
+            result.english, result.phrases, result.names, result.fill)
             .copy(number = job.number, math = job.math)
         return withCorrectionHint(set, job.raw, result.plan, proxy)
     }
@@ -1626,7 +1636,8 @@ class KeyboardSession(
                                      pmi: FloatArray? = null, slip: String? = null,
                                      english: EnglishAssist.Result? = null,
                                      fixedPhrases: List<PhraseSuggest.Phrase> = emptyList(),
-                                     names: List<ProperNames.Match> = emptyList()): SuggestionSet {
+                                     names: List<ProperNames.Match> = emptyList(),
+                                     fill: List<PhraseSuggest.Phrase> = emptyList()): SuggestionSet {
         shownNames = emptyMap()
         val phrases = withLearnedPhrases(composed, pool, fixedPhrases)
         // Tên riêng ([ProperNames]): viết hoa chuẩn, chỉ Shift / chữ đã gõ áp sau (không qua DisplayCase)
@@ -1704,7 +1715,11 @@ class KeyboardSession(
         // Không có emoji lấp ô cuối → đệm cho đủ ô (literal + slotWant−1 từ; không ô nguyên văn ⇒ slotWant từ).
         // 1 ô có nguyên văn: không đệm — ô duy nhất hiện ứng viên thật, không có thì nguyên văn (SuggestionSlots.arrange).
         if (emojis.isEmpty() && wordSlots > 0 && (slotWant > 1 || literal == null)) {
-            val words = padWords(listOfNotNull(word, word2) + more, wordSlots, composed)
+            var base = listOfNotNull(word, word2) + more
+            // ô còn trống: cụm lấp ([PhraseSuggest.fill] — bắt đầu bằng chính chữ gõ) trước từ đệm chung chung
+            if (base.size < wordSlots && fill.isNotEmpty())
+                base = PhraseSuggest.appendFill(base, fill.map { caseForContext(phraseCase(it), composed) }, wordSlots)
+            val words = padWords(base, wordSlots, composed)
             word = words.firstOrNull()
             word2 = words.getOrNull(1)
             more = words.drop(2)
