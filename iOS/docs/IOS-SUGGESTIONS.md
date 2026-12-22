@@ -222,6 +222,23 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
     phải LM tĩnh. Gõ tiền tố / thiếu dấu / chỉ một cụm mạnh ("việt") ⇒ y như cũ. Cụm tự học
     (`LearnedPhrases.combine`) dùng trần = max(`limit(forSlots:)`, số cụm tĩnh). Chi phí: mắt xích rộng
     chỉ tính cho đúng chữ đang gõ khi đã đủ điều kiện, cache chung (khoá id + 2^24).
+  - **Ô LẤP bằng cụm của chính chữ gõ** (12/2026, #191 tiếp — `PhraseSuggest.fill` / `appendFill`): gõ
+    "Vài" / "Ảnh" (3 ô, không ô nguyên văn) từng ra `[Vài triệu][Vài phút][Mua]`, `[Ảnh hưởng][Mua][Không]`
+    — "Mua", "Không" là từ đệm `topWords` (từ hay gõ nhất, y như lúc chưa gõ gì), trông lạc đề. Nay ô còn
+    trống SAU ứng viên đơn + cụm mạnh (+ cụm tự học) lấp trước bằng cụm bắt đầu bằng **chính chữ gõ** theo
+    ngưỡng nới; hết cụm đạt ngưỡng mới đệm `topWords` như cũ. Thứ tự: cụm mạnh / ứng viên chính / ứng viên
+    đơn không đổi — cụm lấp chỉ lấy ô vốn của từ đệm. Điều kiện như ô nới rộng: chữ gõ là đúng một âm tiết
+    lexicon, tần suất ≥ ứng viên đầu pool ("cong" ⇒ không). Mắt xích lấp: **12** âm tiết kế đầu của
+    `topNext`, **PMI ≥ 3,5** (giữ sàn nhiễu trên — số liệu: "ảnh và" 2,9, "quan đến" 2,8, "hôm trước" 2,9 vẫn
+    loại; "ảnh cưới" 2,8 cũng mất), **s ≥ 10** (nới từ 10,5: "hôm nọ" 10,4, "máy bơm" 10,0), tổng ≥ 15,5, âm
+    tiết thứ ba / tên dở / lọc nhạy cảm như cũ. Nới thứ hạng lộ ra **mảnh từ ghép rẽ hai nhánh** ("người
+    đàn" → ông 13,7 / bà 12,7, "máy khử" → độc / trùng, "bất khả", "thật đáng") ⇒ thêm chặn: mắt xích không
+    đạt ngưỡng thường mà dòng trigram (đầu, kế) có HAI ứng viên đầu đều PMI ≥ 5 và s ≥ **12,5** ⇒ bỏ (quét
+    427 đầu cụm tần suất ≥ 175: 12,5 loại 16 mắt xích, gần hết là mảnh; 12,0 loại cả "ảnh chụp" — nhánh
+    hai "ảnh" 12,3; 13,0 lọt "người đàn"). Ví dụ: "ảnh" → ảnh hưởng, ảnh chụp · "vài" → vài phút, tuần, câu,
+    giây, chục, trăm · "hôm" → hôm nay, hôm qua, hôm nọ · "quan" → quan trọng, tâm, hệ, sát · "người" →
+    (không). Chi phí: chỉ ở lượt nền và chỉ khi pool + cụm < số ô (bar đã đủ ⇒ không tra); mắt xích lấp
+    cache chung (khoá id + 2·2^24); main chỉ thêm ≤ số ô chuỗi trước `padWords`.
   - **Lọc / hoa-thường**: từng âm tiết qua SensitiveWords theo âm tiết trước (cặp/bộ ba); âm tiết thứ
     ba bị lọc ⇒ bỏ cả cụm. Có mắt xích chuỗi tên riêng ⇒ Hoa Đầu Mọi Âm Tiết ("Việt Nam"), không thì
     DisplayCase từng âm tiết; rồi SuggestionCase theo chữ đã gõ ("Cong" → "Công ty").

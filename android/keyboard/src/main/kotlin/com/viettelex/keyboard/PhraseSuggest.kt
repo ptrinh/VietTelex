@@ -23,6 +23,13 @@ package com.viettelex.keyboard
  * ô (mọi ô trừ ứng viên chính). Mắt xích của riêng đầu cụm đó xét rộng hơn: [WIDE_PER_HEAD] đầu của
  * topNext, PMI ≥ [WIDE_PMI] (đầu cụm đã chốt bằng chữ gõ ⇒ nới nhẹ; dưới 3,5 nhiễu mảnh từ ghép "quan đến",
  * "giới thứ", "bình toàn"). Gõ tiền tố / cụm yếu ⇒ y như cũ ([limitFor]).
+ *
+ * **Ô lấp** (#191 tiếp, [fill]): đang gõ trọn âm tiết mà bar còn ô trống sau ứng viên đơn + cụm mạnh ⇒ lấp
+ * bằng cụm bắt đầu bằng CHÍNH chữ gõ, ngưỡng nới nhẹ ("ảnh" → ảnh hưởng, ảnh chụp; "vài" → vài tuần,
+ * vài giây) TRƯỚC khi đệm từ hay gõ chung chung. Mắt xích: [FILL_PER_HEAD] đầu của topNext, PMI ≥
+ * [FILL_PMI] (= sàn nhiễu [WIDE_PMI]: "quan đến" 2,8, "ảnh và" 2,9 vẫn loại), s ≥ [FILL_LINK] (nới từ
+ * [MIN_LINK]); mắt xích ngoài ngưỡng thường mà là mảnh từ ghép rẽ hai nhánh ("người đàn" → ông / bà) ⇒
+ * bỏ ([FILL_FORK_LINK]). Chỉ tính ở lượt nền khi pool + cụm chưa đủ ô; cache chung với các mắt xích khác.
  */
 object PhraseSuggest {
     const val MIN_PMI = 4.0
@@ -41,6 +48,16 @@ object PhraseSuggest {
     /** Gõ trọn âm tiết (đã đủ [EXACT_MIN]): xét [WIDE_PER_HEAD] âm tiết kế đầu, PMI ≥ [WIDE_PMI]. */
     const val WIDE_PER_HEAD = 6
     const val WIDE_PMI = 3.5
+    /** Ô lấp ([fill]): xét [FILL_PER_HEAD] âm tiết kế đầu, PMI ≥ [FILL_PMI], s ≥ [FILL_LINK]. */
+    const val FILL_PER_HEAD = 12
+    const val FILL_PMI = 3.5
+    const val FILL_LINK = 10.0
+    /**
+     * Ô lấp: mắt xích mà hai âm tiết thứ ba hàng đầu đều mạnh tới mức này (và PMI ≥ [TRI_PMI]) là mảnh
+     * từ ghép ("người đàn") ⇒ bỏ. Chọn trên 427 đầu cụm tần suất cao: 12,0 còn loại cả "ảnh chụp"
+     * (nhánh hai s 12,3), 13,0 lọt "người đàn" (12,7).
+     */
+    const val FILL_FORK_LINK = 12.5
 
     /** Một cụm: âm tiết chữ thường (dạng lexicon) + điểm xếp hạng. */
     class Phrase(val parts: List<String>, val score: Double) {
@@ -107,6 +124,47 @@ object PhraseSuggest {
         return res
     }
 
+    /**
+     * Ô LẤP (#191 tiếp): tối đa [limit] cụm (điểm giảm dần) bắt đầu bằng CHÍNH chữ gõ [typed] theo ngưỡng
+     * nới ([FILL_PMI] / [FILL_LINK] / [FILL_PER_HEAD]) — để lấp ô còn trống SAU ứng viên đơn + cụm mạnh,
+     * trước từ đệm chung chung ([appendFill]). Chỉ khi [typed] là đúng một âm tiết lexicon không kém tần
+     * suất ứng viên đầu pool (như ô nới rộng của [build]); lọc nhạy cảm [allowed] y như [build].
+     */
+    fun fill(typed: String, pool: List<VNSuggest.Match>, prev: String?, limit: Int,
+             prev2: String? = null,
+             allowed: (word: String, after: String?, prev2: String?) -> Boolean = { _, _, _ -> true },
+             lm: SyllableLM? = SyllableLM.shared): List<Phrase> {
+        if (limit <= 0 || lm == null || Cp.count(typed) < MIN_TYPED) return emptyList()
+        val h = VNSuggest.lexiconId(typed)
+        if (h < 0 || (pool.isNotEmpty() && VNSuggest.freq(h) < pool[0].freq)) return emptyList()
+        val out = ArrayList<Phrase>()
+        emit(h, links(h + FILL_KEY, lm), prev?.lowercase(), prev2, allowed, out)
+        // điểm giảm dần, hoà giữ thứ tự sinh (sortWith ổn định)
+        out.sortWith { a, b -> b.score.compareTo(a.score) }
+        val seen = HashSet<String>()
+        val res = ArrayList<Phrase>()
+        for (p in out) {
+            if (res.size >= limit) break
+            if (seen.add(p.text)) res.add(p)
+        }
+        return res
+    }
+
+    /**
+     * Lấp [base] (ô đã có: ứng viên đơn + cụm) tới [need] bằng cụm lấp [fill] (đã hoa/thường hiển thị),
+     * bỏ cụm trùng (không phân biệt hoa/thường) ô đã có; đủ ô ⇒ trả [base] nguyên vẹn.
+     */
+    fun appendFill(base: List<String>, fill: List<String>, need: Int): List<String> {
+        if (base.size >= need || fill.isEmpty()) return base
+        val seen = base.mapTo(HashSet()) { it.lowercase() }
+        val out = ArrayList(base)
+        for (f in fill) {
+            if (out.size >= need) break
+            if (seen.add(f.lowercase())) out.add(f)
+        }
+        return out
+    }
+
     /** Thêm cụm của đầu cụm [h] (mắt xích [ls]) qua ngưỡng tổng + lọc nhạy cảm; trả số cụm đã thêm. */
     private fun emit(h: Int, ls: List<Link>, prevLow: String?, prev2: String?,
                      allowed: (String, String?, String?) -> Boolean, out: MutableList<Phrase>): Int {
@@ -130,12 +188,14 @@ object PhraseSuggest {
     /** Mắt xích của một đầu cụm (không phụ thuộc ngữ cảnh): âm tiết + điểm s (đã cộng thưởng trigram). */
     private class Link(val parts: List<String>, val score: Double)
 
-    /** Khoá cache mắt xích RỘNG của đầu cụm h = h + WIDE_KEY (id lexicon < 2^24). */
+    /** Khoá cache mắt xích RỘNG của đầu cụm h = h + WIDE_KEY (id lexicon < 2^24); mắt xích LẤP = h + FILL_KEY. */
     private const val WIDE_KEY = 1 shl 24
+    private const val FILL_KEY = 2 shl 24
 
     /**
      * Cache theo id đầu cụm — gõ tiếp một chữ, pool đổi nhưng đầu cụm lặp lại ⇒ không tra lại vnlm.
-     * Khoá ≥ WIDE_KEY = mắt xích rộng (chỉ tính khi gõ trọn âm tiết có nhiều cụm mạnh).
+     * Khoá ≥ WIDE_KEY = mắt xích rộng (chỉ tính khi gõ trọn âm tiết có nhiều cụm mạnh); ≥ FILL_KEY = mắt
+     * xích lấp (chỉ tính khi bar còn ô trống).
      */
     private const val CACHE = 1024
     private val cache = object : LinkedHashMap<Int, List<Link>>(64, 0.75f, true) {
@@ -151,22 +211,32 @@ object PhraseSuggest {
             if (cacheLm !== lm) { cache.clear(); cacheLm = lm }
             cache[h]?.let { return it }
         }
-        val ls = if (h >= WIDE_KEY) computeLinks(h - WIDE_KEY, lm, WIDE_PER_HEAD, WIDE_PMI)
-            else computeLinks(h, lm, NEXT_PER_HEAD, MIN_PMI)
+        val ls = when {
+            h >= FILL_KEY -> computeLinks(h - FILL_KEY, lm, FILL_PER_HEAD, FILL_PMI, FILL_LINK, fill = true)
+            h >= WIDE_KEY -> computeLinks(h - WIDE_KEY, lm, WIDE_PER_HEAD, WIDE_PMI)
+            else -> computeLinks(h, lm, NEXT_PER_HEAD, MIN_PMI)
+        }
         synchronized(cache) { if (cacheLm === lm) cache[h] = ls }
         return ls
     }
 
-    /** [per] âm tiết kế đầu của topNext, giữ khi PMI ≥ [minPmi] và s ≥ [MIN_LINK]. */
-    private fun computeLinks(h: Int, lm: SyllableLM, per: Int, minPmi: Double): List<Link> {
+    /**
+     * [per] âm tiết kế đầu của topNext, giữ khi PMI ≥ [minPmi] và s ≥ [minLink]. [fill] (mắt xích lấp):
+     * mắt xích không đạt ngưỡng thường mà là mảnh mở đầu của ≥ 2 cụm ba âm tiết mạnh ([fork]) ⇒ bỏ.
+     */
+    private fun computeLinks(h: Int, lm: SyllableLM, per: Int, minPmi: Double,
+                             minLink: Double = MIN_LINK, fill: Boolean = false): List<Link> {
         val hw = VNSuggest.display(h)
         val top = SuggestRank.topNext(hw, null, per, lm) ?: return emptyList()
         var out: ArrayList<Link>? = null
         for (i in 0 until top.n) {
             val s = top.scores[i]
-            if (s < MIN_LINK || s - FW * VNSuggest.freq(top.ids[i]) < minPmi) continue
+            val pmi = s - FW * VNSuggest.freq(top.ids[i])
+            if (s < minLink || pmi < minPmi) continue
             val nw = VNSuggest.display(top.ids[i])
-            val mw = third(hw, nw, lm)
+            val t = SuggestRank.topNext(nw, hw, 2, lm)
+            val mw = third(hw, t)
+            if (fill && mw == null && !(i < NEXT_PER_HEAD && pmi >= MIN_PMI && s >= MIN_LINK) && fork(t)) continue
             val parts = if (mw != null) listOf(hw, nw, mw) else listOf(hw, nw)
             if (incompleteName(parts, lm)) continue
             if (out == null) out = ArrayList(2)
@@ -175,16 +245,30 @@ object PhraseSuggest {
         return out ?: emptyList()
     }
 
-    /** Âm tiết thứ ba sau (đầu, kế) — chỉ khi dòng trigram cho một ứng viên vượt hẳn; null nếu không. */
-    private fun third(hw: String, nw: String, lm: SyllableLM): String? {
-        val t = SuggestRank.topNext(nw, hw, 2, lm) ?: return null
-        if (!t.trigram || t.n == 0) return null
+    /**
+     * Âm tiết thứ ba sau (đầu [hw], kế) — [t] = topNext(kế, đầu, 2); chỉ khi dòng trigram cho một ứng viên
+     * vượt hẳn; null nếu không.
+     */
+    private fun third(hw: String, t: SuggestRank.Top?): String? {
+        if (t == null || !t.trigram || t.n == 0) return null
         val s = t.scores[0]
         val margin = if (t.n > 1) s - t.scores[1] else s
         if (s - FW * VNSuggest.freq(t.ids[0]) < TRI_PMI || s < TRI_LINK || margin < TRI_MARGIN) return null
         val mw = VNSuggest.display(t.ids[0])
         // "viện trưởng viện" (mảnh của chuỗi dài hơn) ⇒ không nối
         return if (mw == hw) null else mw
+    }
+
+    /**
+     * (đầu, kế) là MẢNH của từ ghép dài hơn rẽ hai nhánh ("người đàn" → ông / bà, "máy khử" → độc / trùng):
+     * dòng trigram có hai ứng viên đầu đều mạnh (PMI ≥ [TRI_PMI], s ≥ [FILL_FORK_LINK]) — [third] không chọn
+     * được nhánh nào. [t] = topNext(kế, đầu, 2).
+     */
+    private fun fork(t: SuggestRank.Top?): Boolean {
+        if (t == null || !t.trigram || t.n < 2) return false
+        for (j in 0 until 2)
+            if (t.scores[j] < FILL_FORK_LINK || t.scores[j] - FW * VNSuggest.freq(t.ids[j]) < TRI_PMI) return false
+        return true
     }
 
     /**

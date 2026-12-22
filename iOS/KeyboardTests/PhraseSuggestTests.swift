@@ -107,6 +107,47 @@ final class PhraseSuggestTests: XCTestCase {
         XCTAssertEqual(PhraseSuggest.merge(["x", "y"], phrases: []), ["x", "y"])
     }
 
+    private func fill(_ typed: String, _ limit: Int = 6, prev: String? = nil,
+                      allowed: ((String, String?, String?) -> Bool)? = nil) -> [String] {
+        let pool = VNSuggest.matches(typed, poolLimit: 24, excluding: typed.lowercased())
+        return PhraseSuggest.fill(typed, pool: pool, prev: prev, limit: limit, allowed: allowed ?? sensitive).map(\.text)
+    }
+
+    /// Ô LẤP (#191 tiếp): cụm bắt đầu bằng CHÍNH chữ gõ, ngưỡng nới (PMI ≥ 3,5, s ≥ 10, 12 âm tiết kế đầu).
+    /// = Android fillTypedHead (cùng số liệu vnlm.bin).
+    func testFillTypedHead() {
+        XCTAssertEqual(fill("ảnh"), ["ảnh hưởng", "ảnh chụp"])                    // "ảnh và" (PMI 2,9) không
+        XCTAssertEqual(fill("vài", 4), ["vài phút", "vài tuần", "vài câu", "vài giây"])
+        // thứ tự cụm mạnh giữ nguyên: hôm nay, hôm qua trước; "hôm trước" (PMI 2,9) không
+        XCTAssertEqual(fill("hôm"), ["hôm nay", "hôm qua", "hôm nọ"])
+        XCTAssertEqual(fill("quan"), ["quan trọng", "quan tâm", "quan hệ", "quan sát"])   // không "quan đến"
+        // nhiễu: mảnh từ ghép rẽ hai nhánh ("người đàn" → ông / bà) bị loại
+        XCTAssertTrue(fill("người").isEmpty, "\(fill("người"))")
+        XCTAssertFalse(fill("máy", 12).contains { $0 == "máy khử" || $0 == "máy rửa" }, "\(fill("máy", 12))")
+        for head in ["tôi", "là", "của", "được"] { XCTAssertTrue(fill(head).isEmpty, head) }
+        // gõ tiền tố / thiếu dấu ("cong" kém "công"), một chữ, tắt ⇒ không lấp
+        XCTAssertTrue(fill("cong").isEmpty)
+        XCTAssertTrue(fill("c").isEmpty)
+        XCTAssertTrue(fill("ảnh", 0).isEmpty)
+        // lọc nhạy cảm áp cho cụm lấp
+        XCTAssertEqual(fill("ảnh", allowed: { w, _, _ in w != "chụp" }), ["ảnh hưởng"])
+    }
+
+    /// Ô lấp chỉ vào ô còn trống, trước từ đệm (KeyboardViewController: appendFill rồi mới padWords).
+    /// = Android appendFillOnlyTakesEmptySlots.
+    func testAppendFillOnlyTakesEmptySlots() {
+        // "Vài" (#191): [Vài triệu][Vài phút] + ô trống ⇒ "Vài tuần" trước từ đệm; trùng (hoa/thường) bỏ
+        XCTAssertEqual(PhraseSuggest.appendFill(["Vài triệu", "Vài phút"], fill: ["Vài phút", "Vài tuần", "Vài câu"], need: 3),
+                       ["Vài triệu", "Vài phút", "Vài tuần"])
+        XCTAssertEqual(PhraseSuggest.appendFill(["a", "b"], fill: ["a c"], need: 2), ["a", "b"])   // đủ ô
+        XCTAssertEqual(PhraseSuggest.appendFill(["a"], fill: [], need: 3), ["a"])
+        XCTAssertEqual(PhraseSuggest.appendFill(["x"], fill: ["A B", "a b"], need: 3).map { $0.lowercased() }, ["x", "a b"])
+        // "ảnh", 3 ô, không ứng viên đơn: [ảnh hưởng] (cụm mạnh) + lấp ⇒ ảnh chụp trước, từ đệm chỉ còn ô cuối
+        let strong = phrases("ảnh", 1, wide: 2)
+        XCTAssertEqual(strong, ["ảnh hưởng"])
+        XCTAssertEqual(PhraseSuggest.appendFill(strong, fill: fill("ảnh", 3), need: 3), ["ảnh hưởng", "ảnh chụp"])
+    }
+
     /// Fixture do Kotlin sinh: top-3 cụm (lọc bật) cho từng tiền tố — hai nền tảng ra y hệt.
     func testParityFixture() throws {
         let url = try XCTUnwrap(Bundle(for: PhraseSuggestTests.self).url(forResource: "phrase-parity", withExtension: "txt"))

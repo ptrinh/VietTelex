@@ -181,6 +181,79 @@ class PhraseSuggestTests {
         assertEquals(1, words(typing(true, "ho", 4)).count { ' ' in it })
     }
 
+    private fun fill(typed: String, limit: Int = 6, prev: String? = null,
+                     allowed: (String, String?, String?) -> Boolean = sensitive): List<String> =
+        PhraseSuggest.fill(typed, VNSuggest.matches(typed, 24, typed.lowercase()), prev, limit, allowed = allowed).map { it.text }
+
+    /**
+     * Ô LẤP (#191 tiếp): cụm bắt đầu bằng CHÍNH chữ gõ, ngưỡng nới (PMI ≥ 3,5, s ≥ 10, 12 âm tiết kế đầu).
+     * Số liệu vnlm.bin — = iOS testFillTypedHead.
+     */
+    @Test fun fillTypedHead() {
+        assertEquals(listOf("ảnh hưởng", "ảnh chụp"), fill("ảnh"))                  // "ảnh và" (PMI 2,9) không
+        assertEquals(listOf("vài phút", "vài tuần", "vài câu", "vài giây"), fill("vài", 4))
+        // thứ tự cụm mạnh giữ nguyên: hôm nay, hôm qua trước; "hôm trước" (PMI 2,9) không
+        assertEquals(listOf("hôm nay", "hôm qua", "hôm nọ"), fill("hôm"))
+        assertEquals(listOf("quan trọng", "quan tâm", "quan hệ", "quan sát"), fill("quan"))   // không "quan đến"
+        // nhiễu: mảnh từ ghép rẽ hai nhánh ("người đàn" → ông / bà) bị loại
+        assertTrue(fill("người").toString(), fill("người").isEmpty())
+        assertFalse(fill("máy", 12).toString(), fill("máy", 12).any { it == "máy khử" || it == "máy rửa" })
+        // liên kết yếu vẫn không có cụm
+        for (head in listOf("tôi", "là", "của", "được")) assertTrue(head, fill(head).isEmpty())
+        // gõ tiền tố / thiếu dấu ("cong" kém "công"), một chữ, tắt ⇒ không lấp
+        assertTrue(fill("cong").isEmpty())
+        assertTrue(fill("c").isEmpty())
+        assertTrue(fill("ảnh", 0).isEmpty())
+        // lọc nhạy cảm áp cho cụm lấp
+        assertEquals(listOf("ảnh hưởng"), fill("ảnh") { w, _, _ -> w != "chụp" })
+    }
+
+    @Test fun appendFillOnlyTakesEmptySlots() {
+        // "Vài" (#191): [Vài triệu][Vài phút] + ô trống ⇒ "Vài tuần" trước từ đệm; trùng (hoa/thường) bỏ
+        assertEquals(listOf("Vài triệu", "Vài phút", "Vài tuần"),
+            PhraseSuggest.appendFill(listOf("Vài triệu", "Vài phút"), listOf("Vài phút", "Vài tuần", "Vài câu"), 3))
+        assertEquals(listOf("a", "b"), PhraseSuggest.appendFill(listOf("a", "b"), listOf("a c"), 2))   // đủ ô
+        assertEquals(listOf("a"), PhraseSuggest.appendFill(listOf("a"), emptyList(), 3))
+        assertEquals(listOf("x", "a b"), PhraseSuggest.appendFill(listOf("x"), listOf("A B", "a b"), 3).map { it.lowercase() })
+    }
+
+    /** Session không ô nguyên văn, emoji tắt, [count] ô: gõ [text]. */
+    private fun bare(on: Boolean, text: String, count: Int = 3): List<String> {
+        val s = KeyboardSession(UserLangModel(), null) { 1_000_000L }
+        s.startInput(KeyboardSettings(phraseSuggestions = on, rawKeysSuggestion = false, emojiSuggest = false,
+            suggestionCount = count), FieldTraits())
+        val p = MockProxy()
+        for (c in text) s.handle(Key.Letter(c), p)
+        return words(s.suggestionsNow(p)!!)
+    }
+
+    /**
+     * Qua session (#191, 3 ô, không ô nguyên văn): "ảnh" / "vài" không còn từ đệm chung chung lẫn vào —
+     * ô trống lấp bằng cụm của chính chữ gõ; hết cụm đạt ngưỡng ⇒ vẫn đệm từ hay gõ như cũ; tắt ⇒ như cũ.
+     */
+    @Test fun sessionFillsBeforeGenericPad() {
+        // trước: [Ảnh hưởng][Mua][Không] — giờ ảnh hưởng, ảnh chụp trước; từ đệm (nếu còn ô) chỉ ở cuối
+        val anh = bare(true, "anhr")
+        assertEquals(anh.toString(), 3, anh.size)
+        assertTrue(anh.toString(), anh.take(2).all { it.lowercase().startsWith("ảnh ") })
+        assertTrue(anh.toString(), "ảnh chụp" in anh.map { it.lowercase() })
+        val vai = bare(true, "vaif")
+        assertEquals(vai.toString(), 3, vai.size)
+        assertTrue(vai.toString(), vai.all { it.lowercase().startsWith("vài ") })
+        // 5 ô: "giới" chỉ có hai, ba cụm đạt ngưỡng (thiệu, hạn) ⇒ ô còn lại vẫn là từ đệm (không dấu cách), đứng sau
+        val gioi = bare(true, "gioiws", 5)
+        assertEquals(gioi.toString(), 5, gioi.size)
+        val cut = gioi.indexOfFirst { ' ' !in it }
+        assertTrue(gioi.toString(), cut in 2..3)
+        assertTrue(gioi.toString(), gioi.take(cut).all { it.lowercase().startsWith("giới ") })
+        assertTrue(gioi.toString(), gioi.drop(cut).none { ' ' in it })
+        // nhiễu "người đàn" không lấp
+        val nguoi = bare(true, "nguwowif")
+        assertTrue(nguoi.toString(), nguoi.none { it.lowercase() == "người đàn" })
+        // tắt ⇒ y như cũ: không cụm, đệm từ hay gõ
+        for (t in listOf("anhr", "vaif")) assertTrue(t, bare(false, t).none { ' ' in it })
+    }
+
     /** Chạm cụm: chèn cả cụm + dấu cách, học từng âm tiết (từ kế tiếp tính sau "ty"). */
     @Test fun acceptPhrase() {
         val s = KeyboardSession(UserLangModel(), null) { 1_000_000L }
