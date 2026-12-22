@@ -186,7 +186,7 @@ def raster_polys(polys, size, ss=4):
 # One colour that reads on BOTH flyouts: contrast >= 3:1 against the light (#F3F3F3) and the
 # dark (#2C2C2C) Win+Space list. The earlier white glyph + dark outline vanished on the
 # light theme: only the outline was left, a hollow, busy shape at 16-24 px.
-PROFILE_RGB = (0xE0, 0x35, 0x2B)
+PROFILE_RGB = (0xF0, 0x48, 0x3C)
 
 
 def luminance(rgb):
