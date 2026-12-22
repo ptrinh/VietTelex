@@ -19,7 +19,8 @@
                          state of its own glyph (the system shows the other input
                          source's icon), so "off" is the dimmed glyph.
   Profile   windows/ime/res/profile_<vt|star|flag|logo|vi>.ico  (16..48) — the
-            static keyboard-profile icon: white glyph + dark outline (theme-neutral);
+            static keyboard-profile icon: the glyph in one solid colour that reads on
+            the light and the dark flyout (theme-neutral);
             vi is a simple vector "VI" drawn here, logo is the app icon.
 Every ICO entry is a PNG (supported by Windows Vista+ LoadImage/LoadIconWithScaleDown).
 """
@@ -151,7 +152,7 @@ def main():
 # ---------------------------------------------------------------- profile icons
 # The static keyboard-profile icon (Win+Space list, taskbar indicator where the TIP is not
 # active) is one registry value, so it cannot follow the taskbar theme. These variants are
-# a WHITE glyph with a 1-px dark outline: readable on both the light and the dark flyout.
+# the glyph in ONE solid colour (PROFILE_RGB): readable on both the light and the dark flyout.
 PROFILE_CHOICES = ['vt', 'star', 'flag', 'logo', 'vi']
 
 
@@ -182,25 +183,40 @@ def raster_polys(polys, size, ss=4):
     return rows
 
 
-def outlined(rows, size):
-    """White glyph over a 1-px near-black outline (alpha dilated by one pixel)."""
-    a = [[rows[y][x * 4 + 3] for x in range(size)] for y in range(size)]
+# One colour that reads on BOTH flyouts: contrast >= 3:1 against the light (#F3F3F3) and the
+# dark (#2C2C2C) Win+Space list. The earlier white glyph + dark outline vanished on the
+# light theme: only the outline was left, a hollow, busy shape at 16-24 px.
+PROFILE_RGB = (0xE0, 0x35, 0x2B)
+
+
+def luminance(rgb):
+    def lin(v):
+        v /= 255.0
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    r, g, b = (lin(v) for v in rgb)
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast(a, b):
+    la, lb = sorted((luminance(a), luminance(b)), reverse=True)
+    return (la + 0.05) / (lb + 0.05)
+
+
+def solid(rows, rgb=PROFILE_RGB):
+    """The glyph's alpha, filled with one colour (no outline)."""
     out = []
-    for y in range(size):
-        line = bytearray(size * 4)
-        for x in range(size):
-            ring = max(a[yy][xx] for yy in range(max(0, y - 1), min(size, y + 2))
-                       for xx in range(max(0, x - 1), min(size, x + 2)))
-            g = a[y][x] / 255.0
-            o = ring / 255.0 * 0.85
-            alpha = g + o * (1 - g)
-            v = int(255 * g / alpha) if alpha > 0 else 0          # white over dark outline
-            line[x * 4:x * 4 + 4] = bytes((v, v, v, int(alpha * 255 + 0.5)))
+    for r in rows:
+        line = bytearray(len(r))
+        for x in range(0, len(r), 4):
+            line[x:x + 3] = bytes(rgb)
+            line[x + 3] = r[x + 3]
         out.append(line)
     return out
 
 
 def make_profile_icons(tmp):
+    for bg in ((0xF3, 0xF3, 0xF3), (0x2C, 0x2C, 0x2C)):
+        assert contrast(PROFILE_RGB, bg) >= 3.0, (bg, contrast(PROFILE_RGB, bg))
     app_png = {s: open(os.path.join(APPICONS, f'icon_{s}.png'), 'rb').read() for s in (16, 32, 64)}
     for choice in PROFILE_CHOICES:
         ents = []
@@ -215,13 +231,15 @@ def make_profile_icons(tmp):
                 ents.append((s, open(out, 'rb').read()))
                 continue
             if choice in MENU:
-                out = os.path.join(tmp, f'p{choice}{s}.png')
-                sips(os.path.join(REPO, 'App', 'Resources', MENU[choice]), out, s)
+                # vt: the per-size raster main() drew with vt_glyph.swift (sharp border)
+                out = os.path.join(tmp, f'{choice}{s}.png')
+                if choice != 'vt':
+                    sips(os.path.join(REPO, 'App', 'Resources', MENU[choice]), out, s)
                 w, h, rows = png_decode(open(out, 'rb').read())
             else:
                 rows = raster_polys(polys_vi(), s)
                 w = h = s
-            ents.append((s, png_encode(w, h, outlined(rows, s))))
+            ents.append((s, png_encode(w, h, solid(rows))))
         write_ico(os.path.join(RES, f'profile_{choice}.ico'), ents)
         print(f'profile_{choice}.ico')
 

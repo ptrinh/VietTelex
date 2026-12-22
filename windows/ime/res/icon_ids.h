@@ -8,7 +8,7 @@
 //       state  0 Vietnamese        1 English (dimmed)
 //       theme  0 dark taskbar (white glyph)   1 light taskbar (dark glyph)
 //   200 + choice                        static keyboard-profile icons (Win+Space list):
-//       white glyph + dark outline, readable on light and dark flyouts
+//       one solid colour, readable on light and dark flyouts
 #ifndef VTX_ICON_IDS_H
 #define VTX_ICON_IDS_H
 #define IDI_APP 1
