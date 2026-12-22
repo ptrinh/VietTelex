@@ -76,8 +76,8 @@
     "notes": "Thử nghiệm (tắt sẵn): gõ không gạch chân trên X11 trong app Chromium/Electron (Chrome, Teams…). Bật bằng no_underline = \"forward-keys\" hoặc \"forward-keys-x11-sync\" trong mục [experimental] của config.toml; app cần chạy với FCITX_ENABLE_SYNC_MODE=1."
   },
   "android": {
-    "version": "1.6.51",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.51/VietTelex-android-1.6.51.apk",
+    "version": "1.6.52",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.52/VietTelex-android-1.6.52.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
