@@ -142,14 +142,33 @@ object Templates {
     /**
      * Body chèn cho mẫu động: chỉ khi HTTP 200 ([status] null = không kiểm, dùng cho bytes đã
      * lọc); giải mã UTF-8 tường minh ≤1000 byte, lùi về ranh giới ký tự (không cắt đôi "₫"/chữ
-     * có dấu thành "�"), trim. null ⇒ caller chèn chính URL (lỗi mạng, timeout, mã ≠ 200, rỗng).
+     * có dấu thành "�"), trim. null ⇒ caller chèn chính URL (lỗi mạng, timeout, mã ≠ 200, rỗng, không phải UTF-8).
      */
     fun bodyFromResponse(bytes: ByteArray?, status: Int? = 200): String? {
         if (bytes == null || status != 200) return null
         var n = minOf(bytes.size, FETCH_MAX_BYTES)
         if (bytes.size > FETCH_MAX_BYTES) n = utf8Boundary(bytes, n)
-        val s = String(bytes, 0, n, Charsets.UTF_8).trim()
+        // Không phải UTF-8 hợp lệ (tệp nhị phân…) ⇒ null: chèn chính URL, không chèn rác (#222).
+        val s = try {
+            Charsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(java.nio.ByteBuffer.wrap(bytes, 0, n)).toString().trim()
+        } catch (_: java.nio.charset.CharacterCodingException) { return null }
         return s.ifEmpty { null }
+    }
+
+    /** Như trên, thêm điều kiện kiểu nội dung (#222): link tới tệp/trang web ⇒ null (chèn chính link). */
+    fun bodyFromResponse(bytes: ByteArray?, status: Int?, contentType: String?): String? =
+        if (isInsertable(contentType)) bodyFromResponse(bytes, status) else null
+
+    /**
+     * Chỉ văn bản thuần và JSON mới là "mẫu động": text/plain, text/json, application/json
+     * (bỏ tham số như "; charset=utf-8", không phân biệt hoa thường). Thiếu header ⇒ false.
+     */
+    fun isInsertable(contentType: String?): Boolean {
+        val type = contentType?.substringBefore(';')?.trim()?.lowercase() ?: return false
+        return type == "text/plain" || type == "text/json" || type == "application/json"
     }
 
     /** Độ dài ≤ [n] không kết thúc giữa một ký tự UTF-8 nhiều byte. */
