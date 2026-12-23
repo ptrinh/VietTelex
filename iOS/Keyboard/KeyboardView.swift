@@ -167,7 +167,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// tester 22/11/2026: 2 process mới trong 20 giây). Defaults riêng của extension — không cần
     /// Full Access. Khoá theo kích thước màn hình + hướng (dọc / ngang khác chiều cao).
     nonisolated(unsafe) static var primedDefaults: UserDefaults? =
-        NSClassFromString("XCTestCase") == nil ? .standard : nil
+        NSClassFromString("XCTestCase") == nil ? .standard : nil {
+        didSet { persistedHeights = [:] }   // bộ nhớ "đã ghi" thuộc về nơi lưu cũ
+    }
     nonisolated(unsafe) private static var persistedHeights: [String: CGFloat] = [:]
     /// Khoá nhớ chiều cao: màn hình xoay theo HƯỚNG của bàn phím. `width` = bề ngang bàn phím (rộng
     /// hơn cạnh ngắn màn hình ⇒ đang ngang). Không dùng hướng của `screen`: lúc lưu, màn hình là cái
