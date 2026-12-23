@@ -294,7 +294,8 @@ final class AppSupportTests: XCTestCase {
         XCTAssertTrue(M.hintText(k).contains("Chrome Remote Desktop"))
         XCTAssertEqual(M.hintText(.loginwindowAfterApp("iTerm2")), M.hintText(.terminal))
         XCTAssertFalse(M.wantsLockScreen(k), "locking again does not release the app's hold")
-        XCTAssertFalse(M.wantsTryLockScreen(k))
+        XCTAssertTrue(M.wantsTryLockScreen(k), "fallback: the app may have let go while the screen was locked")
+        XCTAssertFalse(M.wantsTryLockScreen(.loginwindowAfterApp("iTerm2")), "Terminal: Secure Keyboard Entry is a setting")
     }
 
     func testSecureInputHintClassifiesPasswordManagerAfterSleep() {

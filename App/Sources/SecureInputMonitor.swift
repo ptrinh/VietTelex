@@ -563,6 +563,9 @@ final class SecureInputMonitor {
     static func wantsTryLockScreen(_ kind: HintKind) -> Bool {
         switch kind {
         case .generic, .heldAfterPasswordField: return true
+        // #220: app được nêu tên trước; khoá/mở màn hình là bước dự phòng — phòng khi app đã
+        // nhả lúc màn hình khoá và loginwindow mới là thứ kẹt (gợi ý chỉ là "nhiều khả năng").
+        case .loginwindowAfterApp(let app): return !looksLikeTerminal(app)
         default: return false
         }
     }
