@@ -211,6 +211,7 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Status: Blocked by Secure Input" = "Tình trạng: Tạm dừng vì macOS bảo vệ ô mật khẩu (Secure Input)";
 "%@ left Secure Input on — click its window then click away, or quit it" = "%@ vẫn đang khoá bàn phím. Hãy bấm vào cửa sổ đó rồi bấm sang nơi khác, hoặc thoát ứng dụng.";
 "%@ is usually holding the keyboard lock after sleep — click its window then click away, or quit it" = "Sau khi máy thức dậy, %@ thường vẫn giữ khoá bàn phím. Hãy bấm vào cửa sổ đó rồi bấm sang nơi khác, hoặc thoát ứng dụng.";
+"%@ was holding the keyboard lock before the screen was locked and probably still is — quit it to type Vietnamese again" = "%@ đã giữ khoá bàn phím từ trước khi khoá màn hình và nhiều khả năng vẫn đang giữ. Hãy thoát ứng dụng này để gõ lại tiếng Việt.";
 "macOS is still locking the keyboard after sleep — lock the screen (⌃⌘Q), then unlock" = "macOS vẫn khoá bàn phím sau khi máy thức dậy. Hãy khoá màn hình (⌃⌘Q), rồi mở khoá lại.";
 "An app is holding Secure Input (a password field) — click away from that field, or quit the app named above" = "Một ứng dụng đang giữ Secure Input (chế độ bảo vệ ô mật khẩu). Hãy bấm sang ô khác hoặc thoát ứng dụng được nêu ở trên.";
 "Switch to %@ (then click away)" = "Chuyển sang %@, rồi bấm vào nơi khác";
