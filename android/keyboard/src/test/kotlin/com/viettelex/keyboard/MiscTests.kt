@@ -81,6 +81,25 @@ class TemplatesTests {
         assertEquals(1000, Templates.bodyFromResponse(ByteArray(3000) { 'a'.code.toByte() })!!.length)
     }
 
+    /** #222: mẫu là link tải tệp (.ipa/.apk…) hay trang web phải chèn chính link. */
+    @Test fun testDynamicBodyOnlyPlainTextAndJson() {
+        val ok = "25.430".toByteArray()
+        for (ct in listOf("text/plain", "text/plain; charset=utf-8", "Text/Plain;charset=UTF-8",
+                          "application/json", "application/json; charset=utf-8", "text/json")) {
+            assertEquals(ct, "25.430", Templates.bodyFromResponse(ok, 200, ct))
+        }
+        for (ct in listOf("application/octet-stream", "application/zip", "text/html; charset=utf-8",
+                          "application/vnd.android.package-archive", "image/png", "", "text/plainx")) {
+            assertNull(ct, Templates.bodyFromResponse(ok, 200, ct))
+        }
+        assertNull(Templates.bodyFromResponse(ok, 200, null))
+        assertNull(Templates.bodyFromResponse(ok, 404, "text/plain"))
+        // Tệp zip ("PK" rồi byte nhị phân) khai nhầm là văn bản: vẫn không chèn.
+        val zip = byteArrayOf(0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0xFF.toByte(), 0xFE.toByte(), 0x80.toByte(), 0x81.toByte())
+        assertNull(Templates.bodyFromResponse(zip, 200, "text/plain"))
+        assertNull(Templates.bodyFromResponse(zip, 200))
+    }
+
     @Test fun testDynamicBodyNon200FallsBackToUrl() {
         val ok = "25.430".toByteArray()
         assertEquals("25.430", Templates.bodyFromResponse(ok, 200))

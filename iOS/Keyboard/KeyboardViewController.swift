@@ -1898,15 +1898,17 @@ final class KeyboardViewController: UIInputViewController {
     /// Mẫu câu từ burger menu: chèn nguyên văn, KHÔNG học vào model (câu
     /// nhiều từ sẽ làm bẩn unigram), reset engine như một lần dán.
     /// Mẫu dạng https:// = "mẫu động": fetch NGAY LÚC TAP, chèn raw response
-    /// (cắt 1000 bytes, UTF-8 — DynamicSnippets.body). HTTP ≠ 200 / timeout / body rỗng
+    /// (cắt 1000 bytes, UTF-8 — DynamicSnippets.body). HTTP ≠ 200 / timeout / body rỗng /
+    /// kiểu nội dung không phải văn bản thuần hay JSON (link tới tệp, trang web — #222)
     /// → chèn chính URL. LƯU Ý: không Full Access thì iOS chặn network của
     /// keyboard extension → fetch fail → fallback chèn chính URL.
     private func insertTemplate(_ s: String) {
         if s.hasPrefix("https://"), let url = URL(string: s) {
             let req = URLRequest(url: url, timeoutInterval: DynamicSnippets.fetchTimeout)
             URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
-                let status = (resp as? HTTPURLResponse)?.statusCode
-                let body = DynamicSnippets.body(data: data, statusCode: status)
+                let http = resp as? HTTPURLResponse
+                let body = DynamicSnippets.body(data: data, statusCode: http?.statusCode,
+                                                contentType: http?.value(forHTTPHeaderField: "Content-Type"))
                 DispatchQueue.main.async { self?.rawInsert(body ?? s) }
             }.resume()
             return

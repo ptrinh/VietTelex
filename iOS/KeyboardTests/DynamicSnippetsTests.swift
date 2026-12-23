@@ -86,6 +86,25 @@ final class DynamicSnippetsTests: XCTestCase {
         XCTAssertNil(DynamicSnippets.body(data: Data(" \n".utf8), statusCode: 200))
     }
 
+    /// #222: mẫu là link tải tệp (.ipa/.apk…) hay trang web phải chèn chính link.
+    func testOnlyPlainTextAndJSONAreInserted() {
+        let ok = Data("25.400".utf8)
+        for ct in ["text/plain", "text/plain; charset=utf-8", "Text/Plain;charset=UTF-8",
+                   "application/json", "application/json; charset=utf-8", "text/json"] {
+            XCTAssertEqual(DynamicSnippets.body(data: ok, statusCode: 200, contentType: ct), "25.400", ct)
+        }
+        for ct in ["application/octet-stream", "application/zip", "text/html; charset=utf-8",
+                   "application/vnd.android.package-archive", "image/png", "", "text/plainx"] {
+            XCTAssertNil(DynamicSnippets.body(data: ok, statusCode: 200, contentType: ct), ct)
+        }
+        XCTAssertNil(DynamicSnippets.body(data: ok, statusCode: 200, contentType: nil), "thiếu Content-Type")
+        XCTAssertNil(DynamicSnippets.body(data: ok, statusCode: 404, contentType: "text/plain"))
+        // Tệp zip (.ipa bắt đầu bằng "PK", theo sau là byte nhị phân) khai nhầm là văn bản: vẫn không chèn.
+        let zip = Data([0x50, 0x4B, 0x03, 0x04, 0x14, 0x00, 0xFF, 0xFE, 0x80, 0x81])
+        XCTAssertNil(DynamicSnippets.body(data: zip, statusCode: 200, contentType: "text/plain"))
+        XCTAssertNil(DynamicSnippets.body(data: zip, statusCode: 200))
+    }
+
     func testUTF8VietnameseAndDongSign() {
         let s = "USD/VND: 25.430 ₫ — giá vàng SJC: 84,5 triệu đồng/lượng"
         XCTAssertEqual(DynamicSnippets.body(data: Data(("\n" + s + "\n").utf8), statusCode: 200), s)

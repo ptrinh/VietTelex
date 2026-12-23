@@ -49,18 +49,30 @@ enum DynamicSnippets {
 
     /// Nội dung chèn cho mẫu động: chỉ khi HTTP 200; giải mã UTF-8 tường minh trên ≤ 1000
     /// byte đầu, lùi về ranh giới ký tự (không cắt đôi "₫"/chữ có dấu thành "�"); trim.
-    /// nil ⇒ caller chèn chính URL (lỗi mạng, timeout, mã ≠ 200, body rỗng).
+    /// nil ⇒ caller chèn chính URL (lỗi mạng, timeout, mã ≠ 200, body rỗng, không phải UTF-8).
     static func body(data: Data?, statusCode: Int?) -> String? {
         guard let data, statusCode == 200 else { return nil }
         var bytes = [UInt8](data.prefix(maxBytes))
         if data.count > maxBytes { bytes = trimToUTF8Boundary(bytes) }
-        guard let s = String(bytes: bytes, encoding: .utf8) else {
-            // Không phải UTF-8 hợp lệ: vẫn chèn (ký tự hỏng thành U+FFFD) thay vì im lặng.
-            let t = String(decoding: bytes, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-            return t.isEmpty ? nil : t
-        }
+        // Không phải UTF-8 hợp lệ (tệp nhị phân…) ⇒ nil: chèn chính URL, không chèn rác (#222).
+        guard let s = String(bytes: bytes, encoding: .utf8) else { return nil }
         let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
         return t.isEmpty ? nil : t
+    }
+
+    /// Như trên, thêm điều kiện kiểu nội dung (#222): mẫu là link tới tệp/trang web (ipa, apk,
+    /// html…) phải chèn chính link, không chèn nội dung tải về.
+    static func body(data: Data?, statusCode: Int?, contentType: String?) -> String? {
+        guard isInsertable(contentType: contentType) else { return nil }
+        return body(data: data, statusCode: statusCode)
+    }
+
+    /// Chỉ văn bản thuần và JSON mới là "mẫu động": text/plain, text/json, application/json
+    /// (bỏ tham số như "; charset=utf-8", không phân biệt hoa thường). Thiếu header ⇒ false.
+    static func isInsertable(contentType: String?) -> Bool {
+        guard let raw = contentType?.split(separator: ";").first else { return false }
+        let type = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        return type == "text/plain" || type == "text/json" || type == "application/json"
     }
 
     /// Bỏ chuỗi UTF-8 dở dang ở cuối (byte đầu ký tự nhiều byte mà thiếu byte tiếp theo).
