@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <deque>
+#include <map>
 #include <random>
 #include <string>
 #include <vector>
@@ -51,6 +52,142 @@ static void testSyncModeFromEnviron() {
     CHECK(syncModeFromEnviron(env({"FCITX_SYNC_MODE_APPS=chrome"})) == M::No);  // not read: preedit, safe
     // last entry without its NUL
     CHECK(syncModeFromEnviron(std::string("A=1\0FCITX_ENABLE_SYNC_MODE=1", 28)) == M::Yes);
+}
+
+// #197: an Electron app overwrites its environment area with its process title. A piece of the
+// command line left there (measured on a child process: "ash-count=0 --ozone-platform=x11 …"
+// after the title) was read as variables ⇒ No ⇒ preedit even with "forward-keys-x11-sync". Not
+// an environment ⇒ Unknown.
+static void testSyncModeClobberedEnviron() {
+    using M = viettelex::ClientSyncMode;
+    CHECK(syncModeFromEnviron(std::string("ash-count=0 --ozone-platform=x11 --enable-crash-reporter=c0,no_channel") +
+                              std::string(40, '\0')) == M::Unknown);
+    // the main process title with arguments
+    CHECK(syncModeFromEnviron(std::string("/opt/app/app --enable-features=X --ozone-platform=x11") + '\0') ==
+          M::Unknown);
+    // a fragment that starts like a name: the NULs the title leaves after it are empty entries
+    CHECK(syncModeFromEnviron(std::string("count=0 --ozone-platform=x11") + std::string(8, '\0')) == M::Unknown);
+    // all NULs (Electron main process, measured 485 bytes)
+    CHECK(syncModeFromEnviron(std::string(485, '\0')) == M::Unknown);
+    // names: shell style only
+    CHECK(syncModeFromEnviron(env({"HOME=/h", "1X=1"})) == M::Unknown);
+    CHECK(syncModeFromEnviron(env({"HOME=/h", "=1"})) == M::Unknown);
+    CHECK(syncModeFromEnviron(env({"HOME=/h", "A B=1"})) == M::Unknown);
+    CHECK(syncModeFromEnviron(env({"_X=1", "a1=2", "HOME=/h"})) == M::No);
+    // values may hold anything
+    CHECK(syncModeFromEnviron(env({"PS1=a b = c", "FCITX_ENABLE_SYNC_MODE=1"})) == M::Yes);
+}
+
+// #197: GNOME 44+ draws window frames in a separate process (mutter-x11-frames); the frame is a
+// top-level owned by that process, the client window its child. Measured tree (GNOME Shell
+// 46 X11, an Electron window with a server-side frame):
+//   frame 0x600004  pid=frames  no WM_STATE  _MUTTER_FRAME_FOR=0x800003
+//     0x600005      no pid      no WM_STATE  (frame's own child)
+//     0x800003      pid=app     WM_STATE     (client; _NET_ACTIVE_WINDOW)
+// The focus on the frame used to give the frames process's pid ⇒ its environment ⇒ No.
+namespace {
+struct FakeWin {
+    unsigned long parent = 0;  // 0 = top-level
+    std::vector<unsigned long> children;
+    bool client = false;
+    long pid = 0;
+};
+struct FakeTree {
+    std::map<unsigned long, FakeWin> w;
+    WindowTree tree() {
+        WindowTree t;
+        t.parent = [this](unsigned long x) { auto it = w.find(x); return it == w.end() ? 0UL : it->second.parent; };
+        t.children = [this](unsigned long x) {
+            auto it = w.find(x);
+            return it == w.end() ? std::vector<unsigned long>{} : it->second.children;
+        };
+        t.isClient = [this](unsigned long x) { auto it = w.find(x); return it != w.end() && it->second.client; };
+        t.pid = [this](unsigned long x) { auto it = w.find(x); return it == w.end() ? 0L : it->second.pid; };
+        return t;
+    }
+    void add(unsigned long id, unsigned long parent, bool client, long pid) {
+        w[id].parent = parent;
+        w[id].client = client;
+        w[id].pid = pid;
+        if (parent) w[parent].children.push_back(id);
+    }
+};
+constexpr long kFrames = 100, kApp = 200;
+FakeTree gnomeFramed() {
+    FakeTree f;
+    f.add(0x600004, 0, false, kFrames);
+    f.add(0x600005, 0x600004, false, 0);
+    f.add(0x800003, 0x600004, true, kApp);
+    return f;
+}
+}  // namespace
+
+static void testFocusOwnerGnomeFrame() {
+    using Via = FocusOwner::Via;
+    FakeTree f = gnomeFramed();
+    const WindowTree t = f.tree();
+    // focus on the client (the usual case, measured)
+    FocusOwner o = focusOwner(0x800003, 0x800003, t);
+    CHECK(o.pid == kApp && o.via == Via::Focus);
+    // focus on the frame window: the client inside it, not the frames process
+    o = focusOwner(0x600004, 0x800003, t);
+    CHECK(o.pid == kApp && o.via == Via::Frame);
+    // on the frame's own child window (no pid there; its parent is the frame)
+    o = focusOwner(0x600005, 0x800003, t);
+    CHECK(o.pid == kApp && o.via == Via::Frame);
+    // same without _NET_ACTIVE_WINDOW: the tree alone decides
+    o = focusOwner(0x600004, 0, t);
+    CHECK(o.pid == kApp && o.via == Via::Frame);
+    // focus in a child window of the client (toolkit subwindow without pid)
+    f.add(0x800010, 0x800003, false, 0);
+    o = focusOwner(0x800010, 0x800003, f.tree());
+    CHECK(o.pid == kApp && o.via == Via::Focus);
+}
+
+static void testFocusOwnerFallbacks() {
+    using Via = FocusOwner::Via;
+    // client window without _NET_WM_PID inside a frame: unknown — never the frame's process
+    {
+        FakeTree f;
+        f.add(0x10, 0, false, kFrames);
+        f.add(0x11, 0x10, true, 0);
+        CHECK(focusOwner(0x11, 0x11, f.tree()).pid == 0);
+        CHECK(focusOwner(0x10, 0x11, f.tree()).pid == 0);
+    }
+    // frame that does not contain the client (WM design without reparenting): the active window
+    {
+        FakeTree f;
+        f.add(0x10, 0, false, kFrames);
+        f.add(0x20, 0, true, kApp);
+        FocusOwner o = focusOwner(0x10, 0x20, f.tree());
+        CHECK(o.pid == kApp && o.via == Via::Active);
+        // active window that is not a client is not trusted; with a WM present ⇒ unknown
+        CHECK(focusOwner(0x10, 0x10, f.tree()).pid == 0);
+    }
+    // bare X server, no WM: no WM_STATE anywhere, no _NET_ACTIVE_WINDOW ⇒ first pid up (as before)
+    {
+        FakeTree f;
+        f.add(0x30, 0, false, kApp);
+        f.add(0x31, 0x30, false, 0);
+        FocusOwner o = focusOwner(0x31, 0, f.tree());
+        CHECK(o.pid == kApp && o.via == Via::NoWm);
+    }
+    // nothing at all; None / PointerRoot focus (0 / 1)
+    {
+        FakeTree f;
+        f.add(0x40, 0, false, 0);
+        CHECK(focusOwner(0x40, 0, f.tree()).via == Via::None);
+        CHECK(focusOwner(0, 0, f.tree()).pid == 0);
+        CHECK(focusOwner(1, 0, f.tree()).pid == 0);
+    }
+    // a parent cycle (corrupt answers) or a very deep tree ends
+    {
+        FakeTree f;
+        f.add(0x50, 0, false, 0);
+        f.w[0x50].parent = 0x51;
+        f.add(0x51, 0x50, false, 0);
+        CHECK(focusOwner(0x50, 0, f.tree()).pid == 0);
+    }
 }
 
 constexpr int kSentinel = 248;
@@ -271,6 +408,9 @@ static void testRandomOrders() {
 
 int main() {
     testSyncModeFromEnviron();
+    testSyncModeClobberedEnviron();
+    testFocusOwnerGnomeFrame();
+    testFocusOwnerFallbacks();
     testEditRoundTrip();
     testUserKeysHeldInOrder();
     testReplayedKeys();

@@ -21,16 +21,52 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
+#include <vector>
 
 namespace viettelex::x11edit {
 
 // fcitx5-gtk sync mode, from a client's environment block ("K=V\0K=V\0…", as in
 // /proc/<pid>/environ): Yes when FCITX_ENABLE_SYNC_MODE or IBUS_ENABLE_SYNC_MODE is set to
-// anything but "", "0" or "false" (any case); Unknown when the block holds no variable at all
-// (Chromium overwrites its environment area with the process title); else No. The per-app
-// list FCITX_SYNC_MODE_APPS is not read: a miss only keeps the preedit.
+// anything but "", "0" or "false" (any case); else No. Unknown when the block is not an
+// environment at all: empty, or any entry that is not NAME=VALUE with a shell-style name, or an
+// empty entry. Chromium and Electron overwrite their environment area with the process title:
+// Chrome leaves "7/" then NULs, an Electron child leaves a piece of its command line
+// ("ash-count=0 --ozone-platform=x11 …", measured #197) — read as variables that was "No". The
+// per-app list FCITX_SYNC_MODE_APPS is not read: a miss only keeps the preedit.
 ClientSyncMode syncModeFromEnviron(const std::string &environ);
+
+// The X11 window tree as the frontend reads it (XQueryTree + properties). Window 0 = none.
+struct WindowTree {
+    std::function<unsigned long(unsigned long)> parent;  // 0 for a top-level (parent is the root) or on error
+    std::function<std::vector<unsigned long>(unsigned long)> children;
+    std::function<bool(unsigned long)> isClient;  // has WM_STATE: the WM sets it on every client window it manages (ICCCM)
+    std::function<long(unsigned long)> pid;       // _NET_WM_PID, 0 = none
+};
+
+struct FocusOwner {
+    enum class Via {
+        None,     // nothing found
+        Focus,    // the focus window or an ancestor up to the client window (WM_STATE)
+        Frame,    // focus was in a WM-side window (frame) with no client above it: the client inside
+                  // that top-level (GNOME 44+: frames are drawn by the separate mutter-x11-frames
+                  // process, which may hold the X focus)
+        Active,   // _NET_ACTIVE_WINDOW, a client window, when the frame holds none
+        NoWm,     // no client window and no _NET_ACTIVE_WINDOW (no WM): first _NET_WM_PID from the focus up
+    };
+    long pid = 0;
+    Via via = Via::None;
+};
+
+// Process that owns the client window behind the X input focus. `activeWindow` = the root's
+// _NET_ACTIVE_WINDOW (0 = none). Structural (no process names): the client is the window with
+// WM_STATE at or above the focus; if there is none up to the top-level, the focus is in a window
+// the WM put around the client (a frame, owned by the WM or its frames helper), and the client is
+// the first WM_STATE window inside that top-level, else the active window if it is a client.
+// Still nothing: with no _NET_ACTIVE_WINDOW (bare X server, no WM) the first _NET_WM_PID from
+// the focus up, as before; with one, unknown (that pid may be the frame's own process).
+FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const WindowTree &tree);
 
 struct Key {
     uint32_t sym = 0;     // keysym (0 = none)

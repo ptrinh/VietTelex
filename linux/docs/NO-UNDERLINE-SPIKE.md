@@ -347,6 +347,30 @@ có biến ⇒ `x11Sync=Yes`, gõ tại chỗ 0/1 600 từ sai; Chrome không bi
 thể bỏ. Giới hạn (suy luận, chưa đo): Chromium build không có crashpad, Electron chưa gọi
 `crashReporter.start()` ⇒ vẫn "không biết"; flatpak: pid khác namespace.
 
+**Sửa 23/12/2026 (nhánh `wip/197-gnome-frame-focus`).**
+- *Focus nằm ở khung cửa sổ (GNOME 44+).* Khung do tiến trình riêng `mutter-x11-frames` vẽ: khung
+  là cửa sổ top-level của tiến trình đó (`_NET_WM_PID` = frames), cửa sổ app là con của khung
+  (đo trên GNOME Shell 46 X11, cửa sổ Electron khung phía server: khung không có `WM_STATE`, có
+  `_MUTTER_FRAME_FOR`; cửa sổ app có `WM_STATE` + `_NET_WM_PID` của app). Bản cũ đi *lên* từ cửa
+  sổ đang focus tới `_NET_WM_PID` đầu tiên ⇒ focus ở khung = đọc environ của frames ⇒ `No` ⇒
+  preedit tới lần click sau. Nay `x11edit::focusOwner` (thuần, `x11_key_edit.cpp`) theo cấu
+  trúc, không theo tên tiến trình: cửa sổ client = cửa sổ có `WM_STATE` (WM đặt cho mọi client,
+  ICCCM) ở focus hoặc phía trên; không có tới top-level ⇒ focus ở cửa sổ WM bọc quanh client ⇒
+  tìm client có `WM_STATE` bên trong top-level đó (rộng trước, giới hạn), không có thì
+  `_NET_ACTIVE_WINDOW` nếu là client. Client không có `_NET_WM_PID` ⇒ không biết (không bao giờ
+  lấy pid của khung). Không có WM (X trần, không `_NET_ACTIVE_WINDOW`) ⇒ như cũ. Fcitx5 không
+  cho biết pid của client (`InputContext` chỉ có `program()`/`display()`, 5.1.7). Log gỡ lỗi:
+  `x11 focus pid=… via=… sync=…`. Test: `testFocusOwnerGnomeFrame`, `testFocusOwnerFallbacks`.
+  Lần đo này focus luôn ở cửa sổ app (cả sau khi click thanh tiêu đề) — chưa tái hiện được
+  trạng thái focus ở khung trên máy đo; cách sửa suy ra từ mã + cây cửa sổ đo được.
+- *Electron ghi đè environ.* Đo `teams-for-linux` (Electron, X11): tiến trình chính 485 byte toàn
+  NUL; tiến trình con còn một mẩu dòng lệnh (`ash-count=0 --ozone-platform=x11 …`) — bản cũ đọc
+  mẩu đó như biến ⇒ `No` (app mở với tham số `--x=y` cũng vậy). Nay khối nào có mục không phải
+  `TÊN=giá-trị` (tên kiểu shell) hoặc mục rỗng ⇒ `Unknown` (`testSyncModeClobberedEnviron`) ⇒
+  `"forward-keys-x11-sync"` áp dụng đúng như người dùng khai. Đọc được `Yes` thật cho Electron thì
+  **chưa**: không tiến trình nào trong cây giữ environ gốc (không có `chrome_crashpad_handler` —
+  `--crashpad-handler-pid=` rỗng; cha là init; con bị ghi đè hoặc không đọc được vì sandbox).
+
 **Chưa kiểm:** app chat Electron (máy đo không có Electron nào), Firefox (mặc định đã đồng bộ
 nhưng không phải họ Chromium ⇒ không bật), flatpak (máy đo cài được Chromium Flathub nhưng `bwrap`
 không chạy: "Can't mount proc on /newroot/proc" ⇒ chưa biết module IM nào được dùng; runtime 25.08
