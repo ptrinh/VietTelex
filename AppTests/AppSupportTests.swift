@@ -267,6 +267,36 @@ final class AppSupportTests: XCTestCase {
         XCTAssertFalse(StickyInputSource.isUserGesture(nowNs: 10 * s, lastChordNs: 8 * s, lastMenuBarClickNs: 4 * s))
     }
 
+    func testScreenLockKeepsBlamingTheAppThatHeldSecureInputFirst() {
+        typealias M = SecureInputMonitor
+        let app = M.Holder(pid: 43368, name: "Chrome Remote Desktop", alive: true)
+        let login = M.Holder(pid: 791, name: "loginwindow", alive: true)
+        let unknown = M.Holder(pid: 0, name: nil, alive: true)
+        XCTAssertEqual(M.nextEarlierHolder(nil, current: app), app)
+        XCTAssertEqual(M.nextEarlierHolder(app, current: login), app)
+        XCTAssertEqual(M.nextEarlierHolder(app, current: unknown), app)
+        XCTAssertNil(M.nextEarlierHolder(nil, current: login))
+        XCTAssertNil(M.nextEarlierHolder(app, current: nil), "a new block starts clean")
+
+        func kind(_ holder: String, earlier: String?, pms: [String] = []) -> M.HintKind {
+            M.classifyHint(holderName: holder, holderAlive: true,
+                           runningPasswordManagers: pms, earlierHolderName: earlier)
+        }
+        let k = M.HintKind.loginwindowAfterApp("Chrome Remote Desktop")
+        XCTAssertEqual(kind("loginwindow", earlier: "Chrome Remote Desktop"), k)
+        XCTAssertEqual(kind("loginwindow", earlier: "Chrome Remote Desktop", pms: ["1Password"]), k,
+                       "an app seen holding it beats a password manager that is merely running")
+        XCTAssertEqual(kind("loginwindow", earlier: "1Password 7"), .loginwindowWithPasswordManager("1Password"))
+        XCTAssertEqual(kind("loginwindow", earlier: nil), .loginwindowStuck)
+        XCTAssertEqual(kind("Google Chrome", earlier: "Chrome Remote Desktop"), .generic)
+
+        XCTAssertTrue(M.menuHeadline(k, holderName: "loginwindow").contains("Chrome Remote Desktop"))
+        XCTAssertTrue(M.hintText(k).contains("Chrome Remote Desktop"))
+        XCTAssertEqual(M.hintText(.loginwindowAfterApp("iTerm2")), M.hintText(.terminal))
+        XCTAssertFalse(M.wantsLockScreen(k), "locking again does not release the app's hold")
+        XCTAssertFalse(M.wantsTryLockScreen(k))
+    }
+
     func testSecureInputHintClassifiesPasswordManagerAfterSleep() {
         // Field case 09/2026: wake from sleep with 1Password open → Telex dead
         // until 1Password is quit. ioreg often NAMES loginwindow (false

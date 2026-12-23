@@ -62,6 +62,9 @@ final class SecureInputMonitor {
         case passwordManager(String)
         case loginwindowWithPasswordManager(String)
         case loginwindowStuck
+        /// macOS names loginwindow after a screen lock, but this app was already
+        /// holding Secure Input before it and is still running.
+        case loginwindowAfterApp(String)
         case terminal
         /// The holder IS the app in front (Chrome/Safari on a login page): a password
         /// field is focused and macOS blocks every IME there ON PURPOSE — not a fault.
@@ -125,6 +128,8 @@ final class SecureInputMonitor {
     /// nil = secure input off. Non-nil = active; Holder mô tả thủ phạm (pid 0 nếu
     /// IOKit không nêu tên — hiếm, nhưng "active mà không rõ ai" vẫn đáng báo).
     private(set) var activeHolder: Holder?
+    /// App giữ gần nhất trong đợt chặn này, không tính loginwindow.
+    private var earlierHolder: Holder?
     private var timer: Timer?
     private var settleWork: DispatchWorkItem?
     private var statusItem: NSStatusItem?
@@ -252,6 +257,7 @@ final class SecureInputMonitor {
         }
         let was = activeHolder
         activeHolder = holder
+        earlierHolder = Self.nextEarlierHolder(earlierHolder, current: holder)
         if was == nil, holder != nil {
             // Chốt selection trước lúc chặn — kể cả khi macOS đã đá sang ABC vài giây
             // trước khi mình bắt được ON (PreBlockSelection).
@@ -268,6 +274,9 @@ final class SecureInputMonitor {
             if case .loginwindowWithPasswordManager(let pm) = kind {
                 Signposts.log.notice("secure-input ON — ioreg names loginwindow, \(pm, privacy: .public) is running (common false attribution after sleep)")
                 DebugLog.log("secure-input ON — ioreg names loginwindow, \(pm) is running (common false attribution after sleep)")
+            } else if Self.looksLikeLoginwindow(h.name), let app = liveEarlierHolder(than: h) {
+                Signposts.log.notice("secure-input ON — ioreg names loginwindow, \(app.label, privacy: .public) was holding it before and is still running")
+                DebugLog.log("secure-input ON — ioreg names loginwindow, \(app.label) was holding it before and is still running")
             }
         } else if let w = was {
             Signposts.log.notice("secure-input OFF — was \(w.label) [\(reason, privacy: .public)]")
@@ -295,6 +304,8 @@ final class SecureInputMonitor {
         switch currentHintKind(holder: holder) {
         case .loginwindowWithPasswordManager(let pm):
             return "Secure input: ACTIVE — held by \(holder.label) (likely \(pm) after sleep)"
+        case .loginwindowAfterApp(let app):
+            return "Secure input: ACTIVE — held by \(holder.label) (likely \(app), holding it before the screen lock)"
         case .passwordManager:
             return "Secure input: ACTIVE — held by \(holder.label) (password manager)"
         case .heldAfterPasswordField:
@@ -347,11 +358,17 @@ final class SecureInputMonitor {
 
     static func classifyHint(holderName: String?, holderAlive: Bool,
                              runningPasswordManagers: [String],
+                             earlierHolderName: String? = nil,
                              holderIsFrontmost: Bool = false,
                              focusedFieldIsSecure: Bool? = nil) -> HintKind {
         if !holderAlive { return .orphan }
         if looksLikePasswordManager(holderName) {
             return .passwordManager(canonicalPasswordManagerName(holderName ?? "1Password"))
+        }
+        if looksLikeLoginwindow(holderName), let app = earlierHolderName {
+            return looksLikePasswordManager(app)
+                ? .loginwindowWithPasswordManager(canonicalPasswordManagerName(app))
+                : .loginwindowAfterApp(app)
         }
         if looksLikeLoginwindow(holderName), let pm = runningPasswordManagers.first {
             return .loginwindowWithPasswordManager(pm)
@@ -367,6 +384,18 @@ final class SecureInputMonitor {
             return focusedFieldIsSecure == false ? .heldAfterPasswordField(name) : .passwordFieldInFrontApp(name)
         }
         return .generic
+    }
+
+    static func nextEarlierHolder(_ earlier: Holder?, current: Holder?) -> Holder? {
+        guard let current else { return nil }
+        return looksLikeLoginwindow(current.name) || current.name == nil ? earlier : current
+    }
+
+    /// So cả tên vì PID có thể đã được cấp lại cho process khác.
+    private func liveEarlierHolder(than holder: Holder) -> Holder? {
+        guard let app = earlierHolder, app.pid != holder.pid,
+              Self.processIsAlive(app.pid), Self.processName(app.pid) == app.name else { return nil }
+        return app
     }
 
     static func runningPasswordManagerNames() -> [String] {
@@ -389,6 +418,7 @@ final class SecureInputMonitor {
         let secureField: Bool? = front ? SecureFieldDetector.focusedIsSecure(appPid: holder.pid) : nil
         return Self.classifyHint(holderName: holder.name, holderAlive: holder.alive,
                                  runningPasswordManagers: Self.runningPasswordManagerNames(),
+                                 earlierHolderName: liveEarlierHolder(than: holder)?.name,
                                  holderIsFrontmost: front, focusedFieldIsSecure: secureField)
     }
 
@@ -472,6 +502,8 @@ final class SecureInputMonitor {
             return VTLocalized("Vietnamese typing is blocked — keyboard lock is stuck")
         case .passwordManager(let pm), .loginwindowWithPasswordManager(let pm):
             return String(format: VTLocalized("Vietnamese typing is blocked by %@"), pm)
+        case .loginwindowAfterApp(let app):
+            return String(format: VTLocalized("Vietnamese typing is blocked by %@"), app)
         case .terminal, .generic:
             return String(format: VTLocalized("Vietnamese typing is blocked by %@"),
                           holderName ?? VTLocalized("an app"))
@@ -490,6 +522,9 @@ final class SecureInputMonitor {
             return String(format: VTLocalized("%@ left Secure Input on — click its window then click away, or quit it"), pm)
         case .loginwindowWithPasswordManager(let pm):
             return String(format: VTLocalized("%@ is usually holding the keyboard lock after sleep — click its window then click away, or quit it"), pm)
+        case .loginwindowAfterApp(let app):
+            if looksLikeTerminal(app) { return hintText(.terminal) }
+            return String(format: VTLocalized("%@ was holding the keyboard lock before the screen was locked and probably still is — quit it to type Vietnamese again"), app)
         case .loginwindowStuck:
             return VTLocalized("macOS is still locking the keyboard after sleep — lock the screen (⌃⌘Q), then unlock")
         case .terminal:
