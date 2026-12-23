@@ -5,7 +5,7 @@
 # there, not the version/checksums here.
 
 pkgname=viettelex-bin
-pkgver=1.0.45
+pkgver=1.0.46
 pkgrel=1
 _series=noble
 pkgdesc='Vietnamese input method (Telex, VNI) for Fcitx5 and IBus, same engine as VietTelex for macOS'
@@ -49,9 +49,9 @@ source_aarch64=(
   "${_gh}/viettelex-text-tools_${pkgver}.${_series}1_arm64.deb"
 )
 noextract=("${source[@]##*/}" "${source_x86_64[@]##*/}" "${source_aarch64[@]##*/}")
-sha256sums=('eefc595d7dbf2e2afa0fac8cfacb14c64d5ecbd74440954e9d6f4cb0c60b4047')
-sha256sums_x86_64=('b8685c2f2f02f444921701185f983a02d0d516d482577435730ccf389f72c71b' '3167e19493f036bd0bc85a876c434db6eb32da3c0d0f05a2afdaa08376b1dde0' '77944540a29d203e7a98dcb26781695d0da960f9572ce24fa1b3c8943754041a' '68d08a66462e68bc68176565098e4322b213f963cd5992e437f28dff19e1ad45')
-sha256sums_aarch64=('f06d7fa5499123632d039a2e96022fed1353c0ce869d0e8dbab78e76c4003917' '8e1d5cb07a75226dfa3c803bfc558ab3c30bbbc98841b143e89ad70c4032cd04' '06ea8c52f3a32148b57885e227738d496131dd1f6bba77c6c321cd6b431880bc' 'c4838ddcc23820ff5084ce12c30320136ede9cd5916b01663d18870a73269766')
+sha256sums=('9690bee2b3de27b6f237192d6706b02d9082a1242c58fe8f89bf0edb66a90353')
+sha256sums_x86_64=('f47a436acbf9d76e4e5c2cfbec155bcbba4f786e9cd9c5b37dc8ac0bf8668992' '008cc858c4f30eb90bcb84f780ac831c98f234cbc07b3eeb4c503c1686a58c2e' 'c19236af482e2b615c8a26a2c31125629d78b2fbddb40fae6ffc53c6196320f7' 'cd1084cf08108a422af288b680a863346dfa505cc1b7f13c16fe71051011d48b')
+sha256sums_aarch64=('7b25d568fd525f73ff1ecb76243324c6d334d13d567921978a2ac2dc982eedf0' '622de7db158eda566e9d1da0bfe288a3a518b3db7291b0673edcd55572c7d3d7' '63e4df357a7a8809dfa2da9c5390a53a32ee2a81ae1679ac6b02597cc4ad4729' 'cc2b935ab9cbf45c8ce1660d61e4e2c712f39cdf067177e867945b3f309f2aeb')
 
 package() {
   local deb
