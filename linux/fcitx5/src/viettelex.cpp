@@ -140,35 +140,68 @@ public:
         tap(sentinel_);
         return flush();
     }
-    // Process of the window holding the X input focus (_NET_WM_PID of it or an ancestor); 0 =
-    // unknown. Called once per focus change, only where the feature could apply.
-    long focusPid() {
-        if (!ok()) return 0;
+    // Process of the client window behind the X input focus (x11edit::focusOwner: the window
+    // with WM_STATE, not a frame around it — GNOME 44+ frames belong to mutter-x11-frames). pid
+    // 0 = unknown. Called once per focus change, only where the feature could apply.
+    vt::x11edit::FocusOwner focusOwner() {
+        if (!ok()) return {};
         Guard g(this);
-        unsigned long w = 0;
+        unsigned long focus = 0;
         int revert = 0;
-        a().getInputFocus(dpy_, &w, &revert);
+        a().getInputFocus(dpy_, &focus, &revert);
         const unsigned long pidAtom = a().internAtom(dpy_, "_NET_WM_PID", 1);
-        for (int depth = 0; depth < 16 && w > 1 && pidAtom && !g.failed(); ++depth) {
+        const unsigned long stateAtom = a().internAtom(dpy_, "WM_STATE", 1);
+        const unsigned long activeAtom = a().internAtom(dpy_, "_NET_ACTIVE_WINDOW", 1);
+        // One 32-bit item of a property (0 = absent / error). Windows may vanish meanwhile:
+        // errors go to the Guard's handler and read as "absent".
+        auto card = [&](unsigned long w, unsigned long atom, unsigned long reqType, bool *present = nullptr) {
+            if (present) *present = false;
+            if (!atom || w <= 1) return 0L;
             unsigned long type = 0, nitems = 0, after = 0;
             int format = 0;
             unsigned char *prop = nullptr;
-            if (a().getWindowProperty(dpy_, w, pidAtom, 0, 1, 0, 6 /* XA_CARDINAL */, &type, &format, &nitems,
-                                      &after, &prop) == 0 &&
-                prop) {
-                long pid = (format == 32 && nitems == 1) ? *reinterpret_cast<long *>(prop) : 0;
-                a().xfree(prop);
-                if (pid > 0) return pid;
+            long v = 0;
+            if (a().getWindowProperty(dpy_, w, atom, 0, 1, 0, reqType, &type, &format, &nitems, &after, &prop) == 0) {
+                if (present) *present = type != 0;
+                if (prop && format == 32 && nitems == 1) v = *reinterpret_cast<long *>(prop);
             }
-            unsigned long root = 0, parent = 0;
+            if (prop) a().xfree(prop);
+            return v;
+        };
+        unsigned long root = 0;
+        auto tree = [&](unsigned long w, unsigned long &parent, std::vector<unsigned long> *kids) {
+            unsigned long r = 0;
             unsigned long *children = nullptr;
             unsigned int n = 0;
-            if (!a().queryTree(dpy_, w, &root, &parent, &children, &n)) break;
+            parent = 0;
+            if (w <= 1 || !a().queryTree(dpy_, w, &r, &parent, &children, &n)) return;
+            if (!root) root = r;
+            if (kids && children) kids->assign(children, children + n);
             if (children) a().xfree(children);
-            if (parent == root) break;
-            w = parent;
-        }
-        return 0;
+            if (parent == r) parent = 0;  // top-level
+        };
+        vt::x11edit::WindowTree t;
+        t.parent = [&](unsigned long w) {
+            unsigned long p = 0;
+            tree(w, p, nullptr);
+            return p;
+        };
+        t.children = [&](unsigned long w) {
+            unsigned long p = 0;
+            std::vector<unsigned long> kids;
+            tree(w, p, &kids);
+            return kids;
+        };
+        t.isClient = [&](unsigned long w) {
+            bool present = false;
+            card(w, stateAtom, 0 /* AnyPropertyType */, &present);
+            return present;
+        };
+        t.pid = [&](unsigned long w) { return card(w, pidAtom, 6 /* XA_CARDINAL */); };
+        unsigned long p = 0;
+        tree(focus, p, nullptr);  // learns the root
+        const unsigned long active = root ? (unsigned long)card(root, activeAtom, 33 /* XA_WINDOW */) : 0;
+        return vt::x11edit::focusOwner(focus, active, t);
     }
 
 private:
@@ -813,7 +846,13 @@ public:
         if (!fe || std::string(fe) != "dbus" ||
             !st->ic->capabilityFlags().test(fcitx::CapabilityFlag::KeyEventOrderFix) || !vt::isChromiumApp(st->appId))
             return;
-        if (X11Keys *keys = X11Keys::forDisplay(st->ic->display())) st->x11Sync = x11ClientSyncMode(keys->focusPid());
+        if (X11Keys *keys = X11Keys::forDisplay(st->ic->display())) {
+            const vt::x11edit::FocusOwner owner = keys->focusOwner();
+            st->x11Sync = x11ClientSyncMode(owner.pid);
+            if (vt::debuglog::enabled())  // pid and source only
+                debugLog().line("x11 focus pid=" + std::to_string(owner.pid) + " via=" + std::to_string(int(owner.via)) +
+                                " sync=" + std::to_string(int(st->x11Sync)));
+        }
     }
 
     // MARK: InputMethodEngine

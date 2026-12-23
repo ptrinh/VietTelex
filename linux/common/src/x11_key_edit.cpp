@@ -11,24 +11,80 @@ bool truthy(std::string v) {
         if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
     return !(v.empty() || v == "0" || v == "false");
 }
+
+bool envName(const std::string &n) {
+    if (n.empty() || (n[0] >= '0' && n[0] <= '9')) return false;
+    for (char c : n)
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_')) return false;
+    return true;
+}
 }  // namespace
 
 ClientSyncMode syncModeFromEnviron(const std::string &environ) {
-    bool any = false;
+    if (environ.empty()) return ClientSyncMode::Unknown;
+    bool yes = false;
     size_t i = 0;
     while (i < environ.size()) {
         size_t end = environ.find('\0', i);
         if (end == std::string::npos) end = environ.size();
         const std::string entry = environ.substr(i, end - i);
         i = end + 1;
+        // A real block is NAME=VALUE\0 … with nothing else: anything else is a process title
+        // written over it, and what looks like a variable there is not one.
         size_t eq = entry.find('=');
-        if (eq == std::string::npos || eq == 0) continue;
-        any = true;
+        if (eq == std::string::npos || !envName(entry.substr(0, eq))) return ClientSyncMode::Unknown;
         const std::string name = entry.substr(0, eq);
         if ((name == "FCITX_ENABLE_SYNC_MODE" || name == "IBUS_ENABLE_SYNC_MODE") && truthy(entry.substr(eq + 1)))
-            return ClientSyncMode::Yes;
+            yes = true;
     }
-    return any ? ClientSyncMode::No : ClientSyncMode::Unknown;
+    return yes ? ClientSyncMode::Yes : ClientSyncMode::No;
+}
+
+FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const WindowTree &t) {
+    constexpr int kMaxDepth = 16;
+    long firstPid = 0;
+    unsigned long top = 0;
+    unsigned long w = focus;
+    for (int depth = 0; depth < kMaxDepth && w > 1; ++depth) {
+        const long p = t.pid(w);
+        if (p > 0 && firstPid == 0) firstPid = p;
+        // The client window: its process (or a child window's, as before). A client without
+        // _NET_WM_PID stays unknown — never the process of the frame above it.
+        if (t.isClient(w)) return firstPid > 0 ? FocusOwner{firstPid, FocusOwner::Via::Focus} : FocusOwner{};
+        const unsigned long up = t.parent(w);
+        if (up <= 1) {
+            top = w;
+            break;
+        }
+        w = up;
+    }
+    // No client window at or above the focus. Inside the top-level the WM put around a client
+    // (a frame), the client is a descendant: breadth-first, bounded.
+    if (top) {
+        std::vector<unsigned long> level{top};
+        int seen = 0;
+        for (int depth = 0; depth < 4 && !level.empty(); ++depth) {
+            std::vector<unsigned long> next;
+            for (unsigned long w : level) {
+                if (++seen > 64) break;
+                if (w != top && t.isClient(w)) {
+                    const long p = t.pid(w);
+                    return {p > 0 ? p : 0, p > 0 ? FocusOwner::Via::Frame : FocusOwner::Via::None};
+                }
+                for (unsigned long c : t.children(w))
+                    if (c > 1) next.push_back(c);
+            }
+            level.swap(next);
+        }
+    }
+    if (activeWindow > 1 && activeWindow != top && t.isClient(activeWindow)) {
+        const long p = t.pid(activeWindow);
+        if (p > 0) return {p, FocusOwner::Via::Active};
+    }
+    // With a WM (it publishes _NET_ACTIVE_WINDOW) the first _NET_WM_PID above the focus may be the
+    // frame's own process: unknown is safer. Without one (bare X server) it is the app, as before.
+    if (activeWindow == 0 && firstPid > 0) return {firstPid, FocusOwner::Via::NoWm};
+    return {};
 }
 
 void Queue::begin(int backspaces, std::string text) {
