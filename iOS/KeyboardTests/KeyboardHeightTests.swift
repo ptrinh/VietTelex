@@ -823,11 +823,11 @@ final class HostOversizeControllerTests: XCTestCase {
     @MainActor func testUnconfiguredControllerRequestsLastShownHeight() {
         let saved = UserDefaultsProvider.shared
         let savedPaywall = PlusGate.paywallEnabled
-        let savedLast = KeyboardView.lastConfiguredHeight
+        let savedLast = KeyboardView.lastConfiguredHeights
         defer {
             UserDefaultsProvider.shared = saved
             PlusGate.paywallEnabled = savedPaywall
-            KeyboardView.lastConfiguredHeight = savedLast
+            KeyboardView.lastConfiguredHeights = savedLast
             UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
         }
         let d = UserDefaults(suiteName: suite)!
@@ -835,7 +835,7 @@ final class HostOversizeControllerTests: XCTestCase {
         d.set(true, forKey: "showSuggestions")
         PlusGate.paywallEnabled = false
         UserDefaultsProvider.shared = d
-        KeyboardView.lastConfiguredHeight = 0
+        KeyboardView.lastConfiguredHeights = [:]
 
         let w: CGFloat = 375, H: CGFloat = 812
         let win = UIWindow(frame: CGRect(x: 0, y: 0, width: w, height: H))
@@ -884,13 +884,13 @@ final class HostOversizeControllerTests: XCTestCase {
     @MainActor func testColdProcessRequestsStoredHeight() {
         let saved = UserDefaultsProvider.shared
         let savedPaywall = PlusGate.paywallEnabled
-        let savedLast = KeyboardView.lastConfiguredHeight
+        let savedLast = KeyboardView.lastConfiguredHeights
         let savedStore = KeyboardView.primedDefaults
         let storeSuite = "vt-primed-height-tests"
         defer {
             UserDefaultsProvider.shared = saved
             PlusGate.paywallEnabled = savedPaywall
-            KeyboardView.lastConfiguredHeight = savedLast
+            KeyboardView.lastConfiguredHeights = savedLast
             KeyboardView.primedDefaults = savedStore
             UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
             UserDefaults(suiteName: storeSuite)?.removePersistentDomain(forName: storeSuite)
@@ -903,7 +903,7 @@ final class HostOversizeControllerTests: XCTestCase {
         let store = UserDefaults(suiteName: storeSuite)!
         store.removePersistentDomain(forName: storeSuite)
         KeyboardView.primedDefaults = store
-        KeyboardView.lastConfiguredHeight = 0
+        KeyboardView.lastConfiguredHeights = [:]
 
         let w: CGFloat = 375, H: CGFloat = 812
         let win = UIWindow(frame: CGRect(x: 0, y: 0, width: w, height: H))
@@ -934,7 +934,7 @@ final class HostOversizeControllerTests: XCTestCase {
         XCTAssertNotEqual(unconfigured, shown, "tiền đề: chưa cấu hình xin khác mức có thanh gợi ý")
         detach(first)
 
-        KeyboardView.lastConfiguredHeight = 0   // process mới: biến tĩnh mất, defaults còn
+        KeyboardView.lastConfiguredHeights = [:]   // process mới: biến tĩnh mất, defaults còn
         let cold = attach()
         cold.view.frame = CGRect(x: 0, y: 0, width: w, height: H)
         cold.view.setNeedsLayout(); cold.view.layoutIfNeeded()
@@ -943,7 +943,101 @@ final class HostOversizeControllerTests: XCTestCase {
         detach(cold)
 
         store.removePersistentDomain(forName: storeSuite)   // chưa từng hiện: không có gì để mượn
-        KeyboardView.lastConfiguredHeight = 0
+        KeyboardView.lastConfiguredHeights = [:]
         XCTAssertEqual(KeyboardView.storedPrimedHeight(screen: UIScreen.main.bounds.size), 0)
+    }
+
+    /// #223: khoá nhớ chiều cao theo hướng của BÀN PHÍM (bề ngang), không theo màn hình chụp lúc dựng.
+    func testPrimedKeyFollowsKeyboardOrientation() {
+        let portrait = CGSize(width: 430, height: 932), landscape = CGSize(width: 932, height: 430)
+        XCTAssertEqual(KeyboardView.primedKey(screen: portrait), "primedHeight.430x932", "dọc: đúng khoá cũ đã lưu")
+        XCTAssertEqual(KeyboardView.primedKey(screen: landscape), "primedHeight.932x430")
+        // Màn hình chụp lúc dọc, bàn phím đang ngang (xoay khi đang hiện) ⇒ khoá ngang, không ghi đè khoá dọc.
+        XCTAssertEqual(KeyboardView.primedKey(screen: portrait, width: 932), "primedHeight.932x430")
+        // Màn hình chụp lúc ngang, bàn phím dọc ⇒ khoá dọc.
+        XCTAssertEqual(KeyboardView.primedKey(screen: landscape, width: 430), "primedHeight.430x932")
+        // Bàn phím hẹp hơn màn hình (iPad Slide Over / Split View) vẫn là dọc.
+        XCTAssertEqual(KeyboardView.primedKey(screen: portrait, width: 320), "primedHeight.430x932")
+    }
+
+    /// #223 (Zalo / Messenger / Reddit): ô nhập bị bàn phím che ở lần hiện ĐẦU, mở lại thì đúng. Bàn
+    /// phím xoay ngang khi đang hiện rồi ẩn lúc ngang ⇒ chiều cao ngang ghi đè số nhớ chung ⇒ controller
+    /// dọc kế tiếp xin chiều cao NGANG (thấp hơn nhiều) tới khi cấu hình — host đo lúc đó.
+    @MainActor func testRotatedHideDoesNotPrimeNextPortraitShowWithLandscapeHeight() {
+        let saved = UserDefaultsProvider.shared
+        let savedPaywall = PlusGate.paywallEnabled
+        let savedLast = KeyboardView.lastConfiguredHeights
+        let savedStore = KeyboardView.primedDefaults
+        let storeSuite = "vt-primed-height-rotate-tests"
+        defer {
+            UserDefaultsProvider.shared = saved
+            PlusGate.paywallEnabled = savedPaywall
+            KeyboardView.lastConfiguredHeights = savedLast
+            KeyboardView.primedDefaults = savedStore
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+            UserDefaults(suiteName: storeSuite)?.removePersistentDomain(forName: storeSuite)
+        }
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        d.set(true, forKey: "showSuggestions")
+        PlusGate.paywallEnabled = false
+        UserDefaultsProvider.shared = d
+        let store = UserDefaults(suiteName: storeSuite)!
+        store.removePersistentDomain(forName: storeSuite)
+        KeyboardView.primedDefaults = store
+        KeyboardView.lastConfiguredHeights = [:]
+
+        let w: CGFloat = 375, H: CGFloat = 812
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: w, height: H))
+        let host = Host()
+        win.rootViewController = host
+        win.isHidden = false
+        defer { win.isHidden = true }
+        func attach() -> KeyboardViewController {
+            let vc = KeyboardViewController()
+            vc.debugProxy = KeyboardBenchTests.BenchProxy()
+            vc.debugFullAccess = false
+            vc.loadViewIfNeeded()
+            host.addChild(vc); host.view.addSubview(vc.view); vc.didMove(toParent: host)
+            vc.debugKeyboard.debugScreenSize = CGSize(width: w, height: H)
+            vc.debugKeyboard.debugSetSafeBottom(0)
+            return vc
+        }
+        func detach(_ vc: KeyboardViewController) {
+            vc.beginAppearanceTransition(false, animated: false); vc.endAppearanceTransition()
+            vc.willMove(toParent: nil); vc.view.removeFromSuperview(); vc.removeFromParent()
+        }
+
+        // Hiện dọc.
+        let first = attach()
+        first.beginAppearanceTransition(true, animated: false); first.endAppearanceTransition()
+        first.view.frame = CGRect(x: 0, y: 0, width: w, height: 300); first.view.layoutIfNeeded()
+        let portraitShown = first.debugKeyboard.debugRequestedHeight
+        XCTAssertGreaterThan(portraitShown, 0)
+        // Xoay ngang khi đang hiện, rồi ẩn lúc còn ngang.
+        first.debugKeyboard.debugScreenSize = CGSize(width: H, height: w)
+        first.view.frame = CGRect(x: 0, y: 0, width: H, height: 200)
+        first.view.setNeedsLayout(); first.view.layoutIfNeeded()
+        let landscapeShown = first.debugKeyboard.debugRequestedHeight
+        XCTAssertLessThan(landscapeShown, portraitShown - 20, "tiền đề: chiều cao ngang thấp hơn hẳn")
+        detach(first)
+
+        // Lần hiện dọc kế tiếp (controller mới, cùng process): chưa cấu hình phải xin chiều cao DỌC.
+        let again = attach()
+        again.view.frame = CGRect(x: 0, y: 0, width: w, height: H)
+        again.view.setNeedsLayout(); again.view.layoutIfNeeded()
+        XCTAssertEqual(again.debugKeyboard.debugRequestedHeight, portraitShown, accuracy: 0.5,
+                       "controller dọc chưa cấu hình không mượn chiều cao ngang")
+        detach(again)
+
+        // Process mới (biến tĩnh mất, defaults còn): khoá dọc trong defaults không bị số ngang ghi đè.
+        KeyboardView.lastConfiguredHeights = [:]
+        XCTAssertEqual(KeyboardView.storedPrimedHeight(screen: UIScreen.main.bounds.size), portraitShown, accuracy: 0.5)
+        let cold = attach()
+        cold.view.frame = CGRect(x: 0, y: 0, width: w, height: H)
+        cold.view.setNeedsLayout(); cold.view.layoutIfNeeded()
+        XCTAssertEqual(cold.debugKeyboard.debugRequestedHeight, portraitShown, accuracy: 0.5,
+                       "process mới, dọc: xin chiều cao dọc đã nhớ")
+        detach(cold)
     }
 }

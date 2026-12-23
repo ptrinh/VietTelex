@@ -156,52 +156,82 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// controller cấu hình (chưa đọc cài đặt: chưa có thanh gợi ý…) xin số này thay vì chiều cao
     /// mặc định — WhatsApp quay lại từ nền đo bàn phím ĐÚNG lúc đó (232 thay vì 267) rồi giữ khung
     /// kính cao sai tới khi app bị tắt hẳn (dải xám trên bàn phím, log máy Phil 07/11/2026).
-    nonisolated(unsafe) static var lastConfiguredHeight: CGFloat = 0
+    /// Theo HƯỚNG màn hình (khoá `primedKey`): một số chung cho cả process từng để bàn phím xoay
+    /// ngang (hiện hoặc ẩn lúc đang ngang) rồi lần hiện DỌC kế tiếp mượn chiều cao ngang — thấp hơn
+    /// ~100pt ⇒ host đo lúc chưa cấu hình (Zalo / Messenger…) đặt ô nhập sau bàn phím, mở lại mới
+    /// đúng (#223).
+    nonisolated(unsafe) static var lastConfiguredHeights: [String: CGFloat] = [:]
     /// Nơi nhớ chiều cao đó QUA các lần process bàn phím bị iOS tắt (nil = không nhớ; test tự gán).
-    /// Process mới (lastConfiguredHeight = 0) từng xin chiều cao chưa cấu hình (251) rồi mới lên
+    /// Process mới (chưa nhớ gì) từng xin chiều cao chưa cấu hình (251) rồi mới lên
     /// 266: Zalo đo bàn phím đúng lúc đó nên ô nhập nằm thấp 15pt, bị bàn phím che (log máy
     /// tester 22/11/2026: 2 process mới trong 20 giây). Defaults riêng của extension — không cần
-    /// Full Access. Khoá theo kích thước màn hình (dọc / ngang khác chiều cao).
+    /// Full Access. Khoá theo kích thước màn hình + hướng (dọc / ngang khác chiều cao).
     nonisolated(unsafe) static var primedDefaults: UserDefaults? =
-        NSClassFromString("XCTestCase") == nil ? .standard : nil
+        NSClassFromString("XCTestCase") == nil ? .standard : nil {
+        didSet { persistedHeights = [:] }   // bộ nhớ "đã ghi" thuộc về nơi lưu cũ
+    }
     nonisolated(unsafe) private static var persistedHeights: [String: CGFloat] = [:]
-    static func primedKey(screen: CGSize) -> String { "primedHeight.\(Int(screen.width))x\(Int(screen.height))" }
+    /// Khoá nhớ chiều cao: màn hình xoay theo HƯỚNG của bàn phím. `width` = bề ngang bàn phím (rộng
+    /// hơn cạnh ngắn màn hình ⇒ đang ngang). Không dùng hướng của `screen`: lúc lưu, màn hình là cái
+    /// controller chụp lúc dựng view (xoay sau đó thì lệch) — trước đây chiều cao ngang ghi đè khoá
+    /// dọc. Dọc cho ra đúng khoá cũ ("primedHeight.<ngắn>x<dài>") ⇒ số đã lưu vẫn đọc được.
+    static func primedKey(screen: CGSize, width: CGFloat) -> String {
+        let short = Int(min(screen.width, screen.height)), long = Int(max(screen.width, screen.height))
+        let landscape = width > CGFloat(short) + 1
+        return landscape ? "primedHeight.\(long)x\(short)" : "primedHeight.\(short)x\(long)"
+    }
+    /// Khoá theo hướng của chính `screen` (lúc dựng view: chưa có bề ngang bàn phím).
+    static func primedKey(screen: CGSize) -> String { primedKey(screen: screen, width: screen.width) }
     /// Chiều cao đã nhớ cho màn hình này; 0 nếu chưa có hoặc số vô lý.
     static func storedPrimedHeight(screen: CGSize) -> CGFloat {
+        storedPrimedHeight(key: primedKey(screen: screen), screen: screen)
+    }
+    private static func storedPrimedHeight(key: String, screen: CGSize) -> CGFloat {
         guard screen.width > 0, let d = primedDefaults else { return 0 }
-        let h = CGFloat(d.double(forKey: primedKey(screen: screen)))
+        let h = CGFloat(d.double(forKey: key))
         return (100...700).contains(h) ? h : 0
     }
-    static func storePrimedHeight(_ h: CGFloat, screen: CGSize) {
+    private static func storePrimedHeight(_ h: CGFloat, key: String, screen: CGSize) {
         guard screen.width > 0, (100...700).contains(h), let d = primedDefaults else { return }
-        let key = primedKey(screen: screen)
         guard persistedHeights[key] != h else { return }   // gọi mỗi lần đổi constraint: chỉ ghi khi đổi
         persistedHeights[key] = h
         d.set(Double(h), forKey: key)
     }
     /// Kích thước màn hình controller đưa vào (khoá nhớ chiều cao); .zero = không nhớ.
     var primedScreen: CGSize = .zero
+    /// Chiều cao mượn lúc dựng (applyPrimedHeight) — xin tới khi cấu hình xong; 0 = không mượn.
+    private var primedHeight: CGFloat = 0
     /// Controller đã chạy cấu hình lần hiện cho view này (markConfigured).
     private(set) var appearanceConfigured = false
-    /// Chỉ view của controller (installKeyboard) mượn lastConfiguredHeight trước khi cấu hình;
+    /// Chỉ view của controller (installKeyboard) mượn chiều cao lần hiện trước khi cấu hình;
     /// view dựng riêng (test, preview) xin đúng chiều cao của chính nó.
     var primesLastHeight = false
-    /// Constant đặt cho constraint chiều cao (xem lastConfiguredHeight).
+    /// Constant đặt cho constraint chiều cao (xem lastConfiguredHeights).
     var constraintHeight: CGFloat {
-        if primesLastHeight, !appearanceConfigured, Self.lastConfiguredHeight > 0 { return Self.lastConfiguredHeight }
+        if primesLastHeight, !appearanceConfigured, primedHeight > 0 { return primedHeight }
         return baseRequestedHeight + hostFillExtra + heightNudge
     }
     private func applyHeightConstant() {
-        if primesLastHeight, appearanceConfigured {
-            Self.lastConfiguredHeight = requestedHeight
-            Self.storePrimedHeight(requestedHeight, screen: primedScreen)
+        if primesLastHeight, appearanceConfigured, primedScreen.width > 0 {
+            // Khoá theo bề ngang THẬT của bàn phím lúc này (xoay khi đang hiện ⇒ khoá ngang).
+            let w = layoutWidth
+            let key = Self.primedKey(screen: primedScreen, width: w > 0 ? w : primedScreen.width)
+            Self.lastConfiguredHeights[key] = requestedHeight
+            Self.storePrimedHeight(requestedHeight, key: key, screen: primedScreen)
         }
         let total = constraintHeight
         if heightConstraint?.constant != total { heightConstraint?.constant = total }
     }
-    /// Controller bật primesLastHeight ngay sau khi dựng view: xin luôn chiều cao lần hiện trước.
+    /// Controller bật primesLastHeight ngay sau khi dựng view: xin luôn chiều cao lần hiện trước
+    /// (cùng hướng màn hình).
     func applyPrimedHeight() {
-        if Self.lastConfiguredHeight <= 0 { Self.lastConfiguredHeight = Self.storedPrimedHeight(screen: primedScreen) }
+        let key = Self.primedKey(screen: primedScreen)
+        var h = Self.lastConfiguredHeights[key] ?? 0
+        if h <= 0 {
+            h = Self.storedPrimedHeight(key: key, screen: primedScreen)
+            if h > 0 { Self.lastConfiguredHeights[key] = h }
+        }
+        primedHeight = h
         applyHeightConstant()
     }
     /// Controller gọi cuối phần cấu hình lần hiện: từ đây xin đúng chiều cao theo cài đặt.
