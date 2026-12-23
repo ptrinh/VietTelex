@@ -536,6 +536,7 @@ public:
     vt::ClientSyncMode x11Sync = vt::ClientSyncMode::No;
     bool x11On = false;
     vt::x11edit::Queue x11;
+    std::chrono::steady_clock::time_point x11Since;  // the edit on its way was sent (debug log)
     // Text tool result that arrived while this context had no focus (the tray menu took
     // it): committed on the next activation if still fresh.
     std::string pendingResult;
@@ -727,12 +728,16 @@ public:
         case V::Pass: return true;  // not filtered: the app gets it
         case V::Commit:
             event.filterAndAccept();
+            x11NoteEnd(st, "back");
             st->ic->commitString(st->x11.takeText());
             x11Drain(st);
+            x11NoteStart(st, false);
             return true;
         case V::Done:
             event.filterAndAccept();
+            x11NoteEnd(st, "back");
             x11Drain(st);
+            x11NoteStart(st, false);
             return true;
         case V::Swallow:
         case V::Hold: event.filterAndAccept(); return true;
@@ -771,11 +776,33 @@ public:
         }
     }
 
+    // VIETTELEX_DEBUG (#197): how long injected keys take to come back through the app, and how
+    // many user keys waited for them. Counts and times only.
+    void x11NoteStart(VietTelexState *st, bool wasBusy) {
+        if (wasBusy || !st->x11.busy()) return;
+        st->x11Since = std::chrono::steady_clock::now();
+        if (vt::debuglog::enabled()) debugLog().line("x11 edit sent");
+    }
+    void x11NoteEnd(VietTelexState *st, const char *what) {
+        if (!vt::debuglog::enabled()) return;
+        const auto ms =
+            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - st->x11Since).count();
+        debugLog().line(std::string("x11 edit ") + what + " ms=" + std::to_string(ms) +
+                        " held=" + std::to_string(st->x11.heldCount()));
+    }
+
     // Focus moved / field reset while keys are on their way: see Queue::abandon.
     void x11Abandon(VietTelexState *st) {
         if (!st->x11.busy()) return;
+        x11NoteEnd(st, "abandoned");
         std::string text = st->x11.abandon(g_x11Orphans);
         if (!text.empty()) st->ic->commitString(text);
+    }
+
+    // Keycode of the X11 edit marker for the debug log (0 = no injector).
+    static int x11Sentinel(VietTelexState *st) {
+        X11Keys *keys = st->x11On ? X11Keys::forDisplay(st->ic->display()) : nullptr;
+        return keys ? keys->sentinel() : 0;
     }
 
     // Once per focus, only where no_underline could use X11 key edits.
@@ -814,6 +841,7 @@ public:
                 st->x11.passAfter(x11Key(event));
                 event.filterAndAccept();
             }
+            x11NoteStart(st, x11WasBusy);
             if (vt::debuglog::enabled()) {
                 // Length only: the text before the caret is the user's (privacy contract).
                 std::string before;
@@ -1063,7 +1091,8 @@ private:
                             " term=" + std::to_string(int(field.terminal)) + " url=" +
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
                             " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
-                            " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)));
+                            " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)) +
+                            " sentinel=" + std::to_string(x11Sentinel(st)));
         }
     }
 
