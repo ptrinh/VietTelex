@@ -758,12 +758,16 @@ private extension UIColor {
 
 // MARK: - Người nhảy hoạt hình (không có ảnh nền)
 
-/// Người nhảy (KHÔNG có ảnh nền): nhân vật HOẠT HÌNH của Bạn đồng hành (atlas 4 × 2 buddy-<id>-v2.png — khung 0 đứng,
+/// Người nhảy (KHÔNG có ảnh nền): nhân vật HOẠT HÌNH của Bạn đồng hành (atlas 4 × 2 buddy-<id>-v2.heic — khung 0 đứng,
 /// 1 nhảy, 2 xoay ¾, 3 nghiêng phải, 4 sau lưng, 5 nghiêng trái, 6 xoay về; 7 ngủ không dùng) cỡ lớn phía sau phím, chìm
 /// trong tối (~12 % sáng); chỉ vùng đèn rọi thấy màu thật + viền neon theo màu đèn. Mỗi lần đèn nháy ⇒ biến thể kế: 7 khung
 /// × {thường, lật ngang} = 14 biến thể. Hàm THUẦN — Android NightDancer cùng số (test chung).
 /// Bundle iOS chỉ giữ bản gốc 1536 px của `character(_:)` (cô gái, chàng trai); Bạn đồng hành dùng bản 512 px.
+/// Bản gốc ship dạng HEIC có alpha (25/12/2026: 3,8 MB PNG ⇒ 368 KB; cùng 1536 × 1024 ⇒ lưới ô + RAM sau giải y như cũ;
+/// sinh bởi iOS/Scripts/make-nightclub-atlases.sh). ImageIO giải HEIC như PNG (CGImageSource, chạy được trong extension).
 enum NightDancer {
+    /// Tên + đuôi resource atlas người nhảy (test đọc cùng hằng này).
+    static func atlasResource(_ c: BuddyCharacter) -> (name: String, ext: String) { ("buddy-\(c.rawValue)-v2", "heic") }
     /// Chuỗi nhảy nhanh (khung atlas) — trọng số chọn khung; bỏ khung 7 (ngủ).
     static let sequence = [0, 1, 0, 1, 2, 3, 4, 5, 6]
     static let frames = 7
@@ -845,7 +849,8 @@ enum NightDancer {
 
     /// Giải atlas nhân vật `c` (cạnh dài theo cỡ hiển thị) — gọi trên luồng nền. Không có ảnh / lỗi ⇒ nil.
     static func decodeAtlas(_ c: BuddyCharacter, displayHeight: Double, scale: Double) -> CGImage? {
-        guard let url = VTBundleResource.url("buddy-\(c.rawValue)-v2", "png", anchor: SpotlightView.self),
+        let res = atlasResource(c)
+        guard let url = VTBundleResource.url(res.name, res.ext, anchor: SpotlightView.self),
               let src = CGImageSourceCreateWithURL(url as CFURL, nil),
               let props = CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any],
               let w = props[kCGImagePropertyPixelWidth] as? Int, let h = props[kCGImagePropertyPixelHeight] as? Int else { return nil }

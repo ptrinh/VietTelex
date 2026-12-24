@@ -1,4 +1,5 @@
 import XCTest
+import ImageIO
 
 /// Theme Neon Night Club: Đèn rọi (SpotlightFx / SpotlightLights), quả cầu disco, Sàn nhảy LED (DanceFloor), người nhảy
 /// hoạt hình (NightDancer). Số tham chiếu CHUNG Android (keyboard/src/test/.../SpotlightTests.kt).
@@ -228,6 +229,48 @@ final class NightClubTests: XCTestCase {
         let full = try XCTUnwrap(NightDancer.decodeAtlas(.girl, displayHeight: 400, scale: 2))
         XCTAssertEqual(full.width, 1536, "cao ⇒ giải thẳng cỡ gốc")
         XCTAssertEqual(full.height, 1024)
+    }
+
+    /// Atlas người nhảy ship dạng HEIC có alpha (thay PNG 3,8 MB, 25/12/2026): đúng 1536 × 1024 (lưới 4 × 2 ô 384 × 512
+    /// không đổi), giải ra RGBA 8-bit, viền mỗi ô trong suốt (nhân vật không lấn ô bên), mỗi ô có thân đục; PNG cũ đã gỡ.
+    func testDancerAtlasShipsAsHEICWithAlpha() throws {
+        for c in [BuddyCharacter.girl, .boy] {
+            let res = NightDancer.atlasResource(c)
+            XCTAssertEqual(res.ext, "heic")
+            let url = try XCTUnwrap(VTBundleResource.url(res.name, res.ext, anchor: SpotlightView.self), res.name)
+            XCTAssertNil(VTBundleResource.url(res.name, "png", anchor: SpotlightView.self), "\(res.name).png cũ không còn bundle")
+            let src = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+            XCTAssertEqual(CGImageSourceGetType(src) as String?, "public.heic")
+            let props = try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(src, 0, nil) as? [CFString: Any])
+            XCTAssertEqual(props[kCGImagePropertyPixelWidth] as? Int, 1536)
+            XCTAssertEqual(props[kCGImagePropertyPixelHeight] as? Int, 1024)
+            XCTAssertEqual(props[kCGImagePropertyHasAlpha] as? Bool, true, "\(res.name): phải có alpha")
+            // Đường giải thật của app ở cỡ gốc (giải thẳng).
+            let img = try XCTUnwrap(NightDancer.decodeAtlas(c, displayHeight: 400, scale: 2))
+            XCTAssertEqual(img.width, 1536); XCTAssertEqual(img.height, 1024)
+            XCTAssertFalse([CGImageAlphaInfo.none, .noneSkipFirst, .noneSkipLast].contains(img.alphaInfo), "\(res.name): mất alpha")
+            XCTAssertEqual(img.bitsPerComponent, 8, "RAM sau giải = PNG cũ (RGBA 8-bit)")
+            let w = img.width, h = img.height
+            var px = [UInt8](repeating: 0, count: w * h * 4)
+            px.withUnsafeMutableBytes { p in
+                let ctx = CGContext(data: p.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                                    space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                ctx.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+            let cw = w / NightDancer.columns, ch = h / NightDancer.rows
+            XCTAssertEqual(NightDancer.columns * NightDancer.rows, 8)
+            for cell in 0..<(NightDancer.columns * NightDancer.rows) {
+                let x0 = (cell % NightDancer.columns) * cw, y0 = (cell / NightDancer.columns) * ch
+                var border = 0, opaque = 0
+                for y in 0..<ch { for x in 0..<cw {
+                    let a = Int(px[((y0 + y) * w + x0 + x) * 4 + 3])
+                    if a >= 250 { opaque += 1 }
+                    if x == 0 || y == 0 || x == cw - 1 || y == ch - 1 { border = max(border, a) }
+                } }
+                XCTAssertLessThanOrEqual(border, 16, "\(res.name) ô \(cell): viền ô phải trong suốt")
+                XCTAssertGreaterThan(opaque, 20_000, "\(res.name) ô \(cell): thiếu thân nhân vật")
+            }
+        }
     }
 
     // MARK: Lớp đèn rọi

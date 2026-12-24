@@ -64,10 +64,42 @@ class BuddyPreviewSmokeTests {
         val dancers = BuddyCharacter.entries.map { NightDancer.character(it) }.toSet()
         assertEquals(setOf(BuddyCharacter.GIRL, BuddyCharacter.BOY), dancers)
         for (c in BuddyCharacter.entries.filter { BuddyStyle.hasAtlas(it) }) {
-            val full = java.io.File(assets, "buddy-${c.id}-v2.png")
-            if (c in dancers) assertEquals("${full.name}: người nhảy Night Club cần bản gốc", 1536, maxOf(pngSize(full).first, pngSize(full).second))
-            else assertFalse("${full.name}: không ai đọc bản gốc ⇒ không đóng gói", full.exists())
+            val full = java.io.File(assets, NightDancer.atlasAsset(c))
+            if (c in dancers) {
+                val w = webpInfo(full)
+                assertEquals("${full.name}: người nhảy Night Club cần bản gốc 1536 × 1024 (lưới 4 × 2 không đổi)", 1536 to 1024, w.first)
+                assertTrue("${full.name}: phải có alpha", w.second)
+            } else assertFalse("${full.name}: không ai đọc bản gốc ⇒ không đóng gói", full.exists())
+            assertFalse("buddy-${c.id}-v2.png cũ (3,8 MB) không quay lại", java.io.File(assets, "buddy-${c.id}-v2.png").exists())
         }
+    }
+
+    /**
+     * 25/12/2026: atlas người nhảy ship WebP (lossy q90, alpha không mất; iOS/Scripts/make-nightclub-atlases.sh) thay PNG
+     * 3,8 MB ⇒ ngân sách 700 KB cho hai tệp; định dạng phải là WebP mở rộng (VP8X) có cờ alpha.
+     */
+    @Test fun nightDancerAtlasesAreSmallWebpWithAlpha() {
+        val assets = java.io.File("../app/src/main/assets")
+        if (!assets.isDirectory) return
+        var total = 0L
+        for (c in listOf(BuddyCharacter.GIRL, BuddyCharacter.BOY)) {
+            val f = java.io.File(assets, NightDancer.atlasAsset(c))
+            assertTrue("${f.name} thiếu", f.isFile)
+            val (size, alpha) = webpInfo(f)
+            assertEquals(1536 to 1024, size)
+            assertTrue("${f.name}: phải có alpha", alpha)
+            total += f.length()
+        }
+        assertTrue("atlas người nhảy $total B > 700 KB", total <= 700_000)
+    }
+
+    /** Cỡ canvas + cờ alpha của WebP mở rộng (RIFF…WEBP VP8X: cờ byte 20, rộng−1 / cao−1 24-bit LE ở 24 / 27). */
+    private fun webpInfo(f: java.io.File): Pair<Pair<Int, Int>, Boolean> {
+        val b = f.readBytes()
+        assertEquals("${f.name}: không phải RIFF/WEBP", "RIFFWEBP", String(b, 0, 4, Charsets.US_ASCII) + String(b, 8, 4, Charsets.US_ASCII))
+        assertEquals("${f.name}: cần VP8X (WebP có alpha)", "VP8X", String(b, 12, 4, Charsets.US_ASCII))
+        fun u24(o: Int) = (b[o].toInt() and 0xFF) or ((b[o + 1].toInt() and 0xFF) shl 8) or ((b[o + 2].toInt() and 0xFF) shl 16)
+        return ((u24(24) + 1) to (u24(27) + 1)) to ((b[20].toInt() and 0x10) != 0)
     }
 
     @Test fun everyCharacterSeasonFramingBuildsAndAnimates() {
