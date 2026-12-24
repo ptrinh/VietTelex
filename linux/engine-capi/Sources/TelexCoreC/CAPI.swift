@@ -140,6 +140,13 @@ public func vt_engine_get_flag(_ h: OpaquePointer, _ flag: Int32) -> Bool {
     }
 }
 
+/// TelexEngine.prewarm() — builds the lazily-built lookup tables the CURRENT flags use
+/// (syllable tries, English word sets), so the first key / first word after start-up does
+/// not pay for them. No engine state changes; call after the flags are set, any number of
+/// times (later calls are a few "already built" checks).
+@_cdecl("vt_prewarm")
+public func vt_prewarm(_ h: OpaquePointer) { box(h).e.prewarm() }
+
 // MARK: - Editing
 
 @_cdecl("vt_feed")

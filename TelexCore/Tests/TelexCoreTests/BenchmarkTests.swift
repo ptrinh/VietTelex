@@ -32,6 +32,89 @@ final class BenchmarkTests: XCTestCase {
 
     // MARK: - Benchmarks
 
+    /// CHI PHÍ KHỞI ĐỘNG LẠNH và tác dụng của `TelexEngine.prewarm()`. Các bảng tra dựng lười
+    /// một lần mỗi tiến trình, nên con số "lạnh" chỉ đúng khi test này chạy ĐẦU TIÊN trong
+    /// tiến trình — tên "00" để nó đứng đầu lớp, và lớp này đứng đầu lượt
+    /// `swift test -c release --filter 'Benchmark|ZeroAllocation'` của CI. Chạy sau test khác
+    /// thì dòng "prewarm lạnh" chỉ còn là chi phí gọi lại. Chỉ in số, không gác ngưỡng.
+    func test00ColdStartCost() {
+        var cfg = TelexEngine()   // cấu hình mặc định của app
+        cfg.freeMarking = true; cfg.liveSpellCheck = true; cfg.contextualEnglish = true
+        cfg.collisionPrefersVietnamese = true
+        let clock = ContinuousClock()
+        func micros(_ d: Duration) -> Double {
+            (Double(d.components.seconds) * 1e9 + Double(d.components.attoseconds) / 1e9) / 1000
+        }
+        func typeWords(_ e: inout TelexEngine) {
+            for w in ["tieengs", "his", "the", "vieejt"] {
+                for ch in w { _ = e.feed(ch) }
+                _ = e.commitBoundary(autoRestore: true)
+            }
+        }
+        let cold = clock.measure { cfg.prewarm() }
+        let again = clock.measure { cfg.prewarm() }
+        var e = cfg
+        let first = clock.measure { typeWords(&e) }
+        let second = clock.measure { typeWords(&e) }
+        print(String(format: "ColdStart: prewarm lạnh=%.1f µs  prewarm gọi lại=%.2f µs  "
+                     + "4 từ đầu sau prewarm=%.2f µs  4 từ kế=%.2f µs",
+                     micros(cold), micros(again), micros(first), micros(second)))
+    }
+
+    /// A/B trong CÙNG tiến trình: thanh + dấu chữ qua hằng số phẳng (Tables hiện tại) so với
+    /// cách cũ (Dictionary<UInt32,[UInt32]> + giải mã Character) giữ lại ở đây làm mốc.
+    func testToneAndMarkLookupVersusDictionaryBaseline() {
+        let bases: [UInt8] = Array("aeoud".utf8)
+        let marks: [Mark] = [.circumflex, .breve, .horn, .bar, .none]
+        let tones: [Tone] = [.acute, .grave, .hook, .tilde, .dot]
+        func oldMarked(_ base: UInt8, _ mark: Mark, _ upper: Bool) -> UInt32 {
+            if mark == .none { return UInt32(upper ? base &- 32 : base) }
+            let ch: Character
+            switch (base, mark) {
+            case (UInt8(ascii: "a"), .circumflex): ch = upper ? "Â" : "â"
+            case (UInt8(ascii: "a"), .breve):      ch = upper ? "Ă" : "ă"
+            case (UInt8(ascii: "e"), .circumflex): ch = upper ? "Ê" : "ê"
+            case (UInt8(ascii: "o"), .circumflex): ch = upper ? "Ô" : "ô"
+            case (UInt8(ascii: "o"), .horn):       ch = upper ? "Ơ" : "ơ"
+            case (UInt8(ascii: "u"), .horn):       ch = upper ? "Ư" : "ư"
+            case (UInt8(ascii: "d"), .bar):        ch = upper ? "Đ" : "đ"
+            default: return UInt32(upper ? base &- 32 : base)
+            }
+            return ch.unicodeScalars.first!.value
+        }
+        func oldTone(_ scalar: UInt32, _ tone: Tone) -> UInt32 {
+            if tone == .none { return scalar }
+            guard let forms = Tables.tonedTable[scalar] else { return scalar }
+            return forms[Int(tone.rawValue)]
+        }
+        func run(_ f: (UInt8, Mark, Bool, Tone) -> UInt32) -> (Double, UInt64) {
+            var sum: UInt64 = 0
+            var n = 0
+            let clock = ContinuousClock()
+            var best = Double.greatestFiniteMagnitude
+            for _ in 0..<5 {
+                n = 0
+                let d = clock.measure {
+                    for _ in 0..<4000 {
+                        for b in bases { for m in marks { for t in tones {
+                            sum &+= UInt64(f(b, m, false, t)) &+ UInt64(f(b, m, true, t))
+                            n += 2
+                        } } }
+                    }
+                }
+                best = min(best, (Double(d.components.seconds) * 1e9
+                                  + Double(d.components.attoseconds) / 1e9) / Double(n))
+            }
+            return (best, sum)
+        }
+        _ = oldTone(0x61, .acute)   // dựng tonedTable ngoài vùng đo
+        let old = run { b, m, u, t in oldTone(oldMarked(b, m, u), t) }
+        let new = run { b, m, u, t in Tables.applyTone(Tables.markedScalar(base: b, mark: m, upper: u), t) }
+        XCTAssertEqual(old.1, new.1, "hai cách phải ra cùng mọi scalar")
+        print(String(format: "Benchmark tone+mark lookup: cũ (Dictionary+Character)=%.2f ns  "
+                     + "mới (hằng số phẳng)=%.2f ns  mỗi chữ", old.0, new.0))
+    }
+
     /// Average engine latency per keystroke must stay under 50µs (Vietnamese case).
     func testPerKeystrokeLatencyUnder50Microseconds() {
         let micros = measureCase(name: "Vietnamese (Telex)", iterations: 2000) {

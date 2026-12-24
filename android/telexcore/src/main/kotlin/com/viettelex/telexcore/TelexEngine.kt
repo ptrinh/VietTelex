@@ -222,6 +222,30 @@ class TelexEngine {
 
     val isEmpty: Boolean get() = rawCount == 0
 
+    /**
+     * Nạp sẵn các bảng tra dựng lười (object Kotlin dựng ở lần chạm đầu) mà cấu hình HIỆN TẠI
+     * dùng tới: trie âm tiết, bảng thanh, bảng từ tiếng Anh. Mục đích: phím đầu / từ đầu sau khi
+     * tiến trình bàn phím khởi động không phải trả chi phí nạp lớp + dựng bảng.
+     *
+     * - Không đổi kết quả gõ: chỉ chạm các bảng bất biến, trạng thái engine giữ nguyên.
+     * - Bảng là hằng số của bản build ⇒ không cần vô hiệu hoá; gọi lại thoải mái (lần sau chỉ
+     *   là vài lần đọc trường tĩnh). Trả về số bảng đã chạm.
+     * - An toàn từ luồng nền (khởi tạo lớp của JVM/ART có khoá) — nên gọi ở đó, SAU khi đặt cờ.
+     * - "Tắt = không tải": bảng của tính năng đang tắt không được nạp ở đây.
+     */
+    fun prewarm(): Int {
+        var n = 0
+        // Mọi cấu hình: trie âm tiết (cả 8 dựng trong một lần khởi tạo object), bảng thanh.
+        if (SyllableValidator.onsetExact.mask(0) >= 0) n++
+        if (Tables.detone('a'.code) >= 0) n++
+        if (ONSETS_ALLOWING_STANDALONE_U.mask(0) >= 0) n++
+        // Khôi phục từ tiếng Anh ở ranh giới từ.
+        if (englishWordRestore && !EnglishCollisions.words.contains("")) n++
+        // Mạch tiếng Anh theo ngữ cảnh (một object: mọi tập của nó dựng cùng lúc).
+        if (contextualEnglish && !EnglishContextWords.words.contains("")) n++
+        return n
+    }
+
     /** Deep copy (Swift value semantics). */
     fun copy(): TelexEngine = TelexEngine().also { copyInto(it) }
 

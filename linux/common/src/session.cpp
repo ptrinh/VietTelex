@@ -652,6 +652,9 @@ void Session::applySettings(const Settings &s) {
     if (!capitalize_) autoCappedWord_ = suppressAutoCap_ = false;
     updateHintsOn();
     if (!hintsOn_) tailReset();
+    // The engine's lookup tables for these flags, built now (start-up / settings change)
+    // instead of inside the first key event. Once per process; a repeat call is ~free.
+    vt_prewarm(e_);
 }
 
 // MARK: - caret suggestions (caret_hints.h)

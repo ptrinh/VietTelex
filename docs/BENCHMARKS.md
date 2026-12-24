@@ -38,6 +38,61 @@ Trịnh — có từ viết hoa, tên riêng nước ngoài, số, dấu câu; x
 
 Đơn vị: µs/keystroke, release build.
 
+### 2026-12-24 — bỏ bản chép struct mỗi phím + `prewarm()`
+
+Đo bằng binary riêng (`swiftc -O -wmo` trên đúng các file của `Sources/TelexCore`), cùng đoạn
+văn ở trên, **một engine dùng lại cho mọi từ** như app thật (ba case trong bảng trên tạo
+`TelexEngine()` mới cho mỗi từ — 11 lần cấp phát mảng/từ nằm trong số đo, nên không so trực
+tiếp được). Apple Silicon (darwin 27.2), min của 5 lượt chạy xen kẽ trước/sau, mỗi lượt min
+của 9 vòng; chuỗi `TelexAction` của hai bản giống hệt nhau.
+
+| Cấu hình | Trước | Sau | |
+|---|---|---|---|
+| Mặc định của app (freeMarking, liveSpellCheck, contextualEnglish, collisionPrefersVietnamese) | 100,5 ns/phím | **72,7 ns/phím** | −28% |
+| Mặc định của engine | 65,5 ns/phím | **46,8 ns/phím** | −29% |
+
+Kiểm "không đổi kết quả gõ" ngoài bộ test: 4 triệu phiên gõ ngẫu nhiên (8 seed × 500.000,
+mọi tổ hợp cờ, có ⌫ và ranh giới từ) cho cùng một chuỗi hành động / `composed` / peek /
+retro ở bản trước và bản sau (băm FNV của toàn bộ đầu ra trùng nhau).
+
+Ba thay đổi tạo ra khoảng cách này (bảng thanh/dấu chữ phẳng trong `Tables` đo riêng thì nằm
+trong nhiễu):
+
+1. **`parseStep` không còn chép struct engine.** Lấy mẫu (`sample`) cho thấy ~11% thời gian là
+   `initializeWithCopy` / `outlined destroy of TelexEngine`: gọi một hàm phụ KHÔNG `mutating`
+   (`hasVowel`, `stopCodaRejectsTone`, `nucleusHasHornVowel`…) từ `parseStep` (mutating), trình
+   biên dịch chép cả struct ra bản tạm — giữ rồi nhả ~14 bộ đệm mảng — ở 8 chỗ. Khai báo các
+   hàm phụ đó `mutating` ⇒ truyền theo địa chỉ, 0 bản chép (kiểm bằng
+   `objdump -d | grep "outlined init with copy of .*TelexEngine"`: 8 → 0 trong `parseStep`).
+   **Hàm phụ mới gọi từ `parseStep` phải theo cách này**; cổng `KeystrokePerfTests` là lưới đỡ.
+2. **`feed()` lấy mã ASCII từ `Character.utf8`** (một byte ⇔ ASCII) thay cho
+   `Character.asciiValue`, vốn đi qua máy String (kiểm index, đếm scalar) ở mỗi phím (~7% mẫu).
+
+3. **Chuỗi tra bảng từ tiếng Anh dựng một lần** (`lowerLetters(ofRaw:)`,
+   `String(unsafeUninitializedCapacity:)`) thay cho nối từng scalar vào
+   `String.UnicodeScalarView` — mỗi ranh giới từ dựng chuỗi này vài lần (~9% mẫu).
+
+Riêng từng bước (min 5 lượt, cấu hình app): bước 1 ≈ −11 ns, bước 2 ≈ −8 ns, bước 3 ≈ −10 ns
+mỗi phím.
+
+**Khởi động lạnh** (từ đầu tiên của tiến trình, cùng máy, cấu hình app): các bảng tra dựng
+lười ở lần dùng đầu — trie âm tiết ngay phím đầu, bảng từ tiếng Anh ở ranh giới từ đầu.
+
+| | Không prewarm | Sau `TelexEngine.prewarm()` |
+|---|---|---|
+| 7 phím đầu ("tieengs") | 150–170 µs (lần chạy đầu sau khi build: tới 575 µs) | 6–7 µs |
+| Ranh giới từ đầu | 145–155 µs (tới 445 µs) | ~3 µs |
+| Từ thứ hai trở đi | 1,2–1,3 µs/từ | 1,0–1,3 µs/từ |
+
+`prewarm()` tự nó tốn ~390 µs (một lần mỗi tiến trình; gọi lại ~0,25 µs) — gọi ở luồng nền
+sau khi đặt cờ, lúc khởi động. Chỉ nạp bảng của tính năng đang bật. Linux đã gọi qua
+`vt_prewarm` trong `Session::applySettings`; CI in số của runner ở dòng `ColdStart:`
+(`BenchmarkTests.test00ColdStartCost`).
+
+Chưa làm, còn trên bảng mẫu sau đợt này (ước lượng từ tỉ lệ mẫu, chưa đo bằng bản sửa):
+kiểm "mảng có độc quyền không" (CoW) ở mỗi lần ghi phần tử ~10%; băm `Set<String>` cho
+các bảng từ tiếng Anh ở ranh giới từ ~5%.
+
 **Nhiễu trên CI (ghi lại 2026-07-27):** runner `macos-26` của GitHub là máy chia sẻ, con
 số tuyệt đối dao động mạnh — cùng một commit đo được `0.2055`, `0.2108` rồi `0.4784`
 µs/phím ở lần thứ ba (diff của lần đó chỉ có Info.plist + stable.json, không có code

@@ -76,6 +76,11 @@ int vt_abi_version(void);
 /* Options; unknown flag ids are ignored / read false. */
 void vt_engine_set_flag(vt_engine *h, int flag, bool on);
 bool vt_engine_get_flag(const vt_engine *h, int flag);
+/* prewarm(): build the lazily-built lookup tables the CURRENT flags use (syllable tries,
+ * English word sets) now, so the first key / first word after start-up does not pay for
+ * them (once per process). Never changes engine state or typing output; call after the
+ * flags are set, as often as you like (a repeat call is a few "already built" checks). */
+void vt_prewarm(const vt_engine *h);
 
 /* Editing. `ch` is a Unicode scalar; non-composing characters return PASSTHROUGH
  * (route them through vt_commit first, as boundaries). */

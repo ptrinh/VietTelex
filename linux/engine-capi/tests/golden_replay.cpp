@@ -258,10 +258,30 @@ bool autoCircumflexSmoke() {
     return ok;
 }
 
+// vt_prewarm: only builds lookup tables — a word in progress and its commit are untouched.
+bool prewarmSmoke() {
+    vt_engine *e = vt_engine_new();
+    vt_action a;
+    char buf[64];
+    vt_engine_set_flag(e, VT_FLAG_CONTEXTUAL_ENGLISH, true);
+    vt_prewarm(e);
+    for (const char *p = "nguwow"; *p; ++p) vt_feed(e, uint32_t(*p), &a);
+    vt_prewarm(e);
+    size_t n = vt_composed(e, buf, sizeof buf);
+    bool ok = std::string(buf, n) == "ng\xC6\xB0\xC6\xA1";
+    for (const char *p = "if"; *p; ++p) vt_feed(e, uint32_t(*p), &a);
+    vt_prewarm(e);
+    n = vt_commit_text(e, true, buf, sizeof buf);
+    ok = ok && std::string(buf, n) == "ng\xC6\xB0\xE1\xBB\x9Di";
+    vt_engine_free(e);
+    return ok;
+}
+
 } // namespace
 
 int main() {
     if (vt_abi_version() != VT_ABI_VERSION) { std::fprintf(stderr, "ABI mismatch\n"); return 2; }
+    if (!prewarmSmoke()) { std::fprintf(stderr, "prewarm smoke FAILED\n"); return 3; }
     if (!retroSmoke()) { std::fprintf(stderr, "retro smoke FAILED\n"); return 3; }
     if (!autoCircumflexSmoke()) { std::fprintf(stderr, "autoCircumflex smoke FAILED\n"); return 3; }
     std::string line;
