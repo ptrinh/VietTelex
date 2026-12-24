@@ -379,6 +379,151 @@ có sẵn `im-fcitx5.so`, quyền D-Bus của app không gồm `org.fcitx.Fcitx5
 không logind — bus hệ thống riêng). Chế độ đồng bộ làm mỗi phím chờ một vòng D-Bus tới Fcitx5 — độ
 trễ chưa đo trên máy thật.
 
+### 5.4 X11: dạng bơm ngắn `x11_edit = "short"` (#197) — 25/12/2026
+
+**Bài toán.** Người báo #197 (phiên xrdp, Ubuntu 24.04 x86_64, một app chat Electron) thấy một
+nhịp trễ mỗi lần chữ có dấu thay chữ thường, kể cả gõ chậm; nhật ký của họ: mỗi lần sửa mất
+7–17 ms, `held=0`. Ở dạng §5.3 một lần sửa có n ⌫ là 4 + 2n sự kiện phím, mỗi sự kiện là một vòng
+đồng bộ client → Fcitx5; chữ cũ biến mất khi app xử lý ⌫↓ và chữ mới chỉ được commit hai sự kiện
+sau đó (⌫↑, mốc↓). Mục này thử rút ngắn hai khoảng đó mà không đổi dạng mặc định.
+
+**Từng thành phần của dạng §5.3 để làm gì** (đọc mã + đo lại):
+
+- *Mốc mở.* Tách ⌫ của người dùng đang trên đường (gõ trước khi lần bơm tới X server) khỏi ⌫ của
+  mình. Bỏ mốc mở thì ⌫ người dùng bị đếm là của mình và ⌫ của mình thành "của người dùng": với
+  chuỗi đang trên đường `⌫ x` kết quả là `x ⌫` — đảo phím. Không bỏ được.
+- *Mốc đóng.* Là sự kiện chứng minh "app đã xử lý xong mọi ⌫↓" (chế độ đồng bộ: client xử lý
+  xong phím trước rồi mới đưa phím sau cho IM). Về thứ tự thì sự kiện nào tới sau ⌫↓ cuối cũng
+  chứng minh được điều đó — nhưng xem "commit ở lần nhả" bên dưới: nó phải là một lần **bấm**
+  phím mà IM nuốt.
+- *`liftIfDown` (`XQueryKeymap`).* Lần sửa thường trả lời chính phím ⌫ người dùng còn giữ; bấm giả
+  một phím đang xuống là "lặp". Đo: `XQueryKeymap` p50 ≈ 25 µs, p99 ≈ 0,1–0,3 ms (2 000 lượt,
+  Xvfb và xorgxrdp) — dưới 1 % một lần sửa. Thay bằng trạng thái tự theo dõi từ phím IM thấy thì
+  kém tin hơn X server (lần nhả đang trên đường, phím bấm ở ngữ cảnh khác) mà không được gì ⇒
+  **không làm**.
+
+**Hai cách đã thử và bỏ — commit ở lần nhả phím.** Bản đầu bơm `[mốc↓, n×⌫, mốc↑]` (4 sự kiện
+thay vì 6) và commit ở sự kiện đầu tiên sau ⌫↓ cuối, tức ⌫↑ (phím đó vẫn tới app); bản hai bơm
+`[mốc↓, …, ⌫↓, mốc↑, ⌫↑]` và commit ở mốc↑ (IM nuốt). Cả hai đúng ở 0 ms và 12 ms/phím nhưng ở
+4 ms/phím với phím chồng nhau (phím sau xuống trước khi phím trước lên) thì sai 1–4 từ / 200 ở
+4/4 và 2/6 lượt (Chrome, `contenteditable`): "bộ và" → "b ộvà", "tôi thì" → "t ôithì". Nhật ký
+hai phía cho một lần sai: Fcitx5 commit lúc …921,96 ms; phím cách của người dùng tới Fcitx5 lúc
+…925,00 ms (3 ms **sau**); trang web nhận `keydown ' '` lúc …926,2 và `insertText 'ống'` lúc
+…926,8. Tức là chữ commit ở một lần **nhả** phím bị Chromium áp dụng muộn hơn phím bấm kế tiếp.
+Trong mã Chromium (`ui/base/ime/linux/input_method_auralinux.cc`) kết quả IME đến trong lúc xử
+lý một lần bấm phím bị IM nuốt được gửi kèm một `keydown` giả (`DispatchImeFilteredKeyPressEvent`
+rồi `InsertText`), còn ở lần nhả chỉ có `InsertText`; vì sao đường thứ hai bị phím sau vượt thì
+chưa xác minh (phỏng đoán: hàng đợi ưu tiên phím của renderer). Cùng tham số, dạng §5.3 (commit
+ở mốc↓): 6/6 lượt đúng. Kết luận dùng cho thiết kế: **chữ mới chỉ được gửi trong lúc xử lý một
+lần bấm phím mốc; không bao giờ ở lần nhả, dù của ⌫ hay của mốc.**
+
+**Dạng ngắn (đã cài, tắt mặc định).** Thêm phím mốc thứ hai T (keycode trống kế tiếp):
+
+```
+mặc định ("bracket"):  S↓ S↑  ⌫↓ ⌫↑ … ⌫↓ ⌫↑  S↓ S↑        commit ở S↓ thứ hai  (sự kiện 2n+3)
+ngắn ("short"):        S↓     ⌫↓ ⌫↑ … ⌫↓  T↓  ⌫↑ S↑ T↑     commit ở T↓          (sự kiện 2n+1)
+```
+
+Vẫn 4 + 2n sự kiện, nhưng với n = 1 chữ mới ra ở sự kiện thứ 3 thay vì thứ 5, và chỉ còn một sự
+kiện giữa ⌫↓ cuối và commit thay vì hai. `x11edit::Queue` không đổi một dòng: với nó cả hai phím
+mốc là "mốc" (`markerCode`), lần bấm mốc đầu mở, lần bấm mốc sau đóng, mọi lần nhả mốc bị nuốt.
+Thứ tự bơm nằm trong hàm thuần `x11edit::editWire`.
+
+**Lập luận thứ tự của dạng ngắn** (cùng nền với §5.3):
+
+1. Client đồng bộ ⇒ khi T↓ tới IM, app đã xử lý mọi phím IM cho qua trước nó; T↓ nằm sau ⌫↓ thứ n
+   trong cùng một lượt bơm ⇒ lúc commit mọi ⌫ đã được áp dụng. ⌫↑ không đổi chữ nên được phép tới
+   sau commit (trang web thấy: `keydown ⌫`, xoá, chèn chữ mới, `keyup ⌫`).
+2. Commit gửi trong lúc xử lý T↓ — một lần bấm phím bị nuốt, đúng điều kiện đã đo là an toàn.
+3. Phím người dùng tới trước S↓ (gõ trước khi lượt bơm tới X server) bị giữ, ⌫ cũng vậy, và được
+   trả theo thứ tự sau commit; phím tới sau T↓ gặp hàng đợi rảnh ⇒ xử lý bình thường, sau chữ mới.
+4. Sau commit chỉ còn ba lần nhả (⌫↑, S↑, T↑): lần nhả không mở, không đóng được lượt sửa nào, và
+   không bị đếm là ⌫ của lượt sau (chỉ lần bấm mới được đếm) ⇒ lượt sửa kế tiếp bắt đầu ngay khi
+   chúng còn trên đường cũng không lẫn.
+5. Phím người dùng rơi vào giữa hai sự kiện giả của một lượt bơm: như dạng mặc định (giữ lại tới
+   mốc đóng; giới hạn cũ — hai phím người dùng `⌫ x` cùng rơi vào trong thì đảo — vẫn còn, cửa sổ
+   là vài chục µs của một lần flush).
+6. Không có đồng hồ. Client không trả phím nào ⇒ phím người dùng bị giữ tới khi đổi focus / reset
+   (`abandon`: không commit, phím của mình thành mồ côi) — như dạng mặc định.
+7. Bảng phím chỉ có một keycode trống ⇒ `editWire` trả về dạng mặc định. Keycode thứ hai chỉ được
+   coi là mốc sau khi đã bơm nó ít nhất một lần ⇒ không bật thì không đổi gì.
+
+**Bật:** thêm `x11_edit = "short"` dưới `[experimental]` (cùng chỗ với `no_underline`); chỉ đặt
+trong file, áp dụng ngay. Nhật ký gỡ lỗi (`VIETTELEX_DEBUG=1`) thêm vào dòng `x11 edit back`:
+`ev=` số sự kiện phím quay về tới lúc commit, `us=` thời gian tới lúc commit, `gap_us=` từ lúc ⌫↓
+cuối được cho qua tới lúc commit (chặn trên của quãng app không có chữ cũ lẫn chữ mới, nhìn từ
+IM); dòng `field …` có `x11Edit=short`.
+
+**Đo (25/12/2026, nhánh `wip/197-fewer-roundtrips` commit 5f323384; ARM64 Ubuntu 24.04, Xvfb riêng
+không WM, Fcitx5 5.1.7, fcitx5-gtk 5.1.1 đồng bộ, `forward-keys-x11-sync`; Chrome
+`--ozone-platform=x11` và một app chat Electron mở một trang thử có `<textarea>` +
+`contenteditable`).** Mỗi lượt gõ 200 từ tiếng Việt ngẫu nhiên bằng Telex (3 seed), phím bơm bằng
+XTest ở 0 / 4 / 12 ms mỗi phím, có và không chồng phím (phím sau xuống trước khi phím trước lên);
+so chữ trong ô với đúng chuỗi từ đã chọn (không so với preedit). 60 lượt = 12 000 từ ≈ 19 600 lần
+sửa cho mỗi dạng (Chrome 36 lượt, Electron 24 lượt ở 0 và 4 ms). Thời gian lấy từ nhật ký gỡ lỗi;
+"trang" = `input` event trong trang (`deleteContentBackward` → `insertText`).
+
+| Trung vị của p50 mỗi lượt | mặc định | ngắn |
+|---|---|---|
+| Sự kiện phím tới lúc commit, n = 1 / 2 / 3 (≥ 4 ms/phím) | 5 / 7 / 9 | 3 / 5 / 7 |
+| Từ lúc bơm tới lúc commit, 4–12 ms/phím — Chrome | 3,0–3,2 ms | 1,9–2,2 ms |
+| như trên — Electron (4 ms/phím) | 3,0 ms | 1,8–1,9 ms |
+| như trên ở 0 ms/phím (các lần sửa nối đuôi: 3 lần nhả của lần trước đi trước) | 4,0–4,1 ms | 3,8–4,1 ms |
+| ⌫↓ cuối → commit, nhìn từ IM (`gap_us`) — Chrome / Electron | 1,15 / 1,2 ms | 0,60 / 0,55 ms |
+| xoá → chèn, nhìn từ trang — Chrome / Electron | 1,9–2,1 / 2,0–2,4 ms | 1,4–1,75 / 1,5–1,8 ms |
+| Lần sửa có một khung hình (`requestAnimationFrame`) rơi vào giữa xoá và chèn | 2 957 / 19 640 = 15,1 % | 2 365 / 19 640 = 12,0 % |
+| `held` > 0 ở 4 ms/phím (phím người dùng phải chờ lần sửa) | 272 / 7 856 lần sửa | 209 / 7 856 |
+| Sự kiện composition | 0 | 0 |
+
+**Quãng nhìn thấy được** (chụp điểm ảnh vùng chữ ~18 000 lần/giây quanh một lần sửa `a` + `s` →
+`á`, gõ chậm, mỗi dạng 150 lần mỗi dòng):
+
+| Nơi chụp | mặc định: có khung hình trống / kéo dài | ngắn |
+|---|---|---|
+| Chrome trên Xvfb | 16 / 150, 16,4 ms | 9 / 150, 16,4 ms |
+| Electron trên Xvfb | 18 / 150, 16,5 ms | 21 / 150, 16,3 ms |
+| Chrome trên Xorg + xorgxrdp, chụp ở cửa sổ client RDP (xrdp 0.10.7 → FreeRDP 3, loopback) | 17 / 150, 44 ms | 12 / 150, 44 ms |
+
+"Khung hình trống" = đúng ảnh của ô khi chưa có chữ: chữ cũ đã mất, chữ mới chưa có. Khi một khung
+hình của Chromium rơi vào quãng giữa xoá và chèn thì người dùng thấy ô trống trọn một khung hình
+(16 ms tại chỗ); **qua RDP khung hình trống đó ở lại ~44 ms** — đủ để thấy nháy, khớp với mô tả ở
+#197. Dạng ngắn chỉ làm hẹp cửa sổ để khung hình rơi vào (15,1 % → 12,0 % số lần sửa theo
+`requestAnimationFrame`; theo điểm ảnh 51 / 450 → 42 / 450, chưa đủ mẫu để khẳng định), không làm
+khung hình trống ngắn lại, và không thể bỏ hẳn: giữa ⌫ và commit luôn còn ít nhất một vòng phím.
+Trên máy người báo mỗi vòng phím dài hơn ở đây 3–6 lần (7–17 ms cho 5 sự kiện) nên phần được lợi
+tính theo ms lớn hơn, nhưng chưa đo được ở đó.
+
+**Chữ sai — lỗi có sẵn của đường Direct trên X11, không riêng dạng nào.** Trong 60 lượt mỗi dạng:
+
+| | mặc định | ngắn |
+|---|---|---|
+| Lượt có chữ sai (mỗi lượt 2 từ dính nhau) | 5 / 60 | 3 / 60 |
+| — dấu cách tới trước chữ vừa sửa ("à nối" → " ànối", "ừ ừ", "với thầy" → "v ớithầy", "học khỏe") | 4 | 0 |
+| — dấu cách tới trước một chữ thường vừa commit, không có lần sửa nào ("sinh mềm" → "sin hmềm", "viên xấu" → "viê nxấu") | 1 | 3 |
+| Ở 12 ms/phím (12 lượt mỗi dạng) | 0 | 0 |
+
+Cả hai kiểu là một: chữ đi bằng commit, còn dấu cách (phím Session không nhận) đi tiếp như phím
+thường, và khi Chromium đang bận thì nó áp dụng phím thường đó trước chữ commit ngay trước (xem
+nhật ký hai phía ở trên; một lượt mặc định sai đúng lúc mỗi lần sửa mất 30–78 ms thay vì 3 ms). Kiểu
+thứ hai không dính gì tới ⌫ hay phím mốc. Chỉ gặp ở 0 và 4 ms/phím (≥ 250 phím/giây), nhưng một
+máy chậm thì gặp ở tốc độ thấp hơn. Dạng ngắn không sinh thêm kiểu lỗi nào và không gặp kiểu thứ
+nhất lần nào (sau commit còn ba lần nhả trước khi phím người dùng kế tiếp tới app, dạng mặc định
+chỉ có một) — nhưng 0 / 60 so với 4 / 60 chưa đủ để nói là hết.
+
+**Hướng sửa đã thử, chưa đưa vào mã.** Bản thử chỉ có trên máy đo: khi đường sửa X11 đang bật,
+phím in được mà Session không nhận (dấu cách, dấu câu) cũng được gửi bằng commit thay vì để đi
+tiếp như phím — đúng điều `x11Drain` vẫn làm với phím bị giữ. Cùng các ô 0 và 4 ms/phím (Chrome +
+Electron, dạng ngắn): 47 / 47 lượt đúng từng ký tự (9 400 từ; một lượt thứ 48 bị loại vì IM chưa
+gắn lại sau khi khởi động lại Fcitx5, 0 lần sửa), so với 3 / 48 lượt sai của dạng ngắn và 5 / 48
+của dạng mặc định khi chưa có bản thử. Chưa làm vì đổi hành vi của cả dạng mặc định (app nghe
+`keydown` của dấu cách sẽ thấy khác) và Enter / Tab vẫn là phím thường nên vẫn có thể vượt chữ
+commit; cần quyết định riêng.
+
+**Chưa kiểm / còn mở:** x86_64; đường RDP thật có độ trễ mạng (ở đây loopback); GNOME X11 (lần này
+Xvfb không WM); app chat mà người báo dùng (ở đây một app Electron khác mở trang thử); ô GTK / Qt
+không dùng đường này (chỉ app họ Chromium) nên không có gì để đo; Wayland không liên quan. Lỗi dấu
+cách vượt chữ commit ở trên cần sửa riêng cho cả hai dạng.
+
 ## 6. Prototype (commit này)
 
 ### 6.1 Cấu hình + chính sách
