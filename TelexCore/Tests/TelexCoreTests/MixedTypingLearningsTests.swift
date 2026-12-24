@@ -2,7 +2,7 @@
 import XCTest
 @testable import TelexCore
 
-/// Items 4-6 of the gonhanh-learnings batch: English-collision restore,
+/// Items 4-6 of the mixed-typing learnings batch: English-collision restore,
 /// cancel-restore semantics, ethnic-name syllables. Golden, engine-validated.
 final class EnglishCollisionTests: XCTestCase {
     private func commit(_ keys: String) -> String {

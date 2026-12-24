@@ -76,8 +76,8 @@ std::string firstLine(const std::string& text) {
     return l;
 }
 
-// mactab.cpp readHeader: "***", optional spaces, "version=<n>". -1 = no header.
-int uniKeyHeaderVersion(const std::string& line) {
+// Versioned header: "***", optional spaces, "version=<n>". -1 = no header.
+int macroHeaderVersion(const std::string& line) {
     size_t p = line.find("***");
     if (p == std::string::npos) return -1;
     p += 3;
@@ -146,11 +146,11 @@ bool parseMacroFile(const std::string& bytes, MacroImport& out) {
     std::string text;
     if (!decodeTextFile(bytes, text, &out.encoding)) return false;
     const std::string head = firstLine(text);
-    const bool openKey = head.find("Compatible OpenKey Macro Data file") != std::string::npos;
-    const int version = uniKeyHeaderVersion(head);
-    if (openKey || version >= 0) {
-        out.format = openKey ? MacroFormat::OpenKey : MacroFormat::UniKey;
-        out.viqr = !openKey && version != 1;
+    const bool compatible = head.find("Macro Data file") != std::string::npos;
+    const int version = macroHeaderVersion(head);
+    if (compatible || version >= 0) {
+        out.format = compatible ? MacroFormat::Compatible : MacroFormat::Versioned;
+        out.viqr = !compatible && version != 1;
         bool first = true;
         forEachLine(text, [&](const std::string& line) {
             if (first) {  // the header (both programs skip it)
@@ -158,9 +158,9 @@ bool parseMacroFile(const std::string& bytes, MacroImport& out) {
                 return;
             }
             const size_t colon = line.find(':');
-            if (colon == std::string::npos) return;  // not a macro line (UniKey: addItem fails)
+            if (colon == std::string::npos) return;  // not a macro line (the writer skips it too)
             std::string key = line.substr(0, colon), value = line.substr(colon + 1);
-            // OpenKey readFromFile: an empty name takes the next ':'-field ("::" macros).
+            // Compatible format: an empty name takes the next ':'-field ("::" macros).
             while (key.empty() && !value.empty()) {
                 const size_t c2 = value.find(':');
                 if (c2 == std::string::npos) break;

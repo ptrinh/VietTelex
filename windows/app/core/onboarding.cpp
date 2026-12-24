@@ -115,17 +115,15 @@ OnboardingAction decideOnboarding(int onboardingDone, WelcomeAction welcome) {
 namespace {
 struct ImeExe {
     const char* exe;
-    ConflictKind kind;
+    int product;
 };
-// Image names of the hook-based Vietnamese IMEs (lower-case). UniKey 4.x ships UniKeyNT.exe
-// (older builds UniKey.exe); EVKey and OpenKey ship 32/64-bit builds.
+// Image names (lower-case) of the hook-based Vietnamese input methods of other vendors —
+// matched against running processes, so they must stay literal. Several builds of one
+// product (32/64-bit, renamed releases) share a product number.
 const ImeExe kImeExes[] = {
-    {"unikeynt.exe", ConflictKind::UniKey},     {"unikey.exe", ConflictKind::UniKey},
-    {"unikey64.exe", ConflictKind::UniKey},     {"evkey64.exe", ConflictKind::EVKey},
-    {"evkey.exe", ConflictKind::EVKey},         {"evkey32.exe", ConflictKind::EVKey},
-    {"openkey64.exe", ConflictKind::OpenKey},   {"openkey.exe", ConflictKind::OpenKey},
-    {"openkey32.exe", ConflictKind::OpenKey},   {"vkey.exe", ConflictKind::VKey},
-    {"gotiengviet.exe", ConflictKind::GoTiengViet},
+    {"unikeynt.exe", 1},  {"unikey.exe", 1},   {"unikey64.exe", 1},  {"evkey64.exe", 2},
+    {"evkey.exe", 2},     {"evkey32.exe", 2},  {"openkey64.exe", 3}, {"openkey.exe", 3},
+    {"openkey32.exe", 3}, {"vkey.exe", 4},     {"gotiengviet.exe", 5},
 };
 
 std::string upper(std::string s) {
@@ -135,22 +133,22 @@ std::string upper(std::string s) {
 }
 }  // namespace
 
-bool classifyImeProcess(const std::string& exeLower, ConflictKind& out) {
+bool classifyImeProcess(const std::string& exeLower, ConflictKind& out, int* product) {
     for (const ImeExe& e : kImeExes)
         if (exeLower == e.exe) {
-            out = e.kind;
+            out = ConflictKind::OtherIme;
+            if (product) *product = e.product;
             return true;
         }
     return false;
 }
 
+size_t knownImeImageCount() { return sizeof kImeExes / sizeof kImeExes[0]; }
+const char* knownImeImage(size_t i) { return i < knownImeImageCount() ? kImeExes[i].exe : ""; }
+
 const char* conflictName(ConflictKind k) {
     switch (k) {
-        case ConflictKind::UniKey: return "UniKey";
-        case ConflictKind::EVKey: return "EVKey";
-        case ConflictKind::OpenKey: return "OpenKey";
-        case ConflictKind::VKey: return "VKey";
-        case ConflictKind::GoTiengViet: return "GoTiengViet";
+        case ConflictKind::OtherIme: return "";
         case ConflictKind::MicrosoftVietnamese: return "Microsoft Vietnamese";
         case ConflictKind::WindowsHotkey: return "Windows Ctrl+Shift";
     }

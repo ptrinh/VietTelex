@@ -55,13 +55,15 @@ void findProcesses(std::vector<FoundConflict>& out) {
     pe.dwSize = sizeof pe;
     for (BOOL ok = Process32FirstW(snap, &pe); ok; ok = Process32NextW(snap, &pe)) {
         ConflictKind k;
-        if (!classifyImeProcess(narrowAscii(pe.szExeFile), k)) continue;
+        int product = 0;
+        if (!classifyImeProcess(narrowAscii(pe.szExeFile), k, &product)) continue;
         bool dup = false;
-        for (const FoundConflict& c : out) dup = dup || c.kind == k;
+        for (const FoundConflict& c : out) dup = dup || (c.kind == k && c.product == product);
         if (dup) continue;
         FoundConflict c;
         c.kind = k;
-        c.name = widenAscii(conflictName(k));
+        c.product = product;
+        c.name = imeDisplayName(std::wstring(pe.szExeFile));  // the running image's own name
         if (HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, pe.th32ProcessID)) {
             wchar_t buf[MAX_PATH];
             DWORD n = MAX_PATH;

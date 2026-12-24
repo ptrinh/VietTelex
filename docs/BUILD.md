@@ -155,7 +155,7 @@ dẫn cài đặt sang `/Library` hay `/Applications`.
 `/Applications`, nhưng macOS chỉ nạp input method từ `~/Library/Input Methods`;
 app sandbox không được phép tự copy bundle ra ngoài container, và App Review cấm
 cài thêm code. macOS không có cơ chế keyboard-extension như iOS. Vì vậy KHÔNG có
-bộ gõ bên thứ ba nào trên MAS (OpenKey/EVKey/Squirrel/vChewing đều ngoài Store).
+bộ gõ bên thứ ba nào trên MAS (các bộ gõ tiếng Việt khác lẫn Squirrel/vChewing đều ngoài Store).
 Refs: Apple DevForums #134115, #43817. `VietTelex-MAS.entitlements` giữ lại
 phòng khi Apple mở đường sau này; đừng tốn công submit trước đó.
 

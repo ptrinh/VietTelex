@@ -234,7 +234,7 @@ const VN_DIACRITIC = /[àáảãạăằắẳẵặâầấẩẫậèéẻẽ�
  * Trả lý do (string) hoặc null. Thuần — không đụng DOM, test được trên Node.
  *  - 'composition': IME có marked text (macOS Telex/VietTelex, Windows TSF, iOS/Android):
  *    keydown isComposing / keyCode 229 / key "Process".
- *  - 'injected': UniKey/EVKey/OpenKey kiểu backspace-rồi-gửi-ký-tự: keydown mang thẳng
+ *  - 'injected': bộ gõ kiểu backspace-rồi-gửi-ký-tự: keydown mang thẳng
  *    chữ có dấu (VK_PACKET / CGEvent unicode) mà người dùng không thể gõ bằng 1 phím Latin.
  */
 export function detectForeignIme(ev) {

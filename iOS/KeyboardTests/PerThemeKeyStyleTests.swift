@@ -319,7 +319,7 @@ final class PerThemeKeyStyleTests: XCTestCase {
         XCTAssertEqual(BackupSettings.migrateLegacyStyle(blank, theme: "mint", styles: [:]), [:])
     }
 
-    // MARK: ô phóng to / popup theo kiểu phím (Phil 19/10/2026 — Laban Key vẽ popup trơn; ta phải giống phím)
+    // MARK: ô phóng to / popup theo kiểu phím (Phil 19/10/2026 — một bàn phím khác vẽ popup trơn; ta phải giống phím)
 
     func testKeyPopupStyleFollowsThemeKey() {
         for t in KeyboardTheme.allCases {

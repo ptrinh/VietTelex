@@ -466,7 +466,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 
 ## Ô ứng dụng tắt gợi ý (#113)
 
-Như Gboard/Laban: công tắc `suggestInNoSuggestFields` (mặc định BẬT, sao lưu, Android cùng key).
+Như Gboard và các bàn phím khác: công tắc `suggestInNoSuggestFields` (mặc định BẬT, sao lưu, Android cùng key).
 Bảng quyết định THUẦN — iOS `StripMode.of/learns` (`FieldPolicy.swift`), Android `StripMode.of/learns`
 (`KeyboardSession.kt`); test `SuggestInNoSuggestFieldsTests` hai nền tảng.
 

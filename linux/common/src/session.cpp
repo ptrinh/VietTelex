@@ -103,7 +103,7 @@ bool isCombiningMark(uint32_t c) { return c >= 0x300 && c <= 0x36f; }
 //              of `expected` (or reports nothing at all). The IM channel is ordered, so a
 //              delete sent now still lands after those commits — but nothing proves it.
 //   Mismatch — anything else: the text was changed under us.
-// Never waits for the host to catch up (fcitx5-lotus #487: sleeping in the key path).
+// Never waits for the host to catch up (another input method's bug: sleeping in the key path).
 // `expected` is one word (<= 32 keys): the prefix scan is a handful of short compares.
 enum class Screen { Match, Stale, Mismatch };
 Screen checkScreen(const std::string &before, const std::string &expected) {
@@ -1278,7 +1278,7 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
         std::string text = composed();
         vt_reset(e_);
         // Commit BEFORE hiding the preedit: Messenger / Draft.js / Google Docs drop the
-        // word when the composition is cleared first (bamboo engine_preedit.go).
+        // word when the composition is cleared first (other open-source engines commit first too).
         if (commitPreedit && !text.empty()) ic.commit(text);
         if (held && preedit_.empty()) ic.setPreedit("", false);
         else hidePreedit(ic);

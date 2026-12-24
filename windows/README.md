@@ -105,7 +105,7 @@ Also:
 
 The goal is no underline anywhere possible.
 
-- **Direct hosts:** where TSF cannot edit in place, VietTelex.exe's low-level hook types UniKey/OpenKey-style. It eats the key and sends one `SendInput` batch of N backspaces plus `KEYEVENTF_UNICODE` text, so a user key can never interleave, and the engine tracks the word blind. The hosts:
+- **Direct hosts:** where TSF cannot edit in place, VietTelex.exe's low-level hook types the way hook-based input methods do. It eats the key and sends one `SendInput` batch of N backspaces plus `KEYEVENTF_UNICODE` text, so a user key can never interleave, and the engine tracks the word blind. The hosts:
   - consoles (conhost, OpenConsole, Windows Terminal, mintty, Alacritty, WezTerm, ConEmu, PuTTY, KiTTY, Tabby) through built-in `direct` rules;
   - fields the TIP classifies at run time: CUAS/IMM apps (Qt/Telegram, Java/JetBrains, Adobe, AutoCAD) and fields that show none of the typed text (xterm.js in the VS Code terminal). The TIP posts `AppCommand::DirectMode` for them.
 - **Java AWT hosts (1.3.17):** JetBrains IDEs and other Swing apps lose characters when the backspaces and the text arrive in one batch (AWT runs VK_BACK as an editor action and the Unicode text as typed characters by another path). For a top-level window whose class starts with `SunAwt` (`splitsCorrection`, `app/core/direct_policy.h`) the hook sends the backspaces at once and the text `kSplitCorrectionDelayMs` (50 ms, ~50–63 ms with the timer tick) later, from a timer on the hook thread; the hook callback never waits. Keys typed during the pause are eaten and queued behind the text (`SplitInjection`), so nothing overtakes it; Shift and Caps Lock pass. Ctrl/Alt/Win, F-keys, chords, a click or other software's input send the pending text at once, then that key. A foreground change drops what is pending and resets the word. Other hosts keep the single batch.
@@ -268,13 +268,13 @@ Decisions are pure functions in `app/core/onboarding.*` with unit tests; the Win
     | Active Setup or app start | Acts only for a user who was never set up. |
 
   - **Limit:** a user who is already signed in when the Store installs gets the keyboard when they open VietTelex or sign in again.
-- **Welcome window (`decideWelcome`):** shown once per user. It offers Telex/VNI, the switch key, the tray icon, other input methods and "Chuyển gõ tắt từ UniKey / OpenKey…".
-  - **How to start:** one line says to pick the VietTelex keyboard on the taskbar (ENG/VIE) or with Win+Space, and to quit UniKey & co. A UniKey user has never picked a Windows keyboard; installing leaves Windows on ENG (2026-10 field report: "không gõ được tiếng Việt").
+- **Welcome window (`decideWelcome`):** shown once per user. It offers Telex/VNI, the switch key, the tray icon, other input methods and "Chuyển gõ tắt từ bộ gõ khác…".
+  - **How to start:** one line says to pick the VietTelex keyboard on the taskbar (ENG/VIE) or with Win+Space, and to quit any other Vietnamese input method. A user of a hook-based input method has never picked a Windows keyboard; installing leaves Windows on ENG (2026-10 field report: "không gõ được tiếng Việt").
   - **Default keyboard:** when Windows' default input method is another keyboard and the switch key is in the TIP (`welcomeOffersDefaultInput`), a pre-ticked box makes VietTelex the default (`SetDefaultLayoutOrTip`, current session too) when the window closes.
   - `showTrayIcon` stays off by default, but the box is pre-ticked: the tray icon is the only lasting Việt/Anh indicator.
   - Users upgrading from a version without onboarding never see it.
 - **Other Vietnamese input methods:** detected only when the welcome window or the Gõ phím page is shown, and never in the background. Three kinds are checked:
-  - running UniKey (`UniKeyNT.exe`), EVKey, OpenKey, VKey and GoTiengViet, by process image name;
+  - running hook-based Vietnamese input methods of other vendors, by process image name (the table in `app/core/onboarding.cpp`); the warning names each one by its running image file name;
   - Microsoft's Vietnamese keyboards in the user's list: any enabled vi-VN profile that is not VietTelex (Telex, Number-key, or the legacy layout), found with `ITfInputProcessorProfileMgr::EnumProfiles`;
   - **Windows' own Ctrl+Shift** (`winHotkeyClash`, `HKCU\Keyboard Layout\Toggle`): with our switch key on Ctrl+Shift, a Windows "between input languages" hotkey on Ctrl+Shift flips VIE↔ENG on the same press (the taskbar then says VIE while VietTelex is in Anh), and the default "switch keyboard layout" Ctrl+Shift jumps to a Microsoft Vietnamese keyboard if one is in the list.
 
@@ -285,18 +285,18 @@ Decisions are pure functions in `app/core/onboarding.*` with unit tests; the Win
   - take Ctrl+Shift off Windows' hotkeys (`winToggleFix`: languages → Left Alt+Shift, layouts → none), then `SPI_SETLANGTOGGLE`; falls back to `ms-settings:typing`.
 
   VietTelex never quits or uninstalls other software.
-- **"Chuyển từ UniKey" (`app/core/macro_import.*`):** Nhập… reads the formats below. The fixtures in `app/tests/fixtures/macros` are byte-exact.
+- **"Chuyển gõ tắt từ bộ gõ khác" (`app/core/macro_import.*`):** Nhập… reads the formats below. The fixtures in `app/tests/fixtures/macros` are byte-exact, except that program names in headers are replaced by a placeholder.
 
   | Format | Source | How it is read |
   |---|---|---|
-  | UniKey | `ukengine/mactab.cpp` | Header `;DO NOT DELETE THIS LINE*** version=1 ***` with a UTF-8 BOM (Windows build), then `key:text` split at the first colon, untrimmed. |
-  | OpenKey | `Macro.cpp` | Header `;Compatible OpenKey Macro Data file for UniKey*** version=1 ***`, then the first-colon split. A key starting with `:` takes the next field. |
+  | Versioned | the writer's public source | Header `;DO NOT DELETE THIS LINE*** version=1 ***` with a UTF-8 BOM (Windows build), then `key:text` split at the first colon, untrimmed. |
+  | Compatible | the writer's public source | Header `;Compatible <program> Macro Data file for <program>*** version=1 ***` (recognised by `Macro Data file`), then the first-colon split. A key starting with `:` takes the next field. |
   | Generic | — | VietTelex/macOS JSON and YAML, `key:value` and `key<TAB>value` text. |
 
   - **Encodings:** UTF-8 with or without BOM, UTF-16LE with or without BOM, and UTF-16BE with BOM. Anything else is refused, never imported as mojibake.
-  - **Old UniKey files** (VIQR, without the `version=1` line) are imported unconverted, with a warning.
-  - **EVKey's** export format could not be checked against public sources. Its files go through the generic path.
-  - **UniKey's switch-key setting** is not imported: its registry location could not be checked against public sources.
+  - **Old versioned files** (VIQR, without the `version=1` line) are imported unconverted, with a warning.
+  - Closed-source programs whose export format could not be checked against public sources go through the generic path.
+  - Other input methods' switch-key settings are not imported: their registry locations could not be checked against public sources.
 
 ## Games, fullscreen, V/E indicator
 
@@ -339,7 +339,7 @@ All icons come from the macOS artwork, regenerated by `installer/icons/make_icon
 - **App icon:** `ime/res/viettelex.ico` holds 16–256 px. Sizes that exist as AppIcon PNGs are copied byte for byte; the rest are `sips` downscales. It is used for the exe, the MSI's Add/Remove entry, the Start menu shortcut and the Settings window.
 - **Keyboard icon (settings `menuIcon`):** five choices — `vt` (default), `star`, `flag`, `logo`, `vi`. The retired `letter` value migrates to `vt`. The mapping lives in `ime/res/icon_ids.h` and is unit-tested.
   - **Tray icon** (optional, the only Việt/Anh indicator since 1.0.8, when the TIP's separate language-bar item was dropped because it doubled the taskbar icon). It follows the foreground app: the TIP posts `AppCommand::StateChanged`, and the app watches foreground changes. Its tooltip names the state too ("Tiếng Việt (V)" / "Tiếng Anh (E)").
-    - **Style `trayIconStyle`** (registry-only, Kiểu gõ → Giao diện): `letter` (default since the 2026-10 field report "không rõ đang E hay V") draws a UniKey-style badge at runtime (`trayBadge`, `CreateBadgeIcon`): an opaque rounded square, white bold **V** on red (Việt) or **E** on blue (Anh), contrast ≥ 4.5:1 and the same on both taskbar themes (unit-tested). `keyboard` follows `menuIcon` as below.
+    - **Style `trayIconStyle`** (registry-only, Kiểu gõ → Giao diện): `letter` (default since the 2026-10 field report "không rõ đang E hay V") draws a letter badge at runtime (`trayBadge`, `CreateBadgeIcon`): an opaque rounded square, white bold **V** on red (Việt) or **E** on blue (Anh), contrast ≥ 4.5:1 and the same on both taskbar themes (unit-tested). `keyboard` follows `menuIcon` as below.
     - **Windows 11** puts a new notification-area icon under the ^ overflow by default; there is no documented API to promote it, so the welcome window and the setting tell the user to drag it onto the taskbar.
     - With `keyboard` it uses theme glyphs `glyph_<vt|star|flag>_<v|e>_<dark|light>.ico`. `dark` is white for the dark taskbar and `light` is dark for the light taskbar, chosen from `SystemUsesLightTheme`; `e` is the English state at 40% opacity. `logo` uses the colour app icon, dimmed in English. `vi` draws "VI"/"EN" text at runtime.
   - **Static profile icon** (Win+Space list): `profile_<choice>.ico`, the glyph in one solid colour (contrast at least 3:1 on the light and the dark flyout, asserted by `make_icons.py`). The default is single-colour Vᴛ at IconIndex 13, which a unit test checks against the resource order. Changing the choice in Settings runs `VietTelex.exe --set-profile-icon <choice>` elevated, with one UAC prompt, to update the HKLM IconIndex.
@@ -414,12 +414,12 @@ Checklist and listing text: [installer/STORE.md](installer/STORE.md). Each relea
 - **MSI install and uninstall on Windows.** Export `HKLM\SOFTWARE\Microsoft\CTF\TIP\{CLSID}` after `regsvr32 VietTelexTIP.dll` and after an MSI install, then diff the two. The values to confirm are `SubstituteLayout` (stored as a DWORD) and the `Enable` values.
 - **Chrome underline.** Web page fields are in place (no composition). The address bar draws an underline under any composition (#173, Edge on Windows 10 22H2), so it is typed by the hook. Check in Edge and Chrome, with debug logging on: `thees` while a suggestion shows gives `thế` with no underline and no stray character; `google` + Enter navigates to google; ⌫ while a suggestion shows removes only the suggestion; typing with no suggestion; editing mid-text (caret moved with the arrows); the log shows `the hook types here` / `address bar (inline autocomplete)` and no `verify` line for the address bar. Quit VietTelex.exe: the address bar composes again (underline expected).
 - **Store installs (Active Setup).** After a `/qn` install as SYSTEM, sign out and in (or sign in as a second user): the keyboard must be in the list without opening VietTelex, the welcome window must appear once the desktop is up, and `HKCU\Software\Microsoft\Active Setup\Installed Components\{D1246D27-…}` must hold `Version=1,0`. Remove the keyboard by hand, sign out and in: it must not come back. Upgrade the MSI: the stub must not run again.
-- **Onboarding:** the welcome window (DPI, keyboard navigation), conflict detection with UniKey/EVKey/OpenKey running, and with Microsoft's Vietnamese Telex / Number-key keyboard in the list — including that "remove from list" (InstallLayoutOrTip ILOT_UNINSTALL) really removes it, and falls back to ms-settings otherwise. Import a real UniKey (`Lưu` from its macro dialog) and OpenKey export.
-- **2026-10 UniKey-user report** (fresh install, "không gõ được tiếng Việt / không chuyển được bằng Ctrl+Shift / không rõ E hay V"):
+- **Onboarding:** the welcome window (DPI, keyboard navigation), conflict detection with another hook-based Vietnamese input method running, and with Microsoft's Vietnamese Telex / Number-key keyboard in the list — including that "remove from list" (InstallLayoutOrTip ILOT_UNINSTALL) really removes it, and falls back to ms-settings otherwise. Import real exports of the versioned and compatible formats (saved from the other program's macro dialog).
+- **2026-10 report from a user of another input method** (fresh install, "không gõ được tiếng Việt / không chuyển được bằng Ctrl+Shift / không rõ E hay V"):
   - Fresh user, Windows default ENG: the welcome box "Đặt VietTelex làm bàn phím mặc định" really switches the current session and new apps to VietTelex (`SetDefaultLayoutOrTip` flags 0), and Notepad types Vietnamese at once.
   - Set Windows' "Between input languages" to Ctrl+Shift (Advanced keyboard settings → Input language hot keys): the Gõ phím page shows the warning; "Bỏ Ctrl+Shift khỏi phím tắt của Windows" changes it to Left Alt+Shift without a sign-out (`SPI_SETLANGTOGGLE`), and Ctrl+Shift then only toggles V/E.
   - With the default "Switch keyboard layout" Ctrl+Shift and only VietTelex in vi-VN: whether the TIP's key sink still sees the Ctrl/Shift events (it must, or the in-TIP toggle never fires).
-  - UniKey running with its default Ctrl+Shift: both toggle on one press; confirm the warning text says so.
+  - Another hook-based input method running with Ctrl+Shift as its switch key: both toggle on one press; confirm the warning text says so.
   - The tray badge at 100/125/150/200% DPI on light and dark taskbars, V red / E blue clearly readable, the tooltip state, and the Windows 11 ^ overflow hint.
 - **Games / fullscreen:** a D3D exclusive-fullscreen game (WASD not eaten, Ctrl+Shift not toggling), Alt+Tab out and back, Chrome F11 / YouTube fullscreen still typing, a PowerPoint slideshow, the Chế độ game hotkey, the V/E indicator near the caret (Notepad) and in the corner (Chrome), never stealing focus.
 - **Terminals + AI CLIs:** Claude Code / Gemini CLI in Windows Terminal and in a legacy conhost window, Direct mode (default) and with `windowsterminal.exe` set to composition.

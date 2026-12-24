@@ -11,7 +11,7 @@
 
 - **Bộ gõ thật của hệ thống** — Text Services Framework (TSF) Text Input Processor (TIP), tương
   đương InputMethodKit bên macOS. **Không** dùng global keyboard hook + giả lập phím làm đường
-  chính (kiểu UniKey/EVKey): hook dễ vỡ, bị anti-cheat/antivirus nghi ngờ, xung đột app khác.
+  chính (kiểu các bộ gõ dùng hook): hook dễ vỡ, bị anti-cheat/antivirus nghi ngờ, xung đột app khác.
   Hook chỉ là đường dự phòng theo từng app (§5.3).
 - **Không gạch chân** từ đang gõ, con trỏ luôn ở cuối chữ, undo/autocomplete của app giữ nguyên.
 - **Hiệu năng**: engine ≤ 200 ns/phím, xử lý một phím trong TIP (key event → text đã sửa) < 1 ms
@@ -94,7 +94,7 @@ gen-golden` → port → `ctest` xanh. CI chạy cả ba (Swift, Kotlin, C++).
   `IS_EMAIL_*`, `IS_URL` → passthrough mặc định (như macOS với ô không autocorrect).
 
 ### 4.3 Chuyển Việt ↔ Anh
-- Trong TIP: phím tắt chuyển mặc định **Ctrl+Shift** (giống thói quen UniKey), đổi được
+- Trong TIP: phím tắt chuyển mặc định **Ctrl+Shift** (giống thói quen của các bộ gõ quen thuộc), đổi được
   (Alt+Z, Ctrl+Space, Win+Space dành cho hệ thống). Đăng ký bằng
   `ITfKeystrokeMgr::PreserveKey`. Trạng thái lưu **theo từng app** (exe name), như macOS nhớ theo
   bundle ID.
@@ -215,7 +215,7 @@ nhóm "Gõ lẫn tiếng Anh" (phần Nâng cao) và "Chuyển Việt/Anh" của
 ## 14. Quyết định còn mở
 1. **C++ hay Rust** cho engine + TIP. Spec chọn C++ (nhỏ, COM tự nhiên). Rust chỉ đáng nếu muốn
    dần dùng một engine Rust chung cho cả macOS/iOS/Android.
-2. **Phím tắt chuyển mặc định**: Ctrl+Shift (quen với người dùng UniKey) hay để Win+Space của hệ
+2. **Phím tắt chuyển mặc định**: Ctrl+Shift (quen với người dùng các bộ gõ khác) hay để Win+Space của hệ
    thống làm chính.
 3. **Bảng mã cũ** (TCVN3, VNI Windows): đưa vào bản đầu hay để sau.
 4. **Microsoft Store (MSIX)** ngay từ đầu hay chỉ MSI + winget.
@@ -223,7 +223,7 @@ nhóm "Gõ lẫn tiếng Anh" (phần Nâng cao) và "Chuyển Việt/Anh" của
 
 ## Quyết định đã chốt (26/09/2026)
 1. Engine + TSF viết bằng **C++**.
-2. Phím chuyển Việt/Anh: **cho người dùng chọn** trong Cài đặt (Ctrl+Shift kiểu UniKey hoặc Win+Space của hệ thống).
+2. Phím chuyển Việt/Anh: **cho người dùng chọn** trong Cài đặt (Ctrl+Shift quen thuộc hoặc Win+Space của hệ thống).
 3. Bảng mã cũ (TCVN3, VNI Windows): **không làm** — chỉ Unicode.
 4. **Microsoft Store: có** ngay từ đầu (song song MSI + winget).
 5. Ký số: **Azure Trusted Signing**.
@@ -232,4 +232,4 @@ nhóm "Gõ lẫn tiếng Anh" (phần Nâng cao) và "Chuyển Việt/Anh" của
 8. **Chế độ mặc định: sửa trực tiếp (in-place)** cho mọi ứng dụng (từ 1.0.9, sau khi thử trên Windows thật): sửa đoạn chữ trước con trỏ có đối chiếu; composition không gạch chân là lựa chọn theo từng app trong tab Ứng dụng. Ô mật khẩu/PIN/số vẫn gõ thẳng. Nếu một ô không đọc/đối chiếu được chữ quanh con trỏ thì ô đó tự chuyển sang composition (có ghi log). Vùng chọn phía sau con trỏ (gợi ý autocomplete của thanh địa chỉ Chrome/Edge) là của ứng dụng: chỉ sửa chữ trước con trỏ, không xoá gợi ý. Lựa chọn composition đã đặt trước đó được giữ nguyên. (Ghi chú này thay cho mục "Chế độ mặc định: composition" ở §4.2.)
 9. **Thanh địa chỉ Chromium (Edge/Chrome/Brave/Cốc Cốc…) gõ bằng composition** (10/2026, báo lỗi Edge "theêz"): omnibox gốc (views::Textfield) chọn gợi ý inline autocomplete theo chiều NGƯỢC, và TSFTextStore đổi SetText in-place thành `ExtendSelectionAndDelete(n,0)` + `InsertText` → phần xoá rơi vào trong gợi ý, chữ cũ còn lại. Ô có input scope `IS_URL` trong các exe này dùng composition ngay từ chữ đầu (không gạch chân; omnibox tự đưa gợi ý ra ngoài văn bản khi IME đang soạn). Thêm lưới an toàn chung: app nào "nuốt" phần xoá của một lần thay in-place (màn hình = từ cũ + chữ chèn) thì ô đó chuyển composition — không bao giờ chuyển sang hook (backspace-retype đua với autocomplete). **Cập nhật #173 (11/2026):** chính thanh địa chỉ vẫn vẽ gạch chân dưới mọi composition, nên ô đó giao cho hook (Direct): mỗi lần thay = U+202F (huỷ gợi ý) + Backspace × (N + 1) + chữ, trong một lô SendInput (như macOS `.emptyReset`); xoá thuần và ⌫ của người dùng không dùng U+202F. Composition chỉ còn là đường lui (không có VietTelex.exe, UIPI, NoDirect do SendInput bị từ chối, hook không ack trong 500 ms). Ô này KHÔNG được kiểm tra lại sau khi sửa: không gọi UI Automation vào trình duyệt (có thể bật chế độ trợ năng cho cả trình duyệt, tốn CPU/RAM), coi như ô không đọc được — hook vẫn gõ.
 10. **Ctrl+Shift khi đang ở bàn phím khác** (10/2026): phím chuyển nằm trong TIP nên vô tác dụng khi cửa sổ đang dùng ENG. VietTelex.exe giữ một hook bàn phím chỉ-quan-sát khi phím chuyển là Ctrl+Shift; hợp âm hoàn tất mà cửa sổ trước mặt không có TIP (không có `VietTelex.Lang`, layout ≠ vi-VN) → lưu Việt cho app và gửi `WM_INPUTLANGCHANGEREQUEST` (HKL vi-VN) cho cửa sổ đang focus. Kèm thẻ "Bộ gõ mặc định của Windows" ở trang Kiểu gõ (chỉ khi người dùng bấm): `SetDefaultLayoutOrTip("0x042A:{CLSID}{PROFILE}")` để app mới mở ra bằng VietTelex.
-11. **Ô web trong Chromium/Electron/WebView2 = kho chữ bất đồng bộ** (10/2026, báo lỗi Messenger/Facebook "ại chương tình ọc AI ừ óp 1" — mất chữ): TSFTextStore chỉ cập nhật bộ đệm khi renderer báo lại, nên chữ TIP đọc có thể trễ vài phím (thậm chí cũ hơn lần sửa của chính mình), còn lệnh sửa in-place lại áp vào con trỏ THẬT của trang. Context transitory đọc được (Chromium & co) được đánh dấu `asyncStore`: thấy bộ đệm lệch thì không sửa theo nó (phím đi thẳng vào trang, ô đó chuyển composition từ từ sau), phím chỉ nối thêm chữ vẫn giữ từ; báo trễ trong OnEndEdit không xoá từ; không bật sửa lại từ cũ (re-edit) ở đó; và không bao giờ giao ô web cho hook Direct (backspace-retype mù vào editor web là lớp lỗi mất chữ kiểu UniKey). Phiên edit async (kết thúc/flush composition) chỉ tác động lên đúng composition đã yêu cầu. Mô hình kiểm thử: `windows/ime/tests/chromium_store.h`. **Chốt theo app (11/2026, #139 Canva trong Brave, "OOngs" ra "OOngs"/"Ôngs")**: editor web hay focus lại ô nhập (OnSetFocus → resetContext) nên trước đây mỗi lần focus lại trả thêm một từ mất dấu; nay khi kho chữ async của app đã trễ một lần, mọi ô web sau đó trong app gõ composition ngay từ chữ đầu (chốt giữ qua resetContext, không áp cho kho đồng bộ).
+11. **Ô web trong Chromium/Electron/WebView2 = kho chữ bất đồng bộ** (10/2026, báo lỗi Messenger/Facebook "ại chương tình ọc AI ừ óp 1" — mất chữ): TSFTextStore chỉ cập nhật bộ đệm khi renderer báo lại, nên chữ TIP đọc có thể trễ vài phím (thậm chí cũ hơn lần sửa của chính mình), còn lệnh sửa in-place lại áp vào con trỏ THẬT của trang. Context transitory đọc được (Chromium & co) được đánh dấu `asyncStore`: thấy bộ đệm lệch thì không sửa theo nó (phím đi thẳng vào trang, ô đó chuyển composition từ từ sau), phím chỉ nối thêm chữ vẫn giữ từ; báo trễ trong OnEndEdit không xoá từ; không bật sửa lại từ cũ (re-edit) ở đó; và không bao giờ giao ô web cho hook Direct (backspace-retype mù vào editor web là lớp lỗi mất chữ của các bộ gõ dùng hook). Phiên edit async (kết thúc/flush composition) chỉ tác động lên đúng composition đã yêu cầu. Mô hình kiểm thử: `windows/ime/tests/chromium_store.h`. **Chốt theo app (11/2026, #139 Canva trong Brave, "OOngs" ra "OOngs"/"Ôngs")**: editor web hay focus lại ô nhập (OnSetFocus → resetContext) nên trước đây mỗi lần focus lại trả thêm một từ mất dấu; nay khi kho chữ async của app đã trễ một lần, mọi ô web sau đó trong app gõ composition ngay từ chữ đầu (chốt giữ qua resetContext, không áp cho kho đồng bộ).

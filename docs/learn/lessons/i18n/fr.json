@@ -13,7 +13,7 @@
   "fsOff": "Quitter le plein écran",
   "upNext": "Continuer",
   "imeTitle": "Désactive d'abord ton clavier vietnamien (IME)",
-  "imeBody": "Les leçons composent les accents pour toi à partir de frappes simples, alors bascule le clavier de ton système sur <b>English / ABC</b> (désactive VietTelex, Unikey, EVKey…) avant de t'entraîner.<br><br>💡 Sur un Mac : appuie sur 🌐 ou ⌃Espace pour changer de source de saisie. Avec un IME activé, les lettres reçoivent DEUX marques et la leçon ne peut pas reconnaître tes touches.",
+  "imeBody": "Les leçons composent les accents pour toi à partir de frappes simples, alors bascule le clavier de ton système sur <b>English / ABC</b> (désactive VietTelex et toute autre méthode de saisie vietnamienne) avant de t'entraîner.<br><br>💡 Sur un Mac : appuie sur 🌐 ou ⌃Espace pour changer de source de saisie. Avec un IME activé, les lettres reçoivent DEUX marques et la leçon ne peut pas reconnaître tes touches.",
   "imeOk": "C'est compris, on y va !",
   "imeToast": "⚠️ Ton IME vietnamien du système semble ACTIVÉ — bascule sur le clavier English/ABC pour que les leçons voient tes vraies touches.",
   "autoSpk": "🗣️ Voix auto : Désactivée",

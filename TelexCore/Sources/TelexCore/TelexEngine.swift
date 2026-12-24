@@ -118,13 +118,13 @@ public struct TelexEngine {
     /// Telex and VNI. Default OFF. Preserved across `reset()`.
     public var consonantShorthand = false
 
-    /// Bracket vowels (UniKey/macOS-Simple-Telex habit, EXPERIMENTAL, default OFF):
+    /// Bracket vowels (classic Telex / macOS-Simple-Telex habit, EXPERIMENTAL, default OFF):
     /// `[` types ơ, `]` types ư, `{`/`}` their uppercase. One keystroke each, so ⌫
     /// removes the whole vowel and auto-restore hands back the BRACKET the user
     /// pressed ("th[" → "thơ", restored → "th[") — the raw buffer keeps the bracket
     /// byte and only the parse translates it, so nothing downstream needs to know.
     ///
-    /// A 15-year touch-typing habit for UniKey users (Facebook request 2026-08-14), and
+    /// A 15-year touch-typing habit for users of other Telex input methods (Facebook request 2026-08-14), and
     /// opt-in for a reason: with it on, `[`/`]` are word KEYS, so they no longer end a
     /// word — anyone typing `arr[i]` in code wants this off, which is the default.
     /// Preserved across `reset()`; the caller sets it from settings.
@@ -2935,7 +2935,7 @@ public struct TelexEngine {
     /// (a u right before it that carries the horn — typed "uwo", "uwow" or reached
     /// through render's ươ mirroring) takes the u's horn off too: ươ → uô, never the
     /// invalid "ưô" ("lươn" + o → "luôn", "lượn" + o → "luộn": the tone stays, on ô).
-    /// That is UniKey's behaviour for the hat key on ươ.
+    /// That is the common Telex behaviour for the hat key on ươ.
     private mutating func setCircumflex(_ k: Int) {
         letters[k].mark = .circumflex
         if letters[k].base == UInt8(ascii: "o"), k >= 1,
@@ -3217,7 +3217,7 @@ public struct TelexEngine {
                     }
                     pToneKeyCount = 0
                 } else if stopCodaRejectsTone(t) {
-                    // OpenKey (`if !isChanged insertKey`): huyền/hỏi/ngã on a
+                    // Common Telex rule (if the tone does not land, insert the key): huyền/hỏi/ngã on a
                     // stop coda are a no-op — render() would drop them and the
                     // key vanished ("sec"+"r" stayed "sec", so "secret" needed
                     // a doubled r). Type the letter instead. Tone-THEN-coda
@@ -3243,7 +3243,7 @@ public struct TelexEngine {
         }
 
         // z: clear tone if there is one; otherwise it's a literal letter. Matching
-        // OpenKey (`removeMark(); if !isChanged insertKey`): `z` is NOT an absolute
+        // the common Telex rule (remove the mark; if nothing changed, insert the key): `z` is NOT an absolute
         // control key — it only vanishes when it actually removes a tone. With no
         // tone to clear it types through ("z"→z, "pizza"→pizza, "xyz"→xyz), instead
         // of being silently swallowed.
@@ -3388,7 +3388,7 @@ public struct TelexEngine {
                    lower == UInt8(ascii: "o") || !nucleusHasHornVowel(endingAt: pIdx) {
                     setCircumflex(pIdx); rawLetter[at] = pIdx; return
                 }
-                // `o` on a HORNED o (ơ, the ươ cluster): hook → hat, UniKey-style —
+                // `o` on a HORNED o (ơ, the ươ cluster): hook → hat, common Telex behaviour —
                 // "mơ"+o → mô, "luwowo" → luô (the ư loses its horn with it, see
                 // setCircumflex). A horned o is otherwise never an o-doubler target.
                 if lower == UInt8(ascii: "o"), p.base == lower, p.mark == .horn {
@@ -3410,7 +3410,7 @@ public struct TelexEngine {
             // across the whole NUCLEUS (contiguous vowel run) to circumflex an
             // earlier bare same-vowel — "ama"→âm, "coto"→côt, and since 1.3.1 also
             // "daua"→dâu / "dauas"→dấu (the doubling `a` crosses the `u`, matching
-            // UniKey's free-marking). The scan never crosses into the onset
+            // classic Telex free-marking). The scan never crosses into the onset
             // (consonant boundary), so qu/gi glides and English words stay safe
             // ("quao" stays literal). Strict mode skips all of this: "ama"/"coto"/
             // "data"/"daua" stay as typed.

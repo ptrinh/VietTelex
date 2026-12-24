@@ -68,7 +68,7 @@ H = {
         "run": ("commit", [FREE, LIVE]),
         "commitVNI": ("commit", ["vniMode = true", FREE, LIVE]),
     },
-    "GonhanhLearningsTests.swift": {
+    "MixedTypingLearningsTests.swift": {
         "commit": ("commit", [FREE]), "commitSimple": ("commit", ["simpleTelex = true", FREE]),
     },
     "EdgeCaseTests.swift": {"compose": ("composed", []), "commit": ("commit", [])},

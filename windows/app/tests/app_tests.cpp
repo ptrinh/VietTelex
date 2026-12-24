@@ -918,7 +918,7 @@ TEST(windows_per_app_input_option) {
     CHECK(parseSwitchHotkey("win-space") == SwitchHotkey::WinSpace);
 }
 
-// 2026-10 field report: Ctrl+Shift (UniKey habit) did nothing in a newly opened app until
+// 2026-10 field report: Ctrl+Shift (a habit from other input methods) did nothing in a newly opened app until
 // Win+Space brought VietTelex back — the chord lives in the TIP, inactive on ENG.
 TEST(ctrl_shift_from_another_keyboard_activates_viettelex) {
     // Chord bookkeeping from low-level events (L/R variants, as WH_KEYBOARD_LL reports them).
@@ -971,7 +971,7 @@ TEST(ctrl_shift_from_another_keyboard_activates_viettelex) {
     CHECK(!welcomeOffersDefaultInput(SwitchHotkey::WinSpace, enUS));
 }
 
-// 2026-10 field report (UniKey user): "không chuyển được Việt/Anh dù đã đặt Ctrl+Shift".
+// 2026-10 field report (user of another input method): "không chuyển được Việt/Anh dù đã đặt Ctrl+Shift".
 // Windows' own input hotkeys (HKCU\Keyboard Layout\Toggle) on Ctrl+Shift switch the
 // keyboard on the same press as VietTelex's toggle.
 TEST(windows_ctrl_shift_hotkey_clash) {

@@ -145,13 +145,13 @@ OverrideState overrideState(bool present, const std::string& value, unsigned lan
 DefaultInputAdvice defaultInputAdvice(SwitchHotkey h, unsigned defaultLangId, OverrideState o);
 
 // Welcome window: pre-tick "make VietTelex the default input method"? Same rule as the
-// Kiểu gõ card — a fresh install leaves Windows on the old keyboard (ENG), and a UniKey
-// user has never needed Win+Space, so nothing types Vietnamese until it is switched.
+// Kiểu gõ card — a fresh install leaves Windows on the old keyboard (ENG), and a user
+// coming from a hook-based input method has never needed Win+Space, so nothing types Vietnamese until it is switched.
 inline bool welcomeOffersDefaultInput(SwitchHotkey h, unsigned defaultLangId) {
     return defaultInputAdvice(h, defaultLangId) == DefaultInputAdvice::MakeVietTelexDefault;
 }
 
-// ---- Windows' own Ctrl+Shift (2026-10 field report, UniKey user) -----------------------
+// ---- Windows' own Ctrl+Shift (2026-10 field report, user of another input method) -----------------------
 // "Không gõ được tiếng Việt, không chuyển được Việt/Anh dù đã đặt Ctrl+Shift." Windows has
 // two input hotkeys of its own, in HKCU\Keyboard Layout\Toggle (REG_SZ "1".."4"):
 //   "Language Hotkey" (older builds: "Hotkey")  between input languages   (VIE <-> ENG)

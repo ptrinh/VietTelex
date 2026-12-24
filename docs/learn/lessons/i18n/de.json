@@ -13,7 +13,7 @@
   "fsOff": "Vollbild beenden",
   "upNext": "Weiter",
   "imeTitle": "Schalte zuerst dein vietnamesisches IME AUS",
-  "imeBody": "Die Lektionen setzen die Diakritika für dich aus einfachen Tastendrücken zusammen. Stelle deine Systemtastatur also auf <b>English / ABC</b> um (schalte VietTelex, Unikey, EVKey… aus), bevor du übst.<br><br>💡 Auf dem Mac: drücke 🌐 oder ⌃Space, um die Eingabequelle zu wechseln. Mit eingeschaltetem IME werden Buchstaben ZWEIMAL markiert und die Lektion kann deine Tasten nicht erkennen.",
+  "imeBody": "Die Lektionen setzen die Diakritika für dich aus einfachen Tastendrücken zusammen. Stelle deine Systemtastatur also auf <b>English / ABC</b> um (schalte VietTelex und jede andere vietnamesische Eingabemethode aus), bevor du übst.<br><br>💡 Auf dem Mac: drücke 🌐 oder ⌃Space, um die Eingabequelle zu wechseln. Mit eingeschaltetem IME werden Buchstaben ZWEIMAL markiert und die Lektion kann deine Tasten nicht erkennen.",
   "imeOk": "Alles klar, los geht's!",
   "imeToast": "⚠️ Dein vietnamesisches System-IME scheint EIN zu sein — wechsle zur English/ABC-Tastatur, damit die Lektionen deine echten Tasten sehen.",
   "autoSpk": "🗣️ Automatisch sprechen: Aus",

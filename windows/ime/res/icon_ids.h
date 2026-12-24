@@ -94,7 +94,7 @@ inline int profileIconIndex(IconChoice c) { return iconIndexOf(profileIconId(c))
 
 // TRAY icon style (settings `trayIconStyle`, VietTelex.exe only, registry-only).
 //   "letter" (default): a filled badge with a bold V (Việt, red) or E (Anh, blue), white
-//            letter — the UniKey habit. 2026-10 field report: the keyboard glyph's English
+//            letter — the badge users of other Vietnamese input methods know. 2026-10 field report: the keyboard glyph's English
 //            state (the same glyph at 40% opacity) could not be told from Việt at 16 px.
 //   "keyboard": the keyboard icon chosen above (indicatorIcon), as before.
 enum class TrayStyle : int { Letter = 0, Keyboard = 1 };

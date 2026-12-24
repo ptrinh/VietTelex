@@ -124,19 +124,32 @@ OnboardingAction decideOnboarding(int onboardingDone, WelcomeAction welcome);
 // Two Vietnamese input methods at once double every tone (both eat the key). Detected,
 // shown as a warning with actions; NEVER killed or uninstalled by VietTelex.
 enum class ConflictKind {
-    UniKey,
-    EVKey,
-    OpenKey,
-    VKey,
-    GoTiengViet,
+    OtherIme,             // a hook-based Vietnamese input method from another vendor, running
     MicrosoftVietnamese,  // Windows' Vietnamese Telex / Number-key keyboard or the
                           // legacy "Vietnamese" layout, enabled in this user's list
     WindowsHotkey,        // Windows' own input hotkey is Ctrl+Shift too (input_switch.h
                           // winHotkeyClash): the same press also switches the keyboard
 };
 // Running process image (lower-case file name) -> a known Vietnamese IME, or false.
-bool classifyImeProcess(const std::string& exeLower, ConflictKind& out);
-const char* conflictName(ConflictKind k);  // "UniKey", "EVKey", … (product names, not translated)
+// `product` (optional): the same number for every image of one product (32/64-bit builds),
+// so that one product is listed once.
+bool classifyImeProcess(const std::string& exeLower, ConflictKind& out, int* product = nullptr);
+// The image table classifyImeProcess matches (for tests: no product names in test code).
+size_t knownImeImageCount();
+const char* knownImeImage(size_t i);
+// Name shown for a running third-party IME: its image file name as found on the system,
+// without ".exe" (no product names are kept in VietTelex).
+template <class Str>
+Str imeDisplayName(const Str& exeFile) {
+    const size_t n = exeFile.size();
+    if (n > 4 && exeFile[n - 4] == '.' && (exeFile[n - 3] | 0x20) == 'e' && (exeFile[n - 2] | 0x20) == 'x' &&
+        (exeFile[n - 1] | 0x20) == 'e')
+        return exeFile.substr(0, n - 4);
+    return exeFile;
+}
+// Fixed names of the Windows entries ("Microsoft Vietnamese", "Windows Ctrl+Shift");
+// "" for OtherIme, whose name comes from the running image (imeDisplayName).
+const char* conflictName(ConflictKind k);
 // The others are hook-based: quitting from their tray icon is enough (they stay installed).
 inline bool isThirdPartyIme(ConflictKind k) {
     return k != ConflictKind::MicrosoftVietnamese && k != ConflictKind::WindowsHotkey;

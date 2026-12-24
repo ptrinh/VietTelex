@@ -94,7 +94,7 @@ final class VNITests: XCTestCase {
     // MARK: Authoritative reference examples
 
     // Anchored to external references so the VNI rules can't silently drift:
-    //  - ibus-bamboo `bamboo-core/input_method_def.go` "VNI" table
+    //  - the VNI table of an open-source Vietnamese engine
     //    (6=ÂÊÔ, 7=ƯƠ, 8=Ă, 9=Đ, 0=XoaDauThanh, 1-5=Sắc/Huyền/Hỏi/Ngã/Nặng), and
     //  - the Wikipedia VNI article's own worked example: truong + 7 + 2 → trường.
     func testAuthoritativeReferenceExamples() {
@@ -154,7 +154,7 @@ final class VNITests: XCTestCase {
         XCTAssertEqual(vniCommit("hello"), "hello")
     }
 
-    // Invalid VNI tone digits after a stop coda type through (same OpenKey rule
+    // Invalid VNI tone digits after a stop coda type through (same rule
     // as Telex s/f/r/x/j): "sec3" must stay "sec3", not swallow 3 as hỏi.
     func testStopCodaRejectsToneDigitAsLiteral() {
         XCTAssertEqual(vni("sec3"), "sec3")

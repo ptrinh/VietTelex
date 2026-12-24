@@ -31,11 +31,11 @@ bỏ qua — thà sót autocomplete còn hơn xoá nhầm chữ của user.
 ## 3. Detector "hai bộ gõ cùng chạy"
 
 Một lớp bug report ma có nguồn gốc là máy user đang chạy song song bộ gõ khác
-(OpenKey/EVKey nền, hoặc bật kèm Simple Telex của OS) — hai bên giành nhau sửa
+(bộ gõ khác chạy nền, hoặc bật kèm Simple Telex của OS) — hai bên giành nhau sửa
 text, triệu chứng nhìn như lỗi của mình. Rẻ: quét process/input source đã biết
-(OpenKey, EVKey, GoTiengViet…) lúc khởi động + khi mở debug snapshot; nếu thấy
+lúc khởi động + khi mở debug snapshot; nếu thấy
 thì thêm dòng cảnh báo vào snapshot và status menu ("Đang có bộ gõ khác chạy:
-OpenKey — tắt một trong hai"). Không tự tắt hộ, chỉ nêu tên.
+<tên> — tắt một trong hai"). Không tự tắt hộ, chỉ nêu tên đọc từ app đang chạy.
 
 ## 4. Safari type-ahead từ Start Page
 
