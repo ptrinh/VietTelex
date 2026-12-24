@@ -1,8 +1,7 @@
 import XCTest
 @testable import TelexCore
 
-/// Regression từ review người dùng của bàn phím tiếng Việt KHÁC (Laban, SwiftKey,
-/// Gboard, "Telex Keyboard") — các chuỗi họ gõ hỏng (research 26/09/2026, mục 7).
+/// Regression từ review người dùng của các bàn phím tiếng Việt KHÁC — các chuỗi họ gõ hỏng (research 26/09/2026, mục 7).
 /// Mục tiêu: chắc VietTelex không mắc cùng lỗi, hoặc ghi rõ khi hành vi khác là do
 /// CHÍNH SÁCH đã quyết của repo (không đổi engine để chiều review).
 ///
@@ -206,7 +205,7 @@ final class CompetitorReviewTests: XCTestCase {
         XCTAssertEqual(r.steps, ["t", "tu", "tư", "tưo", "tươi"])
     }
 
-    /// Review: "lươn" + `o` → "luôn" (đổi móc thành mũ, kiểu UniKey) — thêm 26/09/2026.
+    /// Review: "lươn" + `o` → "luôn" (đổi móc thành mũ, như Telex quen thuộc) — thêm 26/09/2026.
     /// Nhánh circumflex doubler `o` giờ nhận cả chữ ơ (kề nhau lẫn reach-back
     /// freeMarking); trong cụm ươ thì ư mất móc theo (setCircumflex) → uô. Dấu thanh
     /// giữ nguyên, nằm trên ô: "lượn" + o → "luộn". Từ issue #149 (05/11) `a` trên ă cũng

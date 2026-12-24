@@ -80,7 +80,7 @@ final class EdgeCaseTests: XCTestCase {
     }
 
     func testZClearsToneThenRetone() {
-        // z clears a tone; a LATER tone key applies again (Unikey/OpenKey contract —
+        // z clears a tone; a LATER tone key applies again (the common Telex contract —
         // issue #78: "tooiszs" must be tối). Until 1.6.25 z shared the double-tap
         // "English" latch and every later tone was literal ("aszf"→"af").
         XCTAssertEqual(compose("aszf"), "à")     // á →(z) a →(f) à

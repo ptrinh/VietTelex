@@ -1,0 +1,4 @@
+;Compatible Example Macro Data file for Example*** version=1 ***
+vn:Việt Nam
+:D:cười
+hn:Hà Nội

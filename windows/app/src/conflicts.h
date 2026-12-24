@@ -13,14 +13,15 @@
 namespace vtx::app {
 
 struct FoundConflict {
-    ConflictKind kind = ConflictKind::UniKey;
-    std::wstring name;   // product name, or the keyboard's description
+    ConflictKind kind = ConflictKind::OtherIme;
+    int product = 0;     // OtherIme: which product (classifyImeProcess), one entry each
+    std::wstring name;   // running image name without ".exe", or the keyboard's description
     std::wstring path;   // running image (third-party IMEs)
     ViProfile profile;   // Microsoft keyboards
 };
 
 std::vector<FoundConflict> detectConflicts();
-std::wstring conflictNames(const std::vector<FoundConflict>& list);  // "UniKey, Vietnamese Telex"
+std::wstring conflictNames(const std::vector<FoundConflict>& list);  // "<other IME>, Vietnamese Telex"
 // The warning's sentence(s): two IMEs at once, and/or Windows' own Ctrl+Shift.
 std::wstring conflictDescription(const std::vector<FoundConflict>& list);
 // Task dialog: open the other app's folder / how to quit it / remove a Microsoft keyboard

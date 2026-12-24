@@ -203,7 +203,7 @@ class HardwareKeysTest {
         assertFalse(t.s.bridge.isComposing)
     }
 
-    // #124: số bàn phím số (numpad) không bao giờ bỏ dấu VNI (như UniKey) — chốt từ rồi chèn
+    // #124: số bàn phím số (numpad) không bao giờ bỏ dấu VNI (như các bộ gõ VNI quen thuộc) — chốt từ rồi chèn
     // số; hàng số trên vẫn bỏ dấu.
     @Test fun vniNumpadDigitsAreBoundaries() {
         val r = Rig(settings = KeyboardSettings(vniMode = true))

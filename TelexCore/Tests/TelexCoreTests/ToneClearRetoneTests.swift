@@ -4,7 +4,7 @@ import XCTest
 /// Issue #78 (11/09/2026): "tooiszs" ra "tôis" — sau khi z xóa dấu, mọi dấu tiếp
 /// theo bị khóa vì z đi chung latch pCancelled với cử chỉ gõ-đúp (ss/ff = "từ này
 /// tiếng Anh"). z (và VNI 0) là lệnh XÓA DẤU tường minh: dấu sau đó phải gõ lại
-/// được, đúng hợp đồng Unikey/OpenKey. Cử chỉ gõ-đúp giữ nguyên.
+/// được, đúng hợp đồng Telex quen thuộc. Cử chỉ gõ-đúp giữ nguyên.
 final class ToneClearRetoneTests: XCTestCase {
     private func telex(_ keys: String) -> (live: String, commit: String) {
         var e = TelexEngine(); e.liveSpellCheck = true; e.contextualEnglish = true

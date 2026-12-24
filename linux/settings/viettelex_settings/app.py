@@ -1651,10 +1651,10 @@ class OnboardingWindow(Adw.Window):
             self.step(warn, False, _("Có bộ gõ tiếng Việt khác: %s") % ", ".join(a["other_vn"]),
                       _("Bật cùng lúc hai bộ gõ Việt dễ bị gõ đúp dấu. Chỉ để một bộ trong danh "
                       "sách nguồn nhập (hoặc gỡ gói kia)."))
-        if "lotus_uinput" in a["warnings"]:
+        if "uinput_im" in a["warnings"]:
             # Mô tả theo hành vi (không nêu tên bộ gõ khác); lệnh tắt dịch vụ lấy từ detect.py.
             has = True
-            stop = "sudo systemctl disable --now " + detect.LOTUS_SERVER_UNIT % "$USER"
+            stop = "sudo systemctl disable --now " + detect.UINPUT_IM_SERVER_UNIT % "$USER"
             self.step(warn, False, _("Một bộ gõ tiếng Việt khác đang gửi phím Backspace thật"),
                       _("Bộ gõ đó sửa chữ bằng phím Backspace giả lập: đổi bộ gõ hay cửa sổ giữa "
                         "chừng một từ có thể xoá thừa chữ khi gõ bằng VietTelex. Nên chỉ giữ một bộ "

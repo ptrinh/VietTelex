@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Hàng phím số tuỳ chọn (27/09/2026, người dùng Laban than thiếu hàng số):
+/// Hàng phím số tuỳ chọn (27/09/2026, người dùng chuyển từ bàn phím khác than thiếu hàng số):
 /// plane chữ có thêm 1…0 ở trên cùng, PHÍM số 0.8× phím chữ (12/10/2026 — trước 0.75× cả
 /// hàng kể khe ⇒ phím số 69% phím chữ, tester 1.2.8 "nhỏ quá, không cân đối"); plane số giữ 4 hàng.
 final class NumberRowTests: XCTestCase {

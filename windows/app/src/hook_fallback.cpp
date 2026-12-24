@@ -143,7 +143,7 @@ std::set<std::wstring> g_warnedExes;
 
 // Collects the edits a TypingSession wants and turns them into ONE SendInput batch:
 // backspaces first, then the text — SendInput inserts the whole array atomically, so a
-// user key can never land between them (OpenKey batches the same way).
+// user key can never land between them (hook-based input methods batch the same way).
 class HookSink final : public TextSink {
 public:
     std::vector<INPUT> inputs;

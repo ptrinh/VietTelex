@@ -6,7 +6,7 @@ import { detectForeignIme, isForeignVietnameseInput } from '../dist/viettelex.mj
 assert.equal(detectForeignIme({ key: 'a', isComposing: true }), 'composition');
 assert.equal(detectForeignIme({ key: 'Unidentified', keyCode: 229 }), 'composition');
 assert.equal(detectForeignIme({ key: 'Process', keyCode: 229 }), 'composition');
-// UniKey/EVKey: backspace rồi gửi thẳng chữ có dấu
+// Bộ gõ dùng hook: backspace rồi gửi thẳng chữ có dấu
 assert.equal(detectForeignIme({ key: 'â', keyCode: 0 }), 'injected');
 assert.equal(detectForeignIme({ key: 'Đ' }), 'injected');
 assert.equal(detectForeignIme({ key: 'ế' }), 'injected');

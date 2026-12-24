@@ -1350,7 +1350,7 @@ TEST(direct_mode_backspace_mid_word) {
 TEST(own_injected_events_are_ignored) {
     CHECK(isOwnInjected(kInjectedMagic));
     CHECK(!isOwnInjected(0));
-    CHECK(!isOwnInjected(1));  // OpenKey/UniKey's marker is someone else's input
+    CHECK(!isOwnInjected(1));  // another input method's marker is someone else's input
 }
 
 // ---- "Gạch đỏ âm tiết sai chính tả khi gõ" (opt-in red squiggle on the composition) ----

@@ -14,7 +14,7 @@
   "fsOff": "Exit fullscreen",
   "upNext": "Continue",
   "imeTitle": "Turn OFF your Vietnamese IME first",
-  "imeBody": "Lessons compose the diacritics for you from plain keystrokes, so switch your system keyboard to <b>English / ABC</b> (turn off VietTelex, Unikey, EVKey…) before practicing.<br><br>💡 On a Mac: press 🌐 or ⌃Space to switch input sources. With an IME on, letters get marked TWICE and the lesson can't match your keys.",
+  "imeBody": "Lessons compose the diacritics for you from plain keystrokes, so switch your system keyboard to <b>English / ABC</b> (turn off VietTelex and any other Vietnamese input method) before practicing.<br><br>💡 On a Mac: press 🌐 or ⌃Space to switch input sources. With an IME on, letters get marked TWICE and the lesson can't match your keys.",
   "imeOk": "Got it, let's go!",
   "imeToast": "⚠️ Your system Vietnamese IME seems to be ON — switch to the English/ABC keyboard so lessons see your real keys.",
   "autoSpk": "🗣️ Auto-speak: Off",

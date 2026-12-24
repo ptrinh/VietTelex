@@ -25,7 +25,7 @@ cần extension, không cần portal, không cần quyền gì thêm:
   **bỏ qua kết quả** (không tôn trọng `preventDefault`) rồi vẫn xoá DOM ⇒ editor tự quản model
   (Draft.js/Lexical) xoá thêm một lần nữa / lệch model → "⌫ xoá 2 lần", lặp chữ. Gom
   delete+commit vào một `done` (phương án 4) không chữa được điều đó.
-- Không cần echo kiểu Lotus: phím IM forward **không quay lại IM** (mutter bỏ qua phím mang cờ
+- Không cần echo kiểu bộ gõ A (uinput, §2): phím IM forward **không quay lại IM** (mutter bỏ qua phím mang cờ
   `CLUTTER_EVENT_FLAG_INPUT_METHOD`; KWin đưa thẳng vào seat), và thứ tự đã do compositor bảo
   đảm. Thay vào đó Session **xác nhận kết quả** bằng surrounding text của Chromium ở các phím
   sau (§6.2), sai/không xác nhận được trong 1 s ⇒ quay về preedit cho ô đó.
@@ -33,7 +33,7 @@ cần extension, không cần portal, không cần quyền gì thêm:
   (`--enable-wayland-ime --wayland-text-input-version=3`), KHÔNG qua module GTK4
   (`--gtk-version=4`), vì khi đó commit đi trên kết nối Wayland khác của GTK ⇒ mất thứ tự.
 - Các phương án khác: GNOME Shell extension (không cần — chỉ dự phòng), libei/portal (thừa
-  quyền, có icon "đang điều khiển từ xa", phải chờ echo kiểu Lotus), KWin `fake_input` (không
+  quyền, có icon "đang điều khiển từ xa", phải chờ echo kiểu bộ gõ A), KWin `fake_input` (không
   cần trên KDE, toàn quyền giả lập input) → **không làm**.
 
 | Desktop | Khuyến nghị | Ghi chú |
@@ -62,26 +62,27 @@ cần extension, không cần portal, không cần quyền gì thêm:
     ("lặp chữ, ⌫ xoá 2 lần trên Messenger web"). VietTelex 1.0.7 đã thêm verify-before-delete
     và ép preedit cho cả họ Chromium.
 - Phím BackSpace thật đi đường `keydown` → editor `preventDefault`/tự xoá → Blink tôn trọng.
-  Đó là lý do Lotus (uinput) và ibus-bamboo (ForwardKeyEvent) "chạy được" ở web.
+  Đó là lý do hai bộ gõ tiếng Việt khác — gọi là bộ gõ A (uinput, Fcitx5) và bộ gõ B
+  (ForwardKeyEvent, IBus) — "chạy được" ở web.
 
-## 2. fcitx5-lotus làm thế nào (và vì sao không theo)
+## 2. Bộ gõ A (uinput) làm thế nào (và vì sao không theo)
 
-Đọc `LotusInputMethod/fcitx5-lotus` (main, 10/2026):
+Đọc mã nguồn của bộ gõ A (nhánh main, 10/2026):
 
-- `fcitx5-lotus-server@<user>.service`: `User=<proxy>`, `Group=input`,
-  `AmbientCapabilities=CAP_SYS_NICE CAP_SYS_PTRACE`; udev `99-lotus.rules` chạy
+- Unit systemd server theo user: `User=<proxy>`, `Group=input`,
+  `AmbientCapabilities=CAP_SYS_NICE CAP_SYS_PTRACE`; một luật udev chạy
   `setfacl -m u:<proxy>:rw /dev/uinput`. Addon gửi yêu cầu qua socket `SOCK_SEQPACKET` để server
   bắn BackSpace qua thiết bị uinput.
-- `LotusState::performReplacement`: gửi `n + 1` BackSpace (thêm 1 nếu đoán có autofill), ngủ
+- Hàm thay chữ của addon: gửi `n + 1` BackSpace (thêm 1 nếu đoán có autofill), ngủ
   `pre_delay`/`post_delay` (2–8 ms × n). Phím uinput đi vòng **kernel → compositor → IM** nên IM
-  thấy lại chúng ("echo"): `handleUInputKeyPress` cho n phím đầu đi qua app, nuốt phím cuối và
-  commit trong lúc xử lý nó (`finishReplacement`, còn `sleep_for(2ms)` × 3 chờ surrounding);
-  phím người dùng gõ trong lúc chờ bị đệm rồi phát lại (`replayBufferedKeys`); danh sách
-  `ack_apps` (Chrome, Cốc Cốc…) cần "ACK workaround".
+  thấy lại chúng ("echo"): addon cho n phím đầu đi qua app, nuốt phím cuối và
+  commit trong lúc xử lý nó (còn `sleep_for(2ms)` × 3 chờ surrounding);
+  phím người dùng gõ trong lúc chờ bị đệm rồi phát lại; một danh sách app
+  (Chrome, Cốc Cốc…) cần "ACK workaround".
 - Mô hình bảo mật: một tiến trình chạy nền có quyền ghi `/dev/uinput` (giả lập bất kỳ phím nào
   cho mọi phiên, kể cả màn hình khoá) + `CAP_SYS_PTRACE`. VietTelex từ chối (§1 LINUX-SPEC).
   Ngoài ra echo qua kernel là kênh *khác* với commit của IM ⇒ phải ngủ/chờ, đúng thứ VietTelex
-  tránh (fcitx5-lotus #487: ngủ trong đường phím).
+  tránh (một issue của chính bộ gõ A: ngủ trong đường phím).
 
 ## 3. Phát hiện chính: compositor đã giữ thứ tự phím forward + commit
 
@@ -107,9 +108,9 @@ cần extension, không cần portal, không cần quyền gì thêm:
   ranh giới sau commit vẫn có thể đảo trên 45 như mọi bộ gõ — Ubuntu không phát hành GNOME 45 LTS.
 - Kết quả trên dây Wayland tới Chromium: `wl_keyboard.key(BackSpace)` ×n, rồi
   `zwp_text_input_v3.commit_string` + `done`.
-- Kinh nghiệm cộng đồng: chế độ ForwardKeyEvent của ibus-bamboo "chạy tốt nhất trên GNOME
+- Kinh nghiệm cộng đồng: chế độ ForwardKeyEvent của bộ gõ B "chạy tốt nhất trên GNOME
   Wayland" (diễn đàn Arch #283571, 2023; gnome-shell 43.3-1 làm hỏng tạm, 43.3-2 sửa).
-  ibus-bamboo vẫn ngủ 10–30 ms/phím vì lỗi thứ tự ở *X11 GTK* (`gdk_event_put`), không phải mutter.
+  Bộ gõ B vẫn ngủ 10–30 ms/phím vì lỗi thứ tự ở *X11 GTK* (`gdk_event_put`), không phải mutter.
 
 ### 3.2 KDE (KWin + Fcitx5 frontend `wayland` = zwp_input_method_v1)
 
@@ -146,7 +147,7 @@ cần extension, không cần portal, không cần quyền gì thêm:
 
 | | 1. KWin (fake_input / IM forward) | 2. GNOME (extension / IBus forward) | 3. libei qua portal | 4. delete+commit một `done` |
 |---|---|---|---|---|
-| Khả thi | **Có**, qua chính `forwardKey` của Fcitx5 (đã là IM của KWin). `org_kde_kwin_fake_input` không cần | **Có**, qua chính ForwardKeyEvent của IBus (mutter giữ thứ tự). Extension không cần | Có, nhưng phím vào như bàn phím thật → đi qua IM → phải echo/chờ như Lotus | Không chữa được Draft.js (Blink bỏ qua `beforeinput` bị huỷ) |
+| Khả thi | **Có**, qua chính `forwardKey` của Fcitx5 (đã là IM của KWin). `org_kde_kwin_fake_input` không cần | **Có**, qua chính ForwardKeyEvent của IBus (mutter giữ thứ tự). Extension không cần | Có, nhưng phím vào như bàn phím thật → đi qua IM → phải echo/chờ như bộ gõ A | Không chữa được Draft.js (Blink bỏ qua `beforeinput` bị huỷ) |
 | Bảo mật | Không thêm quyền. `fake_input`: global hạn chế, `authenticate` của KWin "TODO: make secure" — quyền giả lập toàn hệ | Không thêm quyền. Extension: chạy trong gnome-shell, toàn quyền shell | Phiên RemoteDesktop: quyền giả lập bàn phím toàn phiên cho tiến trình bộ gõ | Không |
 | UX | Không hỏi gì; bật cờ trong config | Không hỏi gì. Extension: cài + bật tay, vỡ theo phiên bản shell | Hộp thoại đồng ý ("typically… a dialog"); `persist_mode=2` + `restore_token` (RemoteDesktop v2) nhớ lần sau; chỉ báo "đang điều khiển từ xa" tuỳ DE (chưa kiểm) | — |
 | Thứ tự | KWin xử lý request đồng bộ, Chromium đồng bộ | mutter MR !1286 + flush done; Chromium đồng bộ | Hai kênh (EIS vs IM) ⇒ cần chờ echo + đệm phím + timeout | Một `done` nhưng Blink vẫn xoá DOM |
@@ -710,10 +711,8 @@ Ghi lại cho mỗi dòng: phiên bản GNOME/KWin, Chrome, IBus/Fcitx5, kết q
   `third_party/blink/renderer/core/editing/ime/input_method_controller.cc` —
   https://chromium.googlesource.com/chromium/src (main); crbug.com/40113488, crbug.com/40189286
   (TODO trong mã).
-- fcitx5-lotus `src/lotus-state.cpp`, `src/ack-apps.h`, `server/lotus-server.cpp`,
-  `misc/fcitx5-lotus-server@.service.in`, `misc/99-lotus.rules.in` —
-  https://github.com/LotusInputMethod/fcitx5-lotus
-- ibus-bamboo `engine_backspace.go` — https://github.com/BambooEngine/ibus-bamboo ; diễn đàn Arch
+- Mã nguồn công khai của bộ gõ A (addon, server, unit systemd, luật udev) và bộ gõ B (phần
+  BackSpace) — không ghi tên theo quy ước của repo; diễn đàn Arch
   https://bbs.archlinux.org/viewtopic.php?id=283571
 - IBus `src/ibusengine.c` (`ibus_engine_forward_key_event`) — https://github.com/ibus/ibus
 - xdg-desktop-portal RemoteDesktop (`persist_mode`/`restore_token`, `ConnectToEIS` từ v2) —

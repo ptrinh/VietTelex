@@ -1937,7 +1937,7 @@ void TelexEngine::rebuildFrozenAware() {
     }
 }
 
-// Circumflex the doubler target; an o inside ươ also un-horns the u (ươ -> uô, UniKey).
+// Circumflex the doubler target; an o inside ươ also un-horns the u (ươ -> uô, the common Telex behaviour).
 void TelexEngine::setCircumflex(int k) {
     letters_[k].mark = Mark::Circumflex;
     if (letters_[k].base == 'o' && k >= 1 && letters_[k - 1].base == 'u' &&

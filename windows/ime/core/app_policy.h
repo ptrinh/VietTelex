@@ -16,7 +16,7 @@
 namespace vtx {
 
 //   Direct       (1.1.3) no underline where TSF cannot edit in place (consoles, IMM/CUAS
-//                apps, xterm.js): like UniKey/OpenKey, VietTelex.exe's low-level hook
+//                apps, xterm.js): like hook-based input methods, VietTelex.exe's low-level hook
 //                eats the key and sends N backspaces + Unicode text in one SendInput
 //                batch; the engine tracks the word itself. Needs VietTelex.exe running —
 //                otherwise the TIP composes.

@@ -192,7 +192,7 @@ public:
     // text all go out as ForwardKeyEvent. The module gdk_event_put()s each one, so they reach
     // VTE in order; a forwarded printable key arrives with IBUS_FORWARD_MASK and the module
     // commits it itself (ibus_im_context_commit_event) — commit_text would be applied at once,
-    // before the queued BackSpaces (the ordering bug ibus-bamboo papers over with sleeps).
+    // before the queued BackSpaces (the ordering bug other IBus engines paper over with sleeps).
     void directReplace(int backspaces, const std::string &s) override {
         for (int i = 0; i < backspaces; ++i) {
             ibus_engine_forward_key_event(e_, IBUS_KEY_BackSpace, kBackSpaceKeycode, 0);
@@ -576,7 +576,7 @@ void focusCommon(VtIBusEngine *self) {
     refreshFieldFlags(self);
     // Emits RequireSurroundingText: the client sends its text now (→ setSurroundingText),
     // and the GTK module drops the capability when the widget cannot provide it
-    // (client/gtk2/ibusimcontext.c; ibus-bamboo does the same).
+    // (client/gtk2/ibusimcontext.c; other IBus engines do the same).
     {
         IBusText *text = nullptr;
         guint cursor = 0, anchor = 0;

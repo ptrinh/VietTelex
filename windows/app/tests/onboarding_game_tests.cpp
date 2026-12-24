@@ -1,4 +1,4 @@
-// Onboarding (per-user setup, welcome, conflicts, "Chuyển từ UniKey") and games /
+// Onboarding (per-user setup, welcome, conflicts, "Chuyển gõ tắt từ bộ gõ khác") and games /
 // fullscreen / V-E indicator / terminal Direct policy — the portable decisions.
 #include <cstdio>
 #include <fstream>
@@ -269,18 +269,38 @@ TEST(active_setup_matches_msi_template) {
 
 TEST(conflict_processes) {
     ConflictKind k;
-    CHECK(classifyImeProcess("unikeynt.exe", k) && k == ConflictKind::UniKey);
-    CHECK(classifyImeProcess("evkey64.exe", k) && k == ConflictKind::EVKey);
-    CHECK(classifyImeProcess("evkey.exe", k) && k == ConflictKind::EVKey);
-    CHECK(classifyImeProcess("openkey64.exe", k) && k == ConflictKind::OpenKey);
-    CHECK(classifyImeProcess("openkey.exe", k) && k == ConflictKind::OpenKey);
-    CHECK(classifyImeProcess("vkey.exe", k) && k == ConflictKind::VKey);
-    CHECK(classifyImeProcess("gotiengviet.exe", k) && k == ConflictKind::GoTiengViet);
+    int product = 0;
+    // Every image of the table: lower-case "*.exe", classified as another vendor's IME.
+    CHECK(knownImeImageCount() > 0);
+    std::vector<int> products;
+    bool sharedProduct = false;
+    for (size_t i = 0; i < knownImeImageCount(); ++i) {
+        const std::string exe = knownImeImage(i);
+        CHECK(exe.size() > 4 && exe.compare(exe.size() - 4, 4, ".exe") == 0);
+        for (char c : exe) CHECK(!(c >= 'A' && c <= 'Z'));
+        product = 0;
+        CHECK(classifyImeProcess(exe, k, &product) && k == ConflictKind::OtherIme && product > 0);
+        for (int p : products) sharedProduct = sharedProduct || p == product;
+        products.push_back(product);
+        // Callers lower-case first: the upper-case spelling is not matched.
+        std::string up = exe;
+        for (char& c : up)
+            if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
+        CHECK(!classifyImeProcess(up, k));
+        // A longer name that merely contains it is not that program.
+        CHECK(!classifyImeProcess("x" + exe, k));
+    }
+    CHECK(sharedProduct);  // 32/64-bit builds of one product: listed once (conflicts.cpp)
+    CHECK(knownImeImage(knownImeImageCount())[0] == '\0');
     CHECK(!classifyImeProcess("viettelex.exe", k));
-    CHECK(!classifyImeProcess("unikey-helper-notes.exe", k));
-    CHECK(!classifyImeProcess("UniKeyNT.exe", k));  // callers lower-case first
-    CHECK(isThirdPartyIme(ConflictKind::UniKey) && !isThirdPartyIme(ConflictKind::MicrosoftVietnamese));
-    CHECK(std::string(conflictName(ConflictKind::EVKey)) == "EVKey");
+    // The name shown is the running image's own file name, without ".exe".
+    CHECK_EQ(imeDisplayName(std::string("SomeIme64.exe")), std::string("SomeIme64"));
+    CHECK_EQ(imeDisplayName(std::string("SomeIme.EXE")), std::string("SomeIme"));
+    CHECK(imeDisplayName(std::wstring(L"SomeIme.exe")) == std::wstring(L"SomeIme"));
+    CHECK_EQ(imeDisplayName(std::string("noext")), std::string("noext"));
+    CHECK_EQ(imeDisplayName(std::string(".exe")), std::string(".exe"));
+    CHECK(std::string(conflictName(ConflictKind::OtherIme)).empty());
+    CHECK(isThirdPartyIme(ConflictKind::OtherIme) && !isThirdPartyIme(ConflictKind::MicrosoftVietnamese));
     // Windows' own Ctrl+Shift is a conflict with a fix of its own, not an app to quit.
     CHECK(!isThirdPartyIme(ConflictKind::WindowsHotkey));
     CHECK(std::string(conflictName(ConflictKind::WindowsHotkey)) == "Windows Ctrl+Shift");
@@ -319,46 +339,46 @@ TEST(conflict_microsoft_profiles) {
     CHECK(layoutOrTipSpec(bad).empty());
 }
 
-// ---------------------------------------------------------------- Chuyển từ UniKey
+// ---------------------------------------------------------------- Chuyển gõ tắt từ bộ gõ khác
 
-TEST(macro_unikey_windows_file) {
+TEST(macro_versioned_windows_file) {
     MacroImport m;
-    CHECK(parseMacroFile(fixture("unikey-windows.txt"), m));
-    CHECK(m.format == MacroFormat::UniKey);
+    CHECK(parseMacroFile(fixture("macro-versioned-bom.txt"), m));
+    CHECK(m.format == MacroFormat::Versioned);
     CHECK(m.encoding == TextEncoding::Utf8Bom);
     CHECK(!m.viqr);
     CHECK_EQ(m.entries.size(), size_t(5));
     CHECK_EQ(m.entries["vn"], std::string("Việt Nam"));
     CHECK_EQ(m.entries["dc"], std::string("được"));  // CRLF stripped
     CHECK_EQ(m.entries["hcm"], std::string("Thành phố Hồ Chí Minh"));
-    CHECK_EQ(m.entries["sig"], std::string("Trân trọng,  "));  // UniKey keeps text as is
+    CHECK_EQ(m.entries["sig"], std::string("Trân trọng,  "));  // the format keeps text as is
     CHECK_EQ(m.skipped, size_t(1));                            // "a b": key with a space
 }
 
-TEST(macro_unikey_unix_file_and_colons_in_text) {
+TEST(macro_versioned_unix_file_and_colons_in_text) {
     MacroImport m;
-    CHECK(parseMacroFile(fixture("unikey-unix.txt"), m));
-    CHECK(m.format == MacroFormat::UniKey);
+    CHECK(parseMacroFile(fixture("macro-versioned-unix.txt"), m));
+    CHECK(m.format == MacroFormat::Versioned);
     CHECK(m.encoding == TextEncoding::Utf8);
     CHECK_EQ(m.entries["url"], std::string("https://viettelex.com"));  // split at the FIRST colon
     CHECK_EQ(m.entries["vn"], std::string("Việt Nam"));
 }
 
-TEST(macro_unikey_viqr_flagged) {
+TEST(macro_versioned_viqr_flagged) {
     MacroImport m;
-    CHECK(parseMacroFile(fixture("unikey-viqr.txt"), m));
-    CHECK(m.format == MacroFormat::UniKey);
+    CHECK(parseMacroFile(fixture("macro-versioned-viqr.txt"), m));
+    CHECK(m.format == MacroFormat::Versioned);
     CHECK(m.viqr);  // the UI warns: not converted
     CHECK_EQ(m.entries["vn"], std::string("Vie^.t Nam"));
 }
 
-TEST(macro_openkey_file) {
+TEST(macro_compatible_file) {
     MacroImport m;
-    CHECK(parseMacroFile(fixture("openkey.txt"), m));
-    CHECK(m.format == MacroFormat::OpenKey);
+    CHECK(parseMacroFile(fixture("macro-compatible.txt"), m));
+    CHECK(m.format == MacroFormat::Compatible);
     CHECK(!m.viqr);
     CHECK_EQ(m.entries.size(), size_t(3));
-    CHECK_EQ(m.entries[":D"], std::string("cười"));  // OpenKey's leading-colon key rule
+    CHECK_EQ(m.entries[":D"], std::string("cười"));  // the leading-colon key rule
     CHECK_EQ(m.entries["hn"], std::string("Hà Nội"));
 }
 

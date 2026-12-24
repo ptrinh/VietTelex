@@ -319,7 +319,7 @@ vn_positive,tuyeets,,tuyết,tuyết,transform,vn_double,critical,never,Expected
 vn_positive,vieejt,,việt,việt,transform,vn_basic,critical,never,Expected doi chieu Viet74K + engine da fix tone placement. ie + nang
 vn_positive,vieejt nam,,việt nam,việt nam,transform,vn_multi_syllable,critical,never,Expected doi chieu Viet74K + engine da fix tone placement. 2 syllable
 vn_positive,xin chaof,,xin chào,xin chào,transform,vn_multi_syllable,critical,never,Expected doi chieu Viet74K + engine da fix tone placement. space reset buffer
-spec_dependent,w,266,ư,ư,transform,double_press_semantics,critical,never,SPEC: w don le -> u moc (Unikey default)
+spec_dependent,w,266,ư,ư,transform,double_press_semantics,critical,never,SPEC: w don le -> u moc (Telex default)
 spec_dependent,aaa,6064,aa,aa,transform,double_press_semantics,critical,never,SPEC: a x3: nhan doi lan 2 nha 2 ky tu literal
 spec_dependent,ww,9262,ưw,w,transform,double_press_semantics,critical,never,SPEC: w x2 -> w literal
 spec_dependent,DDaay,,Đây,Đây,transform,double_press_semantics,critical,never,SPEC: DD -> D hoa

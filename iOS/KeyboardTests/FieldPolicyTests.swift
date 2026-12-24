@@ -49,7 +49,7 @@ final class StripModeTests: XCTestCase {
     }
 }
 
-/// #113 "Gợi ý cả khi ứng dụng tắt gợi ý" (mặc định BẬT, như Gboard/Laban): bảng quyết định
+/// #113 "Gợi ý cả khi ứng dụng tắt gợi ý" (mặc định BẬT, như Gboard và các bàn phím khác): bảng quyết định
 /// loại ô × cài đặt → dải gợi ý, tự sửa (luôn tắt ở ô app tắt gợi ý), học từ (luôn tắt ở đó).
 /// Song sinh Android SuggestInNoSuggestFieldsTests.
 final class SuggestInNoSuggestFieldsTests: XCTestCase {

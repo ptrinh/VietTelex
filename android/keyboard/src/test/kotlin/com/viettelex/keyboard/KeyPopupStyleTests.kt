@@ -9,7 +9,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Ô phóng to / popup ký tự phụ theo KIỂU PHÍM của theme (Phil 19/10/2026: popup trơn kiểu Laban Key ⇒
+ * Ô phóng to / popup ký tự phụ theo KIỂU PHÍM của theme (Phil 19/10/2026: popup trơn kiểu một bàn phím tiếng Việt khác ⇒
  * phải giống phím). Y hệt iOS PerThemeKeyStyleTests.testKeyPopupStyle*.
  */
 class KeyPopupStyleTests {

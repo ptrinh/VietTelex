@@ -53,9 +53,9 @@ Linux không có "tap backspace" ổn định như macOS; hai cách chuẩn củ
 
 | Chế độ | Cách làm | Ưu | Nhược |
 |---|---|---|---|
-| **Preedit** — "Soạn từ rồi chèn" (mặc định) | từ đang gõ là preedit (gạch chân), commit ở boundary | chạy mọi nơi: GTK, Qt, Electron, Chrome, terminal, Wayland/X11 | có gạch chân như ibus-unikey |
+| **Preedit** — "Soạn từ rồi chèn" (mặc định) | từ đang gõ là preedit (gạch chân), commit ở boundary | chạy mọi nơi: GTK, Qt, Electron, Chrome, terminal, Wayland/X11 | có gạch chân như các engine IBus khác |
 | **Surrounding text** — "Sửa thẳng trong ô" (tuỳ chọn) | commit từng phím; sửa dấu bằng `delete_surrounding_text` rồi commit | giống macOS/Windows | chỉ ổn ở app GTK/Qt hỗ trợ surrounding text |
-| **Direct** (terminal, tự động) | gõ thẳng; sửa dấu bằng BackSpace *forward* + chữ mới cũng *forward* thành phím (kiểu UniKey/Windows) | không gạch chân trong terminal | chỉ ở host giữ đúng thứ tự phím forward (§3.1) |
+| **Direct** (terminal, tự động) | gõ thẳng; sửa dấu bằng BackSpace *forward* + chữ mới cũng *forward* thành phím (kiểu bộ gõ trên Windows) | không gạch chân trong terminal | chỉ ở host giữ đúng thứ tự phím forward (§3.1) |
 
 - Chế độ 2 tự hạ về Preedit khi `IBUS_CAP_SURROUNDING_TEXT` / `CapabilityFlag::SurroundingText`
   không có, hoặc app nằm trong danh sách ép (terminal: gnome-terminal, konsole, kitty, alacritty,
@@ -76,10 +76,10 @@ Linux không có "tap backspace" ổn định như macOS; hai cách chuẩn củ
 
 ### 3.1 Direct cho terminal và gạch chân — kết quả đọc mã nguồn (26/09/2026)
 
-**Vì sao không forward BackSpace rồi `commit_text`** (cách ibus-bamboo "BackspaceForwarding"):
+**Vì sao không forward BackSpace rồi `commit_text`** (cách một engine IBus khác làm):
 module GTK3 của IBus (`client/gtk2/ibusimcontext.c`) đưa phím forward vào hàng đợi bằng
-`gdk_event_put`, còn `commit` phát ngay → chữ mới đến **trước** BackSpace. ibus-bamboo chữa bằng
-`time.Sleep(30ms × n)` (`engine_backspace.go: SendBackSpace`, ghi chú "serious sync issue").
+`gdk_event_put`, còn `commit` phát ngay → chữ mới đến **trước** BackSpace. Engine đó chữa bằng
+ngủ 30 ms × n trước khi commit (mã nguồn ghi chú "serious sync issue").
 fcitx5-gtk3 y hệt (`gdk_event_put` + commit tức thì); fcitx5-qt forward qua
 `QWindowSystemInterface::handleExtendedKeyEvent` (hàng đợi) còn commit là `sendEvent` (tức thì).
 
@@ -89,8 +89,8 @@ commit phím in được (`ibus_im_context_commit_event`, fallback `GtkIMContext
 BackSpace đến widget (VTE gửi `^?` cho pty) → một hàng đợi duy nhất, đúng thứ tự, không sleep.
 Engine không bao giờ đọc lại chữ; phím forward quay về engine (có `IBUS_FORWARD_MASK`) bị bỏ qua.
 `delete_surrounding_text` vô dụng ở terminal: VTE không nối tín hiệu `delete-surrounding`,
-Konsole bỏ qua `replacementStart/Length` của `QInputMethodEvent`. fcitx5-unikey/fcitx5-bamboo
-không có chế độ BackSpace: terminal dùng preedit.
+Konsole bỏ qua `replacementStart/Length` của `QInputMethodEvent`. Các addon Fcitx5 tiếng Việt
+khác không có chế độ BackSpace: terminal dùng preedit.
 
 | Host (cách client nói chuyện với IM) | Direct? | Lý do |
 |---|---|---|
@@ -242,7 +242,7 @@ theo cài đặt hệ thống; Linux: công tắc riêng, mặc định tắt (`
 | Mật khẩu `sudo` trong terminal | Không phát hiện được ô mật khẩu → hướng dẫn chuyển EN |
 | Flatpak/Snap app | Dùng IBus/Fcitx portal sẵn có; ghi chú: Snap Firefox cần `ibus` portal |
 | Terminal / vim / tmux | Direct ở host đúng thứ tự (§3.1), còn lại Preedit; Esc kết thúc từ để vim không mất chữ |
-| Nhiều bộ gõ Việt cùng bật (ibus-unikey, bamboo, fcitx5-lotus) | Không can thiệp; hướng dẫn gỡ nếu bị gõ đúp; Lotus chế độ uinput (server `fcitx5-lotus-server@<user>` / thiết bị `Lotus-Uinput-Server`) có cảnh báo riêng — BackSpace thật của nó có thể xoá thừa chữ khi đổi bộ gõ giữa từ |
+| Nhiều bộ gõ Việt cùng bật (các gói trong `detect.py` `OTHER_VN_IMS`) | Không can thiệp; hướng dẫn gỡ nếu bị gõ đúp; bộ gõ có chế độ uinput (server systemd theo user / thiết bị ảo, định danh trong `detect.py` `UINPUT_IM_*`) có cảnh báo riêng — BackSpace thật của nó có thể xoá thừa chữ khi đổi bộ gõ giữa từ |
 | Xung đột phím tắt GNOME | Không dùng Super+Space; kiểm tra trùng khi đặt phím |
 | Remote desktop / VM | Giống macOS: có sẵn trong danh sách mặc định tắt tiếng Việt (core); khuyên bật bộ gõ ở máy bị điều khiển |
 | Wine | App chạy tại máy: gõ tiếng Việt, ép gạch chân (XIM) — từ 1.0.5 |

@@ -73,18 +73,18 @@ class DetectTests(unittest.TestCase):
         self.assertFalse(a["ok"])
 
     def test_warnings(self):
-        a = detect.assess(snap(env={"XDG_SESSION_TYPE": "wayland"}, other_vn=["ibus-bamboo"]))
+        a = detect.assess(snap(env={"XDG_SESSION_TYPE": "wayland"}, other_vn=["another-vn-im"]))
         self.assertIn("other_vn", a["warnings"])
         self.assertIn("wayland_chromium", a["warnings"])
-        self.assertNotIn("lotus_uinput", a["warnings"])
+        self.assertNotIn("uinput_im", a["warnings"])
 
-    def test_lotus_is_another_vietnamese_im(self):
-        self.assertEqual(detect.OTHER_VN_IMS.get("/usr/share/fcitx5/addon/lotus.conf"), "fcitx5-lotus")
+    def test_uinput_im_is_another_vietnamese_im(self):
+        self.assertIn(detect.UINPUT_IM_ADDON, detect.OTHER_VN_IMS)
 
-    def test_lotus_uinput_warning(self):
-        a = detect.assess(snap(other_vn=["fcitx5-lotus"], lotus_uinput=True))
+    def test_uinput_im_warning(self):
+        a = detect.assess(snap(other_vn=[detect.OTHER_VN_IMS[detect.UINPUT_IM_ADDON]], uinput_im=True))
         self.assertIn("other_vn", a["warnings"])
-        self.assertIn("lotus_uinput", a["warnings"])
+        self.assertIn("uinput_im", a["warnings"])
 
 
 GNOME_IBUS = dict(env={"GTK_IM_MODULE": "ibus"}, ibus_running=True, ibus_component=True,
@@ -163,15 +163,15 @@ class IBusLoadedTests(unittest.TestCase):
         self.assertIsNone(detect.ibus_restart_action(a, False))
 
 
-DEVICES_WITH_LOTUS = """I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
+DEVICES_WITH_UINPUT_IM = """I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
 N: Name="AT Translated Set 2 keyboard"
 H: Handlers=sysrq kbd event0 leds
 
 I: Bus=0003 Vendor=0000 Product=0000 Version=0000
-N: Name="Lotus-Uinput-Server"
+N: Name="%s"
 P: Phys=
 H: Handlers=sysrq kbd event7
-"""
+""" % detect.UINPUT_IM_DEVICE
 
 DEVICES_PLAIN = """I: Bus=0011 Vendor=0001 Product=0001 Version=ab41
 N: Name="AT Translated Set 2 keyboard"
@@ -179,8 +179,8 @@ H: Handlers=sysrq kbd event0 leds
 """
 
 
-class LotusUinputTests(unittest.TestCase):
-    """Dò server uinput của fcitx5-lotus trên một cây thư mục giả (addon + /proc)."""
+class UinputImTests(unittest.TestCase):
+    """Dò server uinput của một bộ gõ khác trên một cây thư mục giả (addon + /proc)."""
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -202,35 +202,35 @@ class LotusUinputTests(unittest.TestCase):
             return active
         return check
 
-    def test_no_lotus_addon_reads_nothing(self):
-        self.write(detect.INPUT_DEVICES, DEVICES_WITH_LOTUS)
-        self.assertFalse(detect.lotus_uinput_active(self.root, self.systemd(True), "phil"))
-        self.assertEqual(self.asked, [])  # rẻ: không có Lotus thì không hỏi systemd
+    def test_no_addon_reads_nothing(self):
+        self.write(detect.INPUT_DEVICES, DEVICES_WITH_UINPUT_IM)
+        self.assertFalse(detect.uinput_im_active(self.root, self.systemd(True), "phil"))
+        self.assertEqual(self.asked, [])  # rẻ: không có addon thì không hỏi systemd
 
     def test_uinput_device_present(self):
-        self.write(detect.LOTUS_ADDON)
-        self.write(detect.INPUT_DEVICES, DEVICES_WITH_LOTUS)
-        self.assertTrue(detect.lotus_uinput_active(self.root, self.systemd(False), "phil"))
+        self.write(detect.UINPUT_IM_ADDON)
+        self.write(detect.INPUT_DEVICES, DEVICES_WITH_UINPUT_IM)
+        self.assertTrue(detect.uinput_im_active(self.root, self.systemd(False), "phil"))
         self.assertEqual(self.asked, [])
 
     def test_server_unit_running(self):
-        self.write(detect.LOTUS_ADDON)
+        self.write(detect.UINPUT_IM_ADDON)
         self.write(detect.INPUT_DEVICES, DEVICES_PLAIN)
-        self.assertTrue(detect.lotus_uinput_active(self.root, self.systemd(True), "phil"))
-        self.assertEqual(self.asked, ["fcitx5-lotus-server@phil.service"])
+        self.assertTrue(detect.uinput_im_active(self.root, self.systemd(True), "phil"))
+        self.assertEqual(self.asked, [detect.UINPUT_IM_SERVER_UNIT % "phil"])
 
-    def test_lotus_in_preedit_mode(self):
-        self.write(detect.LOTUS_ADDON)
+    def test_uinput_im_in_preedit_mode(self):
+        self.write(detect.UINPUT_IM_ADDON)
         self.write(detect.INPUT_DEVICES, DEVICES_PLAIN)
-        self.assertFalse(detect.lotus_uinput_active(self.root, self.systemd(False), "phil"))
+        self.assertFalse(detect.uinput_im_active(self.root, self.systemd(False), "phil"))
 
     def test_unreadable_proc(self):
-        self.write(detect.LOTUS_ADDON)
-        self.assertFalse(detect.lotus_uinput_active(self.root, self.systemd(False), "phil"))
+        self.write(detect.UINPUT_IM_ADDON)
+        self.assertFalse(detect.uinput_im_active(self.root, self.systemd(False), "phil"))
 
     def test_device_name_must_be_on_a_name_line(self):
-        self.assertFalse(detect.lotus_uinput_device('P: Phys=Lotus-Uinput-Server\n'))
-        self.assertTrue(detect.lotus_uinput_device('N: Name="Lotus-Uinput-Server"\n'))
+        self.assertFalse(detect.uinput_im_device('P: Phys=%s\n' % detect.UINPUT_IM_DEVICE))
+        self.assertTrue(detect.uinput_im_device('N: Name="%s"\n' % detect.UINPUT_IM_DEVICE))
 
 
 if __name__ == "__main__":

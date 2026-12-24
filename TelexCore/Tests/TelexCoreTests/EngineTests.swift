@@ -122,7 +122,7 @@ final class EngineGoldenTests: XCTestCase {
     // "Bỏ dấu tự do" toggle. Default (strict / Minimal Telex):
     // modifiers act only on the adjacent vowel — reach-back over a consonant is off,
     // so English/code types cleanly. Free mode: modifiers reach back over consonants.
-    // FREE MARKING: circumflex doublers cross the whole nucleus (UniKey-style) —
+    // FREE MARKING: circumflex doublers cross the whole nucleus (classic Telex) —
     // "daua"→dâu, "dauas"→dấu — never the onset boundary (qu/gi stay safe).
 
     /// Quick Telex (gõ nhanh, default OFF): word-initial doubled consonant →
@@ -544,7 +544,7 @@ final class EngineGoldenTests: XCTestCase {
         XCTAssertEqual(compose("quawt"), "quăt")   // w adjacent to a -> breve, not horn-u
         XCTAssertEqual(compose("quaw"), "quă")
 
-        // Cancel mirror of the ua retarget (Laban/UniKey parity): the leftover
+        // Cancel mirror of the ua retarget (parity with common Telex input methods): the leftover
         // unmarked a is NOT a new breve target. One more w undoes ư and types
         // literal w, so "huawei" is visible while typing — not "hưă" until space.
         XCTAssertEqual(compose("huaw"), "hưa")
@@ -762,7 +762,7 @@ final class EngineGoldenTests: XCTestCase {
     }
 
     // B2: stop codas -p, -t, -c, -ch only allow sắc (´) and nặng (.). An invalid
-    // huyền/hỏi/ngã typed AFTER the coda is a literal letter (OpenKey: if the
+    // huyền/hỏi/ngã typed AFTER the coda is a literal letter (common Telex rule: if the
     // tone cannot land, insert the key) rather than composing "bàt" OR swallowing
     // the key ("sec"+"r" used to stay "sec"). Tone typed BEFORE the coda still
     // drops at render — it was legal when entered.
@@ -918,7 +918,7 @@ final class EngineGoldenTests: XCTestCase {
         }
     }
 
-    // `z` is a tone-CLEAR key, not an absolute control key (OpenKey parity): it
+    // `z` is a tone-CLEAR key, not an absolute control key (common Telex rule): it
     // only vanishes when it removes a tone; with nothing to clear it types through.
     func testZClearsToneOrTypesLiteral() {
         // Nothing to clear -> literal z (was silently swallowed before).
@@ -969,7 +969,7 @@ final class EngineGoldenTests: XCTestCase {
             ("arr", "ar"),
             ("axx", "ax"),
             ("ajj", "aj"),
-            ("az", "az"),    // z with no tone to clear -> literal letter (OpenKey parity)
+            ("az", "az"),    // z with no tone to clear -> literal letter (common Telex rule)
         ]
         for (input, expected) in cases {
             XCTAssertEqual(compose(input), expected, "input=\(input)")
@@ -1101,7 +1101,7 @@ final class EngineGoldenTests: XCTestCase {
 }
 
 // Bracket vowels (opt-in, Facebook request 2026-08-14): `[` types ơ, `]` types ư,
-// `{`/`}` uppercase — the UniKey / macOS-Simple-Telex habit. The raw buffer keeps the
+// `{`/`}` uppercase — the classic Telex / macOS-Simple-Telex habit. The raw buffer keeps the
 // BRACKET the user pressed, so ⌫ drops the whole vowel and auto-restore hands the
 // bracket back; only the parse translates. Off (the default) they stay passthrough,
 // i.e. ordinary word boundaries — which is what `arr[i]` needs.

@@ -489,7 +489,7 @@ hoàn hảo** (⌫ ăn đúng, thứ tự đúng).
 
 Hệ quả: lớp bug #44 (Safari), #47 (Spark), Outlook, MarkEdit đáng lẽ chữa được
 bằng NHỊP, không phải bằng cách né sang in-place/marked. Xác nhận chéo: bộ gõ
-event-tap khác (xkey) dùng injection delay 1000–6000µs mỗi phím — giờ biết vì sao
+event-tap khác dùng injection delay 1000–6000µs mỗi phím — giờ biết vì sao
 họ cần nó. Cái giá của nhịp: tone edit 1⌫+1 chữ = 4 event ⇒ ~4-8ms, dưới một
 frame 60Hz, không cảm nhận được.
 
@@ -574,11 +574,11 @@ Không chặn trước được: secure input là nguyên thủy bảo mật c�
 cho app thứ ba từ chối/nhả hộ (cố tình — nhả hộ được thì malware cũng làm được).
 Fix gốc thuộc về app giữ khoá (lớp bug Electron: Enable không Disable khi thoát).
 
-## 1Password sau sleep giữ Secure Input — 2026-09-09 (EVKey/OpenKey/VietTelex cùng chết)
+## 1Password sau sleep giữ Secure Input — 2026-09-09 (VietTelex và các bộ gõ khác cùng chết)
 
-Triệu chứng (Facebook, lặp lại trên EVKey #30 / OpenKey #179 / 1Password
+Triệu chứng (Facebook, lặp lại trong issue tracker của các bộ gõ tiếng Việt khác / 1Password
 Community #25014–#25015): mở máy từ sleep, **nếu 1Password đang mở** thì không
-gõ được Telex ở mọi app. Quit 1Password → gõ lại được. Đổi sang EVKey/OpenKey
+gõ được Telex ở mọi app. Quit 1Password → gõ lại được. Đổi sang bộ gõ tiếng Việt khác
 cũng chết y hệt — không phải bug Telex, không phải conflict keymap.
 
 Chuỗi nhân quả:
@@ -604,7 +604,7 @@ Gỡ, rẻ → chắc:
 4. Đăng xuất / đăng nhập.
 
 Không có bộ gõ bên thứ ba nào "không xung đột": Input Monitoring **không**
-bypass SI trên Ventura+ (OpenKey #179 xác nhận). VietTelex chỉ làm được: hiện
+bypass SI trên Ventura+ (issue tracker của một bộ gõ khác xác nhận). VietTelex chỉ làm được: hiện
 icon `Vᵀ⃠` ngay lúc wake, gọi đúng tên 1Password kể cả khi ioreg ghi
 loginwindow, và reselect IME khi SI tắt (quit 1Password). `preferredHolderName`
 ưu tiên `proc_name` khi PID là loginwindow — `localizedName` bản Việt

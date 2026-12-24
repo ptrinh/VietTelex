@@ -1283,7 +1283,7 @@ void testReEditAfterCaretMove() {
     }
 }
 
-// Verify-before-delete (lesson from fcitx5-lotus): every edit that deletes text before the
+// Verify-before-delete (lesson from another input method): every edit that deletes text before the
 // caret first checks the host shows exactly what VietTelex put there.
 void testVerifyBeforeDelete() {
     // Normal: matching text, in-place tones and ⌫ reopen still work, nothing distrusted.

@@ -1326,7 +1326,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     /**
      * Phím cứng → cùng đường với phím chạm ([onKey]: batch IcProxy, confirmTail, tracker,
      * WriteMode). Chữ hoa/thường CHỈ theo Shift/CapsLock thật của KeyEvent — không đọc shift
-     * của bàn phím ảo, không auto-shift (Funput #462: shift một lần phải nhả ngay).
+     * của bàn phím ảo, không auto-shift (bài học từ một bàn phím khác: shift một lần phải nhả ngay).
      */
     private fun onHardwareKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         if (!hwSetting || currentInputConnection == null) return false

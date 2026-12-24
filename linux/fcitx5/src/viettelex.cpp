@@ -540,7 +540,7 @@ public:
         out.assign(text, start, byte - start);
         return true;
     }
-    // fcitx5-unikey (src/unikey-im.cpp) guards the same way: an invalid surrounding text
+    // Other Fcitx5 Vietnamese addons guard the same way: an invalid surrounding text
     // cannot rule a selection out.
     bool hasSelection() override {
         if (!ic_->capabilityFlags().test(fcitx::CapabilityFlag::SurroundingText)) return false;
