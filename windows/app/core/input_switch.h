@@ -71,6 +71,8 @@ bool isChordModifierVk(unsigned vk);
 // PreserveKey of the TIP — eating it in other keyboards would break apps' Alt+Z).
 inline bool chordWatcherWanted(SwitchHotkey h) { return h == SwitchHotkey::CtrlShift; }
 
+// (2026-12: superseded by chord_watch.h watchNeeds — the watcher reads Raw Input and the
+// keyboard hook is in only while it types; this is its "hook" mode, rawChord = false.)
 // Which low-level hooks VietTelex.exe's hook thread keeps installed (2026-10 perf audit H1).
 //   keyboard: typing (hook / Direct mode) or the observe-only chord watcher;
 //   mouse:    typing (a click resets the word), or — for the watcher alone — ONLY while

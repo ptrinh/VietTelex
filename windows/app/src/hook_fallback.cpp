@@ -12,6 +12,7 @@
 
 #include "app_policy.h"
 #include "breaker.h"
+#include "chord_watch.h"
 #include "direct_policy.h"
 #include "direct_verify.h"
 #include "foreground.h"
@@ -95,6 +96,10 @@ struct HookState {
     // while the chord is armed (hookNeeds).
     bool watchChord = false;
     ModifierChord chord;
+    // (2026-12, chord_watch.h) The watcher reads Raw Input instead: no keyboard hook unless
+    // the hook types. `chord` above is then unused (settings chordWatch = "hook": as before).
+    bool rawChord = true;
+    RawChordWatcher rawWatch;
     // ⌫ back into the word just typed (hook_reopen.h): what the hook saw typed since the
     // caret was last certain. Dropped on anything it cannot account for.
     ReopenTrail trail;
@@ -213,6 +218,13 @@ bool foregroundVietnamese() { return fgVietnamese(h->fgHwnd, h->app); }
 
 void markNoDirect(DWORD tid, const char* why);
 void publishArmed();
+
+// The Ctrl+Shift watcher, whichever way it sees keys (hook thread).
+bool chordArmed() { return h->rawChord ? h->rawWatch.armed() : h->chord.armed(); }
+void chordDisarm() {
+    h->chord.disarm();
+    h->rawWatch.click();
+}
 
 // Hook thread: a debug line is queued, never written inside the hook callback (a slow disk
 // would hold every key; foreground.h appLogDeferred).
@@ -336,7 +348,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (isOwnInjected(kb->dwExtraInfo)) return CallNextHookEx(nullptr, code, wp, lp);  // never re-process ours
     h->watchdog.lowLevelKey(GetTickCount64());
     const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-    if (h->watchChord && !(kb->flags & LLKHF_INJECTED)) {
+    if (h->watchChord && !h->rawChord && !(kb->flags & LLKHF_INJECTED)) {
         // GetAsyncKeyState is not updated for this event yet: apply it ourselves.
         if (isChordModifierVk(kb->vkCode)) {
             uint8_t before = 0;
@@ -547,8 +559,8 @@ LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
         h->input.buttonUp(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
     if (code == HC_ACTION && h && (wp == WM_LBUTTONDOWN || wp == WM_RBUTTONDOWN || wp == WM_MBUTTONDOWN)) {
         h->input.buttonDown(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
-        if (h->chord.armed()) {
-            h->chord.disarm();  // a click between press and release is not a toggle
+        if (chordArmed()) {
+            chordDisarm();  // a click between press and release is not a toggle
             PostThreadMessageW(g_hookTid, kCmdSyncHooks, 0, 0);  // watcher only: drop this hook
         }
         // Pending split text (JetBrains) goes now — best effort: it lands after this click.
@@ -595,8 +607,21 @@ void publishArmed() {
     h->armedPublished = v;
 }
 
-// Raw input (RIDEV_INPUTSINK: every key system-wide) only feeds the hook watchdog, so it
-// is registered exactly while the keyboard hook is installed.
+// The modifier keys the system reports held right now (chord_watch.h kKey* bits).
+uint8_t systemModifierKeys() {
+    static const struct { int vk; uint8_t key; } kKeys[] = {
+        {VK_LSHIFT, kKeyLShift}, {VK_RSHIFT, kKeyRShift}, {VK_LCONTROL, kKeyLCtrl}, {VK_RCONTROL, kKeyRCtrl},
+        {VK_LMENU, kKeyLAlt},    {VK_RMENU, kKeyRAlt},    {VK_LWIN, kKeyLWin},      {VK_RWIN, kKeyRWin},
+    };
+    uint8_t keys = 0;
+    for (const auto& k : kKeys)
+        if (GetAsyncKeyState(k.vk) < 0) keys |= k.key;
+    return keys;
+}
+
+// Raw input (RIDEV_INPUTSINK: every key system-wide, posted — Windows does not wait for
+// us): the Ctrl+Shift watcher's keys (chord_watch.h) and the hook watchdog's second key
+// signal while the keyboard hook is installed.
 void setRawInput(bool on) {
     if (on == h->rawInput || (on && !h->sink)) return;
     RAWINPUTDEVICE rid = {};
@@ -605,28 +630,39 @@ void setRawInput(bool on) {
     rid.dwFlags = on ? RIDEV_INPUTSINK : RIDEV_REMOVE;
     rid.hwndTarget = on ? h->sink : nullptr;  // RIDEV_REMOVE requires a null target
     if (RegisterRawInputDevices(&rid, 1, sizeof rid) || !on) h->rawInput = on;
+    // Keys before this were not seen: start from what is held now, not armed.
+    if (h->rawInput) h->rawWatch.start(systemModifierKeys());
 }
 
-void removeHooks() {
+void removeLowLevelHooks() {
     if (h->kbHook) UnhookWindowsHookEx(h->kbHook);
     if (h->mouseHook) UnhookWindowsHookEx(h->mouseHook);
     h->kbHook = h->mouseHook = nullptr;
+}
+
+void removeHooks() {
+    removeLowLevelHooks();
     setRawInput(false);
 }
 
-HookNeeds needs() { return hookNeeds(h->wanted, h->watchChord, h->chord.armed(), h->suspended); }
-// Keyboard hook: typing (h->wanted) or the chord watcher, never while suspended.
+WatchNeeds needs() { return watchNeeds(h->wanted, h->watchChord, chordArmed(), h->suspended, h->rawChord); }
+// Keyboard hook: typing (h->wanted), or the chord watcher in its "hook" mode; never while
+// suspended.
 bool hooksNeeded() { return needs().keyboard; }
 
 void syncHooks() {
-    const HookNeeds n = needs();
+    const WatchNeeds n = needs();
     HINSTANCE inst = GetModuleHandleW(nullptr);
     if (n.keyboard && !h->kbHook) {
         h->kbHook = SetWindowsHookExW(WH_KEYBOARD_LL, keyboardProc, inst, 0);
         h->watchdog.hookInstalled(GetTickCount64());
+        if (appLogging())
+            hookLog(std::string(h->kbHook ? "keyboard hook installed (" : "keyboard hook NOT installed (") +
+                    (h->wanted ? "typing" : "Ctrl+Shift watcher, hook mode") + ")");
     } else if (!n.keyboard && h->kbHook) {
         UnhookWindowsHookEx(h->kbHook);
         h->kbHook = nullptr;
+        if (appLogging()) hookLog("keyboard hook removed");
     }
     if (n.mouse && !h->mouseHook) {
         h->mouseHook = SetWindowsHookExW(WH_MOUSE_LL, mouseProc, inst, 0);
@@ -634,14 +670,14 @@ void syncHooks() {
         UnhookWindowsHookEx(h->mouseHook);
         h->mouseHook = nullptr;
     }
-    setRawInput(h->kbHook != nullptr);
+    setRawInput(n.rawInput);
     if (n.keyboard != h->watchdog.active()) h->watchdog.setActive(n.keyboard, GetTickCount64());
 }
 
 // The watchdog saw Windows drop the keyboard hook (LowLevelHooksTimeout): reinstall.
 void reinstallHooks() {
     h->trail.invalidate();  // keys typed while the hook was gone were not seen
-    removeHooks();
+    removeLowLevelHooks();  // raw input stays: it is alive (it just told us)
     syncHooks();
     h->watchdog.hookInstalled(GetTickCount64());
 }
@@ -669,13 +705,32 @@ void configureSession(const Settings& s) {
     h->trail.invalidate();
     h->session.setOutputMode(OutputMode::InPlace);
     const bool watch = chordWatcherWanted(parseSwitchHotkey(s.switchHotkey));
-    if (watch != h->watchChord) {
+    const bool raw = chordWatchUsesRawInput(s.chordWatch);
+    if (watch != h->watchChord || raw != h->rawChord) {
         h->watchChord = watch;
-        h->chord.disarm();
+        h->rawChord = raw;
+        chordDisarm();
         syncHooks();
-        hookLog(watch ? "Ctrl+Shift watcher on (switches to VietTelex from another keyboard)"
-                             : "Ctrl+Shift watcher off");
+        hookLog(!watch ? "Ctrl+Shift watcher off"
+                       : raw ? "Ctrl+Shift watcher on (raw input, no permanent keyboard hook)"
+                             : "Ctrl+Shift watcher on (keyboard hook)");
     }
+}
+
+// The Ctrl+Shift watcher on Raw Input (chord_watch.h): what keyboardProc did for it, after
+// the key instead of in front of it. `injected`: no device behind the event (SendInput).
+void rawChordKey(const RAWKEYBOARD& rk, bool down, bool injected) {
+    const RawKey key = classifyRawKey(rk.VKey, rk.MakeCode, (rk.Flags & RI_KEY_E0) != 0, (rk.Flags & RI_KEY_E1) != 0);
+    // The system's key state is only comparable when no later key is waiting behind this one.
+    const bool caughtUp = key.kind == RawKeyKind::Modifier && !injected && HIWORD(GetQueueStatus(QS_RAWINPUT)) == 0;
+    const RawChordWatcher::Result r = h->rawWatch.key(key, down, injected, caughtUp, caughtUp ? systemModifierKeys() : 0);
+    if (r.completed) {
+        const bool buttonHeld = GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0 ||
+                                GetAsyncKeyState(VK_MBUTTON) < 0;
+        if (chordToggleAllowed(true, down, h->suspended, buttonHeld) && g_chordTarget)
+            PostMessageW(g_chordTarget, g_chordMsg, 0, 0);  // decided on the UI thread
+    }
+    if (r.armedChanged) syncHooks();  // the mouse hook joins while Ctrl+Shift are held
 }
 
 LRESULT CALLBACK sinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
@@ -683,13 +738,16 @@ LRESULT CALLBACK sinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
         if (h) splitTick();
         return 0;
     }
-    if (msg == WM_INPUT && h && hooksNeeded()) {
+    if (msg == WM_INPUT && h && h->rawInput) {
         RAWINPUT ri;
         UINT sz = sizeof ri;
         if (GetRawInputData(reinterpret_cast<HRAWINPUT>(lp), RID_INPUT, &ri, &sz, sizeof(RAWINPUTHEADER)) != UINT(-1) &&
-            ri.header.dwType == RIM_TYPEKEYBOARD && !(ri.data.keyboard.Flags & RI_KEY_BREAK)) {
+            ri.header.dwType == RIM_TYPEKEYBOARD) {
+            const RAWKEYBOARD& rk = ri.data.keyboard;
+            const bool down = !(rk.Flags & RI_KEY_BREAK);
+            if (h->watchChord && h->rawChord && !h->suspended) rawChordKey(rk, down, ri.header.hDevice == nullptr);
             // Raw input sees every key; if the LL hook has not for a while, Windows removed it.
-            if (h->watchdog.rawKey(GetTickCount64())) reinstallHooks();
+            if (down && hooksNeeded() && h->watchdog.rawKey(GetTickCount64())) reinstallHooks();
         }
     }
     return DefWindowProcW(hwnd, msg, wp, lp);
@@ -771,7 +829,7 @@ DWORD WINAPI hookThreadMain(void*) {
                     if (on) splitDrop("suspended");
                     h->suspended = on;
                     h->trail.invalidate();
-                    h->chord.disarm();
+                    chordDisarm();
                     h->session.resetContext();
                     h->adoption.drop();
                     // Unhooked while suspended (nothing to type, the chord is ignored). A

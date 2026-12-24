@@ -122,6 +122,10 @@ struct Settings {
     // default "off") and the floating V/E indicator ("auto" | "on" | "off").
     std::string gameModeHotkey = "off";
     std::string switchIndicator = "auto";
+    // How the Ctrl+Shift watcher sees keys (app/core/chord_watch.h; registry only, read at
+    // load, never written, no UI): "raw" = Raw Input, no permanent keyboard hook; "hook" =
+    // the observe-only WH_KEYBOARD_LL of 1.3.47 and earlier (a way back if a machine needs it).
+    std::string chordWatch = "raw";
     // Tray icon style (res/icon_ids.h TrayStyle): "letter" = V/E badge, "keyboard".
     std::string trayIconStyle = "letter";
     // Data
