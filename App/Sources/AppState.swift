@@ -1083,38 +1083,84 @@ final class AppState: @unchecked Sendable {
     // marked underline, Spotlight on macOS 26, WhatsApp's native rewrite) moved
     // into the plist header where contributors will actually see it.
     // Values are AppMode raw values; unknown values are logged and skipped.
-    private static let builtInRules: [String: AppMode] = {
-        guard let url = Bundle.main.url(forResource: "typing-modes", withExtension: "yml"),
-              let data = try? Data(contentsOf: url),
-              let dict = ShortcutImporter.parse(data)
-        else {
-            // Missing/corrupt resource: fall back to the CORE PROMISE alone —
-            // Vietnamese-in-terminal must survive anything.
-            Signposts.log.fault("typing-modes.yml missing/corrupt — terminal-only fallback")
-            return ["com.apple.Terminal": .tap, "com.googlecode.iterm2": .tap]
-        }
-        var out: [String: AppMode] = [:]
-        for (id, raw) in dict where !id.hasSuffix("*") {
-            if let m = AppMode(rawValue: raw), m != .auto { out[id] = m }
-            else { Signposts.log.fault("typing-modes.yml: unknown mode for \(id, privacy: .public)") }
-        }
-        return out
-    }()
+    private static let builtInRules: [String: AppMode] = bundledRules.exact
 
     /// Wildcard rules từ cùng file yml: "com.valvesoftware.*: passthrough" phủ mọi
     /// bundle id bắt đầu bằng prefix đó (dấu * chỉ được đứng CUỐI). Ưu tiên:
     /// Ép tay > exact rule > learned cache > wildcard > safe-unknown. Resolve một
     /// lần cho mỗi bundle id rồi memoize — hot path không tốn thêm.
-    private static let wildcardRules: [(prefix: String, mode: AppMode)] = {
+    private static let wildcardRules: [(prefix: String, mode: AppMode)] = bundledRules.wildcard
+
+    /// typing-modes.yml đọc + phân tích MỘT lần cho cả hai bảng trên (trước 24/12/2026
+    /// mỗi bảng tự đọc và tự phân tích lại cả file). Chạy lần đầu ở `prewarmRules()`
+    /// lúc khởi động, không còn ở phím đầu tiên.
+    private static let bundledRules: BundledRules = {
         guard let url = Bundle.main.url(forResource: "typing-modes", withExtension: "yml"),
               let data = try? Data(contentsOf: url),
               let dict = ShortcutImporter.parse(data)
-        else { return [] }
-        return dict.compactMap { id, raw in
-            guard id.hasSuffix("*"), let m = AppMode(rawValue: raw), m != .auto else { return nil }
-            return (prefix: String(id.dropLast()), mode: m)
+        else {
+            Signposts.log.fault("typing-modes.yml missing/corrupt — terminal-only fallback")
+            return splitRules(nil)
         }
+        let rules = splitRules(dict)
+        for id in rules.unknown.sorted() {
+            Signposts.log.fault("typing-modes.yml: unknown mode for \(id, privacy: .public)")
+        }
+        return rules
     }()
+
+    struct BundledRules {
+        var exact: [String: AppMode] = [:]
+        var wildcard: [(prefix: String, mode: AppMode)] = []
+        /// Bundle id (không wildcard) có mode không đọc được — chỉ để ghi log.
+        var unknown: [String] = []
+    }
+
+    /// Thuần (test được): tách bảng `bundle id → mode` thành rule chính xác và rule
+    /// wildcard (khoá kết thúc bằng "*"). `nil` = file thiếu/hỏng ⇒ chỉ còn LỜI HỨA CỐT
+    /// LÕI — tiếng Việt trong terminal phải sống sót qua mọi thứ — và không wildcard nào.
+    /// Mode không đọc được / "auto" bị bỏ qua. Wildcard xếp prefix DÀI trước (rồi theo
+    /// bảng chữ cái): hai prefix lồng nhau thì prefix cụ thể hơn thắng, và thứ tự không
+    /// còn phụ thuộc thứ tự duyệt của Dictionary (đổi theo mỗi lần chạy).
+    static func splitRules(_ dict: [String: String]?) -> BundledRules {
+        guard let dict else {
+            return BundledRules(exact: ["com.apple.Terminal": .tap, "com.googlecode.iterm2": .tap])
+        }
+        var out = BundledRules()
+        for (id, raw) in dict {
+            let mode = AppMode(rawValue: raw).flatMap { $0 == .auto ? nil : $0 }
+            if id.hasSuffix("*") {
+                if let mode { out.wildcard.append((prefix: String(id.dropLast()), mode: mode)) }
+            } else if let mode {
+                out.exact[id] = mode
+            } else {
+                out.unknown.append(id)
+            }
+        }
+        out.wildcard.sort { a, b in
+            a.prefix.utf8.count != b.prefix.utf8.count
+                ? a.prefix.utf8.count > b.prefix.utf8.count : a.prefix < b.prefix
+        }
+        return out
+    }
+
+    /// Nạp sẵn các bảng rule theo app (đọc typing-modes.yml + dựng các Set theo mode) để
+    /// phím ĐẦU TIÊN sau khi khởi động không phải làm việc đó — trên đường phím nó chạy
+    /// trong callback của event tap hoặc trong handle() của IMK. Chỉ đụng các bảng tĩnh
+    /// bất biến (`static let`, khởi tạo an toàn đa luồng), không đọc trạng thái nào khác,
+    /// không gọi Trợ năng/TCC ⇒ không đổi quyết định routing nào.
+    static func prewarmRules() {
+        _ = builtInRules.count
+        _ = wildcardRules.count
+        _ = builtInFallbackApps.count
+        _ = builtInInPlaceApps.count
+        _ = markedTextApps.count
+        _ = selectionApps.count
+        _ = selectionAlwaysApps.count
+        _ = emptyResetApps.count
+        _ = builtInPassthroughApps.count
+    }
+
     private static let wildcardMemoLock = NSLock()
     nonisolated(unsafe) private static var wildcardMemo: [String: AppMode?] = [:]
     static func wildcardMode(_ id: String) -> AppMode? {
@@ -1563,12 +1609,34 @@ func VTLocalized(_ key: String) -> String {
 
 private func VTLocalizedRaw(_ key: String) -> String {
     let lang = AppState.shared.uiLanguage
-    if lang != "system",
-       let path = Bundle.main.path(forResource: lang, ofType: "lproj"),
-       let bundle = Bundle(path: path) {
+    if lang != "system", let bundle = LocalizationBundles.bundle(for: lang) {
         return bundle.localizedString(forKey: key, value: key, table: nil)
     }
     return Bundle.main.localizedString(forKey: key, value: key, table: nil)
+}
+
+/// Bundle `<lang>.lproj` của từng ngôn ngữ giao diện, tìm MỘT lần rồi giữ lại.
+/// Trước 24/12/2026 mỗi chuỗi giao diện tự tìm lại thư mục .lproj trong bundle
+/// (`Bundle.main.path(forResource:ofType:)`) rồi tự mở lại bundle con — cửa sổ Cài đặt
+/// hỏi hơn trăm chuỗi mỗi lần SwiftUI dựng lại, menu bộ gõ hỏi mỗi lần mở.
+/// Khoá là mã ngôn ngữ, nên đổi "Ngôn ngữ" trong Cài đặt có hiệu lực ngay ở chuỗi kế
+/// tiếp (ngôn ngữ vẫn đọc từ cài đặt ở mỗi lần gọi; chỉ phần tìm bundle được nhớ).
+/// Không cần bỏ cache: tài nguyên trong bundle không đổi suốt đời process. Ngôn ngữ
+/// không có .lproj cũng được nhớ (nil) để không tìm lại. Khoá: gọi được từ mọi thread.
+enum LocalizationBundles {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var cache: [String: Bundle?] = [:]
+    /// Số lần phải tìm thật trong bundle — test dùng để chứng minh lần gọi sau không tìm lại.
+    nonisolated(unsafe) private(set) static var lookups = 0
+
+    static func bundle(for lang: String, in main: Bundle = .main) -> Bundle? {
+        lock.lock(); defer { lock.unlock() }
+        if let hit = cache[lang] { return hit }
+        lookups += 1
+        let found = main.path(forResource: lang, ofType: "lproj").flatMap { Bundle(path: $0) }
+        cache[lang] = found
+        return found
+    }
 }
 
 

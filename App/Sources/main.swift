@@ -50,6 +50,10 @@ telexServer = IMKServer(name: connectionName, bundleIdentifier: Bundle.main.bund
 // hot paths never call NSWorkspace.frontmostApplication themselves.
 _ = FrontmostApp.shared
 
+// Bảng luật của engine + bảng rule theo app: dựng sẵn ở luồng nền ngay bây giờ, để phím
+// đầu tiên (và ranh giới từ đầu tiên) sau khi khởi động không phải dựng — xem Prewarm.swift.
+Prewarm.schedule()
+
 // Terminal tap-mode: CGEventTap for apps that ignore replacementRange
 // (iTerm, Terminal…). No-op unless Accessibility is granted (Developer ID build);
 // re-attempted from activateServer once permission is granted.

@@ -129,6 +129,19 @@ targets:
       - package: TelexCore
         product: TelexCore
       - sdk: InputMethodKit.framework
+    # Bản Release vừa dựng: in kích thước (mốc so sánh trong log CI), kiểm lớp IMK mà
+    # Info.plist gọi theo tên còn trong file thực thi, và chạy thử chế độ process con
+    # `--add-tones`. Sai ⇒ build đỏ, trước khi tới bước ký. Xem Scripts/check-built-app.sh.
+    postBuildScripts:
+      - name: Check built app (Release only)
+        basedOnDependencyAnalysis: false
+        inputFiles:
+          - $(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)
+          - $(TARGET_BUILD_DIR)/$(INFOPLIST_PATH)
+        script: |
+          if [ "$CONFIGURATION" = "Release" ]; then
+            "$SRCROOT/Scripts/check-built-app.sh" "$TARGET_BUILD_DIR/$WRAPPER_NAME"
+          fi
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.viettelex.inputmethod.telex
