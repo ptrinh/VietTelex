@@ -4,6 +4,7 @@
 // (SwitchSound.swift) and Windows (switch_sound.cpp).
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -20,6 +21,12 @@ constexpr double kSwitchSoundHighHz = 375.0;  // a fifth above
 
 // A complete 16-bit mono PCM WAV file.
 std::vector<uint8_t> switchSoundWav(bool vietnamese);
+// Its size in bytes (the same for both directions) without synthesising it: playSwitchSound
+// compares it with the file already written and builds the samples only to (re)write it.
+constexpr size_t switchSoundWavBytes() {
+    return 44 + size_t(kSwitchSoundRate * kSwitchSoundLeadMs / 1000 + kSwitchSoundRate * kSwitchSoundNoteMs / 1000 +
+                       kSwitchSoundRate * kSwitchSoundGapMs / 1000 + kSwitchSoundRate * kSwitchSoundNoteMs / 1000) * 2;
+}
 
 // Where the WAV is kept: $XDG_RUNTIME_DIR, else $XDG_CACHE_HOME / ~/.cache (never /tmp: a
 // fixed name there could be someone else's link). "" = nowhere to put it.
@@ -30,7 +37,9 @@ std::string switchSoundPath(bool vietnamese, const char *runtimeDir, const char 
 std::string switchSoundCommand(const std::string &path);
 
 // Writes the file once, starts the player and returns at once. Never throws, never blocks
-// on the player.
+// on the player. It still spawns a shell and waits for it to put the player in the
+// background (a millisecond or two): frontends call it from their event loop AFTER the key
+// event of the switch was answered, not inside it.
 void playSwitchSound(bool vietnamese);
 
 }  // namespace viettelex

@@ -240,6 +240,24 @@ class VersionTests(unittest.TestCase):
         self.assertEqual(L.applicability("x11", "ubuntu:GNOME", "ibus", 50), "not_wayland")
         self.assertEqual(L.applicability("wayland", "KDE", "fcitx5", 50), "ok")
 
+    def test_needs_gnome_major(self):
+        # `gnome-shell --version` (~90 ms) is run only where its answer can change the result.
+        self.assertTrue(L.needs_gnome_major("wayland", "ubuntu:GNOME"))
+        self.assertTrue(L.needs_gnome_major("Wayland", "zorin:GNOME"))
+        self.assertFalse(L.needs_gnome_major("x11", "ubuntu:GNOME"))
+        self.assertFalse(L.needs_gnome_major("", "ubuntu:GNOME"))
+        self.assertFalse(L.needs_gnome_major("wayland", "KDE"))
+        self.assertFalse(L.needs_gnome_major("wayland", "sway"))
+        self.assertFalse(L.needs_gnome_major(None, None))
+        # Wherever it says "not needed", applicability() is the same for every version.
+        for session in ("wayland", "x11", "tty", "", None):
+            for desktop in ("ubuntu:GNOME", "GNOME", "zorin:GNOME", "KDE", "sway", "XFCE", "", None):
+                for fw in ("fcitx5", "ibus", None):
+                    if L.needs_gnome_major(session, desktop):
+                        continue
+                    seen = {L.applicability(session, desktop, fw, major) for major in (None, 42, 46, 50, 51)}
+                    self.assertEqual(len(seen), 1, (session, desktop, fw))
+
     def test_session_status(self):
         # Status line of the experimental switch: in effect in this session or not.
         self.assertEqual(L.session_status(False, "ok"), "off")

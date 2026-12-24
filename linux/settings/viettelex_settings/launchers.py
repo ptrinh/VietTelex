@@ -512,6 +512,13 @@ def text_input_version(desktop, kwin=None):
 
 # ---------------------------------------------------------------- áp dụng được không
 
+def needs_gnome_major(session, desktop):
+    """applicability() chỉ nhìn số phiên bản GNOME Shell ở phiên GNOME Wayland — ngoài đó
+    (GNOME X11, KDE, desktop khác) kết quả không phụ thuộc nó, nên app cài đặt khỏi chạy
+    `gnome-shell --version` (đo trên máy thử arm64: ~90 ms, trên luồng giao diện)."""
+    return (session or "").lower() == "wayland" and "gnome" in (desktop or "").lower()
+
+
 def applicability(session, desktop, framework, gnome_major=None):
     """"ok" | "not_wayland" | "kde_ibus" | "gnome_50" | "unsupported_desktop" — theo
     hostOrdersForwardedKeys: GNOME Wayland (IBus hoặc Fcitx5) và KDE Wayland + Fcitx5.

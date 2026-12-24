@@ -77,9 +77,11 @@ void playSwitchSound(bool vietnamese) {
     const std::string path =
         switchSoundPath(vietnamese, std::getenv("XDG_RUNTIME_DIR"), std::getenv("XDG_CACHE_HOME"), std::getenv("HOME"));
     if (path.empty()) return;
-    const std::vector<uint8_t> wav = switchSoundWav(vietnamese);
+    // The file is there from the first switch on: only its size is checked (the samples —
+    // ~5 000 exp/sin triples — are synthesised just to write it).
     struct stat st;
-    if (stat(path.c_str(), &st) != 0 || static_cast<size_t>(st.st_size) != wav.size()) {
+    if (stat(path.c_str(), &st) != 0 || static_cast<size_t>(st.st_size) != switchSoundWavBytes()) {
+        const std::vector<uint8_t> wav = switchSoundWav(vietnamese);
         const std::string dir = path.substr(0, path.rfind('/'));
         mkdir(dir.c_str(), 0700);  // the cache folder; the runtime dir already exists
         if (!writeFileAtomic(path, std::string(wav.begin(), wav.end()))) return;

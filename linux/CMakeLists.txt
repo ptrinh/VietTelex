@@ -123,6 +123,20 @@ target_compile_definitions(viettelex-common PRIVATE VT_TEXT_TOOL_PATH="${VT_TEXT
 # dead_keys.cpp dlopen()s libxkbcommon for the locale Compose table (no build dependency).
 target_link_libraries(viettelex-common PUBLIC telexcore PkgConfig::GIO Threads::Threads ${CMAKE_DL_LIBS})
 target_compile_options(viettelex-common PRIVATE -Wall -Wextra)
+# The shared logic is linked statically into viettelex.so (loaded into the fcitx5 daemon) and
+# the IBus engine. Hidden visibility: its ~1 500 functions stay out of the addon's dynamic
+# symbol table (smaller file, fewer relocations at load, calls inside the addon are direct —
+# the addon itself was already built this way); one section per function + --gc-sections drops
+# what a frontend never calls (the IBus-only / Fcitx5-only halves). No behaviour involved: the
+# tests link the same objects.
+option(VT_SMALL_BINARIES "Hidden visibility + section GC for the frontends" ON)
+if(VT_SMALL_BINARIES)
+  target_compile_options(viettelex-common PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden
+                                                  -ffunction-sections -fdata-sections)
+  set(VT_FRONTEND_LINK_OPTIONS "LINKER:--gc-sections")
+else()
+  set(VT_FRONTEND_LINK_OPTIONS "")
+endif()
 
 if(VT_BUILD_TESTS)
   enable_testing()

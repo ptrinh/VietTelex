@@ -6,6 +6,11 @@ add_executable(ibus-engine-viettelex src/main.cpp src/engine.cpp)
 target_link_libraries(ibus-engine-viettelex PRIVATE PkgConfig::IBUS viettelex-common)
 target_compile_definitions(ibus-engine-viettelex PRIVATE VT_VERSION="${PROJECT_VERSION}")
 target_compile_options(ibus-engine-viettelex PRIVATE -Wall)
+if(VT_SMALL_BINARIES)
+  target_compile_options(ibus-engine-viettelex PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden
+                                                       -ffunction-sections -fdata-sections)
+  target_link_options(ibus-engine-viettelex PRIVATE ${VT_FRONTEND_LINK_OPTIONS})
+endif()
 install(TARGETS ibus-engine-viettelex DESTINATION "${CMAKE_INSTALL_LIBEXECDIR}")
 
 set(VT_IBUS_EXEC "${CMAKE_INSTALL_FULL_LIBEXECDIR}/ibus-engine-viettelex")

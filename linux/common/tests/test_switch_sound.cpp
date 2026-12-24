@@ -35,6 +35,8 @@ int main() {
     using namespace viettelex;
     const std::vector<uint8_t> vi = switchSoundWav(true), en = switchSoundWav(false);
     CHECK(vi.size() == en.size() && vi != en);
+    // playSwitchSound checks the file on disk against this without synthesising the samples.
+    CHECK(switchSoundWavBytes() == vi.size() && switchSoundWavBytes() == en.size());
     CHECK(std::string(vi.begin(), vi.begin() + 4) == "RIFF");
     CHECK(std::string(vi.begin() + 8, vi.begin() + 12) == "WAVE");
     CHECK(u32(vi, 4) == vi.size() - 8);
