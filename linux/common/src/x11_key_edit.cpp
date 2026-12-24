@@ -95,10 +95,11 @@ FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const Win
     return {};
 }
 
-void Queue::begin(int backspaces, std::string text) {
+void Queue::begin(int backspaces, std::string text, Form form) {
     active_ = true;
     inside_ = false;
     edit_ = true;
+    short_ = form == Form::Short;
     bsLeft_ = backspaces > 0 ? backspaces : 0;
     replayCode_ = 0;
     text_ = std::move(text);
@@ -108,6 +109,7 @@ void Queue::replayInjected(int code) {
     active_ = true;
     inside_ = false;
     edit_ = false;
+    short_ = false;
     bsLeft_ = 0;
     replayCode_ = code;
     text_.clear();
@@ -122,6 +124,7 @@ void Queue::passAfter(const Key &k) {
 Queue::Verdict Queue::onKey(const Key &k, int sentinelCode) {
     const bool sentinel = sentinelCode > 0 && k.code == sentinelCode;
     if (!active_) return sentinel ? Verdict::Swallow : Verdict::NotMine;
+    if (edit_ && short_) return onKeyShort(k, sentinel);
     if (sentinel) {
         if (k.release) return Verdict::Swallow;
         if (!inside_) {
@@ -146,6 +149,45 @@ Queue::Verdict Queue::onKey(const Key &k, int sentinelCode) {
     return Verdict::Hold;
 }
 
+// Form::Short: [S press, n × BackSpace, S release]. Every decision uses only the order in which
+// keys reach us, which in sync mode is the order the app handled the ones we let pass.
+Queue::Verdict Queue::onKeyShort(const Key &k, bool sentinel) {
+    if (!inside_) {
+        // Before our S press: typed before the injection reached the X server (or the release
+        // of an earlier edit's sentinel).
+        if (sentinel) {
+            if (!k.release) inside_ = true;
+            return Verdict::Swallow;
+        }
+        if (k.release) return Verdict::Pass;
+        held_.push_back(k);
+        return Verdict::Hold;
+    }
+    if (bsLeft_ > 0) {
+        if (sentinel) {
+            if (!k.release) return Verdict::Swallow;  // a repeat of the press
+            // Our S release with BackSpaces missing: they never came back. End here like the
+            // bracket form's second sentinel does, never wait forever.
+            active_ = false;
+            return Verdict::Commit;
+        }
+        if (k.release) return Verdict::Pass;
+        if (k.sym == kBackSpace) {
+            --bsLeft_;
+            return Verdict::Pass;
+        }
+        held_.push_back(k);  // a user key that landed between two of our fake events
+        return Verdict::Hold;
+    }
+    // Every BackSpace press has passed. This key came after the last of them, so the app has
+    // handled them all: the new text goes out now, whatever this key is.
+    active_ = false;
+    if (sentinel) return Verdict::Commit;        // our S release (the BackSpace release was not delivered)
+    if (k.release) return Verdict::CommitPass;   // normally the last BackSpace's release
+    held_.push_back(k);                          // a user key press: after the text, behind held ones
+    return Verdict::Commit;
+}
+
 std::string Queue::takeText() {
     std::string t;
     t.swap(text_);
@@ -163,9 +205,11 @@ std::string Queue::abandon(Orphans &orphans) {
     std::string commit;
     if (active_) {
         if (edit_ && inside_ && bsLeft_ == 0) commit = takeText();
-        orphans.add(edit_ ? bsLeft_ : 0, inside_ ? 1 : 2, edit_ ? 0 : replayCode_);
+        // Sentinel presses still out: bracket 2 or 1; short 1 (its only press) or 0.
+        const int sentinels = edit_ && short_ ? (inside_ ? 0 : 1) : (inside_ ? 1 : 2);
+        orphans.add(edit_ ? bsLeft_ : 0, sentinels, edit_ ? 0 : replayCode_);
     }
-    active_ = inside_ = edit_ = false;
+    active_ = inside_ = edit_ = short_ = false;
     bsLeft_ = replayCode_ = 0;
     text_.clear();
     held_.clear();

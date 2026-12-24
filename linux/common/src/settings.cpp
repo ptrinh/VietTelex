@@ -213,6 +213,7 @@ Settings parseConfig(const std::string &toml) {
                                 : m == "forward-keys-x11-sync" ? NoUnderline::ForwardKeysX11Sync
                                                                : NoUnderline::Off;
             }
+            if (key == "x11_edit") s.x11EditShort = v.kind == Value::Str && lower(trim(v.s)) == "short";
         } else if (section == "app_modes") {
             if (v.kind == Value::Str && !key.empty()) {
                 std::string m = lower(v.s);
@@ -275,6 +276,7 @@ std::string serializeConfig(const Settings &s) {
           : s.noUnderline == NoUnderline::ForwardKeysX11Sync ? "\"forward-keys-x11-sync\""
                                                              : "\"off\"")
       << "\n"
+      << (s.x11EditShort ? "x11_edit = \"short\"\n" : "")  // only when set: the default file is unchanged
       << "\n[app_modes]\n";
     for (auto &kv : s.appModes) o << quote(kv.first) << " = " << quote(kv.second) << "\n";
     return o.str();

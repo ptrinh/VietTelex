@@ -15,6 +15,14 @@
 // they are held (BackSpace included — a user BackSpace is never taken for one of ours) and
 // handed back in order once the second S is in. Between the two S only the payload is expected;
 // a user key there would have to reach the X server between two of our fake events.
+//
+// Short form ([experimental] x11_edit = "short", #197; docs/NO-UNDERLINE-SPIKE.md §5.4): the
+// injection is [S press, n × BackSpace, S release] and the text is committed with the first
+// key event of any kind that arrives after the n-th BackSpace press — normally that
+// BackSpace's own release. Same ordering argument as the bracket form, which only ever used
+// "a later key event has reached the IM ⇒ the app has handled every key before it" (sync
+// mode): the event that proves it no longer has to be a second sentinel. The opening S press
+// stays: without it a user BackSpace already on its way would be counted as one of ours.
 #pragma once
 
 #include "viettelex/app.h"
@@ -106,10 +114,17 @@ public:
         Hold,     // a user key typed while ours travel: filtered, kept for nextHeld()
         Commit,   // an edit's closing sentinel: commit takeText(), then drain nextHeld()
         Done,     // a replay's closing sentinel: drain nextHeld()
+        CommitPass,  // short form: commit takeText() and let this key (a release) reach the app,
+                     // then drain nextHeld()
+    };
+    enum class Form {
+        Bracket,  // S, n × BackSpace, S (press + release each); commit at the second S press
+        Short,    // S press, n × BackSpace, S release; commit at the first event after the n-th
+                  // BackSpace press
     };
 
-    // An edit was injected: S, `backspaces` × BackSpace, S. `text` is committed at the second S.
-    void begin(int backspaces, std::string text);
+    // An edit was injected in `form`; `text` is committed when the Queue says so.
+    void begin(int backspaces, std::string text, Form form = Form::Bracket);
     // A held key the Session did not take was injected again: S, the key, S.
     void replayInjected(int code);
     // The Session started an edit while handling `k` but did not take `k` (a space that
@@ -129,11 +144,16 @@ public:
     // travelling go to `orphans`.
     std::string abandon(Orphans &orphans);
     size_t heldCount() const { return held_.size(); }
+    // An edit is on its way and every BackSpace press of it has passed to the app: until the
+    // commit the old characters are gone and the new ones not there yet (debug log, #197).
+    bool backspacesDone() const { return active_ && edit_ && inside_ && bsLeft_ == 0; }
 
 private:
+    Verdict onKeyShort(const Key &k, bool sentinel);
     bool active_ = false;
     bool inside_ = false;  // first sentinel seen
     bool edit_ = false;    // edit (BackSpaces + text) or replay (one key)
+    bool short_ = false;   // the edit on its way uses Form::Short
     int bsLeft_ = 0;
     int replayCode_ = 0;   // 0 = the replayed key went through
     std::string text_;

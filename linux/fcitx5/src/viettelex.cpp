@@ -104,6 +104,8 @@ VietTelexEngine *g_engine = nullptr;  // the one engine instance (X11 key-edit l
 
 // Settings::preeditUnderline, refreshed with every settings load (one Fcitx5 process).
 bool g_preeditUnderline = false;
+// Settings::x11EditShort ([experimental] x11_edit = "short", #197), refreshed the same way.
+bool g_x11EditShort = false;
 
 // ---- X11 key edits: [experimental] no_underline = "forward-keys" on X11 (x11_key_edit.h) ----
 // libX11 + libXtst through dlopen (no build dependency; missing = the feature stays off). One
@@ -123,9 +125,16 @@ public:
     }
     int sentinel() const { return int(sentinel_); }
     // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
-    bool edit(int backspaces) {
+    // Short form: sentinel press, n × BackSpace, sentinel release (Queue::Form::Short).
+    bool edit(int backspaces, bool shortForm = false) {
         if (!ok()) return false;
         liftIfDown(bs_);
+        if (shortForm) {
+            a().fakeKey(dpy_, sentinel_, 1, 0);
+            for (int i = 0; i < backspaces; ++i) tap(bs_);
+            a().fakeKey(dpy_, sentinel_, 0, 0);
+            return flush();
+        }
         tap(sentinel_);
         for (int i = 0; i < backspaces; ++i) tap(bs_);
         tap(sentinel_);
@@ -443,8 +452,9 @@ public:
             return true;
         }
         X11Keys *keys = X11Keys::forDisplay(ic_->display());
-        if (!keys || !keys->edit(backspaces)) return false;  // cannot inject: Direct's own path
-        x11_->begin(backspaces, s);
+        const bool shortForm = g_x11EditShort;
+        if (!keys || !keys->edit(backspaces, shortForm)) return false;  // cannot inject: Direct's own path
+        x11_->begin(backspaces, s, shortForm ? vt::x11edit::Queue::Form::Short : vt::x11edit::Queue::Form::Bracket);
         return true;
     }
     // [experimental] no_underline = "forward-keys" (Chromium/Electron on KWin Wayland, the
@@ -574,6 +584,9 @@ public:
     bool x11On = false;
     vt::x11edit::Queue x11;
     std::chrono::steady_clock::time_point x11Since;  // the edit on its way was sent (debug log)
+    std::chrono::steady_clock::time_point x11BsDone;  // its last BackSpace press passed (debug log)
+    bool x11BsDoneSet = false;
+    int x11Events = 0;  // key events that came back for it, up to the commit (debug log)
     // Text tool result that arrived while this context had no focus (the tray menu took
     // it): committed on the next activation if still fresh.
     std::string pendingResult;
@@ -761,9 +774,22 @@ public:
         if (!st->x11On && !st->x11.busy()) return false;
         X11Keys *keys = X11Keys::forDisplay(st->ic->display());
         using V = vt::x11edit::Queue::Verdict;
-        switch (st->x11.onKey(k, keys ? keys->sentinel() : 0)) {
+        const bool debug = vt::debuglog::enabled() && st->x11.busy();
+        if (debug) ++st->x11Events;
+        const V verdict = st->x11.onKey(k, keys ? keys->sentinel() : 0);
+        if (debug && !st->x11BsDoneSet && st->x11.backspacesDone()) {
+            st->x11BsDoneSet = true;
+            st->x11BsDone = std::chrono::steady_clock::now();
+        }
+        switch (verdict) {
         case V::NotMine: return false;
         case V::Pass: return true;  // not filtered: the app gets it
+        case V::CommitPass:  // short form: the text, then this release reaches the app
+            x11NoteEnd(st, "back");
+            st->ic->commitString(st->x11.takeText());
+            x11Drain(st);
+            x11NoteStart(st, false);
+            return true;
         case V::Commit:
             event.filterAndAccept();
             x11NoteEnd(st, "back");
@@ -819,14 +845,23 @@ public:
     void x11NoteStart(VietTelexState *st, bool wasBusy) {
         if (wasBusy || !st->x11.busy()) return;
         st->x11Since = std::chrono::steady_clock::now();
+        st->x11BsDoneSet = false;
+        st->x11Events = 0;
         if (vt::debuglog::enabled()) debugLog().line("x11 edit sent");
     }
     void x11NoteEnd(VietTelexState *st, const char *what) {
         if (!vt::debuglog::enabled()) return;
-        const auto ms =
-            std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now() - st->x11Since).count();
+        const auto now = std::chrono::steady_clock::now();
+        const auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - st->x11Since).count();
+        // ev = key events that came back up to here; us = the same time in microseconds; gap_us =
+        // since the last BackSpace press was let through: the app shows neither the old
+        // characters nor the new ones for at most that long (-1 = not all BackSpaces came back).
+        const auto us = std::chrono::duration_cast<std::chrono::microseconds>(now - st->x11Since).count();
+        const long long gap =
+            st->x11BsDoneSet ? std::chrono::duration_cast<std::chrono::microseconds>(now - st->x11BsDone).count() : -1;
         debugLog().line(std::string("x11 edit ") + what + " ms=" + std::to_string(ms) +
-                        " held=" + std::to_string(st->x11.heldCount()));
+                        " held=" + std::to_string(st->x11.heldCount()) + " ev=" + std::to_string(st->x11Events) +
+                        " us=" + std::to_string(us) + " gap_us=" + std::to_string(gap));
     }
 
     // Focus moved / field reset while keys are on their way: see Queue::abandon.
@@ -1284,6 +1319,7 @@ private:
         config_.surroundingMode.setValue(s.displayMode == vt::DisplayMode::Surrounding);
         config_.preeditUnderline.setValue(s.preeditUnderline);
         g_preeditUnderline = s.preeditUnderline;
+        g_x11EditShort = s.x11EditShort;
         config_.spellCheck.setValue(s.spellCheck);
         config_.autoRestore.setValue(s.autoRestore);
         config_.freeMarking.setValue(s.freeMarking);

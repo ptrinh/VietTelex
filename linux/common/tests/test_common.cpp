@@ -4124,6 +4124,21 @@ void testForwardKeysConfig() {
           NoUnderline::ForwardKeysX11Sync);
     s.noUnderline = NoUnderline::ForwardKeysX11Sync;
     CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
+    // #197: [experimental] x11_edit = "short" — opt-in, default file text unchanged
+    CHECK(!Settings().x11EditShort);
+    CHECK(serializeConfig(Settings()).find("x11_edit") == std::string::npos);
+    CHECK(parseConfig("[experimental]\nx11_edit = \"short\"\n").x11EditShort);
+    CHECK(parseConfig("[experimental]\nx11_edit = \"SHORT\"\n").x11EditShort);
+    CHECK(!parseConfig("[experimental]\nx11_edit = \"bracket\"\n").x11EditShort);
+    CHECK(!parseConfig("[experimental]\nx11_edit = \"weird\"\n").x11EditShort);
+    CHECK(!parseConfig("[experimental]\nx11_edit = true\n").x11EditShort);
+    CHECK(!parseConfig("[general]\nx11_edit = \"short\"\n").x11EditShort);
+    CHECK(!parseConfig("[experimental]\nx11_edit = \"short\"\nx11_edit = \"bracket\"\n").x11EditShort);
+    CHECK(parseConfig("[experimental]\nno_underline = \"forward-keys\"\nx11_edit = \"short\"\n").noUnderline ==
+          NoUnderline::ForwardKeys);
+    s.x11EditShort = true;
+    CHECK(parseConfig(serializeConfig(s)).x11EditShort);
+    CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
 }
 
 // no_underline on X11 (x11_key_edit.h): Chromium / Electron over the ordered dbus frontend whose
