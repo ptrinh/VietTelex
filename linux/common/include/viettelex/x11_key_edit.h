@@ -23,6 +23,7 @@
 #include <deque>
 #include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace viettelex::x11edit {
@@ -67,6 +68,22 @@ struct FocusOwner {
 // Still nothing: with no _NET_ACTIVE_WINDOW (bare X server, no WM) the first _NET_WM_PID from
 // the focus up, as before; with one, unknown (that pid may be the frame's own process).
 FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const WindowTree &tree);
+
+// Atom ids of one X connection, by name. The frontend looks the focus owner up at every focus
+// change into a field that could use key edits, and each XInternAtom is a round trip to the X
+// server; an atom keeps its id for as long as the server runs (our open connection keeps the
+// server from resetting), so an id found once is never asked again. Invalidation: a name the
+// server does not know yet (0 — the lookup is "only if exists", e.g. _NET_ACTIVE_WINDOW before
+// a window manager starts) is NOT remembered and is asked again next time; a lost connection
+// ends the injector that owns the cache.
+class AtomCache {
+public:
+    using Lookup = std::function<unsigned long(const char *)>;  // XInternAtom(…, only_if_exists)
+    unsigned long get(const char *name, const Lookup &lookup);
+
+private:
+    std::vector<std::pair<std::string, unsigned long>> known_;  // a handful of names
+};
 
 struct Key {
     uint32_t sym = 0;     // keysym (0 = none)

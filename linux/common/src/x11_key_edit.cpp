@@ -40,6 +40,14 @@ ClientSyncMode syncModeFromEnviron(const std::string &environ) {
     return yes ? ClientSyncMode::Yes : ClientSyncMode::No;
 }
 
+unsigned long AtomCache::get(const char *name, const Lookup &lookup) {
+    for (const auto &kv : known_)
+        if (kv.first == name) return kv.second;
+    const unsigned long atom = lookup ? lookup(name) : 0;
+    if (atom) known_.emplace_back(name, atom);
+    return atom;
+}
+
 FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const WindowTree &t) {
     constexpr int kMaxDepth = 16;
     long firstPid = 0;

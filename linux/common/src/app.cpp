@@ -303,6 +303,13 @@ AppPolicy resolveAppPolicy(const std::string &appId, const Settings &s, bool sur
 
 AppStateStore::AppStateStore(std::string path) : path_(std::move(path)) {}
 
+AppStateStore::~AppStateStore() {
+    try {
+        if (deferred_) flush();
+    } catch (...) {
+    }
+}
+
 void AppStateStore::load() {
     map_.clear();
     order_.clear();
@@ -348,13 +355,19 @@ void AppStateStore::set(const std::string &appId, bool vietnamese) {
     auto it = map_.find(appId);
     if (it != map_.end() && it->second == vietnamese) return;
     put(appId, vietnamese);
-    save();
+    if (deferred_) dirty_ = true;
+    else save();
 }
 
-void AppStateStore::save() const {
+bool AppStateStore::flush() { return !dirty_ || save(); }
+
+bool AppStateStore::save() {
     std::string out;
     for (const auto &id : order_) out += id + "\t" + (map_.at(id) ? "vi" : "en") + "\n";
-    writeFileAtomic(path_, out);
+    // A failed write stays dirty only when deferred: the next flush() tries again.
+    const bool ok = writeFileAtomic(path_, out);
+    dirty_ = deferred_ && !ok;
+    return ok;
 }
 
 // MARK: - PolicyCache

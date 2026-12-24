@@ -1722,6 +1722,49 @@ void testTextToolNamesAndSelection() {
     CHECK(!selectionAtCaretProbe("toi di hoc", 10, 10, anchorSeen, nullptr, true, primaryIs("hoc")));
     CHECK(!selectionAtCaretProbe("toi di hoc", 10, 10, anchorSeen, &cachedHere, true, primaryIs("hoc")));
     CHECK_EQ(reads, 3);
+
+    // Lazy form (Fcitx5 key path): "is a live tool installed?" walks PATH, so it is asked only
+    // when a cached PRIMARY sits against the caret — and every answer equals the eager form's.
+    int asked = 0;
+    auto tool = [&asked](bool installed) {
+        return [&asked, installed] {
+            ++asked;
+            return installed;
+        };
+    };
+    reads = 0;
+    bool seen = false;
+    CHECK(!selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedFar, tool(true), primaryIs("hoc")));
+    CHECK(!selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &noCache, tool(true), primaryIs("hoc")));
+    CHECK(selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, nullptr, tool(true), primaryIs("hoc")));  // no cache: read
+    CHECK_EQ(asked, 0);
+    CHECK_EQ(reads, 1);
+    CHECK(selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedHere, tool(true), primaryIs("hoc")));
+    CHECK(!selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedHere, tool(true), primaryIs("")));
+    CHECK(selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedHere, tool(false), primaryIs("")));
+    CHECK(selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedHere, {}, primaryIs("")));  // empty = no tool
+    CHECK_EQ(asked, 3);
+    CHECK_EQ(reads, 3);
+    CHECK(selectionAtCaretProbeLazy("toi di hoc", 10, 7, seen, &cachedHere, tool(true), primaryIs("hoc")));
+    CHECK(seen);
+    CHECK(!selectionAtCaretProbeLazy("toi di hoc", 10, 10, seen, &cachedHere, tool(true), primaryIs("hoc")));
+    CHECK_EQ(asked, 3);  // real anchors: nothing asked, nothing read
+    CHECK_EQ(reads, 3);
+    // Exhaustive agreement with the eager form over every input combination.
+    for (int m = 0; m < 2 * 2 * 3 * 2 * 3; ++m) {
+        const unsigned anchor = (m & 1) ? 7 : 10;
+        const bool seen0 = (m >> 1) & 1;
+        const int cacheKind = (m >> 2) % 3;         // none / elsewhere / at the caret
+        const bool installed = ((m >> 2) / 3) & 1;
+        const int liveKind = ((m >> 2) / 6) % 3;    // nothing / elsewhere / at the caret
+        const std::string *cache = cacheKind == 0 ? nullptr : cacheKind == 1 ? &cachedFar : &cachedHere;
+        const std::string live = liveKind == 0 ? "" : liveKind == 1 ? "di" : "hoc";
+        bool a = seen0, b = seen0;
+        const bool eager = selectionAtCaretProbe("toi di hoc", 10, anchor, a, cache, installed, primaryIs(live));
+        const bool lazy = selectionAtCaretProbeLazy("toi di hoc", 10, anchor, b, cache, tool(installed), primaryIs(live));
+        CHECK_EQ(eager, lazy);
+        CHECK_EQ(a, b);
+    }
 }
 
 // readPrimarySelection stops at the first tool that answers (exit 0), even with nothing
@@ -2848,6 +2891,74 @@ void testAppStateStoreCap() {
     CHECK(!st2.vietnamese("app3", true));
     CHECK(st2.vietnamese("app0", false));
     CHECK(!st2.vietnamese("new1", true));
+    std::string cmd = "rm -rf '" + dir + "'";
+    CHECK_EQ(std::system(cmd.c_str()), 0);
+}
+
+// Perf pass 12/2026: the Vi/En hotkey saved app-state (write + fsync + rename) inside its own
+// key event. Deferred, set() changes only the memory — what vietnamese() answers at once —
+// and the file is written by flush() (the frontend's event loop, after the key) or, at the
+// latest, by the destructor. Not deferred (default): saved at once, as before.
+void testAppStateStoreDeferredSave() {
+    char tmpl[] = "/tmp/vt-test-XXXXXX";
+    std::string dir = mkdtemp(tmpl);
+    std::string path = dir + "/app-state";
+    auto onDisk = [&] {
+        std::string text;
+        return readFile(path, text) ? text : std::string("<none>");
+    };
+    {
+        AppStateStore st(path);
+        st.load();
+        st.setDeferredSave(true);
+        CHECK(!st.dirty());
+        CHECK(st.flush());                      // nothing to write: no file appears
+        CHECK_EQ(onDisk(), std::string("<none>"));
+        st.set("gedit", false);
+        CHECK(st.dirty());
+        CHECK(!st.vietnamese("gedit", true));   // the memory answers at once
+        CHECK_EQ(onDisk(), std::string("<none>"));  // …the file waits for flush()
+        st.set("kitty", true);
+        st.set("gedit", true);                  // several toggles: one write
+        CHECK(st.flush());
+        CHECK(!st.dirty());
+        CHECK_EQ(onDisk(), std::string("kitty\tvi\ngedit\tvi\n"));
+        st.set("gedit", true);                  // unchanged: not dirty again
+        CHECK(!st.dirty());
+        st.set("default", false);               // an id that names no app: never stored
+        CHECK(!st.dirty());
+        st.set("gedit", false);                 // left unsaved: the destructor writes it
+        CHECK(st.dirty());
+        CHECK_EQ(onDisk(), std::string("kitty\tvi\ngedit\tvi\n"));
+    }
+    CHECK_EQ(onDisk(), std::string("kitty\tvi\ngedit\ten\n"));
+    // The same toggles, saved at once, leave the same file (deferring changes when, not what).
+    std::string path2 = dir + "/app-state-now";
+    {
+        AppStateStore now(path2);
+        now.load();
+        now.set("gedit", false);
+        std::string text;
+        CHECK(readFile(path2, text) && text == "gedit\ten\n");  // written inside set()
+        CHECK(!now.dirty());
+        now.set("kitty", true);
+        now.set("gedit", true);
+        now.set("gedit", false);
+    }
+    std::string a, b;
+    CHECK(readFile(path, a) && readFile(path2, b));
+    CHECK_EQ(a, b);
+    // A write that fails keeps the store dirty; flush() succeeds once the path is writable.
+    {
+        std::string blocked = dir + "/file-not-dir";
+        CHECK(writeFileAtomic(blocked, "x"));
+        AppStateStore st(blocked + "/app-state");  // parent is a file: cannot be written
+        st.setDeferredSave(true);
+        st.set("gedit", false);
+        CHECK(!st.flush());
+        CHECK(st.dirty());
+        CHECK(!st.vietnamese("gedit", true));
+    }
     std::string cmd = "rm -rf '" + dir + "'";
     CHECK_EQ(std::system(cmd.c_str()), 0);
 }
@@ -4763,6 +4874,7 @@ int main() {
     testAppStateStoreAndWatcher();
     testAppStateStoreSkipsUnknownIds();
     testAppStateStoreCap();
+    testAppStateStoreDeferredSave();
     testPolicyCache();
     testWatcherReloadCosts();
     testGnomePayloads();

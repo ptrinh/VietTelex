@@ -406,7 +406,47 @@ static void testRandomOrders() {
     }
 }
 
+// Atom ids are asked from the X server once (each XInternAtom is a round trip, and the focus
+// owner is looked up at every focus change); a name the server does not know yet is asked again.
+static void testAtomCache() {
+    std::map<std::string, unsigned long> server = {{"_NET_WM_PID", 301}, {"WM_STATE", 302}};
+    int trips = 0;
+    const AtomCache::Lookup lookup = [&](const char *name) {
+        ++trips;
+        auto it = server.find(name);
+        return it == server.end() ? 0ul : it->second;
+    };
+    AtomCache cache;
+    CHECK(cache.get("_NET_WM_PID", lookup) == 301);
+    CHECK(cache.get("WM_STATE", lookup) == 302);
+    CHECK(cache.get("_NET_ACTIVE_WINDOW", lookup) == 0);  // no window manager yet
+    CHECK(trips == 3);
+    // Every later focus change: the known ones cost nothing, the unknown one is asked again…
+    for (int i = 0; i < 5; ++i) {
+        CHECK(cache.get("_NET_WM_PID", lookup) == 301);
+        CHECK(cache.get("WM_STATE", lookup) == 302);
+        CHECK(cache.get("_NET_ACTIVE_WINDOW", lookup) == 0);
+    }
+    CHECK(trips == 3 + 5);
+    // …so a window manager that starts later is seen at the next focus change, then cached.
+    server["_NET_ACTIVE_WINDOW"] = 417;
+    CHECK(cache.get("_NET_ACTIVE_WINDOW", lookup) == 417);
+    CHECK(cache.get("_NET_ACTIVE_WINDOW", lookup) == 417);
+    CHECK(trips == 3 + 5 + 1);
+    // Names are compared by content, not by pointer.
+    const std::string copy = "WM_STATE";
+    CHECK(cache.get(copy.c_str(), lookup) == 302);
+    CHECK(trips == 3 + 5 + 1);
+    // Another connection (another display) has its own cache: nothing leaks across.
+    AtomCache other;
+    CHECK(other.get("WM_STATE", [](const char *) { return 77ul; }) == 77);
+    CHECK(cache.get("WM_STATE", lookup) == 302);
+    CHECK(other.get("WM_STATE", {}) == 77);   // cached: the lookup is not needed
+    CHECK(other.get("NOPE", {}) == 0);        // no lookup: unknown
+}
+
 int main() {
+    testAtomCache();
     testSyncModeFromEnviron();
     testSyncModeClobberedEnviron();
     testFocusOwnerGnomeFrame();

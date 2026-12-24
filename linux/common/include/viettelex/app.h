@@ -171,18 +171,32 @@ class AppStateStore {
 public:
     static constexpr size_t kMaxEntries = 200;
     explicit AppStateStore(std::string path);
+    ~AppStateStore();  // writes what a deferred set() left unsaved
+    AppStateStore(const AppStateStore &) = delete;
+    AppStateStore &operator=(const AppStateStore &) = delete;
     void load();
     // Returns the remembered state, or `fallback` for an unknown app.
     bool vietnamese(const std::string &appId, bool fallback) const;
     void set(const std::string &appId, bool vietnamese);
     const std::map<std::string, bool> &entries() const { return map_; }
+    // set() runs inside the key event of the Vi/En hotkey, and saving is a write + fsync +
+    // rename (milliseconds, far more on a busy disk). Deferred: set() only updates the memory
+    // (what vietnamese() answers at once) and marks the store dirty; the frontend calls
+    // flush() from its event loop right after the key was answered. Off (default): set()
+    // saves at once, as before.
+    void setDeferredSave(bool on) { deferred_ = on; }
+    bool dirty() const { return dirty_; }
+    // Writes the file when a deferred set() changed something; true = nothing left unsaved.
+    bool flush();
 
 private:
-    void save() const;
+    bool save();
     void put(const std::string &appId, bool vietnamese);  // insert / move to most recent
     std::string path_;
     std::map<std::string, bool> map_;
     std::vector<std::string> order_;  // the ids in map_, least recently set first
+    bool deferred_ = false;
+    bool dirty_ = false;  // memory is ahead of the file (deferred set(), or a failed save)
 };
 
 }  // namespace viettelex

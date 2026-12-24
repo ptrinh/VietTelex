@@ -149,9 +149,11 @@ public:
         unsigned long focus = 0;
         int revert = 0;
         a().getInputFocus(dpy_, &focus, &revert);
-        const unsigned long pidAtom = a().internAtom(dpy_, "_NET_WM_PID", 1);
-        const unsigned long stateAtom = a().internAtom(dpy_, "WM_STATE", 1);
-        const unsigned long activeAtom = a().internAtom(dpy_, "_NET_ACTIVE_WINDOW", 1);
+        // Three round trips the first time, none after (x11edit::AtomCache).
+        const auto intern = [this](const char *name) { return a().internAtom(dpy_, name, 1); };
+        const unsigned long pidAtom = atoms_.get("_NET_WM_PID", intern);
+        const unsigned long stateAtom = atoms_.get("WM_STATE", intern);
+        const unsigned long activeAtom = atoms_.get("_NET_ACTIVE_WINDOW", intern);
         // One 32-bit item of a property (0 = absent / error). Windows may vanish meanwhile:
         // errors go to the Guard's handler and read as "absent".
         auto card = [&](unsigned long w, unsigned long atom, unsigned long reqType, bool *present = nullptr) {
@@ -324,6 +326,7 @@ private:
     void *dpy_ = nullptr;
     unsigned bs_ = 0, sentinel_ = 0;
     bool ready_ = false, dead_ = false;
+    vt::x11edit::AtomCache atoms_;  // of this connection
 };
 
 // The X11 key-edit queue of a context while its field uses it (set by the engine), else null.
@@ -538,10 +541,11 @@ public:
         bool &seen = anchorSeen_ ? *anchorSeen_ : scratch;
         std::string cached;
         const bool haveCache = cachedPrimary_ && cachedPrimary_(cached);
-        return vt::selectionAtCaretProbe(st.text(), st.cursor(), st.anchor(), seen,
-                                         haveCache ? &cached : nullptr,
-                                         vt::primarySelectionToolAvailable(),
-                                         [](std::string &p) { return vt::readPrimarySelection(p, 150); });
+        // The tool lookup walks PATH: asked only when the cached PRIMARY is at the caret.
+        return vt::selectionAtCaretProbeLazy(st.text(), st.cursor(), st.anchor(), seen,
+                                             haveCache ? &cached : nullptr,
+                                             [] { return vt::primarySelectionToolAvailable(); },
+                                             [](std::string &p) { return vt::readPrimarySelection(p, 150); });
     }
 
 private:
@@ -584,6 +588,7 @@ public:
           runner_([this](std::function<void()> f) { dispatcher_.schedule(std::move(f)); }),
           hints_([this](std::function<void()> f) { dispatcher_.schedule(std::move(f)); }) {
         appState_.load();
+        appState_.setDeferredSave(true);  // saved after the key event (onToggled), not inside it
         dispatcher_.attach(&instance_->eventLoop());
         instance_->inputContextManager().registerProperty("viettelexState", &factory_);
         modeAction_.setShortText(tr("Tiếng Việt"));
@@ -995,10 +1000,21 @@ public:
     VietTelexState *state(fcitx::InputContext *ic) { return ic->propertyFor(&factory_); }
 
     void onToggled(VietTelexState *st, bool vi) {
+        // In memory only (appState_ defers its save): the key event of the hotkey is answered
+        // and the indicator updated first; the file write (fsync) and the sound (a shell
+        // spawn) follow from the event loop.
         if (settings().perAppState && st->rememberState) appState_.set(st->appId, vi);
         updateAction(st);
         st->ic->updateUserInterface(fcitx::UserInterfaceComponent::StatusArea);
-        if (settings().switchSound) vt::playSwitchSound(vi);  // the user switched (hotkey / menu)
+        const bool sound = settings().switchSound;  // the user switched (hotkey / menu)
+        if (!sound && !appState_.dirty()) return;
+        dispatcher_.schedule([this, vi, sound] {
+            try {
+                appState_.flush();
+                if (sound) vt::playSwitchSound(vi);
+            } catch (...) {
+            }
+        });
     }
 
 private:

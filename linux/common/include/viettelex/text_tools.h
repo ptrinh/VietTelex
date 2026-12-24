@@ -83,6 +83,14 @@ bool selectionAtCaret(const std::string &text, unsigned cursor, unsigned anchor,
 bool selectionAtCaretProbe(const std::string &text, unsigned cursor, unsigned anchor, bool &anchorSeen,
                            const std::string *cachedPrimary, bool liveTool,
                            const std::function<bool(std::string &)> &readLive);
+// The same decision with `liveTool` asked only when it decides something — a cached PRIMARY
+// that sits against the caret. Finding the tool walks PATH for wl-paste / xclip / xsel
+// (primarySelectionToolAvailable: a few dozen stat()s), which the key path then skips for
+// every other answer (real anchors, no cache, cache elsewhere — nearly all of them).
+// (empty function = no tool.)
+bool selectionAtCaretProbeLazy(const std::string &text, unsigned cursor, unsigned anchor, bool &anchorSeen,
+                               const std::string *cachedPrimary, const std::function<bool()> &liveTool,
+                               const std::function<bool(std::string &)> &readLive);
 
 // PRIMARY selection (the highlighted text) through wl-paste --primary (Wayland) or
 // xclip / xsel (X11) — only when such a tool is on PATH. Blocking: worker thread only.

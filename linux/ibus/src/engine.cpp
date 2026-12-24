@@ -317,10 +317,26 @@ void refreshPropLabels(VtIBusEngine *self) {
         ibus_property_set_label(self->toolProps[i], text(vt::textToolLabel(vt::textToolAt(i), english())));
 }
 
+// After the key event of a Vi/En switch was answered: save app-state (write + fsync) and play
+// the sound (a shell spawn). data: bit 0 = Việt, bit 1 = play the sound.
+gboolean afterToggle(gpointer data) {
+    try {
+        const guint bits = GPOINTER_TO_UINT(data);
+        if (G().appState) G().appState->flush();
+        if (bits & 2) vt::playSwitchSound((bits & 1) != 0);
+    } catch (...) {
+    }
+    return G_SOURCE_REMOVE;
+}
+
 void onToggled(VtIBusEngine *self, bool vi) {
+    // In memory only (the store defers its save): the indicator and the reply to the key go
+    // first, the file and the sound follow from the main loop (afterToggle).
     if (settings().perAppState && self->rememberState) G().appState->set(*self->appId, vi);
     updateModeProp(self);
-    if (settings().switchSound) vt::playSwitchSound(vi);  // the user switched (hotkey / menu)
+    const bool sound = settings().switchSound;  // the user switched (hotkey / menu)
+    if (sound || G().appState->dirty())
+        g_idle_add(afterToggle, GUINT_TO_POINTER((vi ? 1u : 0u) | (sound ? 2u : 0u)));
 }
 
 void refreshFieldFlags(VtIBusEngine *self) {
@@ -788,6 +804,7 @@ void vt_ibus_globals_init() {
     G().watcher = std::make_unique<vt::SettingsWatcher>();
     G().appState = std::make_unique<vt::AppStateStore>(vt::appStatePath());
     G().appState->load();
+    G().appState->setDeferredSave(true);  // saved after the key event (onToggled), not inside it
     if (G().watcher->fd() >= 0) g_unix_fd_add(G().watcher->fd(), G_IO_IN, onSettingsFd, nullptr);
     G().runner = std::make_unique<vt::TextToolRunner>(
         [](std::function<void()> f) { g_main_context_invoke(nullptr, runOnMain, new std::function<void()>(std::move(f))); });

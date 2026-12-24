@@ -177,6 +177,7 @@ void scheduleEvent(EventDispatcher *dispatcher, Instance *instance) {
 }
 
 std::unique_ptr<EventSourceTime> g_timer;
+std::unique_ptr<EventSourceTime> g_stateTimer;
 
 void phase2(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid) {
     g_timer = instance->eventLoop().addTimeEvent(
@@ -210,11 +211,25 @@ void phase2(EventDispatcher *dispatcher, Instance *instance, ICUUID uuid) {
             ic2->focusIn();
             type(tf, uuid2, "a1");
             EXPECT(preeditOf(ic2).empty());       // kitty remembered English
-            std::ifstream st(g_cfgDir + "/../state/viettelex/app-state");
-            std::string all((std::istreambuf_iterator<char>(st)), std::istreambuf_iterator<char>());
-            EXPECT(all.find("kitty\ten") != std::string::npos);
             ic2->focusOut();
-            phaseTokens(dispatcher, instance, uuid);
+            // The app-state file is written from the event loop AFTER the key event of the
+            // switch (perf pass 12/2026: no fsync inside the hotkey's key event) — so it is
+            // not there yet inside this callback (when it was never saved before), and it is
+            // once the loop has run.
+            {
+                std::ifstream st(g_cfgDir + "/../state/viettelex/app-state");
+                std::string all((std::istreambuf_iterator<char>(st)), std::istreambuf_iterator<char>());
+                EXPECT(all.find("kitty\ten") == std::string::npos);
+            }
+            g_stateTimer = instance->eventLoop().addTimeEvent(
+                CLOCK_MONOTONIC, now(CLOCK_MONOTONIC) + 100000, 0,
+                [dispatcher, instance, uuid](EventSourceTime *, uint64_t) {
+                    std::ifstream st(g_cfgDir + "/../state/viettelex/app-state");
+                    std::string all((std::istreambuf_iterator<char>(st)), std::istreambuf_iterator<char>());
+                    EXPECT(all.find("kitty\ten") != std::string::npos);
+                    phaseTokens(dispatcher, instance, uuid);
+                    return true;
+                });
             return true;
         });
 }

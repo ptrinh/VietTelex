@@ -339,6 +339,13 @@ bool selectionAtCaret(const std::string &text, unsigned cursor, unsigned anchor,
 bool selectionAtCaretProbe(const std::string &text, unsigned cursor, unsigned anchor, bool &anchorSeen,
                            const std::string *cachedPrimary, bool liveTool,
                            const std::function<bool(std::string &)> &readLive) {
+    return selectionAtCaretProbeLazy(text, cursor, anchor, anchorSeen, cachedPrimary,
+                                     [liveTool] { return liveTool; }, readLive);
+}
+
+bool selectionAtCaretProbeLazy(const std::string &text, unsigned cursor, unsigned anchor, bool &anchorSeen,
+                               const std::string *cachedPrimary, const std::function<bool()> &liveTool,
+                               const std::function<bool(std::string &)> &readLive) {
     if (anchor != cursor) {
         anchorSeen = true;
         return true;
@@ -346,7 +353,7 @@ bool selectionAtCaretProbe(const std::string &text, unsigned cursor, unsigned an
     if (anchorSeen) return false;
     if (cachedPrimary) {
         if (!primaryAdjacentToCursor(text, cursor, *cachedPrimary)) return false;
-        if (!liveTool) return true;
+        if (!liveTool || !liveTool()) return true;
     }
     std::string p;
     if (!readLive || !readLive(p)) return false;
