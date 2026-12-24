@@ -196,7 +196,8 @@ jobs:
     name: Windows cross-build (unsigned, x86/x64/arm64)
     # The TIP and the app are Windows-only code (TSF, Win32): the host tests above compile
     # none of it. This job cross-compiles all three architectures with the same container
-    # and script as a release (windows/scripts/cross-build.sh) — nothing is signed or kept.
+    # and script as a release (windows/scripts/cross-build.sh) — nothing is signed; the
+    # unsigned binaries are kept 7 days as an artifact so a branch can be tried on a test VM.
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -206,3 +207,10 @@ jobs:
           mkdir -p "$RUNNER_TEMP/win-out"
           docker run --rm -v "$PWD:/src:ro" -v "$RUNNER_TEMP/win-out:/out" mstorsjo/llvm-mingw:latest \
             sh /src/windows/scripts/cross-build.sh 0.0.0 "CI (unsigned)"
+      - name: Upload unsigned binaries (for testing a branch build on a test VM; not a release)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viettelex-ci-windows-unsigned
+          path: ${{ runner.temp }}/win-out/bin
+          retention-days: 7
+          if-no-files-found: error
