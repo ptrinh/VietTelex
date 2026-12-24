@@ -95,6 +95,29 @@ FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const Win
     return {};
 }
 
+std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sentinel, int sentinel2) {
+    std::vector<Fake> w;
+    const int n = backspaces > 0 ? backspaces : 0;
+    auto tap = [&w](int code) {
+        w.push_back({code, true});
+        w.push_back({code, false});
+    };
+    if (wire == Wire::Short && n > 0 && sentinel2 > 0 && sentinel2 != sentinel) {
+        w.push_back({sentinel, true});
+        for (int i = 0; i + 1 < n; ++i) tap(backspaceCode);
+        w.push_back({backspaceCode, true});
+        w.push_back({sentinel2, true});  // the commit: right behind the last ⌫ press
+        w.push_back({backspaceCode, false});
+        w.push_back({sentinel, false});
+        w.push_back({sentinel2, false});
+        return w;
+    }
+    tap(sentinel);
+    for (int i = 0; i < n; ++i) tap(backspaceCode);
+    tap(sentinel);
+    return w;
+}
+
 void Queue::begin(int backspaces, std::string text) {
     active_ = true;
     inside_ = false;

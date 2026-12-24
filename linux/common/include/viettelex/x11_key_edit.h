@@ -15,6 +15,12 @@
 // they are held (BackSpace included — a user BackSpace is never taken for one of ours) and
 // handed back in order once the second S is in. Between the two S only the payload is expected;
 // a user key there would have to reach the X server between two of our fake events.
+//
+// What is injected for an edit is editWire(): the bracket form above, or the short form
+// ([experimental] x11_edit = "short", #197, docs/NO-UNDERLINE-SPIKE.md §5.4) that closes the
+// bracket with the PRESS of a second marker key right behind the last BackSpace press. The
+// Queue is the same for both: it only looks at marker presses, and both markers look alike to
+// it (markerCode()).
 #pragma once
 
 #include "viettelex/app.h"
@@ -95,6 +101,42 @@ struct Key {
 
 constexpr uint32_t kBackSpace = 0xff08;
 
+// One fake key event of an injection, in the order they are sent (one flush).
+struct Fake {
+    int code = 0;
+    bool press = false;
+    bool operator==(const Fake &o) const { return code == o.code && press == o.press; }
+};
+
+enum class Wire {
+    // S↓ S↑, n × (⌫↓ ⌫↑), S↓ S↑ — the text is committed at the second S↓: the 5th key event to
+    // come back for n = 1, two events after the last ⌫↓.
+    Bracket,
+    // S↓, (n−1) × (⌫↓ ⌫↑), ⌫↓, T↓, ⌫↑, S↑, T↑ — T is a second marker key. The text is committed
+    // at T↓: the 3rd event for n = 1, the very next one after the last ⌫↓. Still six events in
+    // all; the three that follow the commit are releases.
+    Short,
+};
+
+// The fake key events of an edit with `backspaces` (≥ 1) BackSpaces. `sentinel2` 0 (the keyboard
+// map has only one unused keycode) or equal to `sentinel`: Short is not possible, Bracket it is.
+//
+// Why Short is still ordered (same argument as Bracket, x11_key_edit.h top): in sync mode the
+// client handles each key the IM lets pass before it gives the IM the next one, so when T↓
+// reaches us the app has applied every ⌫↓ — and T↓ is right behind the last of them. ⌫↑ changes
+// no text, so it may come after the commit. Both markers are key PRESSES that we filter, as in
+// Bracket: Chromium applies a commit made on a filtered key press in line with the keys around
+// it, while a commit made on a key release (filtered or not) was measured to land after the
+// user's next key press (#197: 2 wrong words in 200 at 4 ms per key). So no release — not ⌫↑,
+// not a marker's — is ever the event the text goes out with. What trails the commit (⌫↑, S↑,
+// T↑) are releases: they cannot open or close a later edit.
+std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sentinel, int sentinel2);
+
+// Both marker keys are "the sentinel" to Queue and Orphans: `code` if it is neither.
+inline int markerCode(int code, int sentinel, int sentinel2) {
+    return sentinel2 > 0 && code == sentinel2 ? sentinel : code;
+}
+
 class Orphans;
 
 class Queue {
@@ -129,6 +171,9 @@ public:
     // travelling go to `orphans`.
     std::string abandon(Orphans &orphans);
     size_t heldCount() const { return held_.size(); }
+    // An edit is on its way and every BackSpace press of it has passed to the app: from here to
+    // the commit the old characters are gone and the new ones not there yet (debug log, #197).
+    bool backspacesDone() const { return active_ && edit_ && inside_ && bsLeft_ == 0; }
 
 private:
     bool active_ = false;

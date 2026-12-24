@@ -406,6 +406,358 @@ static void testRandomOrders() {
     }
 }
 
+// MARK: - editWire: what is injected for an edit ([experimental] x11_edit, #197)
+constexpr int kBs = 22, kSentinel2 = 247;
+static std::string wireText(const std::vector<Fake> &w) {
+    std::string s;
+    for (const Fake &f : w) {
+        s += f.code == kBs ? "B" : f.code == kSentinel ? "S" : f.code == kSentinel2 ? "T" : "?";
+        s += f.press ? "+" : "-";
+        s += ' ';
+    }
+    return s;
+}
+
+static void testEditWire() {
+    // the default: exactly what the frontend has always sent
+    CHECK(wireText(editWire(Wire::Bracket, 1, kBs, kSentinel, kSentinel2)) == "S+ S- B+ B- S+ S- ");
+    CHECK(wireText(editWire(Wire::Bracket, 3, kBs, kSentinel, 0)) == "S+ S- B+ B- B+ B- B+ B- S+ S- ");
+    // short: T↓ right behind the last ⌫↓, then only releases
+    CHECK(wireText(editWire(Wire::Short, 1, kBs, kSentinel, kSentinel2)) == "S+ B+ T+ B- S- T- ");
+    CHECK(wireText(editWire(Wire::Short, 2, kBs, kSentinel, kSentinel2)) == "S+ B+ B- B+ T+ B- S- T- ");
+    CHECK(wireText(editWire(Wire::Short, 3, kBs, kSentinel, kSentinel2)) == "S+ B+ B- B+ B- B+ T+ B- S- T- ");
+    // no second unused keycode (or the same one): the default form
+    CHECK(editWire(Wire::Short, 2, kBs, kSentinel, 0) == editWire(Wire::Bracket, 2, kBs, kSentinel, 0));
+    CHECK(editWire(Wire::Short, 1, kBs, kSentinel, kSentinel) == editWire(Wire::Bracket, 1, kBs, kSentinel, 0));
+    for (Wire wire : {Wire::Bracket, Wire::Short}) {
+        for (int n = 1; n <= 6; ++n) {
+            const std::vector<Fake> w = editWire(wire, n, kBs, kSentinel, kSentinel2);
+            // every key that goes down comes up again, and is never pressed while down (a press
+            // of a key that is down is a repeat to the X server)
+            std::map<int, int> down;
+            int bsPresses = 0, markerPresses = 0, lastBsPress = -1, closing = -1;
+            bool ok = true;
+            for (size_t i = 0; i < w.size(); ++i) {
+                int &d = down[w[i].code];
+                ok = ok && (w[i].press ? d == 0 : d == 1);
+                d = w[i].press ? 1 : 0;
+                if (!w[i].press) continue;
+                if (w[i].code == kBs) {
+                    ++bsPresses;
+                    lastBsPress = int(i);
+                } else if (++markerPresses == 2) {
+                    closing = int(i);
+                }
+            }
+            for (auto &kv : down) ok = ok && kv.second == 0;
+            CHECK(ok);
+            CHECK(bsPresses == n && markerPresses == 2);
+            CHECK(w.front().press && w.front().code == kSentinel);  // opens with a marker press
+            CHECK(closing > lastBsPress);                           // closes behind every ⌫ press
+            if (wire == Wire::Short) {
+                CHECK(closing == lastBsPress + 1);  // … right behind it
+                for (size_t i = size_t(closing) + 1; i < w.size(); ++i) CHECK(!w[i].press);  // then releases only
+            }
+        }
+    }
+    CHECK(markerCode(kSentinel2, kSentinel, kSentinel2) == kSentinel);
+    CHECK(markerCode(kSentinel, kSentinel, kSentinel2) == kSentinel);
+    CHECK(markerCode(kBs, kSentinel, kSentinel2) == kBs);
+    CHECK(markerCode(kSentinel2, kSentinel, 0) == kSentinel2);  // not in use: an ordinary keycode
+    CHECK(markerCode(0, kSentinel, 0) == 0);
+}
+
+// A wire event as the frontend hands it to the Queue.
+static Key wireKey(const Fake &f) {
+    Key k;
+    k.code = markerCode(f.code, kSentinel, kSentinel2);
+    k.sym = f.code == kBs ? kBackSpace : 0;
+    k.release = !f.press;
+    return k;
+}
+
+// The short form through the Queue, event by event: the text goes out exactly once, on a marker
+// PRESS (never on a release), after every ⌫ press, at the third event.
+static void testShortWireRoundTrip() {
+    for (int n = 1; n <= 4; ++n) {
+        Queue q;
+        q.begin(n, "ấn");
+        int commits = 0, bsPassed = 0, at = -1, bsAtCommit = -1, i = 0;
+        for (const Fake &f : editWire(Wire::Short, n, kBs, kSentinel, kSentinel2)) {
+            ++i;
+            const Key k = wireKey(f);
+            const bool wasBusy = q.busy();
+            const V v = q.onKey(k, kSentinel);
+            if (f.code == kBs && f.press) {
+                CHECK(v == V::Pass);
+                ++bsPassed;
+                CHECK(q.backspacesDone() == (bsPassed == n));
+            } else if (f.code == kBs) {
+                // a ⌫ release: to the app, whether the edit is still on its way or done
+                CHECK(v == (wasBusy ? V::Pass : V::NotMine));
+            } else if (v == V::Commit) {
+                ++commits;
+                at = i;
+                bsAtCommit = bsPassed;
+                CHECK(f.press);
+                CHECK(q.takeText() == "ấn");
+                CHECK(!q.busy());
+            } else {
+                CHECK(v == V::Swallow);  // no marker event ever reaches the app
+            }
+        }
+        CHECK(commits == 1 && bsAtCommit == n);
+        CHECK(at == 2 * n + 1);  // n = 1: the 3rd event (bracket form: the 5th)
+        CHECK(!q.busy() && q.takeText().empty());
+        Key h;
+        CHECK(!q.nextHeld(h));
+    }
+    // the bracket form for comparison: committed at event 2n + 3
+    Queue q;
+    q.begin(1, "á");
+    int i = 0, at = -1;
+    for (const Fake &f : editWire(Wire::Bracket, 1, kBs, kSentinel, kSentinel2)) {
+        ++i;
+        if (q.onKey(wireKey(f), kSentinel) == V::Commit) at = i;
+    }
+    CHECK(at == 5);
+}
+
+// User keys around a short edit: held in order before it, normal after it; what trails the
+// commit (⌫↑ S↑ T↑) neither opens the next edit nor is taken for one of its keys.
+static void testShortWireUserKeys() {
+    const std::vector<Fake> w = editWire(Wire::Short, 1, kBs, kSentinel, kSentinel2);  // S+ B+ T+ B- S- T-
+    Queue q;
+    q.begin(1, "á");
+    CHECK(q.onKey(bs(), kSentinel) == V::Hold);  // the user's ⌫, typed before our batch
+    CHECK(q.onKey(press(' ', 65), kSentinel) == V::Hold);
+    CHECK(q.onKey(wireKey(w[0]), kSentinel) == V::Swallow);
+    CHECK(q.onKey(wireKey(w[1]), kSentinel) == V::Pass);
+    Key k;
+    CHECK(!q.nextHeld(k));
+    CHECK(q.onKey(wireKey(w[2]), kSentinel) == V::Commit);
+    CHECK(q.takeText() == "á");
+    CHECK(q.nextHeld(k) && k.sym == kBackSpace);
+    CHECK(q.nextHeld(k) && k.sym == ' ');
+    // a held key started the next edit at once: the first edit's releases are still in front
+    q.begin(1, "ợ");
+    CHECK(q.onKey(wireKey(w[3]), kSentinel) == V::Pass);     // ⌫↑ of the first edit
+    CHECK(q.onKey(wireKey(w[4]), kSentinel) == V::Swallow);  // S↑
+    CHECK(q.onKey(wireKey(w[5]), kSentinel) == V::Swallow);  // T↑
+    CHECK(q.busy() && !q.backspacesDone());
+    CHECK(q.onKey(bs(), kSentinel) == V::Hold);  // so this ⌫ is still the user's, not one of ours
+    for (size_t i = 0; i < 2; ++i) q.onKey(wireKey(w[i]), kSentinel);
+    CHECK(q.backspacesDone());
+    CHECK(q.onKey(release('x', 53), kSentinel) == V::Pass);  // a release here commits nothing
+    CHECK(q.busy() && q.takeText() == "ợ");                   // (takeText only to look; put it back)
+    q.begin(1, "ợ");
+    for (size_t i = 0; i < 2; ++i) q.onKey(wireKey(w[i]), kSentinel);
+    CHECK(q.onKey(wireKey(w[2]), kSentinel) == V::Commit);
+    CHECK(q.takeText() == "ợ");
+    // nothing on its way: the trailing releases and the user's next key
+    CHECK(q.onKey(wireKey(w[3]), kSentinel) == V::NotMine);  // ⌫↑ goes to the app as any release
+    CHECK(q.onKey(wireKey(w[4]), kSentinel) == V::Swallow);
+    CHECK(q.onKey(wireKey(w[5]), kSentinel) == V::Swallow);
+    CHECK(q.onKey(press('n', 57), kSentinel) == V::NotMine);
+}
+
+// What never comes back, and focus changes. No timers: as with the bracket form an edit ends
+// with its closing marker, a focus change or a reset.
+static void testShortWireLostAndAbandoned() {
+    const std::vector<Fake> w = editWire(Wire::Short, 2, kBs, kSentinel, kSentinel2);  // S+ B+ B- B+ T+ B- S- T-
+    Key k;
+    // the client never returns anything: user keys are held, no text goes out; the reset drops
+    // them, commits nothing (no ⌫ was applied) and leaves all our presses as orphans
+    {
+        Queue q;
+        Orphans o;
+        q.begin(2, "ấ");
+        CHECK(q.onKey(press('a', 38), kSentinel) == V::Hold);
+        CHECK(q.onKey(press('b', 56), kSentinel) == V::Hold);
+        CHECK(q.busy() && !q.nextHeld(k));
+        CHECK(q.abandon(o).empty());
+        CHECK(!q.busy() && q.heldCount() == 0);
+        // they show up later in another field: swallowed, press and release, both markers
+        for (const Fake &f : w) CHECK(o.take(wireKey(f), kSentinel));
+        CHECK(o.empty());
+        CHECK(!o.take(bs(), kSentinel));  // a real ⌫ afterwards is the user's
+    }
+    // the ⌫ presses are lost on the way but the closing marker comes: the edit ends there, as in
+    // the bracket form (wrong text in that field, but the keyboard is never held for ever)
+    {
+        Queue q;
+        q.begin(2, "ấ");
+        CHECK(q.onKey(wireKey(w[0]), kSentinel) == V::Swallow);
+        CHECK(q.onKey(press('m', 58), kSentinel) == V::Hold);
+        CHECK(q.onKey(wireKey(w[4]), kSentinel) == V::Commit);
+        CHECK(q.takeText() == "ấ");
+        CHECK(q.nextHeld(k) && k.sym == 'm');
+    }
+    // focus moves between the two ⌫: no text; the ⌫ and the closing marker still out are orphans
+    {
+        Queue q;
+        Orphans o;
+        q.begin(2, "ế");
+        for (size_t i = 0; i < 3; ++i) q.onKey(wireKey(w[i]), kSentinel);  // S+ B+ B-
+        CHECK(q.abandon(o).empty());
+        for (size_t i = 3; i < w.size(); ++i) {
+            const Key e = wireKey(w[i]);
+            // Two marker releases follow, one of them for the S↓ the Queue swallowed before the
+            // focus moved. Both markers are one key to us: whichever comes first goes with the
+            // orphan T↓, the other is swallowed by the idle Queue. Neither reaches the app.
+            if (!w[i].press && w[i].code != kBs) CHECK(o.take(e, kSentinel) || q.onKey(e, kSentinel) == V::Swallow);
+            else CHECK(o.take(e, kSentinel));
+        }
+        CHECK(o.empty());
+    }
+    // focus moves after the last ⌫ press, before the closing marker: the old characters are gone,
+    // so the text is due — once; the closing marker is an orphan and commits nothing
+    {
+        Queue q;
+        Orphans o;
+        q.begin(2, "ở");
+        for (size_t i = 0; i < 4; ++i) q.onKey(wireKey(w[i]), kSentinel);  // S+ B+ B- B+
+        CHECK(q.backspacesDone());
+        CHECK(q.abandon(o) == "ở");
+        CHECK(q.takeText().empty());
+        CHECK(o.take(wireKey(w[4]), kSentinel));  // T↓
+        CHECK(q.onKey(wireKey(w[5]), kSentinel) == V::NotMine);  // ⌫↑: to the app
+        CHECK(!q.busy());
+    }
+    // after the commit there is nothing to abandon
+    {
+        Queue q;
+        Orphans o;
+        q.begin(2, "ở");
+        for (size_t i = 0; i < 5; ++i) q.onKey(wireKey(w[i]), kSentinel);
+        CHECK(q.takeText() == "ở");
+        CHECK(q.abandon(o).empty() && o.empty());
+    }
+}
+
+// Random X orders with either wire, key releases on the wire and overlapping user keys (the
+// next key down before the previous one is up). User keys reach the X server before our batch,
+// after it, or — at most one — between two of its fake events. The model app applies what
+// passes, in order; the Session hands held keys on in order (letters are committed, ⌫ typed
+// again through the server in bracket form). Checked every round: the text is committed exactly
+// once, on a key press; every ⌫ of the edit has been applied by then; the screen ends as "the
+// edit, then the user's keys".
+static void testWireRandomOrders() {
+    std::mt19937 rng(1970);
+    long commitsTotal = 0, rounds = 0;
+    for (Wire wire : {Wire::Short, Wire::Bracket}) {
+        for (int round = 0; round < 20000; ++round, ++rounds) {
+            Queue q;
+            std::string screen = "abcdefgh";
+            const int n = 1 + int(rng() % 3);
+            const std::string text = std::string(size_t(n), 'X');
+            q.begin(n, text);
+            std::vector<Key> user;
+            for (int i = int(rng() % 5); i > 0; --i)
+                user.push_back(rng() % 3 ? press('p' + uint32_t(rng() % 5), 30 + int(rng() % 5)) : bs());
+            const size_t cut = rng() % (user.size() + 1);
+            // One user key inside our batch. A user ⌫ there is taken for one of ours and ours for
+            // the user's — the same keys in the same order, so nothing to tell apart — unless
+            // another user key follows inside; one key at most, as the comment at the top says.
+            const bool one = cut < user.size() && rng() % 4 == 0;
+            std::deque<Key> wireQ, lateUps;
+            auto typeUser = [&](const Key &k) {
+                wireQ.push_back(k);
+                Key up = k;
+                up.release = true;
+                if (rng() % 2) wireQ.push_back(up);
+                else lateUps.push_back(up);  // still down when the next key goes down
+                while (!lateUps.empty() && rng() % 2) {
+                    wireQ.push_back(lateUps.front());
+                    lateUps.pop_front();
+                }
+            };
+            for (size_t i = 0; i < cut; ++i) typeUser(user[i]);
+            const std::vector<Fake> batch = editWire(wire, n, kBs, kSentinel, kSentinel2);
+            // inside: anywhere up to the closing marker press (behind it the edit is over)
+            size_t closing = 0;
+            for (size_t i = 0, m = 0; i < batch.size(); ++i)
+                if (batch[i].press && batch[i].code != kBs && ++m == 2) closing = i;
+            const size_t slot = one ? 1 + rng() % closing : 0;
+            for (size_t i = 0; i < batch.size(); ++i) {
+                if (one && i == slot) typeUser(user[cut]);
+                else if (i > 0 && !lateUps.empty() && rng() % 3 == 0) {  // a late release lands anywhere
+                    wireQ.push_back(lateUps.front());
+                    lateUps.pop_front();
+                }
+                wireQ.push_back(wireKey(batch[i]));
+            }
+            for (size_t i = cut + (one ? 1 : 0); i < user.size(); ++i) typeUser(user[i]);
+            while (!lateUps.empty()) {
+                wireQ.push_back(lateUps.front());
+                lateUps.pop_front();
+            }
+            int commits = 0, bsApplied = 0, bsAtCommit = -1;
+            bool commitOnPress = true;
+            auto apply = [&](const Key &k) {
+                if (k.release) return;
+                if (k.sym == kBackSpace) {
+                    ++bsApplied;
+                    if (!screen.empty()) screen.pop_back();
+                } else {
+                    screen.push_back(char(k.sym));
+                }
+            };
+            auto drain = [&]() {
+                Key h;
+                while (q.nextHeld(h)) {
+                    if (h.sym == kBackSpace) {
+                        q.replayInjected(h.code);  // not the Session's: typed again, behind all
+                        for (const Fake &f : {Fake{kSentinel, true}, Fake{kSentinel, false}, Fake{kBs, true},
+                                              Fake{kBs, false}, Fake{kSentinel, true}, Fake{kSentinel, false}})
+                            wireQ.push_back(wireKey(f));
+                    } else {
+                        apply(h);  // committed by the Session
+                    }
+                }
+            };
+            int guard = 0;
+            while (!wireQ.empty() && ++guard < 1000) {
+                const Key k = wireQ.front();
+                wireQ.pop_front();
+                switch (q.onKey(k, kSentinel)) {
+                case V::Pass:
+                case V::NotMine: apply(k); break;
+                case V::Commit:
+                    ++commits;
+                    bsAtCommit = bsApplied;
+                    commitOnPress = commitOnPress && !k.release;
+                    screen += q.takeText();
+                    drain();
+                    break;
+                case V::Done: drain(); break;
+                default: break;
+                }
+            }
+            std::string expect = "abcdefgh";
+            expect.resize(expect.size() - size_t(n));
+            expect += text;
+            for (const Key &k : user) {
+                if (k.sym == kBackSpace) {
+                    if (!expect.empty()) expect.pop_back();
+                } else {
+                    expect.push_back(char(k.sym));
+                }
+            }
+            commitsTotal += commits;
+            const bool good = commits == 1 && commitOnPress && bsAtCommit == n && screen == expect && !q.busy() &&
+                              q.heldCount() == 0 && q.takeText().empty();
+            CHECK(good);
+            if (!good) {
+                std::fprintf(stderr, "wire %d round %d: n=%d commits=%d onPress=%d bsAtCommit=%d screen=%s expect=%s\n",
+                             int(wire), round, n, commits, int(commitOnPress), bsAtCommit, screen.c_str(), expect.c_str());
+                break;
+            }
+        }
+    }
+    CHECK(commitsTotal == rounds);
+}
+
 // Atom ids are asked from the X server once (each XInternAtom is a round trip, and the focus
 // owner is looked up at every focus change); a name the server does not know yet is asked again.
 static void testAtomCache() {
@@ -457,6 +809,11 @@ int main() {
     testPassAfter();
     testAbandon();
     testRandomOrders();
+    testEditWire();
+    testShortWireRoundTrip();
+    testShortWireUserKeys();
+    testShortWireLostAndAbandoned();
+    testWireRandomOrders();
     std::printf("x11_key_edit: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;
 }
