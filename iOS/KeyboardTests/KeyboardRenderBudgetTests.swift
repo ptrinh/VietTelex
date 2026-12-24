@@ -159,8 +159,13 @@ final class KeyboardRenderBudgetTests: XCTestCase {
         Self.spin(0.1)
         KeySound.shared.shutdown(); KeySound.shared.debugDrain()
         Self.resetCounters()
+        let hapticPrepares = KeyHaptics.debugPrepareRequests
+        EngineWarmUp.debugReset()
+        let engineWarmUps = EngineWarmUp.debugRuns
         let r = KeyboardStartupTests.Rig(fullAccess: true, appear: false)
         defer { r.close(); KeySound.shared.shutdown(); KeySound.shared.debugDrain() }
+        XCTAssertEqual(KeyHaptics.debugPrepareRequests, hapticPrepares, "engine rung chưa xin dựng trước khung đầu")
+        XCTAssertEqual(EngineWarmUp.debugRuns, engineWarmUps, "bảng engine gõ chưa làm ấm trước khung đầu")
         let t = Self.tree(r.vc.view)
         line("openRich views=\(t.views) layers=\(t.layers) kbLayouts=\(KeyboardView.perfLayoutPasses) keyLayouts=\(KeyboardView.perfKeyLayoutPasses)")
         XCTAssertEqual(KeyboardView.perfFullBuilds, 1, "dựng phím đúng MỘT lần")
@@ -183,6 +188,9 @@ final class KeyboardRenderBudgetTests: XCTestCase {
         KeySound.shared.debugDrain()
         XCTAssertFalse(r.vc.warmupsDeferred)
         XCTAssertTrue(KeySound.shared.debugWanted, "sau khung đầu: engine âm được dựng")
+        XCTAssertEqual(KeyHaptics.debugPrepareRequests, hapticPrepares + 1,
+                       "sau khung đầu: engine rung được dựng sẵn đúng một lần (Rung phím bật + Toàn quyền)")
+        XCTAssertEqual(EngineWarmUp.debugRuns, engineWarmUps + 1, "sau khung đầu: bảng engine gõ làm ấm ở nền")
         XCTAssertTrue(r.vc.debugSwipeLayoutPushed, "sau khung đầu: layout vuốt đã gửi decoder")
     }
 

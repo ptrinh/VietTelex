@@ -409,6 +409,12 @@ final class EngineBridge {
     init(settings: KeyboardSettings = .load()) {
         self.settings = settings
         self.shortcutTable = settings.shortcuts
+        engine = EngineBridge.configuredEngine(settings)
+    }
+
+    /// Engine trống mang đúng cài đặt gõ của `settings` (bridge thật + làm ấm bảng tĩnh dùng chung một chỗ).
+    static func configuredEngine(_ settings: KeyboardSettings) -> TelexEngine {
+        var engine = TelexEngine()
         engine.freeMarking = settings.freeMarking
         engine.simpleTelex = settings.simpleTelex
         engine.liveSpellCheck = settings.liveSpellCheck
@@ -424,6 +430,7 @@ final class EngineBridge {
         // Cả hai chế độ (mời / tự áp) cần quyết định của engine; contextualEnglish tắt ⇒ không gì cả.
         engine.retroactiveEnglish = settings.contextualEnglish
         engine.englishByFrequency = settings.englishByFrequency
+        return engine
     }
 
     /// A letter key ("a"…"z", already cased by the shift state).
@@ -1643,6 +1650,60 @@ final class EngineBridge {
         case .none:
             break
         }
+    }
+}
+
+/// Làm ấm bảng tĩnh của TelexCore (trie âm tiết, bảng dấu, tập từ tiếng Anh… — `static let` khởi tạo LƯỜI ở lần
+/// dùng đầu). Tiến trình bàn phím vừa khởi động: phím chữ đầu, lượt gợi ý đầu và dấu cách đầu trả chi phí đó
+/// ngay trên main trong lúc xử lý chạm. Đo 24/12/2026 (Mac, -O, mỗi lượt một tiến trình mới, gõ "tieengs" +
+/// dấu cách): từ đầu 0,53–0,64 ms (phím đầu 0,19–0,25; peekCommitText đầu 0,20; chốt đầu 0,13) so với 0,002 ms
+/// mỗi từ khi đã ấm. Ở đây một engine NHÁP gõ vài từ mẫu ở luồng nền ngay sau khung đầu — không đụng bridge,
+/// proxy hay từ đang gõ; bảng tĩnh là `static let` (swift_once, an toàn luồng; TelexCore không có trạng thái
+/// toàn cục ghi được). Phím tới trước khi xong: main dùng bảng đã có, bảng đang dựng thì chờ đúng phần còn lại
+/// (không bao giờ lâu hơn tự dựng như trước). Một lần mỗi tiến trình.
+enum EngineWarmUp {
+    /// Từ mẫu (phím thô): dấu mũ + thanh, đ + ư ơ + nặng, từ tiếng Anh (đường tự khôi phục), phụ âm đầu ghép.
+    static let samples = ["tieengs", "dduowcj", "this", "nghieeng", "vieetj"]
+
+    /// Gõ các từ mẫu như một câu trên MỘT engine nháp theo `settings`, đi đúng các lời gọi của bridge thật
+    /// (feed → peekCommitText của thanh gợi ý → commitBoundary → noteBoundaryCharacter / sửa ngược); trả từ đã
+    /// chốt (test: đúng như bridge thật gõ).
+    @discardableResult
+    static func run(_ settings: KeyboardSettings) -> [String] {
+        var e = EngineBridge.configuredEngine(settings)
+        return samples.map { raw in
+            for ch in raw { _ = e.feed(ch) }
+            _ = e.peekCommitText(autoRestore: settings.autoRestore)
+            let before = e.composed
+            var final = before
+            if case let .replace(bs, insert) = e.commitBoundary(autoRestore: settings.autoRestore, boundary: " ") {
+                final = String(before.dropLast(bs)) + insert
+            }
+            e.noteBoundaryCharacter(" ")
+            _ = e.takeRetroCorrection()
+            return final
+        }
+    }
+
+    private static let lock = NSLock()
+    private static var requested = false
+    #if DEBUG
+    /// Test: số lần đã thật sự xếp việc làm ấm (≤ 1 mỗi tiến trình, trừ khi test đặt lại).
+    static var debugRuns = 0
+    static func debugReset() { lock.lock(); requested = false; lock.unlock() }
+    #endif
+
+    /// Xếp làm ấm ở nền, MỘT lần mỗi tiến trình (các lần gọi sau: một lần lấy khoá, không làm gì).
+    static func runOnceInBackground(_ settings: KeyboardSettings) {
+        lock.lock()
+        let go = !requested
+        requested = true
+        #if DEBUG
+        if go { debugRuns += 1 }
+        #endif
+        lock.unlock()
+        guard go else { return }
+        DispatchQueue.global(qos: .userInitiated).async { run(settings) }
     }
 }
 
