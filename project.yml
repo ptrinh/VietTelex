@@ -192,3 +192,11 @@ targets:
           # builds as a package with its own -O and is untouched.
           SWIFT_OPTIMIZATION_LEVEL: "-Osize"
           LLVM_LTO: "YES_THIN"
+          # Linker bỏ hàm/dữ liệu không ai tham chiếu (-dead_strip). Xcode mặc định TẮT
+          # với project do xcodegen sinh (project mới tạo trong Xcode thì bật sẵn), nên
+          # tới 24/12/2026 mọi hàm public của TelexCore và của các file dùng chung với
+          # iOS mà bản Mac không gọi vẫn nằm trong file thực thi. Lớp ObjC/Swift tìm
+          # theo tên lúc chạy (InputMethodServerControllerClass) nằm trong
+          # __objc_classlist nên linker luôn giữ; Scripts/check-built-app.sh kiểm lại
+          # điều đó và chạy thử file thực thi ở mỗi lần build Release.
+          DEAD_CODE_STRIPPING: "YES"
