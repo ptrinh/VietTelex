@@ -65,6 +65,18 @@ final class BundledTypingModesTests: XCTestCase {
         }
     }
 
+    // MARK: Issue #226 — trình duyệt WebKit thiếu rule: nội dung trang đi qua tap, bị nuốt
+
+    func testWebKitBrowsersAllHaveAxDetectRule() throws {
+        // Ngoại lệ "nội dung trang gõ in-place" chỉ chạy khi app Ở TRONG họ axDetect;
+        // thiếu một trong hai nửa (rule hoặc danh sách WebKit) thì "Uwaj" ra "ua".
+        XCTAssertTrue(AppState.webKitBrowsers.contains("com.officecommun.search"))
+        for id in AppState.webKitBrowsers {
+            XCTAssertEqual(try bundledRules()[id], "axDetect", "\(id) thiếu rule axDetect")
+            XCTAssertEqual(AppState.shared.autoResolvedMode(id), .axDetect, id)
+        }
+    }
+
     // MARK: Port từ fork xkhanhs/vtx 35b53f5 (14/08/2026) — WebView editor phải inPlace
 
     func testWebViewEditorsResolveToInPlace() throws {

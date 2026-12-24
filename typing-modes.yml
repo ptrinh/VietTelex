@@ -187,6 +187,8 @@ com.operasoftware.OperaGX: axDetect
 com.operasoftware.OperaDeveloper: axDetect
 com.duckduckgo.macos.browser: axDetect
 com.kagi.kagimacOS: axDetect
+# Issue #226 — WebKit hệ thống; nội dung trang gõ in-place qua AppState.webKitBrowsers.
+com.officecommun.search: axDetect
 ru.yandex.desktop.yandex-browser: axDetect
 com.sigmaos.sigmaos.macos: axDetect
 net.imput.helium: axDetect

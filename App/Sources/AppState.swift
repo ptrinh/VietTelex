@@ -984,6 +984,13 @@ final class AppState: @unchecked Sendable {
     static let webKitBrowsers: Set<String> = [
         "com.apple.Safari",
         "com.apple.SafariTechnologyPreview",
+        // Issue #226: trình duyệt dựng trên WKWebView của hệ thống — nội dung trang
+        // nuốt loạt ⌫+gõ-lại của tap y như Safari ("Uwaj" → "ua").
+        "com.officecommun.search",
+        // Cùng lớp, sửa phòng ngừa theo #226 (chưa có báo lỗi riêng): hai trình duyệt
+        // WebKit đã có rule axDetect nhưng nội dung trang vẫn đi qua tap.
+        "com.kagi.kagimacOS",
+        "com.duckduckgo.macos.browser",
     ]
 
     /// Issue #163 RC4: IMKit client whose web content is WebKit typed in-place —
