@@ -146,11 +146,35 @@ extension FieldPolicy {
         case .words:
             return before.isEmpty || before.last?.isWhitespace == true
         case .sentences:
-            let t = before.trimmingCharacters(in: .whitespaces)
             return before.isEmpty
-                || (before.hasSuffix(" ") && (t.hasSuffix(".") || t.hasSuffix("!") || t.hasSuffix("?")))
+                || (before.hasSuffix(" ") && endsSentence(before))
                 || before.hasSuffix("\n")
         @unknown default: return nil
+        }
+    }
+
+    /// Ký tự cuối (bỏ khoảng trắng, rồi bỏ dấu đóng: `"` `'`, ngoặc đóng `)` `]` `}` …, nháy đóng
+    /// `”` `’` `»` …) là . ! ? — như TextUtils.getCapsMode của Android: `xong." ` / `xong.) ` vẫn
+    /// viết hoa. Không có luật viết tắt (`v.v. ` vẫn hoa như trước).
+    static func endsSentence(_ before: String) -> Bool {
+        var pastSpace = false
+        for ch in before.reversed() {
+            if !pastSpace {
+                if ch.unicodeScalars.allSatisfy({ CharacterSet.whitespaces.contains($0) }) { continue }
+                pastSpace = true
+            }
+            if isClosingPunct(ch) { continue }
+            return ch == "." || ch == "!" || ch == "?"
+        }
+        return false
+    }
+
+    private static func isClosingPunct(_ ch: Character) -> Bool {
+        if ch == "\"" || ch == "'" { return true }
+        guard ch.unicodeScalars.count == 1, let u = ch.unicodeScalars.first else { return false }
+        switch u.properties.generalCategory {
+        case .closePunctuation, .finalPunctuation: return true
+        default: return false
         }
     }
 

@@ -242,6 +242,32 @@ class KeyboardSessionTests {
         assertNull(session(traits = FieldTraits(capSentences = false)).updateAutoShift(MockProxy()))
     }
 
+    /** Regression: câu kết thúc bằng ." / .) / .” rồi dấu cách phải bật Shift (như getCapsMode). */
+    @Test fun testAutoShiftAfterClosingQuoteOrBracket() {
+        assertTrue(KeyboardSession.autoShiftFor("Anh nói \"xong.\" "))
+        assertTrue(KeyboardSession.autoShiftFor("Anh nói (xong.) "))
+        assertTrue(KeyboardSession.autoShiftFor("Anh nói “xong.” "))
+        assertTrue(KeyboardSession.autoShiftFor("Anh nói ‘xong?’ "))
+        assertTrue(KeyboardSession.autoShiftFor("Thật sao!\") "))
+        assertTrue(KeyboardSession.autoShiftFor("[xong.] "))
+        assertTrue(KeyboardSession.autoShiftFor("xong.' "))
+        assertTrue(KeyboardSession.autoShiftFor("xong.» "))
+        assertTrue(KeyboardSession.autoShiftFor("Anh nói \"xong.\" ", CapMode.SENTENCES))
+        // không đổi: chưa có dấu cách, không có dấu kết câu, nháy MỞ, số thập phân
+        assertFalse(KeyboardSession.autoShiftFor("xong.\""))
+        assertFalse(KeyboardSession.autoShiftFor("Anh nói \"xong\" "))
+        assertFalse(KeyboardSession.autoShiftFor("(a) "))
+        assertFalse(KeyboardSession.autoShiftFor("Xong. \""))
+        assertFalse(KeyboardSession.autoShiftFor("Xong. ("))
+        assertFalse(KeyboardSession.autoShiftFor("giá 3.5 "))
+        assertTrue(KeyboardSession.autoShiftFor("v.v. "))
+        assertFalse(KeyboardSession.autoShiftFor("\") "))
+        // qua phiên: gõ đủ câu rồi dấu cách ⇒ shift bật
+        val s = session(traits = FieldTraits(capSentences = true)); val p = MockProxy()
+        p.insertText("Anh nói \"xong.\" ")
+        assertEquals(true, s.updateAutoShift(p))
+    }
+
     @Test fun testBackspaceUndoAfterAutoRestore() {
         val s = session(traits = FieldTraits()); val p = MockProxy()
         // "test" (collision, "tét" hợp lệ ⇒ restore ở boundary). Không còn dùng "google":

@@ -80,6 +80,16 @@
             android:process=":settings" tools:node="merge" />
         <activity android:name="com.google.android.gms.common.api.GoogleApiActivity"
             android:process=":settings" tools:node="merge" />
+        <!-- Gửi số liệu chẩn đoán của ML Kit (datatransport, kéo theo bởi mlkit:translate): ML Kit
+             ghi sự kiện vào SQLite cục bộ ở process nào dịch (cả bàn phím), còn việc GỬI đi chỉ chạy
+             trong JobService/receiver này ⇒ đặt ở ":settings": process bàn phím không mở kết nối gửi
+             số liệu. SQLiteEventStore tự thử lại khi DB bị process kia khoá. Test: MlKitTelemetryProcessTest. -->
+        <service
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.JobInfoSchedulerService"
+            android:process=":settings" tools:node="merge" />
+        <receiver
+            android:name="com.google.android.datatransport.runtime.scheduling.jobscheduling.AlarmManagerSchedulerBroadcastReceiver"
+            android:process=":settings" tools:node="merge" />
         <!-- androidx.startup (emoji2, ProcessLifecycleOwner, ProfileInstaller) chỉ chạy ở process
              cài đặt: process chính là process BÀN PHÍM — mở lạnh không nạp provider + 3 initializer
              trước IME.onCreate (docs/PERF-IME-SHOW.md). Bàn phím không dùng EmojiCompat/lifecycle. -->

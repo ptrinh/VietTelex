@@ -2212,16 +2212,28 @@ class KeyboardSession(
         val EMAIL_SUFFIXES = listOf("gmail.com", "yahoo.com", "outlook.com")
         val DOMAIN_TLDS = listOf("com", "vn", "net")
 
-        /** Auto-shift thuần: ô trống, hoặc " " sau .!?, hoặc sau \n. */
+        /**
+         * Auto-shift thuần: ô trống, hoặc " " sau .!?, hoặc sau \n. Như TextUtils.getCapsMode,
+         * dấu đóng nằm giữa dấu kết câu và dấu cách được bỏ qua: `xong." ` / `xong.) ` / `xong.” `
+         * vẫn viết hoa. Không có luật viết tắt (`v.v. ` vẫn hoa như trước).
+         */
         fun autoShiftFor(before: String): Boolean {
             if (before.isEmpty() || before.endsWith("\n")) return true
             if (!before.endsWith(" ")) return false
             // Duyệt ngược qua ' '/'\t' (không copy chuỗi bằng trim — RAM-AUDIT #8).
             var i = before.length - 1
             while (i >= 0 && (before[i] == ' ' || before[i] == '\t')) i--
+            while (i >= 0 && isClosingPunct(before[i])) i--
             if (i < 0) return false
             val c = before[i]
             return c == '.' || c == '!' || c == '?'
+        }
+
+        /** `"` `'`, ngoặc đóng (Unicode Pe: `)` `]` `}` …) và nháy đóng (Pf: `”` `’` `»` …). */
+        private fun isClosingPunct(c: Char): Boolean {
+            if (c == '"' || c == '\'') return true
+            val t = Character.getType(c)
+            return t == Character.END_PUNCTUATION.toInt() || t == Character.FINAL_QUOTE_PUNCTUATION.toInt()
         }
 
         /** Mode mạnh nhất của ô (≈ bitmask TextUtils.getCapsMode: có bit nào là shift). */
