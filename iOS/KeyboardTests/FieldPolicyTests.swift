@@ -163,6 +163,18 @@ final class AutoShiftTests: XCTestCase {
         XCTAssertEqual(FieldPolicy.autoShift(autocap: nil, before: "Xin chào. "), true)
         XCTAssertEqual(FieldPolicy.autoShift(autocap: nil, before: "Xin chào "), false)
     }
+    /// Regression: câu kết thúc bằng ." / .) / .” rồi dấu cách phải bật Shift (như Android getCapsMode).
+    func testSentenceEndingInClosingQuoteOrBracket() {
+        for s in ["Anh nói \"xong.\" ", "Anh nói (xong.) ", "Anh nói “xong.” ", "Anh nói ‘xong?’ ",
+                  "Thật sao!\") ", "[xong.] ", "xong.' ", "xong.» "] {
+            XCTAssertEqual(FieldPolicy.autoShift(autocap: .sentences, before: s), true, s)
+        }
+        // không đổi: chưa có dấu cách, không có dấu kết câu, nháy MỞ, số thập phân
+        for s in ["xong.\"", "Anh nói \"xong\" ", "(a) ", "Xong. \"", "Xong. (", "giá 3.5 ", "\") "] {
+            XCTAssertEqual(FieldPolicy.autoShift(autocap: .sentences, before: s), false, s)
+        }
+        XCTAssertEqual(FieldPolicy.autoShift(autocap: .sentences, before: "v.v. "), true)
+    }
     func testNoneLeavesShiftAlone() {
         XCTAssertNil(FieldPolicy.autoShift(autocap: UITextAutocapitalizationType.none, before: ""))
     }
