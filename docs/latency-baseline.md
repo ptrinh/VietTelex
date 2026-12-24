@@ -221,6 +221,37 @@ Until one of those is done, A2 still gives you real **per-interval** timings
 
 ---
 
+## Experiment (25/12/2026, default OFF) — skip the word-start caret query
+
+In-place mode asks the client for the caret (`selectedRange()`, one synchronous XPC
+round trip) on the first key of every word. With **Settings → Advanced / Debugging →
+"Skip the caret query at the start of a word (experimental)"** ON, that query is skipped
+for a word that directly follows a plain space ending a word we were tracking — the
+caret is then `anchor + onLen + 1` from our own bookkeeping (`App/Sources/WordStartCaret.swift`).
+
+Safety rules (all pinned by `AppTests/WordStartCaretTests.swift`):
+
+- Remembered only in a narrow class: learned/built-in in-place app with no manual pin, the
+  focused field already passed one verified replace, client == frontmost app, clicks are
+  reported (tap running + Accessibility), plain native space, no boundary rewrite. Never:
+  marked text, async-apply apps, offset-0 apps, browsers (per-field and WebKit), Office web
+  panels, Spotlight/launchers, terminals.
+- The remembered value is consumed by the very next real key whatever it is, expires after
+  1 s, and is cleared wherever a composition is dropped or committed (click, focus change,
+  ⌘-combo, accepted suggestion, endWord signal). Keys that may re-edit the previous word
+  (s f r x j z w, and a e o when applicable) always query.
+- A word anchored on a remembered caret sends **no ranged edit** until it is checked:
+  plain letters go to the app's own caret; the first replace re-reads the caret (the
+  re-anchor read that already existed) and, on any difference, reads the text to find the
+  word; ⌫ needs an exact caret match or goes native. At most 4 unchecked words in a row.
+- Any mismatch disables the shortcut for that app until VietTelex restarts.
+
+Measuring: turn on the debug log, type, copy the log. The header and a line every 50
+word starts read `word-start caret: skipped=… queried=… (…% skipped) confirmed=…
+mismatches=… disabled=…`. Each skipped query saves one `selectedRange()` round trip on
+that word's first key — compare `imk.handle` p50 of first keys with the flag on/off
+(`Scripts/measure-signposts.sh`). Not yet measured on a real machine.
+
 ## Full baseline session — exact commands
 
 ```bash
