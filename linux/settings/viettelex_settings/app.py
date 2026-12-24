@@ -727,9 +727,9 @@ class SettingsWindow(Adw.PreferencesWindow):
         session = env.get("XDG_SESSION_TYPE") or ("wayland" if env.get("WAYLAND_DISPLAY") else "")
         return session.lower(), env.get("XDG_CURRENT_DESKTOP", "")
 
-    def _gnome_major(self, desktop):
-        if "gnome" not in desktop.lower():
-            return None
+    def _gnome_major(self, session, desktop):
+        if not launchers.needs_gnome_major(session, desktop):
+            return None             # applicability() không dùng tới: khỏi chạy gnome-shell --version
         if not hasattr(self, "_gnome_major_cache"):
             self._gnome_major_cache = launchers.gnome_shell_major()
         return self._gnome_major_cache
@@ -739,7 +739,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         enabled = self.cfg.get("experimental", "no_underline") != "off"
         session, desktop = self._session()
         fw = (getattr(self, "assessment", None) or {}).get("framework")
-        appl = launchers.applicability(session, desktop, fw, self._gnome_major(desktop))
+        appl = launchers.applicability(session, desktop, fw, self._gnome_major(session, desktop))
         self._launcher_state = (enabled, appl)
 
         def work():
@@ -785,7 +785,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         enabled = self.cfg.get("experimental", "no_underline") != "off"
         session, desktop = self._session()
         fw = (getattr(self, "assessment", None) or {}).get("framework")
-        appl = launchers.applicability(session, desktop, fw, self._gnome_major(desktop))
+        appl = launchers.applicability(session, desktop, fw, self._gnome_major(session, desktop))
         parts = [_("Chrome, VS Code, Slack… gõ thẳng, sửa bằng Backspace. Chỉ GNOME/KDE Wayland; mở lại app.")]
         status = launchers.session_status(enabled, appl)
         if status == "active":
@@ -1116,7 +1116,9 @@ class SettingsWindow(Adw.PreferencesWindow):
         # Tương thích ứng dụng: dò lại được ⇒ luôn là nhóm cuối trang (_rebuild_compat thêm lại ở cuối).
         self.compat_page = page
         self.compat_groups = []
-        self._rebuild_compat()
+        # Lúc dựng cửa sổ: dùng lại ảnh chụp môi trường mà refresh_status() (trang Gõ phím) vừa
+        # lấy vài ms trước, khỏi quét /proc + hỏi gsettings / ibus lần thứ hai trước khi cửa sổ hiện.
+        self._rebuild_compat(fresh=False)
         return page
 
     def _rebuild_modes(self):
@@ -1190,12 +1192,13 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     # --- Tương thích ứng dụng (cuối trang Ứng dụng) -----------------------
 
-    def _rebuild_compat(self):
+    def _rebuild_compat(self, fresh=True):
         for g in self.compat_groups:
             self.compat_page.remove(g)
         self.compat_groups = []
         try:
-            fw = detect.assess(detect.collect())["framework"]
+            known = None if fresh else getattr(self, "assessment", None)
+            fw = (known or detect.assess(detect.collect()))["framework"]
             issues = compat.assess(compat.collect(framework=fw))
         except Exception:  # dò môi trường không được phép làm hỏng app cài đặt
             issues = []
