@@ -108,4 +108,6 @@ dependencies {
 // Bộ test chậm (benchmark ImePerfBenchTest): VT_SLOW_TESTS=1 bật; là input để đổi giá trị thì chạy lại.
 tasks.withType<Test>().configureEach {
     inputs.property("vtSlowTests", System.getenv("VT_SLOW_TESTS") ?: "")
+    // Số đo ngân sách (stdout "BUDGET …" của ImeRenderBudgetTest) hiện ngay trong log build/CI.
+    addTestOutputListener { _, e -> if (e.message.startsWith("BUDGET")) logger.lifecycle(e.message.trimEnd()) }
 }

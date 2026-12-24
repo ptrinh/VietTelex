@@ -11,4 +11,6 @@ tasks.test {
     // Bộ test chậm (SlowTests.kt): VT_SLOW_TESTS=1 bật; là input để đổi giá trị thì chạy lại.
     inputs.property("vtSlowTests", System.getenv("VT_SLOW_TESTS") ?: "")
     inputs.property("vtRegenKeyPrior", System.getenv("VT_REGEN_KEYPRIOR") ?: "")
+    // Dòng số đo của test (stdout "WARMUP …") hiện ngay trong log build/CI — các dòng khác vẫn chỉ ở báo cáo test.
+    addTestOutputListener { _, e -> if (e.message.startsWith("WARMUP")) logger.lifecycle(e.message.trimEnd()) }
 }
