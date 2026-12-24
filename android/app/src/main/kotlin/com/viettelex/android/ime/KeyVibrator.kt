@@ -58,11 +58,27 @@ class KeyVibrator(ctx: Context) {
             }) else VibrationEffect.createOneShot(10, VibrationEffect.DEFAULT_AMPLITUDE)
     }
 
+    /** Số VibrationEffect đã dựng (test: phím đầu sau [prepare] không dựng gì). */
+    var effectBuilds = 0
+        private set
+
+    private fun effect(pct: Int): VibrationEffect? =
+        cache[pct] ?: plan(pct)?.let(::build)?.also { effectBuilds++; if (cache.size > 8) cache.clear(); cache[pct] = it }
+
+    /**
+     * Làm nóng TRƯỚC phím đầu: lấy Vibrator (getSystemService + hỏi khả năng motor qua binder) và dựng
+     * sẵn hiệu ứng cho [percent] — không rung. Không gọi ⇒ [vibrate] tự làm đúng các việc đó ở lần bấm
+     * đầu (cùng kết quả, chỉ chậm hơn). Cache theo % đã kẹp; [clear] bỏ (tắt rung / rung theo hệ thống).
+     */
+    fun prepare(percent: Int) {
+        vib() ?: return
+        effect(HapticStrength.clamp(percent))
+    }
+
     /** false ⇒ máy không có Vibrator (gọi view.performHapticFeedback thay). */
     fun vibrate(percent: Int): Boolean {
         val v = vib() ?: return false
-        val pct = HapticStrength.clamp(percent)
-        val e = cache[pct] ?: plan(pct)?.let(::build)?.also { if (cache.size > 8) cache.clear(); cache[pct] = it } ?: return false
+        val e = effect(HapticStrength.clamp(percent)) ?: return false
         return runCatching { v.vibrate(e) }.isSuccess
     }
 

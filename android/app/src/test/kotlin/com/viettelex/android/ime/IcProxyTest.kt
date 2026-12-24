@@ -498,6 +498,56 @@ class IcProxyTest {
         assertEquals("", s.text())                     // ô trống thật
     }
 
+    /**
+     * Cache chuỗi của [TextShadow.text] (một phím đọc shadow vài lần): không đổi ⇒ CÙNG một String (0 cấp
+     * phát); MỌI thay đổi (chèn, xoá, nạp lại, bỏ) ⇒ chuỗi mới đúng nội dung — so với bản dựng lại từ đầu.
+     */
+    @Test fun textShadowCachesStringUntilAnyChange() {
+        val s = TextShadow(16)
+        val model = StringBuilder()
+        fun check(what: String) {
+            val t = s.text()
+            assertEquals(what, model.toString(), t)
+            assertTrue("$what: đọc lại không dựng chuỗi mới", t === s.text())
+        }
+        s.set("xin ", atFieldStart = true); model.append("xin "); check("set")
+        val before = s.text()
+        s.inserted("c"); model.append("c"); check("inserted")
+        assertFalse("chèn ⇒ không trả chuỗi cũ", before === s.text())
+        s.inserted("hào các bạn nhé"); model.append("hào các bạn nhé")
+        model.delete(0, model.length - 16); check("inserted quá cap")
+        // Đã cắt đầu (không còn tới đầu ô): xoá còn < 32 ký tự ⇒ shadow tự bỏ, text() = null chứ không trả cache.
+        s.deleted(3)
+        assertNull(s.text())
+        s.set("abc", atFieldStart = true); model.setLength(0); model.append("abc"); check("set lại")
+        s.deleted(1); model.setLength(2); check("deleted")
+        s.deleted(0); check("deleted(0) giữ nguyên nội dung")
+        s.invalidate()
+        assertNull("bỏ ⇒ không trả chuỗi cũ", s.text())
+        s.set("abc", atFieldStart = true); model.setLength(0); model.append("abc"); check("nạp lại sau khi bỏ")
+        s.deleted(9); model.setLength(0); check("xoá quá đầu ô ⇒ rỗng")
+    }
+
+    /** Qua IcProxy: chữ đọc từ shadow luôn khớp ô thật sau từng edit (cache không được trả chữ cũ). */
+    @Test fun shadowTextTracksEditsThroughProxy() {
+        val ed = FakeEditor("Xin chào ")
+        val p = proxy(ed, reliable = true)
+        assertEquals("Xin chào ", p.contextBeforeInput())
+        val reads = ed.reads
+        p.begin(); p.insertText("vie"); p.end()
+        assertEquals(ed.text, p.contextBeforeInput())
+        p.begin(); p.deleteCodePoints(1); p.insertText("ê"); p.end()
+        assertEquals("Xin chào viê", ed.text)
+        assertEquals(ed.text, p.contextBeforeInput())
+        assertTrue(p.confirmTail("viê"))
+        assertFalse(p.confirmTail("vie"))
+        assertEquals("không đọc lại ô", reads, ed.reads)
+        p.invalidateShadow()                               // đổi từ ngoài ⇒ đọc lại thật
+        ed.sb.append("!"); ed.selStart = ed.sb.length; ed.selEnd = ed.selStart
+        assertEquals("Xin chào viê!", p.contextBeforeInput())
+        assertEquals(reads + 1, ed.reads)
+    }
+
     // WriteMode theo app (bảng WriteMode.forPackage) — regression 26/09/2026.
     private fun telexVieet(p: IcProxy) {
         p.begin(); p.insertText("vie"); p.end()

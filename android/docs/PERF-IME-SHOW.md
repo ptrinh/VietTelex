@@ -288,3 +288,24 @@ chỉ đo, đường đó vẫn chạy trên main như cũ.
 
 Chưa đo bằng Macrobenchmark trên emulator đợt này (mọi thay đổi kiểm bằng unit test đếm việc ở trên); chạy
 `showCold` / `showWarm` / `typingWords` A/B theo mục "Đo bằng Macrobenchmark" trước khi kết luận về ms.
+
+### Đợt 24/12/2026: phím ĐẦU sau khi hiện không chậm hơn các phím sau
+
+Việc chỉ xảy ra ở phím đầu của process / của lần hiện, dời ra sau khung đầu (không đổi kết quả gõ):
+
+| # | Trước | Sau |
+|---|---|---|
+| 1 | Phím chữ đầu tiên của process khởi tạo lớp + bảng hằng của engine (bảng dấu, luật âm tiết, các bảng từ tiếng Anh) trên main | `TypingWarmup` (module keyboard): sau khung đầu của lần hiện đầu, luồng `vt-warm` (ưu tiên dưới main, không chen hàng đợi gợi ý) gõ vài từ mẫu vào một `TelexEngine` riêng rồi bỏ. Một lần mỗi process |
+| 2 | Bật rung: cú chạm đầu lấy Vibrator (`getSystemService` + binder hỏi khả năng motor) và dựng `VibrationEffect`; âm phím riêng: cú chạm đầu đọc ringer mode qua binder | `Feedback.prewarm()` sau khung đầu mỗi lần hiện. Tắt rung / rung theo hệ thống / âm tắt ⇒ không làm gì |
+| 3 | `TextShadow.text()` dựng một String ≤ 256 ký tự MỖI lần đọc (một phím đọc vài lần: `confirmTail`, auto-shift, chip số / phép tính, gợi ý) | Giữ chuỗi đã dựng tới lần thay đổi kế (mọi thay đổi tăng `version`) |
+
+Số đo (CI `ubuntu-24.04`, JVM, lượt 51590855822 — `TypingWarmupTests.measureColdFirstWord`, mỗi lần một classloader mới
+như process mới, 5 lần): từ đầu tiên **23,98 ms** (23,44–36,75) khi chưa làm nóng → **0,44 ms** (0,43–1,05) sau khi làm
+nóng; bản thân lượt làm nóng 28,5 ms trên luồng nền. Đây là số JVM (nạp lớp từ jar + `<clinit>` thông dịch) — trên ART
+con số tuyệt đối khác, **chưa đo trên máy thật**. `BUDGET keypress alloc` không đổi (1 536 B): phím chữ nối từ không
+đọc shadow; phần bớt cấp phát của #3 nằm ở lượt gợi ý / auto-shift / phím sửa dấu (chưa có số).
+
+Test: `TypingWarmupTests` (gõ 200 vòng song song với làm nóng — kết quả y hệt; một lần mỗi process),
+`FeedbackPrewarmTest` (phím đầu sau prewarm dựng 0 hiệu ứng; đổi độ mạnh ⇒ dựng mới; tắt ⇒ 0 việc, bỏ cache),
+`IcProxyTest.textShadowCachesStringUntilAnyChange` / `shadowTextTracksEditsThroughProxy`.
+Dòng `BUDGET …` / `WARMUP …` của test nay hiện thẳng trong log Gradle (CI) để so trước/sau.
