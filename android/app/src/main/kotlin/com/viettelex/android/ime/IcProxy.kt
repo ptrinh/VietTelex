@@ -556,9 +556,19 @@ class TextShadow(private val cap: Int) {
         checkLow()
     }
 
-    fun invalidate() { version++; valid = false; sb.setLength(0) }
+    fun invalidate() { version++; valid = false; sb.setLength(0); textCache = null; textVersion = -1 }
 
-    fun text(): String? = if (valid) sb.toString() else null
+    // Cache chuỗi của [text]: một phím đọc shadow vài lần (confirmTail, auto-shift, gợi ý — mỗi lần
+    // một String ≤ cap ký tự). Luật vô hiệu: MỌI thay đổi tăng [version] ⇒ cache chỉ dùng khi
+    // [textVersion] == [version] (TextShadowCacheTest).
+    private var textCache: String? = null
+    private var textVersion = -1
+
+    fun text(): String? {
+        if (!valid) return null
+        if (textVersion != version) { textCache = sb.toString(); textVersion = version }
+        return textCache
+    }
     /** Đuôi tối đa [n] ký tự (không dựng cả chuỗi). */
     fun tail(n: Int): String? = if (valid) sb.substring(maxOf(0, sb.length - n)) else null
 

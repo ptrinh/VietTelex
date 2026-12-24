@@ -82,6 +82,23 @@ class Feedback(private val ctx: Context) {
     private fun vibrate(tick: Boolean): Boolean =
         HapticStrength.drivesMotor(hapticSystem) && vibrator.vibrate(if (tick) hapticStrength / 2 else hapticStrength)
 
+    /** Test: số VibrationEffect đã dựng. */
+    val hapticEffectBuilds: Int get() = vibrator.effectBuilds
+
+    /**
+     * Sau khung đầu của mỗi lần hiện (main): làm sẵn việc mà phím ĐẦU phải gánh — lấy Vibrator + dựng
+     * hiệu ứng rung của độ mạnh hiện tại (bấm + nấc), đọc ringer mode cho âm phím riêng (cache 2 s như
+     * cũ). Tắt rung / rung theo hệ thống / âm tắt hoặc kiểu "Hệ thống" ⇒ không làm gì (0 chi phí).
+     * Chỉ là cache: phím đầu ra đúng rung / tiếng như khi không gọi ([FeedbackPrewarmTest]).
+     */
+    fun prewarm() {
+        if (hapticsEnabled && HapticStrength.drivesMotor(hapticSystem)) {
+            vibrator.prepare(hapticStrength)
+            vibrator.prepare(hapticStrength / 2)
+        }
+        if (soundEnabled && KeySoundStyle.needsPool(soundStyle)) refreshRinger(force = false)
+    }
+
     // --- Âm phím riêng (chỉ đụng trên main, trừ nạp WAV trên worker) ---
     private var soundEnabled = false
     private var soundStyle: String = KeySoundStyle.DEFAULT.id

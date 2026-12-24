@@ -185,7 +185,19 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     private val firstBarFrame = android.view.Choreographer.FrameCallback {
         handler.post(firstBarRun)
         if (voiceProbePending) { voiceProbePending = false; probeVoice() }
+        // Rung / âm phím: việc của phím đầu (lấy Vibrator, dựng hiệu ứng, đọc ringer) làm sẵn sau khung đầu.
+        handler.post(prewarmFeedbackRun)
+        // Engine: bảng hằng / lớp khởi tạo sẵn ở nền, một lần mỗi process (phím đầu khỏi gánh trên main).
+        // Luồng riêng (không chen hàng đợi gợi ý của worker), ưu tiên dưới main.
+        if (!typingWarmed) {
+            typingWarmed = true
+            Thread({ com.viettelex.keyboard.TypingWarmup.runOnce() }, "vt-warm")
+                .apply { priority = Thread.NORM_PRIORITY - 1; isDaemon = true }.start()
+        }
     }
+
+    private val prewarmFeedbackRun = Runnable { if (inputShown) feedback.prewarm() }
+    private var typingWarmed = false
 
     /** Lần hiện này cần dò lại IME giọng nói (ô mới) — làm sau khung đầu. */
     private var voiceProbePending = false
@@ -1078,6 +1090,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         handler.removeCallbacks(idleRelease)
         handler.postDelayed(idleRelease, IDLE_RELEASE_MS)
         handler.removeCallbacks(firstBarRun)
+        handler.removeCallbacks(prewarmFeedbackRun)
         android.view.Choreographer.getInstance().removeFrameCallback(firstBarFrame)
         handler.removeCallbacks(autoShiftRun); handler.removeCallbacks(suggestRun); handler.removeCallbacks(shiftRun)
         trackpadMoved = false                  // ô đóng: không auto-shift/gợi ý lúc nhả trackpad
