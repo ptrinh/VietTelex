@@ -37,6 +37,12 @@ class MlKitTelemetryProcessTest {
 
     private val manifestFile by lazy { mergedManifest() }
 
+    /** Chẩn đoán: mọi AndroidManifest.xml trong build/intermediates (đường dẫn). */
+    private fun candidates(): String {
+        val build = listOf(File("build/intermediates"), File("app/build/intermediates")).firstOrNull { it.exists() }
+        return build?.walkTopDown()?.filter { it.name == "AndroidManifest.xml" }?.joinToString("\n") { it.path } ?: "(không có build/intermediates)"
+    }
+
     private fun components(): Map<String, Element> {
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
             .newDocumentBuilder().parse(manifestFile)
@@ -60,7 +66,7 @@ class MlKitTelemetryProcessTest {
         val c = components()
         val job = c[JOB_SERVICE]
         assertNotNull("$JOB_SERVICE phải có trong manifest đã gộp (ML Kit còn kéo datatransport)", job)
-        assertEquals("$manifestFile: ${job!!.dump()}", ":settings", job.process())
+        assertEquals("$manifestFile: ${job!!.dump()}\nCANDIDATES:\n${candidates()}", ":settings", job.process())
         // merge giữ thuộc tính của thư viện (không thay cả phần tử)
         assertEquals("android.permission.BIND_JOB_SERVICE", job.getAttributeNS(androidNs, "permission"))
         assertEquals("false", job.getAttributeNS(androidNs, "exported"))
