@@ -196,6 +196,7 @@ final class ReEditIMKAcceptanceTests: XCTestCase {
         XCTAssertTrue(AppState.isWebKitPageClient("com.apple.Safari"))
         XCTAssertTrue(AppState.isWebKitPageClient("com.apple.SafariTechnologyPreview"))
         XCTAssertTrue(AppState.isWebKitPageClient("com.apple.Safari.WebApp.0F3A9C1E-0000-4000-8000-000000000001"))
+        XCTAssertTrue(AppState.isWebKitPageClient("com.officecommun.search"))
         XCTAssertFalse(AppState.isWebKitPageClient("com.google.Chrome"))
         XCTAssertFalse(AppState.isWebKitPageClient("com.openai.codex"))
         XCTAssertFalse(AppState.isWebKitPageClient(nil))
