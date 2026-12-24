@@ -1629,11 +1629,11 @@ enum LocalizationBundles {
     /// Số lần phải tìm thật trong bundle — test dùng để chứng minh lần gọi sau không tìm lại.
     nonisolated(unsafe) private(set) static var lookups = 0
 
-    static func bundle(for lang: String, in main: Bundle = .main) -> Bundle? {
+    static func bundle(for lang: String) -> Bundle? {
         lock.lock(); defer { lock.unlock() }
         if let hit = cache[lang] { return hit }
         lookups += 1
-        let found = main.path(forResource: lang, ofType: "lproj").flatMap { Bundle(path: $0) }
+        let found = Bundle.main.path(forResource: lang, ofType: "lproj").flatMap { Bundle(path: $0) }
         cache[lang] = found
         return found
     }
