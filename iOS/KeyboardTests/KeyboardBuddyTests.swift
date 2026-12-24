@@ -446,9 +446,12 @@ final class KeyboardBuddyTests: XCTestCase {
             XCTAssertEqual(max(px.width, px.height), 512, "\(c): cùng cỡ thumbnail 512 như trước ⇒ nét không đổi")
             v.halt()
             // Bản gốc chỉ còn cho nhân vật Night Club dùng; còn lại đã gỡ khỏi bundle.
-            let full = VTBundleResource.url("buddy-\(c.rawValue)-v2", "png", anchor: anchor)
+            // Bản gốc người nhảy ship HEIC (25/12/2026); PNG gốc không còn ở nhân vật nào.
+            let res = NightDancer.atlasResource(c)
+            let full = VTBundleResource.url(res.name, res.ext, anchor: anchor)
             if NightDancer.character(c) == c { XCTAssertNotNil(full, "\(c): Night Club cần bản gốc") }
             else { XCTAssertNil(full, "\(c): bản gốc không ai đọc ⇒ không đóng gói") }
+            XCTAssertNil(VTBundleResource.url("buddy-\(c.rawValue)-v2", "png", anchor: anchor), "\(c): PNG gốc 1536 px đã gỡ")
         }
     }
 
