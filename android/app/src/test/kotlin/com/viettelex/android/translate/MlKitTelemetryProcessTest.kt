@@ -35,9 +35,11 @@ class MlKitTelemetryProcessTest {
         return found!!
     }
 
+    private val manifestFile by lazy { mergedManifest() }
+
     private fun components(): Map<String, Element> {
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
-            .newDocumentBuilder().parse(mergedManifest())
+            .newDocumentBuilder().parse(manifestFile)
         val app = doc.getElementsByTagName("application").item(0) as Element
         val out = HashMap<String, Element>()
         val kids = app.childNodes
@@ -50,11 +52,15 @@ class MlKitTelemetryProcessTest {
 
     private fun Element.process(): String = getAttributeNS(androidNs, "process")
 
+    private fun Element.dump(): String = (0 until attributes.length).joinToString(" ") {
+        val a = attributes.item(it); "${a.nodeName}=${a.nodeValue}"
+    }
+
     @Test fun telemetryUploadRunsInSettingsProcess() {
         val c = components()
         val job = c[JOB_SERVICE]
         assertNotNull("$JOB_SERVICE phải có trong manifest đã gộp (ML Kit còn kéo datatransport)", job)
-        assertEquals(":settings", job!!.process())
+        assertEquals("$manifestFile: ${job!!.dump()}", ":settings", job.process())
         // merge giữ thuộc tính của thư viện (không thay cả phần tử)
         assertEquals("android.permission.BIND_JOB_SERVICE", job.getAttributeNS(androidNs, "permission"))
         assertEquals("false", job.getAttributeNS(androidNs, "exported"))
@@ -66,7 +72,8 @@ class MlKitTelemetryProcessTest {
 
     @Test fun mlKitNotAutoInitialisedAndImeInMainProcess() {
         val c = components()
-        assertNull("MlKitInitProvider phải bị gỡ (tools:node=remove)", c[MLKIT_INIT_PROVIDER])
+        assertNull("MlKitInitProvider phải bị gỡ (tools:node=remove) — $manifestFile: ${c[MLKIT_INIT_PROVIDER]?.dump()}",
+            c[MLKIT_INIT_PROVIDER])
         val ime = c[".ime.VietTelexIME"] ?: c.entries.first { it.key.endsWith(".ime.VietTelexIME") }.value
         assertEquals("", ime.process())
     }

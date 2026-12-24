@@ -54,7 +54,11 @@ class PrefSyncTest {
         val fileProvider = (0 until providers.length).map { providers.item(it) as org.w3c.dom.Element }
             .first { attr(it, "name") == "androidx.core.content.FileProvider" }
         assertEquals(":settings", attr(fileProvider, "process"))
-        assertNull("bàn phím ở process chính", attr(one("service"), "process"))
+        // Thẻ <service> có cả dòng override datatransport (":settings") ⇒ chọn đúng service IME theo tên.
+        val services = app.getElementsByTagName("service")
+        val ime = (0 until services.length).map { services.item(it) as org.w3c.dom.Element }
+            .first { attr(it, "name") == ".ime.VietTelexIME" }
+        assertNull("bàn phím ở process chính", attr(ime, "process"))
         // Activity của app + activity thư viện mở từ app (Billing, Play Core, GMS) đều ở ":settings".
         val acts = app.getElementsByTagName("activity")
         for (i in 0 until acts.length) {
