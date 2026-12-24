@@ -219,7 +219,10 @@ TEST(feel_welcome_resolve_row) {
     std::vector<ConflictKind> others;
     for (int i = 0; i <= static_cast<int>(ConflictKind::WindowsHotkey); ++i)
         if (isThirdPartyIme(static_cast<ConflictKind>(i))) others.push_back(static_cast<ConflictKind>(i));
-    CHECK(others.size() >= 2);
+    // One kind for every other vendor's IME; the name shown comes from the running image.
+    CHECK(others.size() == 1 && others[0] == ConflictKind::OtherIme);
+    // Two different products running at once: still the "other input method" row.
+    CHECK(welcomeResolveRow({ConflictKind::OtherIme, ConflictKind::OtherIme}) == ResolveRow::OtherInputMethod);
     CHECK(welcomeResolveRow({}) == ResolveRow::None);
     CHECK(welcomeResolveRow({ConflictKind::WindowsHotkey}) == ResolveRow::None);  // Kiểu gõ card covers it
     CHECK(welcomeResolveRow({ConflictKind::MicrosoftVietnamese}) == ResolveRow::WindowsKeyboard);
