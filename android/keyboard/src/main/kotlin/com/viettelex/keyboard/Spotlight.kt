@@ -161,12 +161,17 @@ object SpotlightTexture {
 }
 
 /**
- * Người nhảy (KHÔNG có ảnh nền): nhân vật HOẠT HÌNH của Bạn đồng hành (atlas 4 × 2 buddy-<id>-v2.png — khung 0 đứng,
+ * Người nhảy (KHÔNG có ảnh nền): nhân vật HOẠT HÌNH của Bạn đồng hành (atlas 4 × 2 buddy-<id>-v2.webp — khung 0 đứng,
  * 1 nhảy, 2 xoay ¾, 3 nghiêng phải, 4 sau lưng, 5 nghiêng trái, 6 xoay về; 7 ngủ không dùng) cỡ lớn phía sau phím, chìm
  * trong tối (~12 % sáng); chỉ vùng đèn rọi thấy màu thật + viền neon theo màu đèn. Mỗi lần đèn nháy ⇒ biến thể kế: 7 khung
  * × {thường, lật ngang} = 14 biến thể. Hàm THUẦN — = iOS NightDancer (cùng số, test chung).
  */
 object NightDancer {
+    /**
+     * Asset atlas người nhảy: WebP lossy q90, alpha không mất (25/12/2026: PNG 3,8 MB ⇒ 565 KB; cùng 1536 × 1024 ⇒ lưới ô
+     * + RAM sau giải y như cũ; sinh bởi iOS/Scripts/make-nightclub-atlases.sh). iOS cùng ảnh gốc nhưng dạng HEIC.
+     */
+    fun atlasAsset(c: BuddyCharacter): String = "buddy-${c.id}-v2.webp"
     /** Chuỗi nhảy nhanh (khung atlas) — trọng số chọn khung; bỏ khung 7 (ngủ). */
     val SEQUENCE = intArrayOf(0, 1, 0, 1, 2, 3, 4, 5, 6)
     const val FRAMES = 7

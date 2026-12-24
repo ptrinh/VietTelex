@@ -18,8 +18,13 @@ boy; there is no stand-to-sleep transition or separate sleep atlas.
 `buddy-<id>-v2.png` files that used to ship). `iOS/Scripts/make-buddy-512.swift` reads them and
 writes the companion atlases `iOS/Keyboard/Resources/Buddies/buddy-<id>-v2-512.png`; Android
 ships byte-identical copies of those 512-px files in `android/app/src/main/assets/` (checked by
-`BuddyPreviewSmokeTests`). Full-size `buddy-girl-v2.png` / `buddy-boy-v2.png` stay in both apps
-only for the Night Club dancer (girl or boy); full-size cat and chick ship nowhere. Old 24-frame
+`BuddyPreviewSmokeTests`). Full-size girl and boy atlases (1536 × 1024) stay in both apps only for
+the Night Club dancer; full-size cat and chick ship nowhere. Since 25/12/2026 they ship compressed
+instead of as the 3.8 MB source PNGs: iOS `buddy-<id>-v2.heic` (HEIC with alpha, quality 80, 368 KB
+for both) and Android `buddy-<id>-v2.webp` (lossy WebP q90 with lossless alpha, 565 KB for both).
+Pixel size and cell grid are unchanged, so decoded memory is the same. Regenerate both with
+`sh iOS/Scripts/make-nightclub-atlases.sh` (macOS `sips` + `cwebp`); measured error and exact tool
+versions are in that script's header. Old 24-frame
 girl sources and preview videos are retained only as design history; they are not bundled.
 
 The four 512-px companion atlases total **705,358 bytes**. Each platform keeps one decoded

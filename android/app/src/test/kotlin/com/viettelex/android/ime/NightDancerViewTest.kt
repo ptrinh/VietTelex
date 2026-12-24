@@ -31,6 +31,8 @@ class NightDancerViewTest {
         return v
     }
 
+    // Đồ hoạ NATIVE: BitmapFactory giả (LEGACY) của Robolectric không giải WebP theo inSampleSize/inScaled.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun dancerAtlasVariantsAndFrame() {
         val v = sized(SpotlightView(ctx, 3f), 1080, 780)
         v.loadAtlasNow()
@@ -52,6 +54,30 @@ class NightDancerViewTest {
         assertEquals(663f, r.height(), 1f)
         assertTrue("trong bàn phím", r.left >= 0f && r.right <= 1080f && r.top >= 0f && r.bottom <= 780.5f)
         v.halt()
+    }
+
+    /**
+     * Atlas WebP (25/12/2026, thay PNG 3,8 MB) giải thật bằng BitmapFactory: còn alpha, góc mỗi ô trong suốt, giữa ô
+     * khung 0 / khung 3 là thân nhân vật đục — cả cô gái lẫn chàng trai. Cỡ gốc ⇒ lưới 4 × 2 như cũ.
+     */
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    @Test fun webpAtlasKeepsAlphaAndGrid() {
+        for (c in listOf(BuddyCharacter.GIRL, BuddyCharacter.BOY)) {
+            val bmp = SpotlightView.decodeAtlas(ctx, c, 400.0, 2.0, false)
+            assertNotNull("giải được ${NightDancer.atlasAsset(c)}", bmp)
+            assertEquals(1536, bmp!!.width); assertEquals(1024, bmp.height)
+            assertTrue("${NightDancer.atlasAsset(c)}: mất alpha", bmp.hasAlpha())
+            val cw = bmp.width / NightDancer.COLUMNS; val ch = bmp.height / NightDancer.ROWS
+            for (cell in 0 until NightDancer.COLUMNS * NightDancer.ROWS) {
+                val x0 = (cell % NightDancer.COLUMNS) * cw; val y0 = (cell / NightDancer.COLUMNS) * ch
+                assertEquals("$c ô $cell: góc phải trong suốt", 0, android.graphics.Color.alpha(bmp.getPixel(x0 + 2, y0 + 2)))
+            }
+            // Giữa khung 0 (đứng thẳng): thân đục.
+            var opaque = 0
+            for (y in ch / 3 until ch * 2 / 3) if (android.graphics.Color.alpha(bmp.getPixel(cw / 2, y)) >= 250) opaque++
+            assertTrue("$c khung 0: thiếu thân đục ($opaque px)", opaque > ch / 8)
+            bmp.recycle()
+        }
     }
 
     @Test fun photoMeansNoDancerAndNoAtlas() {

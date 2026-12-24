@@ -419,13 +419,13 @@ class SpotlightView(context: Context, private val density: Float) : View(context
         }
 
         /**
-         * Giải atlas gốc buddy-<id>-v2.png theo cỡ hiển thị, tối đa @2x ([NightDancer.decodeLongEdge] /
+         * Giải atlas gốc buddy-<id>-v2.webp ([NightDancer.atlasAsset]) theo cỡ hiển thị, tối đa @2x ([NightDancer.decodeLongEdge] /
          * [NightDancer.decodePlan]: lấy mẫu rồi thu đúng cạnh). [hardware] (cửa sổ vẽ GPU) ⇒ chuyển
          * [Bitmap.Config.HARDWARE] như ảnh nền (bỏ bản CPU ở native heap; canvas phần mềm bỏ qua). Lỗi / OOM ⇒ null.
          */
         internal fun decodeAtlas(context: Context, c: BuddyCharacter, displayDp: Double, density: Double,
                                  hardware: Boolean): Bitmap? = try {
-            val name = "buddy-${c.id}-v2.png"
+            val name = NightDancer.atlasAsset(c)
             val o = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             context.assets.open(name).use { BitmapFactory.decodeStream(it, null, o) }
             val target = NightDancer.decodeLongEdge(displayDp, density, o.outWidth, o.outHeight)

@@ -446,9 +446,12 @@ final class KeyboardBuddyTests: XCTestCase {
             XCTAssertEqual(max(px.width, px.height), 512, "\(c): cùng cỡ thumbnail 512 như trước ⇒ nét không đổi")
             v.halt()
             // Bản gốc chỉ còn cho nhân vật Night Club dùng; còn lại đã gỡ khỏi bundle.
-            let full = VTBundleResource.url("buddy-\(c.rawValue)-v2", "png", anchor: anchor)
+            // Bản gốc người nhảy ship HEIC (25/12/2026); PNG gốc không còn ở nhân vật nào.
+            let res = NightDancer.atlasResource(c)
+            let full = VTBundleResource.url(res.name, res.ext, anchor: anchor)
             if NightDancer.character(c) == c { XCTAssertNotNil(full, "\(c): Night Club cần bản gốc") }
             else { XCTAssertNil(full, "\(c): bản gốc không ai đọc ⇒ không đóng gói") }
+            XCTAssertNil(VTBundleResource.url("buddy-\(c.rawValue)-v2", "png", anchor: anchor), "\(c): PNG gốc 1536 px đã gỡ")
         }
     }
 
@@ -1442,8 +1445,8 @@ final class KeyboardBuddyTests: XCTestCase {
             CGImageSourceCreateImageAtIndex($0, 0, [kCGImageSourceShouldCacheImmediately: true] as CFDictionary)
         }
     }
-    private func atlasURL(_ name: String) throws -> URL {
-        try XCTUnwrap(VTBundleResource.url(name, "png", anchor: BuddyView.self), name)
+    private func atlasURL(_ name: String, _ ext: String = "png") throws -> URL {
+        try XCTUnwrap(VTBundleResource.url(name, ext, anchor: BuddyView.self), name)
     }
     /// Một biến thể: khởi động ImageIO bằng ảnh nhỏ khác (không tính), đo đỉnh lần giải đầu, rồi trung vị 5 lần.
     private func measureAtlas(_ label: String, _ decode: () -> CGImage?) throws {
@@ -1467,14 +1470,16 @@ final class KeyboardBuddyTests: XCTestCase {
         try measureAtlas("buddy mới (512 giải thẳng)") { directDecode(url) }
     }
     func testMeasureAtlasCostBuddyOld() throws {
-        let url = try atlasURL("buddy-boy-v2")
-        try measureAtlas("buddy cũ (thumbnail 512 từ PNG 1536)") { thumbDecode(url, 512) }
+        let r = NightDancer.atlasResource(.boy)
+        let url = try atlasURL(r.name, r.ext)
+        try measureAtlas("buddy cũ (thumbnail 512 từ bản gốc 1536, nay HEIC)") { thumbDecode(url, 512) }
     }
     func testMeasureAtlasCostNightClubNew() throws {
         try measureAtlas("night club mới (@3x, 221 pt ⇒ trần @2x)") { NightDancer.decodeAtlas(.girl, displayHeight: 221, scale: 3) }
     }
     func testMeasureAtlasCostNightClubOld() throws {
-        let url = try atlasURL("buddy-girl-v2")
-        try measureAtlas("night club cũ (@3x, 221 pt ⇒ trọn 1536)") { thumbDecode(url, 1536) }
+        let r = NightDancer.atlasResource(.girl)
+        let url = try atlasURL(r.name, r.ext)
+        try measureAtlas("night club cũ (@3x, 221 pt ⇒ trọn 1536, HEIC)") { thumbDecode(url, 1536) }
     }
 }
