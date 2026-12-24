@@ -304,3 +304,48 @@ enum TouchLogFormat {
         return out
     }
 }
+
+/// #223 (ô nhập bị che ở lần hiện đầu): mốc vòng đời của một lần hiện cho log Debug mode — CHỈ hình
+/// học + thời gian, không chữ. Thuần (test: TouchLogFormatTests). Không chạm đường phím: chỉ gọi ở
+/// viewDidLoad / will·didAppear / didDisappear / lượt layout có khung cao bất thường.
+enum ShowTraceFormat {
+    static func ms(_ dt: TimeInterval) -> Int { Int((dt * 1000).rounded()) }
+
+    /// Controller mới. `processFirst` = controller đầu tiên của tiến trình (tiến trình lạnh).
+    static func viewDidLoad(processFirst: Bool, sinceProcess: TimeInterval, controllers: Int) -> String {
+        "life load ctl#\(controllers)" + (processFirst ? " cold-process" : " sinceProc=\(ms(sinceProcess))ms")
+    }
+
+    /// Đầu phần cấu hình lần hiện (viewWillAppear / bù ở didAppear / chạm khi đã xé).
+    static func configure(reason: String, processShow: Int, controllerShow: Int, reinstalled: Bool,
+                          sinceLoad: TimeInterval, viewHeight: CGFloat) -> String {
+        "life \(reason) show#\(processShow) ctlShow#\(controllerShow) reinstall=\(reinstalled ? 1 : 0)"
+            + " sinceLoad=\(ms(sinceLoad))ms view=\(viewHeight)"
+    }
+
+    static func didAppear(sinceWillAppear: TimeInterval?, viewHeight: CGFloat) -> String {
+        "life didAppear view=\(viewHeight)" + (sinceWillAppear.map { " +\(ms($0))ms" } ?? " (no willAppear)")
+    }
+
+    /// Cờ animation trên layer view / superview / window: "anim=v0/s1/w0".
+    static func animFlags(view: Bool, superview: Bool, window: Bool) -> String {
+        "anim=v\(view ? 1 : 0)/s\(superview ? 1 : 0)/w\(window ? 1 : 0)"
+    }
+}
+
+/// Sau "oversize → remeasure": khung đổi lần kế tiếp sau bao lâu, ra cỡ nào (phân biệt hệ thống tự
+/// co về đúng mức xin với co do lời xin đo lại của mình — #223). Một lần mỗi lần xin.
+struct RemeasureFollowUp {
+    private var at: TimeInterval?
+    private var from: CGFloat = 0
+
+    mutating func arm(now: TimeInterval, viewHeight: CGFloat) { at = now; from = viewHeight }
+    mutating func reset() { at = nil }
+
+    /// Dòng log khi khung đổi lần đầu sau lúc arm; nil nếu chưa đổi / không chờ.
+    mutating func observe(now: TimeInterval, viewHeight: CGFloat) -> String? {
+        guard let t = at, abs(viewHeight - from) >= 0.5 else { return nil }
+        at = nil
+        return "oversize followup view=\(from)→\(viewHeight) +\(ShowTraceFormat.ms(now - t))ms"
+    }
+}

@@ -21,6 +21,14 @@ final class KeyboardViewController: UIInputViewController {
     /// Host giữ khung cao hơn hẳn mức xin (#151): xin đo lại, tối đa HostOversize.maxNudges lần mỗi lần hiện.
     fileprivate var hostOversize = HostOversize()
     fileprivate var settleArmedAt: CFTimeInterval = 0
+    // Log Debug mode #223 (ShowTraceFormat): mốc vòng đời — chỉ ghi khi TouchLog bật.
+    nonisolated(unsafe) fileprivate static var processStart: CFTimeInterval = 0
+    nonisolated(unsafe) fileprivate static var processShows = 0
+    nonisolated(unsafe) fileprivate static var controllersLoaded = 0
+    fileprivate var loadedAt: CFTimeInterval = 0
+    fileprivate var willAppearAt: CFTimeInterval?
+    fileprivate var controllerShows = 0
+    fileprivate var remeasureFollowUp = RemeasureFollowUp()
     fileprivate var lastHostGeomKey = ""
     /// Model học từ cá nhân — tạo LƯỜI khi tính năng cần (thanh gợi ý / gõ vuốt / Thêm dấu).
     /// Tắt hết ⇒ không đọc userlm.plist, không seed, không giữ bảng trong RAM.
@@ -191,7 +199,39 @@ final class KeyboardViewController: UIInputViewController {
             }
         }
         registerObservers()
+        noteViewDidLoad()
         StartupTrace.span("installKeyboard") { installKeyboard() }
+    }
+
+    /// #223: tiến trình lạnh / controller mới. Đọc công tắc log TỪ ĐÂY (trước chỉ đọc ở willAppear ⇒
+    /// tiến trình lạnh mất các khung host đặt trước viewWillAppear — đúng đoạn cần xem).
+    private func noteViewDidLoad() {
+        let now = CACurrentMediaTime()
+        let first = Self.processStart == 0
+        if first { Self.processStart = now }
+        loadedAt = now
+        Self.controllersLoaded += 1
+        TouchLog.loadSetting()
+        TouchLog.write(ShowTraceFormat.viewDidLoad(processFirst: first, sinceProcess: now - Self.processStart,
+                                                   controllers: Self.controllersLoaded))
+    }
+
+    /// #223: đầu phần cấu hình một lần hiện.
+    private func noteConfigure(reason: String, reinstalled: Bool) {
+        Self.processShows += 1
+        controllerShows += 1
+        guard TouchLog.enabled else { return }
+        TouchLog.write(ShowTraceFormat.configure(
+            reason: reason, processShow: Self.processShows, controllerShow: controllerShows,
+            reinstalled: reinstalled, sinceLoad: CACurrentMediaTime() - loadedAt,
+            viewHeight: viewIfLoaded?.bounds.height ?? 0))
+    }
+
+    /// Cờ animation của view gốc / superview / window (chỉ gọi khi log bật, ở khung cao bất thường).
+    private func hostAnimFlags() -> String {
+        func a(_ l: CALayer?) -> Bool { !(l?.animationKeys()?.isEmpty ?? true) }
+        return ShowTraceFormat.animFlags(view: a(view.layer), superview: a(view.superview?.layer),
+                                         window: a(view.window?.layer))
     }
 
     /// Dựng KeyboardView + nối callback. Gọi ở viewDidLoad, và ở viewWillAppear khi CÙNG
@@ -370,7 +410,8 @@ final class KeyboardViewController: UIInputViewController {
             FrameTrace.event("viewWillAppear")
         }
         appearance.willAppear()
-        StartupTrace.span("willAppear") { configureForAppearance() }
+        willAppearAt = CACurrentMediaTime()
+        StartupTrace.span("willAppear") { configureForAppearance(reason: "willAppear") }
         armSettleGuard()
     }
 
@@ -396,7 +437,7 @@ final class KeyboardViewController: UIInputViewController {
         else { return false }
         TouchLog.write("appear: touched while torn down (\(reason)) → rebuild")
         appearance.healed()
-        configureForAppearance()
+        configureForAppearance(reason: "heal")
         view.setNeedsLayout()
         view.layoutIfNeeded()
         return true
@@ -430,10 +471,11 @@ final class KeyboardViewController: UIInputViewController {
     /// Toàn bộ cấu hình của một lần hiện (đọc cài đặt, trait ô, thanh gợi ý…). Chạy ở
     /// viewWillAppear; viewDidAppear chạy lại nếu lần hiện này chưa được cấu hình (willAppear
     /// không tới) hoặc cây view đã bị xé (didDisappear muộn) — Zalo vừa mở lại sau khi kill.
-    private func configureForAppearance() {
+    private func configureForAppearance(reason: String) {
         // Cùng controller hiện lại sau viewDidDisappear (cây view đã xé) → dựng mới, rồi phần
         // dưới áp lại toàn bộ cấu hình như lần hiện đầu.
-        if keyboard.isTornDown { installKeyboard() }
+        let reinstalled = keyboard.isTornDown
+        if reinstalled { installKeyboard() }
         // Warm-up nền xin từ đây tới khung đầu ⇒ chạy sau khung đầu (afterFirstFrame). Việc này
         // xếp ĐẦU hàng PostFrameWork: mọi warm-up xếp sau vẫn chạy trong cùng lượt flush.
         warmupsDeferred = true
@@ -452,9 +494,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         L10n.reload()   // ngôn ngữ giao diện app (uiLanguage) — một lần mỗi lần hiện
         TouchLog.loadSetting()
+        noteConfigure(reason: reason, reinstalled: reinstalled)
         // Lần hiện mới: không mang phần xin thêm (HostFill) của lần trước sang.
         hostFill.reset(); keyboard.hostFillExtra = 0; lastHostGeomKey = ""
-        hostOversize.reset(); keyboard.heightNudge = 0
+        hostOversize.reset(); keyboard.heightNudge = 0; remeasureFollowUp.reset()
         // Đọc settings MỘT lần mỗi lần hiện (trước đây EngineBridge() tự load lần hai).
         let settings = KeyboardSettings.load()
         bridge = EngineBridge(settings: settings)  // fresh settings + buffer
@@ -782,6 +825,8 @@ final class KeyboardViewController: UIInputViewController {
             TouchLog.write("appear: late didDisappear while showing → keep view")
             return
         }
+        willAppearAt = nil
+        TouchLog.write("life didDisappear view=\(viewIfLoaded?.bounds.height ?? 0)")
         swipeSuggest = nil
         addTonesCache = nil
         tearDownKeyboard()
@@ -1804,6 +1849,10 @@ final class KeyboardViewController: UIInputViewController {
         }
         #endif
         super.viewDidAppear(animated)
+        if TouchLog.enabled {   // #223: didAppear trước/sau khung cao bất thường?
+            TouchLog.write(ShowTraceFormat.didAppear(
+                sinceWillAppear: willAppearAt.map { CACurrentMediaTime() - $0 }, viewHeight: view.bounds.height))
+        }
         StartupTrace.event("viewDidAppear")
         FrameTrace.event("viewDidAppear")
         StartupTrace.span("didAppear") { didAppearBody() }
@@ -1816,7 +1865,7 @@ final class KeyboardViewController: UIInputViewController {
         KeyboardView.releaseSystemTouchDelays(for: view)
         if appearance.didAppear(tornDown: keyboard?.isTornDown ?? true) {
             TouchLog.write("appear: didAppear without config (torn=\(keyboard?.isTornDown == true ? 1 : 0)) → configure")
-            configureForAppearance()
+            configureForAppearance(reason: "didAppear")
         }
         // Host khởi động lạnh: trait ô lúc viewWillAppear có thể còn là mặc định / chưa đọc
         // được — đọc lại khi đã hiện hẳn (đổi mới cấu hình lại; y hệt thì 0 việc).
@@ -3294,14 +3343,25 @@ extension KeyboardViewController {
         // cũ, mức xin còn của lần trước — xin đo lại lúc đó làm host (WhatsApp) giữ khung kính sai
         // chiều cao tới khi app bị tắt hẳn (dải xám trên bàn phím, log máy Phil 07/11/2026).
         guard appearance.showing else { return }
+        if TouchLog.enabled,
+           let line = remeasureFollowUp.observe(now: CACurrentMediaTime(), viewHeight: view.bounds.height) {
+            TouchLog.write(line)
+        }
         let animating = UIView.inheritedAnimationDuration > 0
             || !(view.layer.animationKeys()?.isEmpty ?? true)
         switch hostOversize.observe(requested: kb.requestedHeight, viewHeight: view.bounds.height,
                                     inWindow: view.window != nil, animating: animating) {
         case .none: break
-        case .wait: scheduleHostFillRecheck()
+        case .wait:
+            if TouchLog.enabled {
+                TouchLog.write("oversize wait view=\(view.bounds.height) req=\(kb.requestedHeight) "
+                               + "inherit=\(UIView.inheritedAnimationDuration) \(hostAnimFlags())")
+            }
+            scheduleHostFillRecheck()
         case .remeasure:
-            TouchLog.write("oversize view=\(view.bounds.height) req=\(kb.requestedHeight) → remeasure")
+            TouchLog.write("oversize view=\(view.bounds.height) req=\(kb.requestedHeight) → remeasure "
+                           + hostAnimFlags())
+            if TouchLog.enabled { remeasureFollowUp.arm(now: CACurrentMediaTime(), viewHeight: view.bounds.height) }
             // Đúng lời báo UIKit gửi khi cỡ fitting đổi — cha đo lại view (mức xin) và đặt lại khung.
             parent?.systemLayoutFittingSizeDidChange(forChildContentContainer: self)
             view.setNeedsUpdateConstraints()
