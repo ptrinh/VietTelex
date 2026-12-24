@@ -31,6 +31,8 @@ class NightDancerViewTest {
         return v
     }
 
+    // Đồ hoạ NATIVE: BitmapFactory giả (LEGACY) của Robolectric không giải WebP theo inSampleSize/inScaled.
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
     @Test fun dancerAtlasVariantsAndFrame() {
         val v = sized(SpotlightView(ctx, 3f), 1080, 780)
         v.loadAtlasNow()
