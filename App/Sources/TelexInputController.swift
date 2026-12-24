@@ -84,6 +84,21 @@ final class TelexInputController: IMKInputController {
     private var tracking = false  // is anchor/onLen valid for the current word?
     private var selToClear = 0    // selection length to overwrite on the first insert
     private var anchorVerified = false  // one-shot re-anchor done for this word?
+    // THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định TẮT).
+    // Công tắc tắt ⇒ caretMemo luôn nil và anchorPredicted luôn false: mọi chỗ dùng bên
+    // dưới chỉ là một phép thử nil/bool, đường phím y như trước.
+    /// Con trỏ đoán cho chữ đầu từ kế tiếp — đặt ở dấu cách vừa đi qua, bị TIÊU bởi phím
+    /// thật kế tiếp (đầu handleKey) và xoá ở mọi chỗ bỏ/chốt từ.
+    private var caretMemo: WordStartCaret.Memo?
+    /// `anchor` của từ này là số đoán CHƯA đối chiếu: chữ thường chèn tại con trỏ của app,
+    /// lần thay đầu tiên / ⌫ đầu tiên phải đối chiếu trước (resolvePredictedAnchor).
+    private var anchorPredicted = false
+    /// Số từ liên tiếp (tính cả từ này) neo bằng số đoán mà chưa đối chiếu.
+    private var predictedChain = 0
+    /// Chữ của từ đang nằm trên màn hình ngay trước lần thay sắp tới (chỉ đặt khi anchorPredicted).
+    private var predictedOnScreen: String?
+    /// Lý do lượt hỏi ở chữ đầu từ này dù đang có số nhớ (chỉ sống trong một handleKey).
+    private var wordStartQueryReason: WordStartCaret.QueryReason?
     /// Consecutive catch-up waits that hit the budget (async-apply clients only) —
     /// see awaitAsyncClient. Reset on any catch-up and on activateServer.
     private var catchUpTimeouts = 0
@@ -240,6 +255,8 @@ final class TelexInputController: IMKInputController {
     /// `handle()` resolves this ONCE per key and reuses it — a test pins that the
     /// decision is a pure read of state (no side effect that a second call would see).
     func _testUsesMarkedNow(_ id: String?) -> Bool { usesMarkedNow(id) }
+    /// Test seam: mọi đường bỏ từ (click, đổi ô, tín hiệu endWord) đi qua dropComposition.
+    func _testDropComposition(cause: String) { dropComposition(cause: cause) }
     #endif
 
     /// Hoãn bao nhiêu ms trước khi re-post phím boundary (Enter/Tab/Esc), hay post
@@ -351,6 +368,18 @@ final class TelexInputController: IMKInputController {
     }
 
     private func handleKey(_ event: NSEvent, client sender: Any!) -> Bool {
+        // WordStartCaret: số nhớ chỉ sống tới phím thật KẾ TIẾP — lấy ra ngay ở đây, trước
+        // mọi nhánh, nên phím nào không phải chữ đầu từ (mũi tên, ⌫, dấu câu, ⌘-tổ hợp,
+        // phím bị nhả thô…) cũng tiêu nó. Công tắc tắt: caretMemo luôn nil ⇒ một phép thử.
+        var wordStartMemo: WordStartCaret.Memo?
+        if caretMemo != nil {
+            if event.type == .keyDown {
+                wordStartMemo = caretMemo
+                caretMemo = nil
+            } else if !event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+                caretMemo = nil   // ⌘/⌃/⌥ vừa xuống: phím kế là lệnh, không phải chữ
+            }
+        }
         // Stall breaker (#118): handle() runs on MAIN, the one queue every app's keys
         // share, and calls back into the client over synchronous XPC that has no
         // timeout we can set. A client that made recent keys stall is passthrough for
@@ -398,6 +427,7 @@ final class TelexInputController: IMKInputController {
         // phím này chưa được phép đụng tới văn bản / trạng thái (gợi ý, dấu cách vừa nhận…).
         var repostedUserKey = false
         if !repostOrder.isEmpty {
+            wordStartMemo = nil   // đang chờ bản re-post Return/Tab: thứ tự phím chưa chắc
             let magic = SyntheticKeyboard.isSyntheticMagic(event)
             switch repostOrder.classify(keyCode: event.keyCode, synthetic: magic,
                                         nowNs: DispatchTime.now().uptimeNanoseconds) {
@@ -548,6 +578,7 @@ final class TelexInputController: IMKInputController {
         if NavKeyWitness.consume(keycode: Int64(event.keyCode),
                                  swallowsReturn: ClientPolicy.swallowsReturn(AppState.shared.currentBundleID)) {
             logDecision("nav key swallowed by app → composition dropped before this key")
+            wordStartMemo = nil   // con trỏ đã dời mà handle() không thấy
             dropComposition(cause: "nav-key-swallowed")
             shortcutTail.reset()
             onLen = 0
@@ -838,7 +869,21 @@ final class TelexInputController: IMKInputController {
                 // catches up, the ⌫ goes native (ordered in the app's own queue).
                 let caughtUp = awaitAsyncClient(client, expected: expected, why: "backspace")
                 let sel = client.selectedRange()
-                if !caughtUp || !Self.trackedWindowIsFresh(caret: sel.location == NSNotFound ? nil : sel.location,
+                // Từ neo bằng số đoán (WordStartCaret): ⌫ chỉ được viết lại cửa sổ khi con
+                // trỏ khớp tuyệt đối — đây cũng là lần đối chiếu của từ đó.
+                var predictedOK = true
+                if anchorPredicted {
+                    predictedOK = WordStartCaret.backspaceMayRewrite(
+                        predicted: true, caret: sel.location == NSNotFound ? nil : sel.location,
+                        selectionLength: sel.length, expected: expected)
+                    if predictedOK {
+                        anchorPredicted = false; predictedChain = 0
+                        WordStartCaret.session.noteConfirmed()
+                    } else {
+                        noteWordStartMismatch(id, "backspace caret=\(sel.location == NSNotFound ? -1 : sel.location) expected=\(expected)")
+                    }
+                }
+                if !caughtUp || !predictedOK || !Self.trackedWindowIsFresh(caret: sel.location == NSNotFound ? nil : sel.location,
                                               selectionLength: sel.length, expected: expected) {
                     // host: DIAGNOSTIC ONLY (FocusedFieldDetector.debugLastHost, never
                     // routing) — names the site for a future report on a lag this deep
@@ -1068,6 +1113,11 @@ final class TelexInputController: IMKInputController {
             // (#82 #87) không nở khoá chữ.
             let inserted = ShortcutScreen.insertedText(boundaryText)
             let allow = ShortcutMatch.triggers(boundary: inserted ?? "", glued: wordGluedToDigit)
+            // WordStartCaret (thử nghiệm): cuối từ theo sổ của mình, lấy TRƯỚC khi boundary()
+            // xoá sổ. Công tắc tắt ⇒ -1, không gì khác chạy.
+            let armWordEnd = AppState.shared.skipWordStartCaret && tracking && onLen > 0 && !markedNow
+                ? anchor + onLen : -1
+            let armChain = anchorPredicted ? predictedChain : 0
             let rewrote = boundary(client, suppressAutoRestore: boundaryChar.map(isBracket) ?? false,
                                    allowShortcuts: allow.word, allowTokenShortcuts: allow.token,
                                    allowAlnumShortcuts: allow.alnum, boundaryKey: boundaryText?.first)
@@ -1188,6 +1238,13 @@ final class TelexInputController: IMKInputController {
                 client.insertText(remapped, replacementRange: kNoRange)
                 return true
             }
+            if armWordEnd >= 0 {
+                armWordStartCaret(wordEnd: armWordEnd, chain: armChain, id: id, frontID: frontID, facts: .init(
+                    plainSpace: boundaryText == " " && !event.isARepeat && !synth && !keyFollowsDeadKey,
+                    keyPassesNatively: Self.insertsOneCharacter(boundaryText),
+                    rewrote: rewrote || retroApplied != nil || expandedAtBoundary != nil,
+                    marked: markedNow, edgeWord: wasEdge, hintMayApply: retroOffer != nil))
+            }
             return false
         }
 
@@ -1201,7 +1258,17 @@ final class TelexInputController: IMKInputController {
         // back to per-op selectedRange (still in-place, no underline) rather than
         // forcing marked text. Only a failed probe pushes an app to marked text.
         if engine.isEmpty {
-            let sel = client.selectedRange()
+            // WordStartCaret (thử nghiệm): có số nhớ còn dùng được ⇒ không hỏi client.
+            // Không có số nhớ (luôn vậy khi công tắc tắt) ⇒ đúng lượt hỏi như cũ.
+            let remembered = wordStartMemo.flatMap {
+                rememberedWordStart($0, ascii: ascii, markedNow: markedNow, id: id,
+                                    unusualKey: synth || keyFollowsDeadKey || afterRawInsert || event.isARepeat)
+            }
+            let sel = remembered.map { NSRange(location: $0.caret, length: 0) } ?? client.selectedRange()
+            anchorPredicted = false
+            if AppState.shared.skipWordStartCaret, !markedNow {
+                noteWordStart(memo: wordStartMemo, remembered: remembered != nil, sel: sel, id: id)
+            }
             if distrustNextAnchor {
                 // Spotlight's session just cycled (see lastSpotlightActivateNs) — the
                 // caret it reports for this first key cannot be trusted (measured:
@@ -1249,6 +1316,11 @@ final class TelexInputController: IMKInputController {
             // vào engine (Telex vẫn ghép: "Dduwowcj" → "Được"), không sửa lại sau.
             capFirstKey = ascii >= 97 && ascii <= 122 && !edgeTapWord
                 && shouldAutoCapitalize(caret: sel.location == NSNotFound ? nil : sel.location, client, id: id)
+            if let r = remembered, tracking {
+                anchorPredicted = true
+                predictedChain = r.chain
+                predictedOnScreen = nil
+            }
         }
 
         // Overlay launcher's first word key (#110): the tap may already have typed the
@@ -1294,6 +1366,7 @@ final class TelexInputController: IMKInputController {
             sheetsGrid: FocusedFieldDetector.wantsEmptyResetField,
             layoutPinned: KeyboardLayoutOverride.translator != nil,
             afterDeadKey: keyFollowsDeadKey, autoCapped: autoCappedWord)
+        if anchorPredicted { predictedOnScreen = engine.composed }
         let action = engine.feed(ch)
         // OVERFLOW in a MARKED app: feed() returned .passthrough WITHOUT recording the
         // key, so re-setting the marked text (unchanged 32-char prefix) while consuming
@@ -1346,7 +1419,9 @@ final class TelexInputController: IMKInputController {
                 // letter INSIDE earlier text ("letters jumped", 03/11/2026). A plain
                 // letter (nothing to fold) goes to the app's own caret, which is
                 // always right once it applies; the first replace re-anchors.
-                let range = (selToClear == 0 && Self.insertsAtCaret(bundleID: id))
+                // Từ neo bằng số đoán chưa đối chiếu (WordStartCaret): cũng chèn tại con
+                // trỏ của app — không lệnh có range nào dựa trên số đoán.
+                let range = (selToClear == 0 && (anchorPredicted || Self.insertsAtCaret(bundleID: id)))
                     ? kNoRange : NSRange(location: anchor + onLen, length: selToClear)
                 client.insertText(String(ch), replacementRange: range)
                 selToClear = 0
@@ -1854,6 +1929,9 @@ final class TelexInputController: IMKInputController {
         // selToClear: the selection was never part of the composition length, so
         // `onLen += insert.length - bs` stays correct after the removal.
         var clear = 0
+        // Từ neo bằng số đoán (WordStartCaret): đối chiếu TRƯỚC lần thay đầu tiên. Có thể
+        // dời neo hoặc bỏ theo dõi (⇒ nhánh per-op bên dưới). Công tắc tắt: luôn false.
+        if anchorPredicted { resolvePredictedAnchor(client, id: id) }
         if tracking {
             // Async-apply client (WhatsApp): a range-targeted rewrite sent while our
             // previous edits are still pending there is APPENDED, not applied as a
@@ -1950,6 +2028,127 @@ final class TelexInputController: IMKInputController {
         }
     }
 
+
+    // MARK: - WordStartCaret (thử nghiệm): bỏ lượt hỏi con trỏ ở chữ đầu từ
+
+    /// Ranh giới vừa xử lý xong và phím đi thẳng tới app: nhớ con trỏ cho từ kế tiếp nếu
+    /// MỌI điều kiện đều đạt (WordStartCaret.armBlocker). Việc rẻ kiểm trước; trạng thái
+    /// app (vài lượt khoá) và tap chỉ đọc khi phần rẻ đã qua.
+    private func armWordStartCaret(wordEnd: Int, chain: Int, id: String?, frontID: String?,
+                                   facts cheap: WordStartCaret.BoundaryFacts) {
+        var f = cheap
+        f.unverifiedChain = chain
+        guard WordStartCaret.armBlocker(f) == nil else { return }
+        f.app = wordStartAppFacts(id, frontID: frontID)
+        if WordStartCaret.armBlocker(f) == nil {
+            var observable = Accessibility.isTrusted && TerminalTapController.shared.isRunning
+            #if DEBUG
+            if let forced = WordStartCaret._testMouseObservable { observable = forced }
+            #endif
+            f.mouseObservable = observable
+        }
+        caretMemo = WordStartCaret.memo(after: f, wordEnd: wordEnd,
+                                        nowNs: DispatchTime.now().uptimeNanoseconds)
+        if caretMemo == nil, let b = WordStartCaret.armBlocker(f) {
+            logDecision("word-start caret: not remembered (\(b))")
+        }
+    }
+
+    private func wordStartAppFacts(_ id: String?, frontID: String?) -> WordStartCaret.AppFacts {
+        guard let id else { return .init(hasBundleID: false) }
+        let s = AppState.shared
+        return .init(
+            hasBundleID: id == frontID,   // client lạ (XPC/remote view) ≠ app phía trước ⇒ không
+            learnedInPlace: s.isLearnedInPlace(id),
+            fieldVerified: fieldVerified,
+            needsProbe: s.needsProbe(id),
+            asyncApply: AppState.asyncApplyApps.contains(id),
+            offset0Append: AppState.offset0AppendApps.contains(id),
+            webKitBrowser: AppState.webKitBrowsers.contains(id) || AppState.isWebKitPageClient(id),
+            perFieldBrowser: s.usesAxDetect(id),
+            officeWebHost: AppState.officeWebPanelHosts.contains(id),
+            spotlightOrLauncher: AppState.isSpotlight(id) || AppState.isOverlayLauncher(id),
+            terminal: AppState.terminalApps.contains(id),
+            sessionDisabled: WordStartCaret.session.isDisabled(id))
+    }
+
+    /// Chữ đầu từ, có số nhớ: dùng được không? nil = hỏi client như cũ.
+    private func rememberedWordStart(_ memo: WordStartCaret.Memo, ascii: UInt8, markedNow: Bool,
+                                     id: String?, unusualKey: Bool) -> (caret: Int, chain: Int)? {
+        let reEditKey = AppState.shared.reEditWord
+            && (Self.isDiacriticOnlyKey(ascii, vni: engine.vniMode)
+                || (Self.isVowelReEditKey(ascii, vni: engine.vniMode) && !engine.canReopenLastCommit))
+        let decision = WordStartCaret.decide(.init(
+            memo: memo, flagOn: AppState.shared.skipWordStartCaret,
+            nowNs: DispatchTime.now().uptimeNanoseconds, marked: markedNow,
+            distrustAnchor: distrustNextAnchor, tapHandoffPending: pendingTapHandoff,
+            reEditKey: reEditKey, unusualKey: unusualKey))
+        switch decision {
+        case let .useRemembered(caret, chain):
+            logDecision("word-start caret: remembered \(caret) (chain \(chain)), no query")
+            return (caret, chain)
+        case let .query(reason):
+            wordStartQueryReason = reason
+            logDecision("word-start caret: query (\(reason.rawValue))")
+            return nil
+        }
+    }
+
+    /// Đếm (chỉ khi công tắc bật) + tự kiểm: lượt hỏi thật mà số đoán lẽ ra dùng được thì
+    /// so với số đoán. Cứ `Session.summaryEvery` chữ đầu từ ghi một dòng tổng kết.
+    private func noteWordStart(memo: WordStartCaret.Memo?, remembered: Bool, sel: NSRange, id: String?) {
+        if remembered {
+            WordStartCaret.session.noteSkipped()
+        } else {
+            WordStartCaret.session.noteQueried()
+            predictedChain = 0
+            if let m = memo, let reason = wordStartQueryReason, reason.comparesPrediction {
+                let caret = sel.location == NSNotFound ? nil : sel.location
+                if WordStartCaret.queryMatches(memo: m, caret: caret, selectionLength: sel.length) {
+                    WordStartCaret.session.noteConfirmed()
+                } else {
+                    noteWordStartMismatch(id, "word-start (\(reason.rawValue)) caret=\(caret ?? -1) len=\(sel.length) predicted=\(m.caret)")
+                }
+            }
+        }
+        wordStartQueryReason = nil
+        if WordStartCaret.session.summaryDue { DebugLog.log(WordStartCaret.session.summary) }
+    }
+
+    /// Số đoán lệch thực tế: tắt cho app này tới khi khởi động lại + một dòng nhật ký.
+    private func noteWordStartMismatch(_ id: String?, _ what: String) {
+        let first = WordStartCaret.session.noteMismatch(id)
+        DebugLog.log("word-start caret MISMATCH \(id ?? "?"): \(what)"
+            + (first ? " → off for this app until restart" : ""))
+    }
+
+    /// Lần thay đầu tiên của từ neo bằng số đoán: đọc con trỏ (lượt đọc re-anchor vốn có),
+    /// khớp ⇒ xong; lệch ⇒ đọc chữ trên màn hình để biết từ nằm đâu (WordStartCaret.verify).
+    private func resolvePredictedAnchor(_ client: IMKTextInput, id: String?) {
+        anchorPredicted = false
+        let onScreen = predictedOnScreen
+        predictedOnScreen = nil
+        guard tracking, !anchorVerified else { return }
+        anchorVerified = true
+        let fresh = client.selectedRange()
+        let expected = anchor + onLen
+        let check = WordStartCaret.verify(
+            anchor: anchor, onLen: onLen,
+            fresh: fresh.location == NSNotFound ? nil : fresh.location,
+            onScreen: onScreen,
+            read: { client.attributedSubstring(from: $0)?.string })
+        switch check {
+        case .confirmed:
+            predictedChain = 0
+            WordStartCaret.session.noteConfirmed()
+            return
+        case .keepAnchor: break
+        case let .moveAnchor(a): anchor = a
+        case .untracked: tracking = false
+        }
+        noteWordStartMismatch(id, "first replace caret=\(fresh.location == NSNotFound ? -1 : fresh.location) "
+            + "expected=\(expected) → \(check)")
+    }
 
     // MARK: - Async-apply clients (WhatsApp)
 
@@ -2065,6 +2264,7 @@ final class TelexInputController: IMKInputController {
         }
         engine.reset()
         tracking = false
+        caretMemo = nil; anchorPredicted = false
         edgeTapWord = false
         edgeEchoBackspaces = 0
         edgeEchoChunks = []
@@ -2425,6 +2625,7 @@ final class TelexInputController: IMKInputController {
         }
         engine.reset()
         tracking = false
+        caretMemo = nil; anchorPredicted = false
         onLen = 0
     }
 
@@ -2438,6 +2639,7 @@ final class TelexInputController: IMKInputController {
         shortcutTail.reset()
         engine.reset()
         tracking = false
+        caretMemo = nil; anchorPredicted = false
         onLen = 0
         wordGluedToDigit = false   // #82: từ bị bỏ giữa đường, ngữ cảnh "dính số" hết hiệu lực
     }
@@ -2469,7 +2671,7 @@ final class TelexInputController: IMKInputController {
         expandedAtBoundary = nil
         lastCommitRaw = ""
         lastCommitWord = ""
-        defer { tracking = false; onLen = 0; edgeTapWord = false }
+        defer { tracking = false; onLen = 0; edgeTapWord = false; anchorPredicted = false }
         let id = AppState.shared.currentBundleID
         let marked = usesMarkedNow(id)
         // Khoá ký hiệu/số (khoảng trắng/Enter) hoặc khoá chữ+số (#109: cả dấu câu).
@@ -2492,6 +2694,7 @@ final class TelexInputController: IMKInputController {
         // the raw form could never match on `word` alone.
         let rawWord = engine.rawKeystrokes
         let onScreen = word.unicodeScalars.count
+        if anchorPredicted { predictedOnScreen = word }
 
         // Shortcut expansion (bảng gõ tắt) takes precedence over the composed word.
         // Try the composed word first, then fall back to the raw keystrokes so a
@@ -2851,6 +3054,7 @@ final class TelexInputController: IMKInputController {
     /// ĐỌC LẠI màn hình — chỉ thay khi chữ ngay trước con trỏ đúng là cụm số + dấu cách và
     /// cụm đứng riêng (như gõ tắt ký hiệu); lệch ⇒ không đụng gì.
     private func applyCaretSuggestion(_ s: CaretSuggestion, _ client: IMKTextInput) {
+        caretMemo = nil   // gợi ý thay/chèn chữ (kể cả nhận bằng click): số nhớ con trỏ hết đúng
         if s.kind == .email { applyEmailSuggestion(s, client); return }
         if s.kind == .retro { applyRetroOffer(s, client); return }
         if !engine.isEmpty { endComposition(client) }

@@ -92,7 +92,9 @@ final class FakeIMKClient: NSObject, IMKTextInput {
         insertText(s, replacementRange: NSRange(location: NSNotFound, length: 0))
     }
 
-    func selectedRange() -> NSRange { NSRange(location: caret, length: 0) }
+    /// Số lần IME hỏi con trỏ (selectedRange) — đo lượt hỏi ở chữ đầu từ (WordStartCaretTests).
+    var caretReads = 0
+    func selectedRange() -> NSRange { caretReads += 1; return NSRange(location: caret, length: 0) }
     func markedRange() -> NSRange { marked }
     func attributedSubstring(from range: NSRange) -> NSAttributedString! {
         guard range.location != NSNotFound, range.location >= 0,

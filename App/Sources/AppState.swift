@@ -71,6 +71,7 @@ final class AppState: @unchecked Sendable {
         static let englishByFrequency = "englishByFrequency"   // "Đoán từ trùng theo tần suất"
         static let collisionPrefersVietnamese = "collisionPrefersVietnamese"
         static let reEditWord = "reEditWord"
+        static let skipWordStartCaret = "skipWordStartCaret"   // thử nghiệm: bỏ lượt hỏi con trỏ đầu từ
         static let shortcuts = "shortcuts"
         static let useSystemReplacements = "useSystemTextReplacements"   // issue #185
         static let fallbackApps = "fallbackApps"      // learned: ignore replacementRange
@@ -175,6 +176,8 @@ final class AppState: @unchecked Sendable {
         _collisionPrefersVietnamese = (defaults.object(forKey: Key.collisionPrefersVietnamese) as? Bool) ?? true
         _reEditWord = Self.storedReEditWord(defaults)
         tapNativeFastPath = (defaults.object(forKey: "tapNativeFastPath") as? Bool) ?? true
+        // THỬ NGHIỆM (25/12/2026): mặc định TẮT.
+        skipWordStartCaret = (defaults.object(forKey: Key.skipWordStartCaret) as? Bool) ?? false
         _tapModifyEventInPlace = (defaults.object(forKey: "tapModifyEventInPlace") as? Bool) ?? true
         _tapSkipSyntheticKeyUp = (defaults.object(forKey: "tapSkipSyntheticKeyUp") as? Bool) ?? true
         // D1 default ON since 2026-07-21 (was opt-in after the v1.2.1 hang scare):
@@ -569,6 +572,15 @@ final class AppState: @unchecked Sendable {
     ///   defaults write com.viettelex.settings tapNativeFastPath -bool false
     /// Read once at launch (per-key hot path).
     let tapNativeFastPath: Bool
+
+    /// THỬ NGHIỆM, mặc định TẮT — "Bỏ lượt hỏi vị trí con trỏ ở đầu từ" (WordStartCaret.swift):
+    /// in-place mode không hỏi client `selectedRange()` ở chữ đầu của từ đứng ngay sau một
+    /// dấu cách mà mình vừa xử lý. Chỉ máy này (không đồng bộ iCloud).
+    /// MAIN-thread only: chỉ TelexInputController.handle (main) và Cài đặt (main) đọc/ghi,
+    /// nên là biến thường — đọc ở đường phím không qua khoá nào.
+    var skipWordStartCaret: Bool {
+        didSet { defaults.set(skipWordStartCaret, forKey: Key.skipWordStartCaret) }
+    }
 
     /// Task B1 — tap modify-event-in-place. When a tone edit is a pure single-char
     /// insert (0 backspaces) in Backspace-emit mode and no synthetic burst is draining,

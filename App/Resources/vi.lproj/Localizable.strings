@@ -432,6 +432,8 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Records events in memory, never your text. Reproduce the bug, then copy the log." = "Ghi sự kiện trong bộ nhớ, không ghi chữ bạn gõ. Tái hiện lỗi rồi chép nhật ký.";
 "Accept the “end of word” signal from other apps" = "Nhận tín hiệu “kết thúc từ” từ app khác";
 "Apps and scripts can post com.viettelex.endWord to end the word being typed." = "App và script có thể gửi com.viettelex.endWord để kết thúc từ đang gõ.";
+"Skip the caret query at the start of a word (experimental)" = "Bỏ lượt hỏi vị trí con trỏ ở đầu từ (thử nghiệm)";
+"One fewer round trip to the app per word. Turn off if letters land in the wrong place." = "Bớt một lượt hỏi app ở mỗi từ. Tắt đi nếu chữ nhảy sai chỗ.";
 "Expands on space/Enter; case follows (ko → không, Ko → Không). ⌥↩ new line." = "Bung ra khi gõ dấu cách/Enter; hoa thường theo bạn (ko → không, Ko → Không). ⌥↩ xuống dòng.";
 "Also use macOS Text Replacements" = "Dùng cả Thay thế văn bản của macOS";
 "Adds the list in System Settings › Keyboard. On a clash, the VietTelex entry wins." = "Thêm danh sách trong Cài đặt hệ thống › Bàn phím. Trùng khoá thì mục của VietTelex thắng.";
