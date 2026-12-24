@@ -330,6 +330,43 @@ final class EnglishLexiconParityTests: XCTestCase {
     }
     #endif
 
+    #if DEBUG
+    /// Hồi quy: main hỏi `…IfLoaded` nhiều lần lúc chưa nạp (gõ nhanh đầu phiên) chỉ được xếp MỘT khối nạp nền.
+    /// Trước đây mỗi lần hỏi xếp thêm một khối; các khối thừa lấy `loadLock` làm `loadLock.try()` của main trượt
+    /// (trả "chưa biết" dù đã nạp) — nguồn flaky của testMainThreadNeverLoads.
+    func testIfLoadedQueriesScheduleOneBackgroundLoad() {
+        XCTAssertTrue(Thread.isMainThread)
+        func settle() {
+            let deadline = Date(timeIntervalSinceNow: 10)
+            while SwipeEnglish.topIfLoaded == nil || SwipeEnglish.debugWarmPending, Date() < deadline {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+            }
+        }
+        settle()                                  // việc nạp của test trước (nếu có) xong hẳn
+        SwipeEnglish.debugUnload()
+        let before = SwipeEnglish.debugWarmSchedules, mainLoads = SwipeEnglish.debugMainThreadLoads
+        var unknown = 0
+        for _ in 0..<200 {
+            if SwipeEnglish.containsIfLoaded("hello") == nil { unknown += 1 }
+            if SwipeEnglish.topIfLoaded == nil { unknown += 1 }
+        }
+        SwipeEnglish.warmUp(); SwipeEnglish.warmUp()
+        XCTAssertGreaterThan(unknown, 0, "chưa nạp ⇒ có lần trả chưa biết (không chặn main)")
+        settle()
+        XCTAssertEqual(SwipeEnglish.debugWarmSchedules - before, 1, "402 lần hỏi ⇒ đúng một khối nạp nền")
+        XCTAssertFalse(SwipeEnglish.debugWarmPending)
+        XCTAssertEqual(SwipeEnglish.containsIfLoaded("hello"), true)
+        XCTAssertEqual(SwipeEnglish.topIfLoaded, SwipeEnglish.topWords(limit: 12))
+        XCTAssertEqual(SwipeEnglish.debugMainThreadLoads, mainLoads, "nạp ở nền, không phải main")
+        // Nạp xong rồi bị bỏ (test) ⇒ lượt hỏi kế vẫn xếp nạp lại được (cờ đã hạ).
+        SwipeEnglish.debugUnload()
+        XCTAssertNil(SwipeEnglish.containsIfLoaded("hello"))
+        settle()
+        XCTAssertEqual(SwipeEnglish.debugWarmSchedules - before, 2)
+        XCTAssertEqual(SwipeEnglish.containsIfLoaded("hello"), true)
+    }
+    #endif
+
     // MARK: đo (in số — RAM-AUDIT.md §4d)
 
     /// Heap giữ lại + đỉnh tạm thời của bản cũ (giải mã ra [String] + bảng phím) vs bản mới (offset trên

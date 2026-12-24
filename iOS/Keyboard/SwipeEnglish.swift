@@ -213,21 +213,51 @@ enum SwipeEnglish {
         return l
     }
 
-    /// Nạp lexicon + bảng từ phổ biến ở nền. An toàn gọi lại.
+    /// Nạp lexicon + bảng từ phổ biến ở nền. An toàn gọi lại: đang có một lượt nạp chờ / đang chạy thì KHÔNG xếp
+    /// thêm. Trước đây mỗi lần main hỏi `…IfLoaded` lúc chưa nạp xong lại xếp thêm một khối lên hàng đợi toàn cục
+    /// (gõ nhanh trong vài ms đầu phiên ⇒ nhiều khối thừa, mỗi khối lấy `loadLock` một nhịp ⇒ `loadLock.try()` của
+    /// main có thể trượt và trả "chưa biết" dù đã nạp xong — cũng là nguồn flaky của testMainThreadNeverLoads).
     static func warmUp() {
         #if os(Linux)
         // viettelex-text-tool: FoundationEssentials, không Dispatch; process một việc, không có
         // main thread phải giữ mượt ⇒ nạp đồng bộ (NSLock, NSData: LinuxShims.swift).
         _ = top
         #else
-        DispatchQueue.global(qos: .utility).async { _ = top }
+        // Khoá riêng, chỉ giữ để lật cờ (không bao giờ giữ trong lúc nạp) ⇒ main không chờ.
+        warmFlagLock.lock()
+        let schedule = !warmScheduled
+        if schedule { warmScheduled = true }
+        warmFlagLock.unlock()
+        guard schedule else { return }
+        #if DEBUG
+        debugWarmSchedules += 1
+        #endif
+        DispatchQueue.global(qos: .utility).async {
+            _ = top
+            warmFlagLock.lock(); warmScheduled = false; warmFlagLock.unlock()
+        }
         #endif
     }
+    #if !os(Linux)
+    private static let warmFlagLock = NSLock()
+    private static var warmScheduled = false
+    #endif
 
     #if DEBUG
     /// Test: số lần nạp / số lần nạp trên main thread; bỏ bản đã nạp để đo lại.
     static var debugLoads = 0
     static var debugMainThreadLoads = 0
+    /// Số khối nạp nền đã xếp (warmUp không gộp thì tăng theo từng lần hỏi).
+    static var debugWarmSchedules = 0
+    /// Đang có khối nạp nền chờ / chạy.
+    static var debugWarmPending: Bool {
+        #if os(Linux)
+        return false
+        #else
+        warmFlagLock.lock(); defer { warmFlagLock.unlock() }
+        return warmScheduled
+        #endif
+    }
     static var debugIsLoaded: Bool {
         loadLock.lock(); defer { loadLock.unlock() }
         return loaded != nil

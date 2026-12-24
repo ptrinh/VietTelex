@@ -521,6 +521,8 @@ final class KeyboardViewController: UIInputViewController {
         // Tắt ⇒ router không gọi prior (không closure, không cấp phát ở vùng biên phím).
         keyboard.letterPrior = smartTouchSetting ? { [weak self] in self?.smartTouchPrior() } : nil
         if smartTouchSetting { afterFirstFrame { TelexKeyPrior.warmUpInBackground() } }
+        // Bảng tĩnh của engine gõ (lười): làm ấm ở nền sau khung đầu, một lần mỗi tiến trình — phím đầu không trả.
+        afterFirstFrame { EngineWarmUp.runOnceInBackground(settings) }
         if !swipeSetting { swipe = nil }              // tắt ⇒ bỏ template (RAM)
         addTonesSetting = settings.addTonesChip && PlusGate.isUnlocked(.sentenceDiacritics)
         numberChipsSetting = settings.numberChips
@@ -575,6 +577,9 @@ final class KeyboardViewController: UIInputViewController {
         KeyHaptics.log = { TouchLog.write($0) }
         KeyHaptics.shared.setStrength(settings.hapticStrength)
         KeyHaptics.shared.resetFailures()   // lần hiện mới: thử Core Haptics lại dù lần trước lỗi
+        // Engine rung dựng sẵn ở NỀN sau khung đầu (như engine âm): phím đầu không phải tự dựng trên main.
+        // Rung tắt / thiếu Toàn quyền ⇒ không dựng gì.
+        if KeyboardView.hapticsEnabled { afterFirstFrame { KeyHaptics.shared.prepare() } }
         StartupTrace.span("keySound") { applyKeySound(settings) }
         applySwipeSound(settings)
         // Báo trạng thái Full Access cho app chứa (ẩn banner nhắc cấp quyền).
@@ -1841,8 +1846,10 @@ final class KeyboardViewController: UIInputViewController {
            bridge.composedWord.isEmpty, pasteOffer() != pasteBefore {
             updateSuggestions()
         }
-        if let mb = Self.memoryFootprintMB() {
-            NSLog("VTKB mem: %.1f MB", mb)   // Console filter "VTKB mem"
+        // Số đo chẩn đoán (Console filter "VTKB mem"): task_info + NSLog chạy ở nền — không nằm trên main
+        // đúng lúc bàn phím vừa hiện và phím đầu sắp tới. Số là footprint cả tiến trình nên đọc ở luồng nào cũng vậy.
+        DispatchQueue.global(qos: .utility).async {
+            if let mb = Self.memoryFootprintMB() { NSLog("VTKB mem: %.1f MB", mb) }
         }
         #if DEBUG
         dumpGeometry("didAppear")
@@ -1882,7 +1889,7 @@ final class KeyboardViewController: UIInputViewController {
 
     /// RAM thực của extension (phys_footprint — đúng con số jetsam so với
     /// limit ~60-70MB của keyboard extension).
-    private static func memoryFootprintMB() -> Double? {
+    nonisolated private static func memoryFootprintMB() -> Double? {
         var info = task_vm_info_data_t()
         var count = mach_msg_type_number_t(
             MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<Int32>.size)

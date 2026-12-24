@@ -68,4 +68,192 @@ final class HapticTests: XCTestCase {
         let s = (10...100).map { KeyHaptics.sharpness(forPercent: $0) }
         XCTAssertTrue(zip(s, s.dropFirst()).allSatisfy { $0 < $1 })
     }
+
+    // MARK: dựng sẵn engine (prepare) — engine giả, simulator không có phần cứng rung
+
+    final class FakeEngine: HapticEngineLike {
+        let log: Log
+        init(log: Log) { self.log = log }
+        var handler: (() -> Void)?
+        var failNextPlayerStart = false
+        func start() throws {
+            if log.failStarts > 0 { log.failStarts -= 1; throw NSError(domain: "fake", code: 1) }
+            log.starts += 1
+            log.startThreadsMain.append(Thread.isMainThread)
+        }
+        func makeTransientPlayer(intensity: Float, sharpness: Float) throws -> HapticPlayerLike {
+            log.players.append(intensity)
+            return FakePlayer(engine: self)
+        }
+        func setInvalidationHandler(_ handler: @escaping () -> Void) { self.handler = handler }
+    }
+    struct FakePlayer: HapticPlayerLike {
+        let engine: FakeEngine
+        func start() throws {
+            if engine.failNextPlayerStart { engine.failNextPlayerStart = false; throw NSError(domain: "fake", code: 2) }
+            engine.log.pulses += 1
+        }
+    }
+    /// Sổ ghi dùng chung (luồng dựng sẵn + main; test chờ luồng dựng xong rồi mới đọc).
+    final class Log: @unchecked Sendable {
+        var engines: [FakeEngine] = []
+        var starts = 0, pulses = 0, failStarts = 0
+        var players: [Float] = []
+        var startThreadsMain: [Bool] = []
+    }
+
+    private func make(supported: Bool = true) -> (KeyHaptics, Log, DispatchQueue) {
+        let log = Log()
+        let q = DispatchQueue(label: "vt-haptic-test-warm")
+        let h = KeyHaptics(backend: HapticBackend(supportsHaptics: { supported }, makeEngine: {
+            let e = FakeEngine(log: log)
+            log.engines.append(e)
+            return e
+        }), warmQueue: q)
+        h.clock = { 0 }
+        return (h, log, q)
+    }
+
+    /// Chờ luồng dựng sẵn xong rồi cho main chạy khối giao kết quả.
+    private func settle(_ q: DispatchQueue) {
+        q.sync {}
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+    }
+
+    /// Đo: phím đầu sau khi làm ấm KHÔNG dựng / start engine nữa, và việc dựng không chạy trên main.
+    func testPrepareBuildsOffMainSoFirstKeyDoesNot() {
+        let (h, log, q) = make()
+        h.prepare()
+        XCTAssertTrue(h.warming)
+        settle(q)
+        XCTAssertFalse(h.warming)
+        XCTAssertEqual(log.engines.count, 1)
+        XCTAssertEqual(log.startThreadsMain, [false], "engine start ở luồng nền, không phải main")
+        XCTAssertEqual(h.engineStarts, 1)
+        XCTAssertTrue(h.play())
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(h.enginesBuiltOnKeyPath, 0, "phím đầu dùng engine đã dựng sẵn")
+        XCTAssertEqual(log.engines.count, 1)
+        XCTAssertEqual(h.engineStarts, 1, "không start lại mỗi phím")
+        XCTAssertEqual(log.players.count, 1, "pattern player dựng sẵn dùng lại")
+        XCTAssertEqual(log.pulses, 2)
+        h.prepare()                       // đã có engine ⇒ không làm gì
+        settle(q)
+        XCTAssertEqual(log.engines.count, 1)
+    }
+
+    /// Không làm ấm (đường cũ): phím đầu tự dựng — vẫn rung, như trước.
+    func testWithoutPrepareFirstKeyBuildsAsBefore() {
+        let (h, log, _) = make()
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(h.enginesBuiltOnKeyPath, 1)
+        XCTAssertEqual(log.startThreadsMain, [true])
+        XCTAssertEqual(log.pulses, 1)
+    }
+
+    /// Phím tới TRƯỚC khi dựng sẵn xong: rung ngay bằng engine tự dựng; bản dựng sẵn về sau bị bỏ.
+    func testKeyBeforeWarmFinishesStillPulsesAndLateWarmIsDropped() {
+        let (h, log, q) = make()
+        q.suspend()
+        h.prepare()
+        XCTAssertTrue(h.play(), "không chờ luồng nền")
+        XCTAssertEqual(h.enginesBuiltOnKeyPath, 1)
+        XCTAssertEqual(log.pulses, 1)
+        q.resume()
+        settle(q)
+        XCTAssertEqual(log.engines.count, 2, "bản dựng sẵn vẫn dựng xong ở nền…")
+        XCTAssertNil(log.engines[1].handler, "…nhưng không được gắn (engine của phím giữ nguyên)")
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(log.players.count, 2, "một player của phím + một của bản dựng sẵn bị bỏ; không dựng thêm")
+        XCTAssertEqual(log.pulses, 2)
+    }
+
+    /// Đổi độ mạnh trong lúc dựng sẵn: giữ engine, player dựng lại theo độ mạnh MỚI.
+    func testStrengthChangedDuringWarmRebuildsPlayer() {
+        let (h, log, q) = make()
+        h.setStrength(20)
+        q.suspend()
+        h.prepare()
+        h.setStrength(80)
+        q.resume()
+        settle(q)
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(h.enginesBuiltOnKeyPath, 0)
+        XCTAssertEqual(log.players.map { Int(($0 * 100).rounded()) }, [20, 80], "nhịp rung dùng độ mạnh mới")
+    }
+
+    /// Dựng sẵn lỗi KHÔNG làm phím đầu rơi về system sound: backoff không bị tính.
+    func testPrepareFailureDoesNotArmBackoff() {
+        let (h, log, q) = make()
+        log.failStarts = 1
+        h.prepare()
+        settle(q)
+        XCTAssertFalse(h.warming)
+        XCTAssertEqual(h.backoff.failures, 0)
+        XCTAssertTrue(h.play(), "phím đầu vẫn thử Core Haptics ngay")
+        XCTAssertEqual(h.enginesBuiltOnKeyPath, 1)
+    }
+
+    /// Máy không rung / đang lùi sau lỗi: không dựng gì.
+    func testPrepareDoesNothingWhenUnsupportedOrBackingOff() {
+        let (h, log, q) = make(supported: false)
+        h.prepare()
+        settle(q)
+        XCTAssertFalse(h.warming)
+        XCTAssertTrue(log.engines.isEmpty)
+        XCTAssertFalse(h.play())
+
+        let (h2, log2, q2) = make()
+        log2.failStarts = 1
+        XCTAssertFalse(h2.play())          // lỗi ⇒ lùi 0.5 s (đồng hồ test đứng ở 0)
+        h2.prepare()
+        settle(q2)
+        XCTAssertEqual(log2.engines.count, 1, "đang lùi: không thử dựng sẵn")
+    }
+
+    /// Hồi quy (data race): handler dừng / reset của Core Haptics chạy trên luồng riêng — trước đây ghi thẳng
+    /// `player` từ luồng đó. Giờ chỉ main đụng `player`: handler gọi từ luồng nền ⇒ player bị bỏ SAU khi main
+    /// chạy, nhịp kế dựng player mới và vẫn rung. Handler của engine đã bị thay thì bỏ qua.
+    func testEngineInvalidationFromBackgroundThreadResetsPlayerOnMain() throws {
+        let (h, log, q) = make()
+        h.prepare()
+        settle(q)
+        XCTAssertTrue(h.play())
+        let e = try XCTUnwrap(log.engines.first)
+        let fire = try XCTUnwrap(e.handler)
+        let done = expectation(description: "handler")
+        DispatchQueue.global().async { fire(); done.fulfill() }
+        wait(for: [done], timeout: 2)
+        XCTAssertEqual(log.players.count, 1, "luồng nền không tự đổi player")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        e.failNextPlayerStart = false
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(log.players.count, 2, "player dựng lại sau khi engine bị dừng")
+        XCTAssertEqual(log.engines.count, 1)
+
+        // engine hỏng ⇒ bỏ; handler cũ bắn muộn không đụng engine mới
+        e.failNextPlayerStart = true
+        log.failStarts = 1
+        XCTAssertFalse(h.play())
+        h.resetFailures()
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(log.engines.count, 2)
+        let playersBefore = log.players.count
+        fire()
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(log.players.count, playersBefore, "handler của engine cũ không bỏ player của engine mới")
+    }
+
+    /// Engine bị dừng giữa chừng (player.start lỗi): start lại MỘT lần rồi rung — như trước khi tách lớp.
+    func testStoppedEngineRestartsOnceAndPulses() throws {
+        let (h, log, _) = make()
+        XCTAssertTrue(h.play())
+        let e = try XCTUnwrap(log.engines.first)
+        e.failNextPlayerStart = true
+        XCTAssertTrue(h.play())
+        XCTAssertEqual(h.engineStarts, 2)
+        XCTAssertEqual(log.pulses, 2)
+        XCTAssertEqual(log.engines.count, 1)
+    }
 }

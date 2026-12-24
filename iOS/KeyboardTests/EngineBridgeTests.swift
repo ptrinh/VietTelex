@@ -37,6 +37,58 @@ final class MockProxy: TextProxyLike {
     }
 }
 
+/// Làm ấm bảng tĩnh của engine (EngineWarmUp): việc nền một lần mỗi tiến trình, không đụng chữ đang gõ.
+final class EngineWarmUpTests: XCTestCase {
+    private func typed(_ settings: KeyboardSettings) -> [String] {
+        let proxy = MockProxy()
+        let bridge = EngineBridge(settings: settings)
+        return EngineWarmUp.samples.map { raw in
+            for ch in raw { bridge.letter(ch, proxy: proxy) }
+            _ = bridge.predictedCommit
+            return bridge.boundary(" ", proxy: proxy)
+        }
+    }
+
+    /// Engine nháp đi đúng đường của bridge thật: cùng từ chốt ⇒ cùng bảng được chạm (mặc định, Telex đơn giản
+    /// tắt tự khôi phục, VNI).
+    func testWarmUpTypesTheSameWordsAsTheRealBridge() {
+        let words = EngineWarmUp.run(KeyboardSettings())
+        XCTAssertEqual(words.count, EngineWarmUp.samples.count)
+        XCTAssertEqual(Array(words.prefix(2)), ["tiếng", "được"])
+        XCTAssertEqual(words.last, "việt")
+        var plain = KeyboardSettings()
+        plain.autoRestore = false; plain.contextualEnglish = false
+        var vni = KeyboardSettings()
+        vni.vniMode = true
+        for s in [KeyboardSettings(), plain, vni] {
+            XCTAssertEqual(EngineWarmUp.run(s), typed(s))
+        }
+    }
+
+    /// Làm ấm KHÔNG đổi kết quả gõ: bridge gõ trước / trong / sau khi làm ấm ra cùng chữ; chạy song song với gõ
+    /// trên main không hỏng gì (bảng tĩnh swift_once).
+    func testWarmUpNeverChangesTyping() {
+        let s = KeyboardSettings()
+        let before = typed(s)
+        let group = DispatchGroup()
+        for _ in 0..<4 { DispatchQueue.global().async(group: group) { EngineWarmUp.run(s) } }
+        let during = typed(s)
+        group.wait()
+        XCTAssertEqual(during, before)
+        XCTAssertEqual(typed(s), before)
+    }
+
+    /// Một lần mỗi tiến trình: lần gọi sau không xếp thêm việc.
+    func testRunsOncePerProcess() {
+        EngineWarmUp.debugReset()
+        let n = EngineWarmUp.debugRuns
+        EngineWarmUp.runOnceInBackground(KeyboardSettings())
+        EngineWarmUp.runOnceInBackground(KeyboardSettings())
+        EngineWarmUp.runOnceInBackground(KeyboardSettings())
+        XCTAssertEqual(EngineWarmUp.debugRuns, n + 1)
+    }
+}
+
 final class EngineBridgeTests: XCTestCase {
 
     private func type(_ keys: String, secure: Bool = false,

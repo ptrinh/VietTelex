@@ -24,6 +24,9 @@ final class KeyboardStartupTests: XCTestCase {
         /// ms: init controller, viewDidLoad, willAppear, layout đầu, commit (khung đầu), didAppear.
         var initMs = 0.0, loadMs = 0.0, willMs = 0.0, layoutMs = 0.0, commitMs = 0.0, didMs = 0.0
         var firstFrameMs: Double { initMs + loadMs + willMs + layoutMs + commitMs }
+        /// CPU của thread main (ms) cho cùng quãng init → commit khung đầu: không tính lúc thread bị hệ điều hành
+        /// gạt ra (runner CI dùng chung) — xem `assertFirstFrame`.
+        var firstFrameCPUMs = 0.0
         /// Số lần xé + dựng cả plane trong lần hiện (KeyboardView.perfFullBuilds).
         var fullBuilds = 0
         /// Khung đầu là ảnh lưới phím (KeySnapshot); ms dựng phím thật sau khung đầu (kv.snapshotLive,
@@ -56,6 +59,7 @@ final class KeyboardStartupTests: XCTestCase {
             host.view.layoutIfNeeded()
             var t = CACurrentMediaTime()
             func lap() -> Double { let n = CACurrentMediaTime(); defer { t = n }; return (n - t) * 1000 }
+            let cpu0 = Rig.mainCPU()
             vc = KeyboardViewController()
             initMs = lap()
             vc.debugProxy = proxy
@@ -74,6 +78,7 @@ final class KeyboardStartupTests: XCTestCase {
             layoutMs = lap()
             CATransaction.flush()      // vẽ layer cần vẽ (chữ phím, ảnh) như commit khung đầu
             commitMs = lap()
+            firstFrameCPUMs = (Rig.mainCPU() - cpu0) * 1000
             snapshotShown = vc.debugKeyboard.debugSnapshotShowing
             memFirstFrame = Rig.footprintMB()
             _ = lap()
@@ -164,7 +169,7 @@ final class KeyboardStartupTests: XCTestCase {
     }
 
     /// Cold rồi 5 lần warm. In bảng; trả (cold, warm trung vị, số lần dựng phím tối đa/lần hiện).
-    @MainActor private func runStartup(rich: Bool, dark: Bool = false) -> (cold: Double, warm: Double, builds: Int) {
+    @MainActor private func runStartup(rich: Bool, dark: Bool = false) -> (cold: Double, coldCPU: Double, warm: Double, builds: Int) {
         let saved = UserDefaultsProvider.shared
         let savedPaywall = PlusGate.paywallEnabled
         UserDefaultsProvider.shared = defaults(rich: rich)
@@ -196,30 +201,55 @@ final class KeyboardStartupTests: XCTestCase {
             r.close()
         }
         warm.sort()
-        return (cold.firstFrameMs, warm[warm.count / 2], builds)
+        return (cold.firstFrameMs, cold.firstFrameCPUMs, warm[warm.count / 2], builds)
     }
 
     // MARK: thời gian tới khung đầu (hồi quy)
 
     /// Simulator trên Mac ~ 2–3× nhanh hơn A13. Số đo thật ghi ở commit; ngưỡng ở đây gấp nhiều
     /// lần để không flaky — chỉ bắt hồi quy cỡ "nạp từ điển / giải ảnh lớn trên main".
+    ///
+    /// Lần lạnh đo MỘT lần (không lấy trung vị được) nên trên runner CI dùng chung nó là số dễ vọt nhất:
+    /// 24/12/2026 `testTimeToFirstFrameDark` ra 722 ms > 400 (lượt chạy lại ngay sau đó thì qua). Suy đoán vì sao
+    /// hay là Dark: nó đứng đầu ba test đo theo thứ tự chữ cái và là lần đầu dựng giao diện tối trong tiến trình.
+    /// Đồng hồ treo tường vượt ngưỡng mà CPU thread main của cùng quãng KHÔNG vượt ⇒ thread bị gạt ra chứ
+    /// code không làm thêm việc ⇒ không tính là hồi quy. Hồi quy thật (thêm việc trên main) vượt cả hai.
+    /// (Việc CHỜ trên main — I/O, khoá — không hiện ở CPU: đã có ngân sách đếm việc ở KeyboardRenderBudgetTests.)
+    static func firstFrameRegressed(wallMs: Double, mainCPUMs: Double, limitMs: Double) -> Bool {
+        wallMs >= limitMs && mainCPUMs >= limitMs
+    }
+
+    private func assertColdFirstFrame(_ r: (cold: Double, coldCPU: Double, warm: Double, builds: Int), under limit: Double,
+                                      _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(Self.firstFrameRegressed(wallMs: r.cold, mainCPUMs: r.coldCPU, limitMs: limit),
+                       String(format: "%@: %.0f ms (CPU main %.0f ms) ≥ %.0f", what, r.cold, r.coldCPU, limit),
+                       file: file, line: line)
+    }
+
+    func testFirstFrameRegressionRule() {
+        XCTAssertFalse(Self.firstFrameRegressed(wallMs: 60, mainCPUMs: 55, limitMs: 400))
+        XCTAssertFalse(Self.firstFrameRegressed(wallMs: 722, mainCPUMs: 90, limitMs: 400), "runner bận: thread bị gạt ra")
+        XCTAssertTrue(Self.firstFrameRegressed(wallMs: 722, mainCPUMs: 650, limitMs: 400), "việc thật trên main")
+        XCTAssertFalse(Self.firstFrameRegressed(wallMs: 390, mainCPUMs: 390, limitMs: 400))
+    }
+
     @MainActor func testTimeToFirstFrameDefault() {
         let r = runStartup(rich: false)
-        XCTAssertLessThan(r.cold, 400, "khung đầu (cold, mặc định) ms")
+        assertColdFirstFrame(r, under: 400, "khung đầu (cold, mặc định)")
         XCTAssertLessThan(r.warm, 120, "khung đầu (warm, mặc định) ms")
         XCTAssertEqual(r.builds, 1, "dựng phím đúng MỘT lần mỗi lần hiện")
     }
 
     @MainActor func testTimeToFirstFrameDark() {
         let r = runStartup(rich: false, dark: true)
-        XCTAssertLessThan(r.cold, 400, "khung đầu (cold, tối) ms")
+        assertColdFirstFrame(r, under: 400, "khung đầu (cold, tối)")
         XCTAssertLessThan(r.warm, 120, "khung đầu (warm, tối) ms")
         XCTAssertEqual(r.builds, 1, "chế độ tối: không dựng sáng rồi dựng lại tối")
     }
 
     @MainActor func testTimeToFirstFrameRich() {
         let r = runStartup(rich: true)
-        XCTAssertLessThan(r.cold, 500, "khung đầu (cold, theme+nhân vật+âm) ms")
+        assertColdFirstFrame(r, under: 500, "khung đầu (cold, theme+nhân vật+âm)")
         XCTAssertLessThan(r.warm, 150, "khung đầu (warm, theme+nhân vật+âm) ms")
         XCTAssertEqual(r.builds, 1, "theme: không dựng kiểu mặc định rồi dựng lại theo theme")
     }
