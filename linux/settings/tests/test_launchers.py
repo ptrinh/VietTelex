@@ -504,6 +504,20 @@ class ConfigToggleTests(unittest.TestCase):
                 self.assertEqual(f.read(), '[experimental]\nno_underline = "forward-keys"  # thử\n'
                                            'other = true\n')
 
+    def test_x11_edit_file_only_key_survives_toggle(self):
+        # [experimental] x11_edit (SETTINGS.md §9, #197) chỉ đặt trong file: app cài đặt không
+        # có nút cho nó, và bật/tắt no_underline không được làm mất dòng đó.
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.toml")
+            with open(p, "w") as f:
+                f.write('[experimental]\nno_underline = "forward-keys-x11-sync"\nx11_edit = "short"\n')
+            c = config.Config(p)
+            self.assertEqual(c.get("experimental", "no_underline"), "forward-keys-x11-sync")
+            c.set("experimental", "no_underline", "off")
+            c.set("experimental", "no_underline", "forward-keys")
+            with open(p) as f:
+                self.assertEqual(f.read(), '[experimental]\nno_underline = "forward-keys"\nx11_edit = "short"\n')
+
 
 if __name__ == "__main__":
     unittest.main()

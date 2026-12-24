@@ -344,6 +344,13 @@ key khác); áp dụng ngay (inotify). Đánh giá đầy đủ + kế hoạch k
   sổ đang focus; Chrome ghi đè vùng đó ⇒ không biết ⇒ `"forward-keys"` giữ preedit, còn
   `"forward-keys-x11-sync"` (chỉ đặt trong file) coi là đồng bộ — chỉ dùng khi mọi app họ Chromium
   đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật".
+- `x11_edit = "short"` (cùng mục `[experimental]`, chỉ đặt trong file; mặc định / giá trị khác =
+  `"bracket"`, tức cách trên; #197, NO-UNDERLINE-SPIKE §5.4): chỉ đổi thứ tự bơm một lần sửa trên
+  X11 — `[mốc↓, n×⌫ (⌫ cuối chỉ bấm), mốc2↓, ⌫↑, mốc↑, mốc2↑]` thay cho `[mốc, n×⌫, mốc]`. Chữ mới
+  vẫn được commit ở một lần **bấm** phím mốc, nhưng phím đó nằm ngay sau lần bấm ⌫ cuối: sự kiện
+  thứ 3 thay vì thứ 5 khi n = 1. Cần hai keycode trống trong bảng phím (thiếu ⇒ như mặc định).
+  Không có tác dụng khi `no_underline` không dùng cách sửa X11. `serializeConfig` chỉ ghi dòng này
+  khi nó được bật; app cài đặt không có nút và giữ nguyên dòng đó khi bật/tắt `no_underline`.
 - Ở chế độ này không re-edit, ⌫ không mở lại từ (chỉ sửa trong từ đang gõ, gõ tắt, tự khôi
   phục); vùng chọn ở con trỏ thì không gửi BackSpace.
 - Mỗi lần sửa được **xác nhận** từ chữ app báo trước con trỏ ở các phím sau. Chữ khác điều

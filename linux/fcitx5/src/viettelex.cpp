@@ -124,15 +124,20 @@ public:
         return slot->ok() ? slot.get() : nullptr;
     }
     int sentinel() const { return int(sentinel_); }
+    // The short form's second marker, once one has been sent (0 before: with the default form
+    // that keycode is no marker, and 0 for good when the map has no second unused keycode).
+    int sentinel2() const { return secondSent_ ? int(sentinel2_) : 0; }
     // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
-    // Short form: sentinel press, n × BackSpace, sentinel release (Queue::Form::Short).
-    bool edit(int backspaces, bool shortForm = false) {
+    // Wire::Short (x11_edit = "short"): x11edit::editWire, closed by the second marker's press.
+    bool edit(int backspaces, vt::x11edit::Wire wire = vt::x11edit::Wire::Bracket) {
         if (!ok()) return false;
         liftIfDown(bs_);
-        if (shortForm) {
-            a().fakeKey(dpy_, sentinel_, 1, 0);
-            for (int i = 0; i < backspaces; ++i) tap(bs_);
-            a().fakeKey(dpy_, sentinel_, 0, 0);
+        if (wire != vt::x11edit::Wire::Bracket) {
+            for (const vt::x11edit::Fake &f :
+                 vt::x11edit::editWire(wire, backspaces, int(bs_), int(sentinel_), int(sentinel2_))) {
+                if (f.code == int(sentinel2_)) secondSent_ = true;
+                a().fakeKey(dpy_, unsigned(f.code), f.press ? 1 : 0, 0);
+            }
             return flush();
         }
         tap(sentinel_);
@@ -304,10 +309,13 @@ private:
         int lo = 8, hi = 255, per = 0;
         a().displayKeycodes(dpy_, &lo, &hi);
         if (unsigned long *map = a().getMapping(dpy_, static_cast<unsigned char>(lo), hi - lo + 1, &per)) {
-            for (int k = hi; k >= lo && !sentinel_; --k) {
+            // The second marker (x11_edit = "short" only): the next unused keycode below it.
+            for (int k = hi; k >= lo && !sentinel2_; --k) {
                 bool none = true;
                 for (int j = 0; j < per; ++j) none = none && map[(k - lo) * per + j] == 0;
-                if (none) sentinel_ = unsigned(k);
+                if (!none) continue;
+                if (!sentinel_) sentinel_ = unsigned(k);
+                else sentinel2_ = unsigned(k);
             }
             a().xfree(map);
         }
@@ -333,8 +341,8 @@ private:
     }
 
     void *dpy_ = nullptr;
-    unsigned bs_ = 0, sentinel_ = 0;
-    bool ready_ = false, dead_ = false;
+    unsigned bs_ = 0, sentinel_ = 0, sentinel2_ = 0;
+    bool ready_ = false, dead_ = false, secondSent_ = false;
     vt::x11edit::AtomCache atoms_;  // of this connection
 };
 
@@ -452,9 +460,9 @@ public:
             return true;
         }
         X11Keys *keys = X11Keys::forDisplay(ic_->display());
-        const bool shortForm = g_x11EditShort;
-        if (!keys || !keys->edit(backspaces, shortForm)) return false;  // cannot inject: Direct's own path
-        x11_->begin(backspaces, s, shortForm ? vt::x11edit::Queue::Form::Short : vt::x11edit::Queue::Form::Bracket);
+        const auto wire = g_x11EditShort ? vt::x11edit::Wire::Short : vt::x11edit::Wire::Bracket;
+        if (!keys || !keys->edit(backspaces, wire)) return false;  // cannot inject: Direct's own path
+        x11_->begin(backspaces, s);
         return true;
     }
     // [experimental] no_underline = "forward-keys" (Chromium/Electron on KWin Wayland, the
@@ -763,9 +771,10 @@ public:
     // X11 key edits: our injected keys coming back, and user keys typed while they travel.
     // True = the key is dealt with (filtered or deliberately passed).
     bool x11Intercept(VietTelexState *st, fcitx::KeyEvent &event) {
-        const vt::x11edit::Key k = x11Key(event);
+        vt::x11edit::Key k = x11Key(event);
         if (!g_x11Orphans.empty()) {
             X11Keys *keys = X11Keys::forDisplay(st->ic->display());
+            if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
             if (g_x11Orphans.take(k, keys ? keys->sentinel() : 0)) {
                 event.filterAndAccept();
                 return true;
@@ -773,6 +782,8 @@ public:
         }
         if (!st->x11On && !st->x11.busy()) return false;
         X11Keys *keys = X11Keys::forDisplay(st->ic->display());
+        // The short form's second marker is the sentinel too, as far as the Queue goes.
+        if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
         using V = vt::x11edit::Queue::Verdict;
         const bool debug = vt::debuglog::enabled() && st->x11.busy();
         if (debug) ++st->x11Events;
@@ -784,12 +795,6 @@ public:
         switch (verdict) {
         case V::NotMine: return false;
         case V::Pass: return true;  // not filtered: the app gets it
-        case V::CommitPass:  // short form: the text, then this release reaches the app
-            x11NoteEnd(st, "back");
-            st->ic->commitString(st->x11.takeText());
-            x11Drain(st);
-            x11NoteStart(st, false);
-            return true;
         case V::Commit:
             event.filterAndAccept();
             x11NoteEnd(st, "back");
@@ -1182,7 +1187,7 @@ private:
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
                             " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
                             " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)) +
-                            " sentinel=" + std::to_string(x11Sentinel(st)));
+                            " sentinel=" + std::to_string(x11Sentinel(st)) + (g_x11EditShort ? " x11Edit=short" : ""));
         }
     }
 

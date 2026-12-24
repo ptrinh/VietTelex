@@ -97,9 +97,9 @@ struct Settings {
     std::map<std::string, std::string> appModes;
     // [experimental]
     NoUnderline noUnderline = NoUnderline::Off;  // no_underline = "off" | "forward-keys"
-    // x11_edit = "bracket" (default; anything else too) | "short" (#197): how an X11 key edit
-    // is injected and when its text is committed (x11_key_edit.h, Queue::Form). Only read where
-    // no_underline already uses X11 key edits.
+    // x11_edit = "bracket" (default; anything else too) | "short" (#197): the order in which an
+    // X11 key edit is injected (x11_key_edit.h, x11edit::Wire). Only read where no_underline
+    // already uses X11 key edits.
     bool x11EditShort = false;
     // shortcuts.yml (never null after load)
     std::shared_ptr<const ShortcutTable> shortcuts = std::make_shared<ShortcutTable>();
