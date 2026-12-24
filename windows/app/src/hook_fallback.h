@@ -4,9 +4,10 @@
 // while such an app is in the FOREGROUND, and the VietTelex keyboard (vi-VN) is its
 // active input method, and the app is in Vietnamese mode, a WH_KEYBOARD_LL hook runs
 // the same TypingSession (in-place) and types with SendInput(KEYEVENTF_UNICODE).
-// Everything else: no typing hook. (2026-10) With the Ctrl+Shift switch key the keyboard
-// hook also stays in, OBSERVE-ONLY, to see the chord while another keyboard is active
-// (input_switch.h); it never eats or sends a key. Self-injected events carry a marker in
+// Everything else: no keyboard hook. With the Ctrl+Shift switch key the chord is also
+// watched while another keyboard is active (input_switch.h) — from Raw Input, which Windows
+// posts without waiting for us (chord_watch.h, 2026-12; before that an observe-only
+// keyboard hook stayed in for good). Self-injected events carry a marker in
 // dwExtraInfo and are ignored; a RateBreaker stops any synthetic-event cascade.
 #pragma once
 #include <windows.h>

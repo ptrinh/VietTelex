@@ -391,6 +391,7 @@ Settings loadSettings() {
     if (st.string(L"addTonesHotkey", str)) s.addTonesHotkey = narrow(str);
     if (st.string(L"gameModeHotkey", str)) s.gameModeHotkey = narrow(str);
     if (st.string(L"switchIndicator", str)) s.switchIndicator = narrow(str);
+    if (st.string(L"chordWatch", str)) s.chordWatch = narrow(str);
     if (st.string(L"trayIconStyle", str)) s.trayIconStyle = narrow(str);
     std::string json;
     StringMap m;
