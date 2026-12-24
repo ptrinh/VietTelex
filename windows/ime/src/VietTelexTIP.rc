@@ -6,20 +6,22 @@
 #include "../res/icon_ids.h"
 
 IDI_APP ICON "../res/viettelex.ico"
-// Glyph icons stay in the DLL only to keep resource ORDER stable: LanguageProfile\IconIndex
-// is the position in icon_ids.h kAllIconIds (1.0.8 dropped the language-bar item that used them).
-IDI_GLYPH_VT_V_DARK ICON "../res/glyph_vt_v_dark.ico"
-IDI_GLYPH_VT_V_LIGHT ICON "../res/glyph_vt_v_light.ico"
-IDI_GLYPH_VT_E_DARK ICON "../res/glyph_vt_e_dark.ico"
-IDI_GLYPH_VT_E_LIGHT ICON "../res/glyph_vt_e_light.ico"
-IDI_GLYPH_STAR_V_DARK ICON "../res/glyph_star_v_dark.ico"
-IDI_GLYPH_STAR_V_LIGHT ICON "../res/glyph_star_v_light.ico"
-IDI_GLYPH_STAR_E_DARK ICON "../res/glyph_star_e_dark.ico"
-IDI_GLYPH_STAR_E_LIGHT ICON "../res/glyph_star_e_light.ico"
-IDI_GLYPH_FLAG_V_DARK ICON "../res/glyph_flag_v_dark.ico"
-IDI_GLYPH_FLAG_V_LIGHT ICON "../res/glyph_flag_v_light.ico"
-IDI_GLYPH_FLAG_E_DARK ICON "../res/glyph_flag_e_dark.ico"
-IDI_GLYPH_FLAG_E_LIGHT ICON "../res/glyph_flag_e_light.ico"
+// The 12 taskbar glyphs (100-111) are drawn by VietTelex.exe from ITS resources; nothing loads
+// them from this DLL since 1.0.8. Their SLOTS stay, because LanguageProfile\IconIndex is the
+// position in icon_ids.h kAllIconIds — each holds one empty 16x16 icon (198 bytes) instead
+// of the artwork (32 KB per DLL, and the DLL ships two to four times per installer).
+IDI_GLYPH_VT_V_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_VT_V_LIGHT ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_VT_E_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_VT_E_LIGHT ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_STAR_V_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_STAR_V_LIGHT ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_STAR_E_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_STAR_E_LIGHT ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_FLAG_V_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_FLAG_V_LIGHT ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_FLAG_E_DARK ICON "../res/glyph_placeholder.ico"
+IDI_GLYPH_FLAG_E_LIGHT ICON "../res/glyph_placeholder.ico"
 // Static keyboard-profile icons (LanguageProfile\IconIndex = position in icon_ids.h kAllIconIds).
 IDI_PROFILE_VT ICON "../res/profile_vt.ico"
 IDI_PROFILE_STAR ICON "../res/profile_star.ico"

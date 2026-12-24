@@ -1,5 +1,9 @@
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "app_policy.h"
 #include "game_ipc.h"
@@ -562,6 +566,63 @@ TEST(icon_choice_mapping) {
     CHECK_EQ(static_cast<int>(vtx::reg::kIconIndex), profileIconIndex(IconChoice::Vt));
     // kAllIconIds must be ascending (Windows' icon-group index order)
     for (size_t i = 1; i < sizeof(kAllIconIds) / sizeof(kAllIconIds[0]); ++i) CHECK(kAllIconIds[i - 1] < kAllIconIds[i]);
+}
+
+namespace {
+std::string readTextFile(const char* path) {
+    std::string out;
+    if (FILE* f = std::fopen(path, "rb")) {
+        char buf[4096];
+        for (size_t n; (n = std::fread(buf, 1, sizeof buf, f)) > 0;) out.append(buf, n);
+        std::fclose(f);
+    }
+    return out;
+}
+// "NAME ICON "file"" statements of a .rc, in file order: {resource id, file}.
+std::vector<std::pair<int, std::string>> rcIcons(const std::string& rc, const std::string& ids) {
+    std::vector<std::pair<int, std::string>> out;
+    size_t pos = 0;
+    while (pos < rc.size()) {
+        size_t eol = rc.find('\n', pos);
+        if (eol == std::string::npos) eol = rc.size();
+        const std::string line = rc.substr(pos, eol - pos);
+        pos = eol + 1;
+        const size_t at = line.find(" ICON \"");
+        if (at == std::string::npos || line.compare(0, 4, "IDI_") != 0) continue;
+        const std::string name = line.substr(0, at);
+        const size_t def = ids.find("#define " + name + " ");
+        int id = -1;
+        if (def != std::string::npos) id = std::atoi(ids.c_str() + def + 9 + name.size());
+        const size_t q = at + 7;
+        out.emplace_back(id, line.substr(q, line.find('"', q) - q));
+    }
+    return out;
+}
+}  // namespace
+
+// LanguageProfile\IconIndex counts the icon groups of the TIP DLL: the DLL must hold exactly
+// the ids of kAllIconIds, glyph slots included — those are empty placeholders there (nothing
+// loads a glyph from the DLL; 32 KB per DLL saved), the real artwork stays in VietTelex.exe.
+TEST(tip_dll_keeps_every_icon_slot) {
+    const std::string ids = readTextFile(VTX_IME_DIR "/res/icon_ids.h");
+    const auto tip = rcIcons(readTextFile(VTX_IME_DIR "/src/VietTelexTIP.rc"), ids);
+    const auto app = rcIcons(readTextFile(VTX_IME_DIR "/../app/res/VietTelex.rc"), ids);
+    const size_t count = sizeof(kAllIconIds) / sizeof(kAllIconIds[0]);
+    CHECK_EQ(tip.size(), count);
+    CHECK_EQ(app.size(), count);
+    for (size_t i = 0; i < count && i < tip.size() && i < app.size(); ++i) {
+        CHECK_EQ(tip[i].first, kAllIconIds[i]);
+        CHECK_EQ(app[i].first, kAllIconIds[i]);
+        const bool glyph = kAllIconIds[i] >= 100 && kAllIconIds[i] < 200;
+        const bool placeholder = tip[i].second.find("glyph_placeholder.ico") != std::string::npos;
+        CHECK(placeholder == glyph);  // app icon and profile icons: the real files
+        CHECK(app[i].second.find("placeholder") == std::string::npos);
+        if (!glyph) CHECK(tip[i].second.substr(tip[i].second.rfind('/') + 1) == app[i].second.substr(app[i].second.rfind('/') + 1));
+    }
+    // The placeholder is a valid one-image icon file and stays tiny.
+    const std::string ico = readTextFile(VTX_IME_DIR "/res/glyph_placeholder.ico");
+    CHECK(ico.size() > 22 && ico.size() <= 256);
+    CHECK(ico.size() > 4 && ico[0] == 0 && ico[1] == 0 && ico[2] == 1 && ico[3] == 0 && ico[4] == 1);
 }
 
 TEST(glyph_icon_ids) {

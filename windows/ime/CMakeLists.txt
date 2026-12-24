@@ -36,7 +36,8 @@ if(VTX_IME_TESTS)
     tests/session_tests.cpp)
   target_include_directories(vtx_ime_tests PRIVATE tests)
   target_compile_definitions(vtx_ime_tests PRIVATE
-                             VTX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/KeyboardTests/Fixtures")
+                             VTX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/KeyboardTests/Fixtures"
+                             VTX_IME_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(vtx_ime_tests PRIVATE vtx_ime_core)
   if(MSVC)
     target_compile_options(vtx_ime_tests PRIVATE /utf-8)
@@ -50,6 +51,9 @@ if(NOT CMAKE_CROSSCOMPILING)
   add_executable(vtx_regtable tools/regtable.cpp)
   target_link_libraries(vtx_regtable PRIVATE vtx_ime_core)
   if(VTX_IME_TESTS AND UNIX)
+    # no_mingw_stdio.cpp (llvm-mingw size): the Windows binaries may not use long double.
+    add_test(NAME vtx_no_long_double
+             COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/no_long_double_test.sh ${CMAKE_CURRENT_SOURCE_DIR}/..)
     add_test(NAME vtx_regtable_roundtrip
              COMMAND sh ${CMAKE_CURRENT_SOURCE_DIR}/tests/regtable_test.sh $<TARGET_FILE:vtx_regtable>)
     # 1.0.0 regression (Windows error 2211): MSI tables must be in primary-key order.
@@ -88,6 +92,7 @@ if(WIN32)
                         /DEPENDENTLOADFLAG:0x800)
   else()
     target_sources(VietTelexTIP PRIVATE src/no_demangle.cpp)  # drops libc++abi's demangler
+    target_sources(VietTelexTIP PRIVATE src/no_mingw_stdio.cpp)  # drops mingw's printf / strtod copies
     target_compile_options(VietTelexTIP PRIVATE -Wall -Wextra -fno-exceptions -fno-rtti -Os
                            -ffunction-sections -fdata-sections)
     target_link_options(VietTelexTIP PRIVATE -static -static-libgcc -static-libstdc++ -Wl,--gc-sections -s)

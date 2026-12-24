@@ -67,9 +67,15 @@ bool fgVietnamese(HWND fg, const FgApp& app) {
     const unsigned lang = fgLangId(app);
     // Portable: no TIP of its own. Vietnamese = not yielding to a Vietnamese keyboard there
     // (core/portable.h yields) + this app's remembered state.
+    // The remembered state (in memory) before the password-box check (three window calls):
+    // both only read, so the order changes nothing but the cost of a key in an English app.
     if (portableMode())
-        return !portable::yields(prop, lang) && !focusedPasswordField(app.tid) && storedVietnamese(app.identity);
-    return foregroundLanguage(prop, app.console, lang == kViVN, storedVietnamese(app.identity));
+        return !portable::yields(prop, lang) && storedVietnamese(app.identity) && !focusedPasswordField(app.tid);
+    // The per-app memory is a registry read: only when the answer depends on it (the TIP's
+    // word on the window, a console and another keyboard layout each decide without it).
+    const bool stored =
+        foregroundLanguageNeedsStored(prop, app.console, lang == kViVN) ? storedVietnamese(app.identity) : false;
+    return foregroundLanguage(prop, app.console, lang == kViVN, stored);
 }
 
 void setPortableDefaultVietnamese(bool on) { g_portableDefaultVi.store(on); }

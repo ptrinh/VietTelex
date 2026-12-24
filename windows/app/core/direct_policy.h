@@ -87,6 +87,12 @@ inline bool isConsoleWindowClass(const std::string& cls) { return cls == "Consol
 //   console: without the prop a console is NOT trusted (its reported thread is cmd's);
 //   else     vi-VN keyboard layout on the window's thread AND the stored per-app state.
 bool foregroundLanguage(int tipProp, bool console, bool hklIsVietTelex, bool storedVietnamese);
+// Does foregroundLanguage() read `storedVietnamese` at all for these inputs? False = the
+// answer is the same for either value, so the caller skips the lookup (a registry read,
+// made by the hook at every word start and at every key while the app is in English).
+inline bool foregroundLanguageNeedsStored(int tipProp, bool console, bool hklIsVietTelex) {
+    return tipProp != 1 && tipProp != 2 && !console && hklIsVietTelex;
+}
 
 // (1.1.5) When the hook starts typing in a window. Engaged by a foreground change: at once
 // (nothing is mid-word). Engaged mid-focus (the TIP handed a field over): the TIP may be

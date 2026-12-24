@@ -354,6 +354,17 @@ TEST(foreground_language_decision) {
     CHECK(foregroundLanguage(0, false, true, true));    // normal window: HKL + memory
     CHECK(!foregroundLanguage(0, false, true, false));
     CHECK(!foregroundLanguage(0, false, false, true));
+    // The hook skips the per-app memory lookup (a registry read per word start) exactly when
+    // it cannot change the answer: every input, both stored values.
+    for (int prop = 0; prop <= 3; ++prop)
+        for (int console = 0; console <= 1; ++console)
+            for (int hkl = 0; hkl <= 1; ++hkl) {
+                const bool same = foregroundLanguage(prop, console != 0, hkl != 0, true) ==
+                                  foregroundLanguage(prop, console != 0, hkl != 0, false);
+                CHECK(foregroundLanguageNeedsStored(prop, console != 0, hkl != 0) == !same);
+            }
+    CHECK(!foregroundLanguageNeedsStored(1, false, true) && !foregroundLanguageNeedsStored(2, false, true));
+    CHECK(foregroundLanguageNeedsStored(0, false, true));
 }
 
 TEST(hook_arming_waits_for_boundary_when_engaged_mid_focus) {
