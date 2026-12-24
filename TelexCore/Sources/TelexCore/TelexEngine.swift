@@ -1601,17 +1601,27 @@ public struct TelexEngine {
 
     /// Raw keystrokes as a lowercase ascii word (nil if empty, too long for any English
     /// table, or containing a non-letter). Boundary-only (allocates one String).
-    private func rawLowerWord() -> String? {
-        guard rawCount > 0, rawCount <= EnglishContextWords.maxLength else { return nil }
-        var v = String.UnicodeScalarView()
-        v.reserveCapacity(rawCount)
-        for i in 0..<rawCount {
+    /// Chữ thường a–z của `raw[0..<n]` thành String, dựng MỘT lần (≤ 15 byte ⇒ String dạng
+    /// nhỏ, không heap); nil khi có byte không phải chữ cái. Thay cho việc nối từng scalar vào
+    /// `String.UnicodeScalarView` (mỗi lần nối dựng lại chuỗi nhỏ) — các bảng từ tiếng Anh
+    /// tra chuỗi này vài lần ở mỗi ranh giới từ.
+    private func lowerLetters(ofRaw n: Int) -> String? {
+        for i in 0..<n {
             var b = raw[i]
             if b >= UInt8(ascii: "A"), b <= UInt8(ascii: "Z") { b |= 0x20 }
             guard b >= UInt8(ascii: "a"), b <= UInt8(ascii: "z") else { return nil }
-            v.append(Unicode.Scalar(b))
         }
-        return String(v)
+        return raw.withUnsafeBufferPointer { src in
+            String(unsafeUninitializedCapacity: n) { dst in
+                for i in 0..<n { dst[i] = src[i] | 0x20 }
+                return n
+            }
+        }
+    }
+
+    private func rawLowerWord() -> String? {
+        guard rawCount > 0, rawCount <= EnglishContextWords.maxLength else { return nil }
+        return lowerLetters(ofRaw: rawCount)
     }
 
     /// True if the current composition still carries any Vietnamese diacritic — a mark
@@ -1730,15 +1740,8 @@ public struct TelexEngine {
     /// Raw keystrokes spell a neutral loanword (see EnglishContextWords.neutralLoanwords).
     private func rawIsNeutralLoanword() -> Bool {
         guard rawCount > 0, rawCount <= EnglishContextWords.maxLength else { return false }
-        var v = String.UnicodeScalarView()
-        v.reserveCapacity(rawCount)
-        for i in 0..<rawCount {
-            var b = raw[i]
-            if b >= UInt8(ascii: "A"), b <= UInt8(ascii: "Z") { b |= 0x20 }
-            guard b >= UInt8(ascii: "a"), b <= UInt8(ascii: "z") else { return false }
-            v.append(Unicode.Scalar(b))
-        }
-        return EnglishContextWords.neutralLoanwords.contains(String(v))
+        guard let w = lowerLetters(ofRaw: rawCount) else { return false }
+        return EnglishContextWords.neutralLoanwords.contains(w)
     }
 
     private func rawIsFunctionWord() -> Bool {
@@ -1787,15 +1790,7 @@ public struct TelexEngine {
     /// passes true.
     private func rawIsEnglishContextWord(includingRestoreOnly: Bool = false) -> Bool {
         guard rawCount > 0, rawCount <= EnglishContextWords.maxLength else { return false }
-        var v = String.UnicodeScalarView()
-        v.reserveCapacity(rawCount)
-        for i in 0..<rawCount {
-            var b = raw[i]
-            if b >= UInt8(ascii: "A"), b <= UInt8(ascii: "Z") { b |= 0x20 }
-            guard b >= UInt8(ascii: "a"), b <= UInt8(ascii: "z") else { return false }
-            v.append(Unicode.Scalar(b))
-        }
-        let w = String(v)
+        guard let w = lowerLetters(ofRaw: rawCount) else { return false }
         if EnglishContextWords.words.contains(w) { return true }
         return includingRestoreOnly && EnglishContextWords.restoreOnly.contains(w)
     }
@@ -2093,15 +2088,8 @@ public struct TelexEngine {
                 && renderLetters[0].mark == .horn
             if !wTransformed { return false }
         }
-        var v = String.UnicodeScalarView()
-        v.reserveCapacity(rawCount)
-        for i in 0..<rawCount {
-            var b = raw[i]
-            if b >= UInt8(ascii: "A"), b <= UInt8(ascii: "Z") { b |= 0x20 }
-            guard b >= UInt8(ascii: "a"), b <= UInt8(ascii: "z") else { return false }
-            v.append(Unicode.Scalar(b))
-        }
-        return EnglishCollisions.words.contains(String(v))
+        guard let w = lowerLetters(ofRaw: rawCount) else { return false }
+        return EnglishCollisions.words.contains(w)
     }
 
     private func rawIsEnglishException() -> Bool {

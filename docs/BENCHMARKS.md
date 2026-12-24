@@ -48,10 +48,14 @@ của 9 vòng; chuỗi `TelexAction` của hai bản giống hệt nhau.
 
 | Cấu hình | Trước | Sau | |
 |---|---|---|---|
-| Mặc định của app (freeMarking, liveSpellCheck, contextualEnglish, collisionPrefersVietnamese) | 109,9 ns/phím | **83,3 ns/phím** | −24% |
-| Mặc định của engine | 69,2 ns/phím | **51,6 ns/phím** | −25% |
+| Mặc định của app (freeMarking, liveSpellCheck, contextualEnglish, collisionPrefersVietnamese) | 100,5 ns/phím | **72,7 ns/phím** | −28% |
+| Mặc định của engine | 65,5 ns/phím | **46,8 ns/phím** | −29% |
 
-Hai thay đổi tạo ra khoảng cách này (bảng thanh/dấu chữ phẳng trong `Tables` đo riêng thì nằm
+Kiểm "không đổi kết quả gõ" ngoài bộ test: 4 triệu phiên gõ ngẫu nhiên (8 seed × 500.000,
+mọi tổ hợp cờ, có ⌫ và ranh giới từ) cho cùng một chuỗi hành động / `composed` / peek /
+retro ở bản trước và bản sau (băm FNV của toàn bộ đầu ra trùng nhau).
+
+Ba thay đổi tạo ra khoảng cách này (bảng thanh/dấu chữ phẳng trong `Tables` đo riêng thì nằm
 trong nhiễu):
 
 1. **`parseStep` không còn chép struct engine.** Lấy mẫu (`sample`) cho thấy ~11% thời gian là
@@ -63,6 +67,13 @@ trong nhiễu):
    **Hàm phụ mới gọi từ `parseStep` phải theo cách này**; cổng `KeystrokePerfTests` là lưới đỡ.
 2. **`feed()` lấy mã ASCII từ `Character.utf8`** (một byte ⇔ ASCII) thay cho
    `Character.asciiValue`, vốn đi qua máy String (kiểm index, đếm scalar) ở mỗi phím (~7% mẫu).
+
+3. **Chuỗi tra bảng từ tiếng Anh dựng một lần** (`lowerLetters(ofRaw:)`,
+   `String(unsafeUninitializedCapacity:)`) thay cho nối từng scalar vào
+   `String.UnicodeScalarView` — mỗi ranh giới từ dựng chuỗi này vài lần (~9% mẫu).
+
+Riêng từng bước (min 5 lượt, cấu hình app): bước 1 ≈ −11 ns, bước 2 ≈ −8 ns, bước 3 ≈ −10 ns
+mỗi phím.
 
 **Khởi động lạnh** (từ đầu tiên của tiến trình, cùng máy, cấu hình app): các bảng tra dựng
 lười ở lần dùng đầu — trie âm tiết ngay phím đầu, bảng từ tiếng Anh ở ranh giới từ đầu.
@@ -79,8 +90,8 @@ sau khi đặt cờ, lúc khởi động. Chỉ nạp bảng của tính năng �
 (`BenchmarkTests.test00ColdStartCost`).
 
 Chưa làm, còn trên bảng mẫu sau đợt này (ước lượng từ tỉ lệ mẫu, chưa đo bằng bản sửa):
-kiểm "mảng có độc quyền không" (CoW) ở mỗi lần ghi phần tử ~12%; dựng `String` + băm
-`Set<String>` cho các bảng từ tiếng Anh ở ranh giới từ ~14%.
+kiểm "mảng có độc quyền không" (CoW) ở mỗi lần ghi phần tử ~10%; băm `Set<String>` cho
+các bảng từ tiếng Anh ở ranh giới từ ~5%.
 
 **Nhiễu trên CI (ghi lại 2026-07-27):** runner `macos-26` của GitHub là máy chia sẻ, con
 số tuyệt đối dao động mạnh — cùng một commit đo được `0.2055`, `0.2108` rồi `0.4784`
