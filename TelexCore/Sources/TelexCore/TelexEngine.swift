@@ -450,6 +450,44 @@ public struct TelexEngine {
 
     public var isEmpty: Bool { rawCount == 0 }
 
+    // MARK: - Nạp sẵn bảng tra (pre-warm)
+
+    /// Dựng sẵn các bảng tra LƯỜI mà cấu hình hiện tại của engine dùng tới (trie âm tiết,
+    /// bảng từ tiếng Anh), để phím đầu / từ đầu sau khi tiến trình khởi động không phải trả
+    /// chi phí dựng bảng (một lần mỗi tiến trình; số đo: `BenchmarkTests.test00ColdStartCost`).
+    ///
+    /// - Không đổi gì ở kết quả gõ: chỉ chạm các `static let` bất biến; trạng thái engine
+    ///   giữ nguyên (hàm không `mutating`).
+    /// - Bảng là hằng số của bản build ⇒ không có gì để vô hiệu hoá; gọi lại bao nhiêu lần
+    ///   cũng được (lần sau chỉ là vài phép kiểm "đã dựng chưa").
+    /// - An toàn từ luồng nền (`static let` của Swift dựng một lần, có khoá) — nên gọi ở đó,
+    ///   SAU khi đã đặt cờ, ngay lúc khởi động / sau khung hình đầu.
+    /// - Theo đúng nguyên tắc "tắt = không tải": bảng của tính năng đang TẮT không được nạp;
+    ///   bật tính năng rồi thì gọi lại (hoặc để nó tự dựng ở lần dùng đầu như trước).
+    public func prewarm() {
+        @inline(never) func touch<T>(_ table: T) { withExtendedLifetime(table) {} }
+        // Mọi cấu hình: trie âm tiết (render + ranh giới từ) và trie onset của ư đứng riêng.
+        if teencode {
+            touch(SyllableValidator.onsetExact); touch(SyllableValidator.rimeExact)
+            touch(SyllableValidator.onsetFolded); touch(SyllableValidator.rimeFolded)
+        } else {
+            touch(SyllableValidator.onsetExactStd); touch(SyllableValidator.rimeExactStd)
+            touch(SyllableValidator.onsetFoldedStd); touch(SyllableValidator.rimeFoldedStd)
+        }
+        touch(Self.onsetsAllowingStandaloneU)
+        touch(Self.englishExceptions)
+        // Khôi phục từ tiếng Anh ở ranh giới từ.
+        if englishWordRestore { touch(EnglishCollisions.words) }
+        // Mạch tiếng Anh theo ngữ cảnh: các tập tra mỗi ranh giới từ.
+        if contextualEnglish {
+            touch(EnglishContextWords.words); touch(EnglishContextWords.restoreOnly)
+            touch(EnglishContextWords.neutralLoanwords); touch(EnglishContextWords.functionWords)
+            touch(EnglishContextWords.predecessorGates); touch(EnglishContextWords.contractionTails)
+            touch(EnglishContextWords.runKeepers)
+        }
+        if retroactiveEnglishActive { touch(EnglishContextWords.retroClasses) }
+    }
+
     // MARK: - Public entry points
 
     /// RE-EDIT an already committed word: rebuild the engine state from TEXT that is
@@ -550,7 +588,12 @@ public struct TelexEngine {
     /// should be routed through `commitBoundary` by the caller.
     public mutating func feed(_ ch: Character) -> TelexAction {
         if restoreUndo != nil { restoreUndo = nil }
-        guard let ascii = ch.asciiValue,
+        // Một byte UTF-8 ⇔ một scalar ASCII. `Character.asciiValue` cho cùng kết quả với mọi
+        // ký tự engine nhận (chữ, số, ngoặc) nhưng đi qua máy String (kiểm index, đếm scalar) ở
+        // MỖI phím; ngoại lệ duy nhất của nó, "\r\n" → 0x0A, không phải phím gõ nên cả hai
+        // đường đều trả `.passthrough` (FeedCharacterTests).
+        let utf8 = ch.utf8
+        guard utf8.count == 1, let ascii = utf8.first,
               isLetter(ascii) || (vniMode && isDigit(ascii))
                 || (bracketVowels && Self.bracketVowel(ascii) != nil) else {
             return .passthrough
@@ -2128,7 +2171,7 @@ public struct TelexEngine {
     /// a 'd' that continues a bare-consonant, single-case prefix keeps folding to
     /// Đ even after the word has frozen — see `isAbbreviationPrefix`. VNI spells
     /// Đ with a digit, not by doubling, so it is untouched.
-    private func abbreviationDoublerException(lower: UInt8, upper: Bool) -> Bool {
+    private mutating func abbreviationDoublerException(lower: UInt8, upper: Bool) -> Bool {
         !pVniMode && lower == UInt8(ascii: "d")
             && (isAbbreviationPrefix(upper: upper) || isCapsInitialismDoubler(upper: upper))
     }
@@ -2440,13 +2483,13 @@ public struct TelexEngine {
     /// A standalone-w ư is excluded: a later w must breve/horn the leftover
     /// vowel (waw→ưă, wuw→ưư) instead of consuming w at a distance (waw→wa).
     @inline(__always)
-    private func uaUuPredecessorAllowsRetarget(_ pred: Int) -> Bool {
+    private mutating func uaUuPredecessorAllowsRetarget(_ pred: Int) -> Bool {
         let m = letters[pred].mark
         return m == .none || (m == .horn && !letterCreatedByW(pred))
     }
 
     @inline(__always)
-    private func hasLowercaseBefore(_ at: Int) -> Bool {
+    private mutating func hasLowercaseBefore(_ at: Int) -> Bool {
         for i in 0..<at where raw[i] >= UInt8(ascii: "a") && raw[i] <= UInt8(ascii: "z") {
             return true
         }
@@ -2918,7 +2961,7 @@ public struct TelexEngine {
     /// `a`/`e` doublers after a horned vowel stay literal (`uwfaaa` → `ừaaa`,
     /// `owfaaa` → `ờaaa`) while `o` still swaps `ơ`/`ươ` → `ô`/`uô`.
     @inline(__always)
-    private func nucleusHasHornVowel(endingAt end: Int) -> Bool {
+    private mutating func nucleusHasHornVowel(endingAt end: Int) -> Bool {
         var j = end
         while j >= 0 && isVowelAscii(letters[j].base) {
             if letters[j].mark == .horn { return true }
@@ -3095,6 +3138,15 @@ public struct TelexEngine {
         }
     }
 
+    /// Gập MỘT phím (`raw[at]`) vào trạng thái parse.
+    ///
+    /// HIỆU NĂNG — các hàm phụ chỉ ĐỌC mà parseStep gọi (`hasVowel`, `stopCodaRejectsTone`,
+    /// `nucleusHasHornVowel`, `uaUuPredecessorAllowsRetarget`, `standaloneHornUAllowed`,
+    /// `hasLowercaseBefore`, `abbreviationDoublerException`) khai báo `mutating` có chủ đích dù
+    /// không ghi gì: gọi hàm KHÔNG mutating từ đây, trình biên dịch chép nguyên struct engine
+    /// ra bản tạm (giữ/nhả ~14 bộ đệm mảng) cho mỗi lần gọi — 8 chỗ như vậy trong parseStep,
+    /// ~10% thời gian mỗi phím (đo 24/12/2026, docs/BENCHMARKS.md). `mutating` ⇒ truyền theo
+    /// địa chỉ, không bản chép. Thêm hàm phụ mới cho parseStep thì làm theo cách này.
     private mutating func parseStep(_ at: Int) {
         let key = raw[at]
         let lower = lowercased(key)
@@ -3924,7 +3976,7 @@ public struct TelexEngine {
 
     /// True if the letters typed before a standalone `w` form an onset (built from
     /// base letters, marks ignored — đ reads as "d") that can precede ư.
-    private func standaloneHornUAllowed(_ count: Int) -> Bool {
+    private mutating func standaloneHornUAllowed(_ count: Int) -> Bool {
         var node: Int32 = 0
         for k in 0..<count {
             node = Self.onsetsAllowingStandaloneU.step(node, letters[k].base &- UInt8(ascii: "a"))
@@ -3934,7 +3986,7 @@ public struct TelexEngine {
     }
 
     @inline(__always)
-    private func hasVowel(_ count: Int) -> Bool {
+    private mutating func hasVowel(_ count: Int) -> Bool {
         for k in 0..<count where isVowelAscii(letters[k].base) { return true }
         return false
     }
@@ -3997,7 +4049,7 @@ public struct TelexEngine {
     /// True when applying `tone` now would be silently dropped by render()
     /// (huyền/hỏi/ngã on a stop coda, except ừk). The key should be a letter.
     @inline(__always)
-    private func stopCodaRejectsTone(_ tone: Tone) -> Bool {
+    private mutating func stopCodaRejectsTone(_ tone: Tone) -> Bool {
         guard tone == .grave || tone == .hook || tone == .tilde else { return false }
         guard lettersHaveStopCoda(pCount) else { return false }
         if tone == .grave && lettersAreUkRime(pCount) { return false }

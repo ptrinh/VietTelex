@@ -28,4 +28,50 @@ final class TablesTests: XCTestCase {
         XCTAssertEqual(Tables.applyTone(UInt32(UInt8(ascii: "x")), .acute),
                        UInt32(UInt8(ascii: "x")))
     }
+
+    // applyTone / markedScalar chạy bằng hằng số phẳng (không tra Dictionary, không giải mã
+    // Character). Hai test dưới đối chiếu TỪNG ô với nguồn dễ đọc: `tonedTable` (dựng từ
+    // chuỗi "aáàảãạ"…) và chữ viết thẳng trong mã — lệch một ô là gõ ra sai chữ.
+    func testApplyToneMatchesReadableTableForEveryVowelAndTone() {
+        XCTAssertEqual(Tables.tonedTable.count, 24)
+        for (base, forms) in Tables.tonedTable {
+            XCTAssertEqual(forms.count, 6)
+            for raw in UInt8(0)...5 {
+                let tone = Tone(rawValue: raw)!
+                XCTAssertEqual(Tables.applyTone(base, tone), forms[Int(raw)],
+                               "U+\(String(base, radix: 16)) tone \(raw)")
+            }
+        }
+        // Mọi scalar KHÔNG phải nguyên âm không thanh (kể cả nguyên âm đã mang thanh) giữ nguyên.
+        for scalar in UInt32(0)...0x2000 where Tables.tonedTable[scalar] == nil {
+            for raw in UInt8(1)...5 {
+                XCTAssertEqual(Tables.applyTone(scalar, Tone(rawValue: raw)!), scalar)
+            }
+        }
+    }
+
+    func testMarkedScalarMatchesLiteralLetters() {
+        let cases: [(Character, Mark, String, String)] = [
+            ("a", .circumflex, "â", "Â"), ("a", .breve, "ă", "Ă"), ("e", .circumflex, "ê", "Ê"),
+            ("o", .circumflex, "ô", "Ô"), ("o", .horn, "ơ", "Ơ"), ("u", .horn, "ư", "Ư"),
+            ("d", .bar, "đ", "Đ"),
+        ]
+        for (base, mark, lower, upper) in cases {
+            XCTAssertEqual(Tables.markedScalar(base: base.asciiValue!, mark: mark, upper: false),
+                           lower.unicodeScalars.first!.value, lower)
+            XCTAssertEqual(lower.unicodeScalars.count, 1)
+            XCTAssertEqual(Tables.markedScalar(base: base.asciiValue!, mark: mark, upper: true),
+                           upper.unicodeScalars.first!.value, upper)
+            XCTAssertEqual(upper.unicodeScalars.count, 1)
+        }
+        // Mọi cặp (chữ, dấu) không có dạng dựng sẵn rơi về chữ trần, như trước.
+        let marks: [Mark] = [.circumflex, .breve, .horn, .bar]
+        let known = Set(cases.map { "\($0.0)\($0.1.rawValue)" })
+        for b in UInt8(ascii: "a")...UInt8(ascii: "z") {
+            for m in marks where !known.contains("\(Character(Unicode.Scalar(b)))\(m.rawValue)") {
+                XCTAssertEqual(Tables.markedScalar(base: b, mark: m, upper: false), UInt32(b))
+                XCTAssertEqual(Tables.markedScalar(base: b, mark: m, upper: true), UInt32(b - 32))
+            }
+        }
+    }
 }
