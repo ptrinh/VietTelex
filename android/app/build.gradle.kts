@@ -61,8 +61,7 @@ android {
     // Phông điểm ảnh NHÚNG (theme Pixel 8-bit, KeyLabelFont.PIXEL) + giấy phép OFL: MỘT bản ở fonts/ gốc repo, dùng chung
     // iOS (project.yml). Vào assets gốc: Tiny5-Regular.ttf + OFL-Tiny5-Regular.txt + README.txt (nguồn / giấy phép).
     sourceSets["main"].assets.srcDir(rootProject.file("../fonts"))
-    testOptions { unitTests { isIncludeAndroidResources = true
-        all { it.testLogging { exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL; events("failed") } } } }
+    testOptions { unitTests { isIncludeAndroidResources = true } }
 }
 dependencies {
     implementation(project(":telexcore")); implementation(project(":keyboard"))

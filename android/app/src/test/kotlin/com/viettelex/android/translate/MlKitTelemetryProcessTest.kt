@@ -7,7 +7,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
 import java.io.File
-import java.util.Properties
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
@@ -19,29 +18,24 @@ import javax.xml.parsers.DocumentBuilderFactory
 class MlKitTelemetryProcessTest {
     private val androidNs = "http://schemas.android.com/apk/res/android"
 
-    /** AGP ghi đường dẫn manifest đã gộp vào test_config.properties (isIncludeAndroidResources = true). */
+    /**
+     * Manifest của APK debug (processDebugManifestForPackage; dự phòng: processDebugManifest) — KHÔNG
+     * dùng manifest của unit test (test_config.properties / processDebugUnitTestManifest): bản đó gộp
+     * lại manifest thư viện mà không áp override tools: của app (đo trên CI 24/12/2026: JobService
+     * không có process, MlKitInitProvider còn nguyên) ⇒ không phản ánh app thật.
+     */
     private fun mergedManifest(): File {
-        val props = javaClass.classLoader!!.getResourceAsStream("com/android/tools/test_config.properties")
-        if (props != null) {
-            val p = Properties().apply { props.use { load(it) } }
-            p.getProperty("android_merged_manifest")?.let { File(it) }?.takeIf { it.exists() }?.let { return it }
-        }
-        // Dự phòng: tìm trong build/intermediates của module app (bản debug).
         val build = listOf(File("build/intermediates"), File("app/build/intermediates")).firstOrNull { it.exists() }
-        val found = build?.walkTopDown()?.firstOrNull {
-            it.name == "AndroidManifest.xml" && it.path.contains("merged_manifest") && it.path.contains("debug", ignoreCase = true)
-        }
-        assertNotNull("không tìm thấy manifest đã gộp (test_config.properties / build/intermediates)", found)
+        assertNotNull("không có build/intermediates", build)
+        val found = listOf(
+            "packaged_manifests/debug/processDebugManifestForPackage/AndroidManifest.xml",
+            "merged_manifests/debug/processDebugManifest/AndroidManifest.xml",
+        ).map { File(build, it) }.firstOrNull { it.exists() }
+        assertNotNull("không tìm thấy manifest đã gộp của APK debug trong $build", found)
         return found!!
     }
 
     private val manifestFile by lazy { mergedManifest() }
-
-    /** Chẩn đoán: mọi AndroidManifest.xml trong build/intermediates (đường dẫn). */
-    private fun candidates(): String {
-        val build = listOf(File("build/intermediates"), File("app/build/intermediates")).firstOrNull { it.exists() }
-        return build?.walkTopDown()?.filter { it.name == "AndroidManifest.xml" }?.joinToString("\n") { it.path } ?: "(không có build/intermediates)"
-    }
 
     private fun components(): Map<String, Element> {
         val doc = DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }
@@ -66,7 +60,7 @@ class MlKitTelemetryProcessTest {
         val c = components()
         val job = c[JOB_SERVICE]
         assertNotNull("$JOB_SERVICE phải có trong manifest đã gộp (ML Kit còn kéo datatransport)", job)
-        assertEquals("$manifestFile: ${job!!.dump()}\nCANDIDATES:\n${candidates()}", ":settings", job.process())
+        assertEquals("$manifestFile: ${job!!.dump()}", ":settings", job.process())
         // merge giữ thuộc tính của thư viện (không thay cả phần tử)
         assertEquals("android.permission.BIND_JOB_SERVICE", job.getAttributeNS(androidNs, "permission"))
         assertEquals("false", job.getAttributeNS(androidNs, "exported"))
