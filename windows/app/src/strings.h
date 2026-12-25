@@ -76,6 +76,7 @@ enum class S {
     UpdateBusy,            // "Kiểm tra cập nhật" while the update is downloading
     ImportFailed,
     ElevatedHookNotice,
+    ElevatedComposeNotice,  // #225: the TIP composes in an elevated Java app (hook blocked)
     // 1.1.5: per-app Việt/Anh — who remembers depends on how you switch
     HotkeyNoteWinPerApp, HotkeyNoteWinGlobal, HotkeyNoteWinUnknown,
     PerAppWin, PerAppWinOn, PerAppWinOff, PerAppWinUnknown, PerAppEnableButton, PerAppOpenButton,

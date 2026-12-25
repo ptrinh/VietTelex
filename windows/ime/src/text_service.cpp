@@ -514,6 +514,8 @@ bool TextService::requestDirect(const char* why, bool adoptTyped, bool inlineAut
         if (!directBlockedLogged_) {
             directBlockedLogged_ = true;
             config::log(std::string(why) + " -> not requested: this app runs above VietTelex.exe (UIPI), composition");
+            // (#225) The app logs it too and shows its notice where composition misbehaves.
+            PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectBlocked), 0);
         }
         return false;
     }
@@ -537,8 +539,12 @@ bool TextService::requestDirect(const char* why, bool adoptTyped, bool inlineAut
 }
 
 DirectAsk TextService::askDirectForAddressBar() {
-    if (requestDirect("browser address bar (IS_URL) -> direct (hook): no composition underline", true, true))
-        return DirectAsk::Acked;
+    return askDirectAdopting("browser address bar (IS_URL) -> direct (hook): no composition underline", true);
+}
+
+// Asks the hook to type here and adopt the word in progress (kDirectAdoptTyped).
+DirectAsk TextService::askDirectAdopting(const char* why, bool inlineAutocomplete) {
+    if (requestDirect(why, true, inlineAutocomplete)) return DirectAsk::Acked;
     if (!directWanted_) return DirectAsk::Refused;  // no app, UIPI, the field marked NoDirect
     HWND f = GetFocus();
     HWND root = f ? GetAncestor(f, GA_ROOT) : nullptr;
@@ -925,7 +931,7 @@ void TextService::evaluateHost(ITfContext* ctx) {
     const bool wpfList = wpfDefaultStore(c, host_);
     // A Chromium address bar handed to the hook (#173): keys pass as typed (recorded for the
     // hook to adopt) until the ack, and the record stays current after it (as for WPF).
-    keysPassAsTyped_ = wpfList || session_.passingWord() || addressBarHandover_;
+    keysPassAsTyped_ = wpfList || session_.passingWord() || addressBarHandover_ || javaHandover_;
     if (wpfList) {
         if (!session_.notTextField()) {
             session_.markNotTextField();
@@ -949,8 +955,48 @@ void TextService::evaluateHost(ITfContext* ctx) {
         }
     }
     // No usable text store: prefer Direct (the hook types, no underline) over composition.
-    if (host_ == HostText::CompositionOnly && requestDirect("context without surrounding text -> direct (hook)")) return;
+    if (host_ == HostText::CompositionOnly) {
+        // (#225) Java AWT: the first word passes as typed and the hook adopts it — never a
+        // composition while the hook can come (app_policy.h javaAwtWindow).
+        if (javaAwtWindow(focusClass_) && !javaCompose_) {
+            if (javaWordGoesToHook()) return;
+        } else if (!javaCompose_ && requestDirect("context without surrounding text -> direct (hook)")) {
+            return;
+        }
+    }
     session_.setCompositionOnlyContext(host_ == HostText::CompositionOnly);
+}
+
+// (#225) A word start in a Java AWT window. True: the key goes to the app untouched — the
+// hook types here, or will in a moment and adopts the letters typed until then.
+bool TextService::javaWordGoesToHook() {
+    // The word so far (this key included) is on the root before the hook can ack.
+    keysPassAsTyped_ = true;
+    publishTypedWord();
+    const DirectAsk ask = askDirectAdopting("Java AWT window -> direct (hook), first word passes as typed", false);
+    const OmniboxStep step = omniboxStepAtWordStart(ask, GetTickCount64() - directAskTick_);
+    if (step == OmniboxStep::HookTypes || step == OmniboxStep::PassAsTyped) {
+        if (!javaHandover_ && config::logging())
+            config::log(step == OmniboxStep::HookTypes ? "Java AWT window: the hook types here"
+                                                       : "Java AWT window: keys pass as typed until the hook acks");
+        javaHandover_ = true;
+        return true;
+    }
+    if (step == OmniboxStep::GiveUp) {
+        directWanted_ = false;
+        directFocus_ = nullptr;
+        directAdopt_ = false;
+        if (HWND app = FindWindowW(kAppWindowClass, nullptr))
+            PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectMode), 0);
+        config::log("Java AWT window: no ack from the hook in " + std::to_string(kOmniboxAckWaitMs) +
+                    " ms -> request released");
+    }
+    javaHandover_ = false;
+    javaCompose_ = true;  // settled for this focus: not asked again at every word
+    keysPassAsTyped_ = session_.passingWord();
+    if (!keysPassAsTyped_) clearTypedWord();
+    config::log("Java AWT window: composition for this field (the hook cannot type here)");
+    return false;
 }
 
 // At a word start: true = literal field (password, PIN, number, e-mail), let keys through.
@@ -1226,6 +1272,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     keysPassAsTyped_ = keptPassAsTyped;
     addressBarHandover_ = false;  // the next field is classified afresh (#173)
     addressBarCompose_ = false;
+    javaHandover_ = false;        // (#225) idem for a Java AWT field
+    javaCompose_ = false;
     addressBarProbed_ = false;    // ...also at its first caret move (#207)
     clearAddressBarView();
     typedNote_.reset();
@@ -1728,7 +1776,7 @@ HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
     // (claimed here, the keys replayed in its OnKeyDown) or ends it.
     const bool carrying = carryGoesOnWithKey(&k);
     publishTypedWord();
-    if (directActive_) {  // the hook types in this field
+    if (directActive_ || javaHandover_) {  // the hook types in this field (#225: or is about to)
         notePassedBy(k);
         noteHintKey(k, ctx, false);
         *eaten = retypeAsUs(ctx, wp, false) ? TRUE : FALSE;
@@ -1841,7 +1889,7 @@ HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* ea
         carryRaw = carry_.take(true);
         carryForKey_ = false;
     }
-    if (directActive_ || host_ == HostText::Ignore || host_ == HostText::Literal ||
+    if (directActive_ || javaHandover_ || host_ == HostText::Ignore || host_ == HostText::Literal ||
         (!carrying && !session_.wantsKey(k)) || (!session_.wordActive() && !carrying && noEditableHere(ctx))) {
         if (!passNoted_) session_.noteKeyPassedBy(k);  // a host that skipped OnTestKeyDown
         passNoted_ = false;

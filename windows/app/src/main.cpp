@@ -271,7 +271,7 @@ void showTrayMenu() {
 
 // Non-modal notice (notification-area balloon) that hook mode cannot type into an
 // elevated app — shown once per app; uses a temporary icon when the tray icon is off.
-void showElevationNotice(const std::wstring& exe) {
+void showElevationNotice(const std::wstring& exe, bool composes) {
     NOTIFYICONDATAW nid = {};
     nid.cbSize = sizeof nid;
     nid.hWnd = g_mainWnd;
@@ -280,7 +280,8 @@ void showElevationNotice(const std::wstring& exe) {
     nid.hIcon = trayIcon();
     lstrcpynW(nid.szTip, tr(S::TrayTip), ARRAYSIZE(nid.szTip));
     lstrcpynW(nid.szInfoTitle, tr(S::AppName), ARRAYSIZE(nid.szInfoTitle));
-    std::wstring msg = std::wstring(tr(S::ElevatedHookNotice)) + L" (" + exe + L")";
+    std::wstring msg =
+        std::wstring(tr(composes ? S::ElevatedComposeNotice : S::ElevatedHookNotice)) + L" (" + exe + L")";
     lstrcpynW(nid.szInfo, msg.c_str(), ARRAYSIZE(nid.szInfo));
     nid.dwInfoFlags = NIIF_WARNING;
     Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid);
@@ -483,6 +484,7 @@ void runCommand(unsigned cmd, LPARAM lp = 0) {
             hookSetDirectFromTip(r.on, r.adoptTyped, r.inlineAutocomplete);
             break;
         }
+        case AppCommand::DirectBlocked: hookNoteHandoverBlocked(); break;  // #225
         case AppCommand::SetAppLanguage: onAppLanguage(lp); break;
         case AppCommand::TextToolReply: textActionsTipReply(lp); break;
         case AppCommand::OpenSettings: showSettings(Tab::Typing); break;

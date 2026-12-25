@@ -32,6 +32,11 @@ enum class AppCommand : unsigned {
     // lParam 1 = Vietnamese, 0 = English. Drives the floating V/E indicator; costs nothing
     // on the typing path (posted only on a switch).
     UserSwitched = 10,
+    // TIP -> app (#225): the TIP wanted the hook in this field and could not ask — the app
+    // it runs in is above VietTelex.exe (UIPI), so it composes there. The app checks the
+    // foreground itself, logs it and shows its one-time notice where composition is known
+    // to misbehave (direct_policy.h elevatedHandoverNotice). Once per focus, never per key.
+    DirectBlocked = 11,
 };
 
 constexpr unsigned kDirectOn = 1, kDirectAdoptTyped = 2, kDirectInlineAutocomplete = 4;  // DirectMode lParam bits
@@ -51,7 +56,7 @@ inline DirectModeRequest decodeDirectMode(unsigned long lp) {
     return r;
 }
 
-inline bool isValidAppCommand(unsigned v) { return v >= 1 && v <= 10; }
+inline bool isValidAppCommand(unsigned v) { return v >= 1 && v <= 11; }
 // Commands a user may pass as `--command <n>` (StateChanged is TIP-internal).
 inline bool isUserCommand(unsigned v) { return v >= 1 && v <= 5; }
 

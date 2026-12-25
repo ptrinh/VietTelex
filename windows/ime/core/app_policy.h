@@ -300,6 +300,18 @@ bool fieldPrefersComposition(const std::string& exe, const int* scopes, size_t c
 inline bool omniboxOfferedToHook(bool isOmnibox, bool inPlaceButForPreference, bool composeSettled) {
     return isOmnibox && inPlaceButForPreference && !composeSettled;
 }
+// (#225) A Java AWT / Swing window (focus window class "SunAwt…": SunAwtFrame, SunAwtDialog,
+// SunAwtCanvas): a CUAS host with no text store, so its fields go to the hook. The hook was
+// asked at the first key of the first word after every focus change and that word was
+// composed here meanwhile ("composing until the hook acks", then the hook waited for a
+// boundary). A Swing text pane that rewrites its document while a composition is open kept
+// the composed letters and got the word again on top: "vie65t" -> "viêviệt". Here the first
+// word takes the address-bar route instead (omniboxStepAtWordStart): its keys pass as typed,
+// recorded for the hook, which adopts the word at its first key — nothing is ever composed
+// while the hook can come. Refused (no app, UIPI, NoDirect) / no ack in kOmniboxAckWaitMs:
+// composition for the rest of the focus, as before.
+inline bool javaAwtWindow(const std::u16string& focusClass) { return focusClass.compare(0, 6, u"SunAwt") == 0; }
+
 enum class DirectAsk : uint8_t { Refused, Pending, Acked };
 enum class OmniboxStep : uint8_t { Compose, PassAsTyped, HookTypes, GiveUp };
 constexpr uint64_t kOmniboxAckWaitMs = 500;

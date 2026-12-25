@@ -154,6 +154,8 @@ const Pair kStrings[] = {
     {L"Không đọc được tệp gõ tắt.", L"Could not read the shortcut file."},
     {L"Ứng dụng này chạy với quyền quản trị: cách gõ bằng phím thật không gõ vào được. Chạy VietTelex bằng quyền quản trị hoặc đổi cách gõ của ứng dụng.",
      L"This app runs as administrator: real keystrokes cannot type into it. Run VietTelex as administrator or change the app's mode."},
+    {L"Ứng dụng này chạy với quyền quản trị nên VietTelex không gõ trực tiếp vào được, chữ có thể bị lặp. Hãy chạy VietTelex bằng quyền quản trị, hoặc chạy ứng dụng với quyền thường.",
+     L"This app runs as administrator, so VietTelex cannot type into it directly and letters may repeat. Run VietTelex as administrator, or run the app without administrator rights."},
     {L"Bạn chuyển bằng bộ gõ Windows (VietTelex ↔ ENG); Windows nhớ riêng cho từng cửa sổ.",
      L"You switch via the Windows input method (VietTelex ↔ ENG); Windows remembers it per window."},
     {L"Bạn chuyển bằng bộ gõ Windows (VietTelex ↔ ENG); đổi ở một app là đổi mọi app.",

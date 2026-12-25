@@ -252,56 +252,102 @@ inline bool keyPassesPendingSplit(uint32_t vk) {
     return vk == 0x10 || vk == 0xA0 || vk == 0xA1 || vk == 0x14;  // Shift, LShift, RShift, Caps Lock
 }
 
+// (#225) The TIP could not hand a field to the hook because the app runs above VietTelex.exe
+// (UIPI) and composes there instead. In most apps that just works (elevated Notepad, a
+// console). In a Java AWT / Swing window composition is known to misbehave in some apps
+// (a text pane that rewrites its document doubles every word): the user gets the one-time
+// notice there, since only running VietTelex at the same level helps. Elsewhere: log only.
+inline bool elevatedHandoverNotice(const std::string& topLevelWindowClass) {
+    return splitsCorrection(topLevelWindowClass);
+}
+
+// A key the hook would let through as is, in such a host: true = it is eaten and replayed
+// through the queue. Behind waiting text every key is; while the last text only settles
+// (SplitInjection) a character goes through untouched and any other key waits (#225).
+inline bool splitHoldsKey(bool busy, bool pending, bool isChar) { return pending || (busy && !isChar); }
+
 // The hook's injection queue for such a host. `submit` takes one batch the hook would have
-// sent in ONE SendInput and returns what goes now: everything up to the first text event
-// that follows a key event. The rest waits; the caller sends `next()` after each pause.
+// sent in ONE SendInput and returns what goes now: everything up to the first event that
+// needs a pause before it. The rest waits; the caller sends `next()` after each pause.
 // While anything waits, a new batch (a correction, or a key the hook would have let
 // through, replayed) goes entirely behind it — a key typed during the pause never
-// overtakes the pending text. Pure (T = INPUT on Windows); the caller owns the timer.
+// overtakes the pending text.
+//
+// A pause goes before text that follows a key event AND (#225) before a key event that
+// follows text. The second half was missing: a tone key typed while the text of the previous
+// correction still waited ("nuoc" + 7 + 1 within 50 ms in VNI, w + s in Telex) had its
+// Backspaces appended to that text, both left in one SendInput, and a Swing text pane that
+// rewrites its document from a copy of its own state lost letters ("nước" came out as "ở").
+// The same holds for a key that arrives just after the last text went out: the queue stays
+// `busy()` for one more pause (settling), a key event submitted then waits for it, text goes
+// at once. Costs nothing unless a key arrives within one pause of a correction's text.
+// Pure (T = INPUT on Windows); the caller owns the timer and ticks while `busy()`.
 template <class T>
 class SplitInjection {
 public:
     using IsText = bool (*)(const T&);
     explicit SplitInjection(IsText isText) : isText_(isText) {}
 
-    bool busy() const { return !chunks_.empty(); }
+    // Something waits, or the last text went out less than one pause ago.
+    bool busy() const { return !chunks_.empty() || settling_; }
+    // Something waits to be sent.
+    bool pending() const { return !chunks_.empty(); }
     size_t pendingChunks() const { return chunks_.size(); }
 
     std::vector<T> submit(const std::vector<T>& batch) {
         std::vector<std::vector<T>> parts(1);
-        // What went just before this batch: the tail of what waits (else sent long ago).
-        bool afterKey = busy() && !chunks_.back().empty() && !isText_(chunks_.back().back());
+        // What went just before this batch: the tail of what waits, else text while settling
+        // (else it was sent long ago: no pause).
+        bool afterKey = false, afterText = settling_;
+        if (pending() && !chunks_.back().empty()) {
+            afterText = isText_(chunks_.back().back());
+            afterKey = !afterText;
+        }
         for (const T& e : batch) {
             const bool text = isText_(e);
-            if (text && afterKey) parts.emplace_back();  // a pause before this event
+            if (text ? afterKey : afterText) parts.emplace_back();  // a pause before this event
             parts.back().push_back(e);
             afterKey = !text;
+            afterText = text;
         }
         std::vector<T> now;
-        if (!busy()) now = std::move(parts[0]);
-        else chunks_.back().insert(chunks_.back().end(), parts[0].begin(), parts[0].end());
+        if (!pending()) {
+            now = std::move(parts[0]);
+            // Sent by the caller right away; text at the end of it settles like any other.
+            if (!now.empty() && parts.size() == 1) settling_ = isText_(now.back());
+        } else {
+            chunks_.back().insert(chunks_.back().end(), parts[0].begin(), parts[0].end());
+        }
         for (size_t i = 1; i < parts.size(); ++i) chunks_.push_back(std::move(parts[i]));
         return now;
     }
-    // A pause is over: the next chunk (empty when nothing waits).
+    // A pause is over: the next chunk (empty when nothing waits: the text has settled).
     std::vector<T> next() {
-        if (chunks_.empty()) return {};
+        if (chunks_.empty()) {
+            settling_ = false;
+            return {};
+        }
         std::vector<T> c = std::move(chunks_.front());
         chunks_.pop_front();
+        settling_ = chunks_.empty() && !c.empty() && isText_(c.back());
         return c;
     }
     // Everything that waits, in order, at once (a chord, a click: it cannot wait).
     std::vector<T> drain() {
         std::vector<T> all;
         for (std::vector<T>& c : chunks_) all.insert(all.end(), c.begin(), c.end());
-        chunks_.clear();
+        clear();
         return all;
     }
-    void clear() { chunks_.clear(); }
+    void clear() {
+        chunks_.clear();
+        settling_ = false;
+    }
 
 private:
     IsText isText_;
     std::deque<std::vector<T>> chunks_;
+    bool settling_ = false;  // the last event sent was text, less than one pause ago
 };
 
 // UI Automation timeouts for the echo check (direct_verify.cpp, IUIAutomation2). The

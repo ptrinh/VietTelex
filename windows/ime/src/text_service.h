@@ -114,6 +114,8 @@ private:
     // (#173) Ask the hook for a Chromium address bar: acked, waiting for the ack, or refused
     // (no app, UIPI, NoDirect) — app_policy.h omniboxStepAtWordStart.
     DirectAsk askDirectForAddressBar();
+    DirectAsk askDirectAdopting(const char* why, bool inlineAutocomplete);
+    bool javaWordGoesToHook();  // (#225) Java AWT word start: true = nothing composes here
     void publishTypedWord();  // kTypedWordProp on the focus root (typed_word.h)
     void clearTypedWord();
     // (#207) The Chromium address bar the hook types in: offered to the hook at the first caret
@@ -243,6 +245,8 @@ private:
     bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)
     uint32_t carryKeyGen_ = 0;
     bool addressBarHandover_ = false;   // (#173) Chromium address bar handed to the hook, this focus
+    bool javaHandover_ = false;         // (#225) Java AWT field offered to the hook: keys pass as typed
+    bool javaCompose_ = false;          // ...or settled on composition for this focus (Refused / GiveUp)
     bool addressBarCompose_ = false;    // ...or settled on composition for this focus (Refused / GiveUp)
     bool addressBarProbed_ = false;     // (#207) offerAddressBarEarly ran for this focus
     HWND viewWnd_ = nullptr;            // (#207) where the screen_view.h props are set
