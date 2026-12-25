@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.2",
   "build": 182,
   "windows": {
-    "version": "2.0.0",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-arm64.msi",
-    "notes": "- Không còn giữ hook bàn phím thường trực: phím bạn gõ ở mọi ứng dụng không phải đi vòng qua VietTelex nữa (Ctrl+Shift vẫn chuyển Việt/Anh như cũ). - Cửa sổ Cài đặt dùng được với trình đọc màn hình, chế độ tương phản cao và chỉ bằng bàn phím; không còn chìm dưới thanh tác vụ trên màn hình nhỏ. - File cài đặt nhỏ hơn.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-portable-arm64.zip"
+    "version": "2.0.1",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-arm64.msi",
+    "notes": "- Ứng dụng viết bằng Java: từ đầu tiên không còn bị lặp chữ, và bấm phím ngay sau phím dấu không còn làm hỏng từ. - Công tắc mới \"Chạy với quyền Administrator khi khởi động\" (Cài đặt → Ứng dụng, mặc định tắt) để gõ được trong ứng dụng chạy quyền quản trị cần đến nó. - Trình duyệt và ứng dụng Electron: lỡ bấm dấu cách rồi phím dấu, xoá lùi đúng các phím thừa rồi bấm lại phím dấu thì dấu được thêm vào từ đó.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.1",
