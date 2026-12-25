@@ -563,6 +563,7 @@ final class KeyboardViewController: UIInputViewController {
         }
         // Tắt ⇒ router không gọi prior (không closure, không cấp phát ở vùng biên phím).
         keyboard.letterPrior = smartTouchSetting ? { [weak self] in self?.smartTouchPrior() } : nil
+        keyboard.spaceGapEndsWord = smartTouchSetting ? { [weak self] in self?.smartTouchEndsWord($0) ?? false } : nil
         if smartTouchSetting { afterFirstFrame { TelexKeyPrior.warmUpInBackground() } }
         // Bảng tĩnh của engine gõ (lười): làm ấm ở nền sau khung đầu, một lần mỗi tiến trình — phím đầu không trả.
         afterFirstFrame { EngineWarmUp.runOnceInBackground(settings) }
@@ -2978,9 +2979,21 @@ extension KeyboardViewController {
     /// Gọi lúc chạm phím chữ (main): P(phím | từ đang gõ), nil ⇒ router gần-nhất như cũ.
     /// Ô literal (email/URL/username/mật khẩu), layout số/email/URL: tắt.
     fileprivate func smartTouchPrior() -> ((Character) -> Float?)? {
-        guard smartTouchSetting, let t = fieldTraits, !t.passthrough, !t.secure,
-              t.inputKind.isFreeText, !bridge.passthrough else { return nil }
+        guard smartTouchFieldOk else { return nil }
         return TelexKeyPrior.sharedIfReady?.forTyping(bridge.rawWord, vniMode: bridge.vniMode)
+    }
+
+    private var smartTouchFieldOk: Bool {
+        guard smartTouchSetting, let t = fieldTraits else { return false }
+        return !t.passthrough && !t.secure && t.inputKind.isFreeText && !bridge.passthrough
+    }
+
+    /// Chạm trong khe trên phím cách (main): từ đang gõ đã trọn và phím `key` không đi tiếp được?
+    /// Khác `smartTouchPrior`, áp cả VNI. Trie chưa nạp ⇒ false (router cũ).
+    fileprivate func smartTouchEndsWord(_ key: Character) -> Bool {
+        guard smartTouchFieldOk, !bridge.isSwipeWordOpen, let prior = TelexKeyPrior.sharedIfReady else { return false }
+        return SpaceGap.endsWord(bridge.rawWord, key: key,
+                                 mode: bridge.englishMode ? .english : bridge.vniMode ? .vni : .telex, trie: prior.trie)
     }
 }
 

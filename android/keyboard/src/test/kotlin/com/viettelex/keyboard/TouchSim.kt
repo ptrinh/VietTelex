@@ -246,6 +246,99 @@ object TouchSim {
         return st
     }
 
+    // MARK: khe giữa hàng chữ cuối và phím cách (SpaceGap)
+
+    /**
+     * Ba hàng chữ + phím cách theo số đo bàn phím thật (pt / dp). [gap]: khe nhìn thấy giữa hai hàng;
+     * [spaceL]/[spaceR]: mép phím cách theo phần bề ngang.
+     */
+    class GapGeo(val name: String, val width: Float, pitchY: Float, faceH: Float, val gap: Float, side: Float,
+                 spacing: Float, spaceL: Float, spaceR: Float) {
+        val rects = ArrayList<KRect>()
+        val keys: CharArray
+        val index = IntArray(26) { -1 }
+        val space: KRect
+        init {
+            val px = (width - 2 * side - 9 * spacing) / 10 + spacing
+            val ks = StringBuilder()
+            for ((r, row) in listOf("qwertyuiop" to 0f, "asdfghjkl" to 0.5f, "zxcvbnm" to 1.5f).withIndex())
+                for ((i, c) in row.first.withIndex()) {
+                    val l = side + (row.second + i) * px; val t = r * pitchY + pitchY - faceH
+                    index[c - 'a'] = rects.size; ks.append(c)
+                    rects.add(KRect(l, t, l + px - spacing, t + faceH))
+                }
+            keys = ks.toString().toCharArray()
+            val t = rects.last().bottom + gap
+            space = KRect(spaceL * width, t, spaceR * width, t + faceH)
+        }
+    }
+
+    val GAP_GEOS = listOf(
+        GapGeo("iPhone 402 khe 7", 402f, 54f, 43f, 7f, 6.67f, 6f, 0.248f, 0.742f),
+        GapGeo("iPhone 440 khe 11", 440f, 56f, 45f, 11f, 6.67f, 6f, 0.247f, 0.743f),
+        GapGeo("Android 411 khe 10", 411f, 56f, 46f, 10f, 3f, 5f, 0.28f, 0.735f),
+    )
+
+    class GapStats { var spaces = 0; var missed = 0; var letters = 0; var letterErr = 0; var falseSpaces = 0
+        fun missPct() = 100.0 * missed / spaces
+        override fun toString() = "mất cách %.3f%% (%d/%d) | cách thừa %d/%d | sai chữ %.3f%%"
+            .format(missPct(), missed, spaces, falseSpaces, letters, 100.0 * letterErr / letters)
+    }
+
+    private const val HIT_SPACE = 26
+
+    /** Chuỗi phím VNI (số ngay sau chữ mang dấu, dấu thanh cuối từ), null = không viết được. */
+    fun vniKeys(s: String): String? {
+        val out = StringBuilder(); var tone = ""
+        for (ch in java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD)) when (ch.code) {
+            0x302 -> out.append('6'); 0x306 -> out.append('8'); 0x31B -> out.append('7'); 0x111 -> out.append("d9")
+            0x301 -> tone = "1"; 0x300 -> tone = "2"; 0x309 -> tone = "3"; 0x303 -> tone = "4"; 0x323 -> tone = "5"
+            in 'a'.code..'z'.code -> out.append(ch)
+            else -> return null
+        }
+        return out.append(tone).toString()
+    }
+
+    /**
+     * Gõ [sentences], sau mỗi từ chạm phím cách một lần. Chạm chữ như [tap]; chạm phím cách: x ~ N(giữa, 18% bề
+     * ngang phím), y cùng σ dọc và cùng lệch xuống, nhưng nhắm CAO hơn tâm [up] × 40 (người hay chạm hụt). Router =
+     * bàn phím thật: khung chữ → chữ; phím cách nở lên 5.5; còn lại chữ gần nhất + chọn phím thông minh ([smart]).
+     * VNI: phím số coi như luôn trúng (hàng số), chọn phím thông minh tắt như app.
+     */
+    fun runGap(sentences: List<List<String>>, g: GapGeo, pr: Profile, up: Float, seed: Long, prior: TelexKeyPrior,
+               rule: Boolean, vni: Boolean = false, english: Boolean = false): GapStats {
+        val st = GapStats(); val rng = Random(seed)
+        val mode = if (english) SpaceGap.Mode.ENGLISH else if (vni) SpaceGap.Mode.VNI else SpaceGap.Mode.TELEX
+        fun hit(x: Float, y: Float, typed: String): Int {
+            val face = g.rects.any { x >= it.left && x < it.right && y >= it.top && y < it.bottom }
+            if (!face && y >= g.space.top - 5.5f) return if (x >= g.space.left - 3 && x < g.space.right + 3) HIT_SPACE else -1
+            val q = TouchGeometry.keySelectionPoint(KPoint(x, y))
+            var n = KeyRouter.nearestLetter(q, g.rects, rowsTop = 0f) ?: return -1
+            prior.forTyping(typed, vni)?.let { n = TouchTarget.choose(q, g.rects, g.keys, n, it) }
+            if (rule && SpaceGap.contains(x, y, g.rects[n].bottom, g.space.left, g.space.top, g.space.right) &&
+                SpaceGap.endsWord(typed, g.keys[n], mode, prior.trie)) return HIT_SPACE
+            return g.keys[n] - 'a'
+        }
+        for (sent in sentences) for (syl in sent) {
+            val word = (if (english) syl else if (vni) vniKeys(syl) else pickVariant(syl, rng)) ?: continue
+            val typed = StringBuilder()
+            for (ch in word) {
+                if (ch !in 'a'..'z') { typed.append(ch); continue }
+                val r = g.rects[g.index[ch - 'a']]
+                val m = hit((r.left + r.right) / 2 + UNIT * pr.sx * rng.nextGaussian().toFloat(),
+                    (r.top + r.bottom) / 2 + UNIT * (pr.by + pr.sy * rng.nextGaussian().toFloat()), typed.toString())
+                st.letters++
+                if (m != ch - 'a') st.letterErr++
+                if (m == HIT_SPACE) { st.falseSpaces++; typed.setLength(0) } else if (m >= 0) typed.append('a' + m)
+            }
+            val s = g.space
+            st.spaces++
+            if (hit((s.left + s.right) / 2 + (s.right - s.left) * 0.18f * rng.nextGaussian().toFloat(),
+                    (s.top + s.bottom) / 2 + UNIT * (pr.by - up + pr.sy * rng.nextGaussian().toFloat()), typed.toString()) != HIT_SPACE) st.missed++
+        }
+        return st
+    }
+
     fun baseline(g: Geo): (KPoint, String) -> Int = { p, _ ->
         KeyRouter.nearestLetter(TouchGeometry.keySelectionPoint(p), g.rects, rowsTop = 0f) ?: -1
     }

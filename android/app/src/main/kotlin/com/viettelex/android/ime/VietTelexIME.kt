@@ -42,6 +42,7 @@ import com.viettelex.keyboard.KeyboardSession
 import com.viettelex.keyboard.KeyboardSettings
 import com.viettelex.keyboard.Keys
 import com.viettelex.keyboard.MainThread
+import com.viettelex.keyboard.SpaceGap
 import com.viettelex.keyboard.SuggestionCase
 import com.viettelex.keyboard.SuggestionPlan
 import com.viettelex.keyboard.SwipeDecoder
@@ -484,6 +485,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         kb.listener = this
         kb.searchStrip = st
         kb.letterPrior = ::smartTouchPrior
+        kb.spaceGapEndsWord = if (smartTouchSetting) endsWordHook else null
         st.listener = this
         st.onPasteOffer = { session.pasteOfferVisible(it) }
         val r = ImeRootView(this, th, kb, st, balloon, trail)
@@ -1502,6 +1504,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     /** Dựng trie prior (~vài chục ms) trên worker một lần; chưa xong ⇒ router cũ. */
     private fun warmSmartTouch() {
+        keyboard?.spaceGapEndsWord = if (smartTouchSetting) endsWordHook else null
         if (!smartTouchSetting) { TelexKeyPrior.release(); return }   // tắt ⇒ nhả trie (0 RAM)
         if (TelexKeyPrior.sharedIfReady == null) worker().post { if (smartTouchSetting) TelexKeyPrior.warmUp() }
     }
@@ -1512,6 +1515,19 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         val b = session.bridge
         if (b.passthrough) return null
         return TelexKeyPrior.sharedIfReady?.forTyping(b.rawWord, b.vniMode)
+    }
+
+    /**
+     * Chạm trong khe trên phím cách (main): từ đang gõ đã trọn và phím này không đi tiếp được? Khác
+     * [smartTouchPrior], áp cả VNI. Trie chưa nạp ⇒ false (router cũ).
+     */
+    private val endsWordHook: (Char) -> Boolean = hook@{ key ->
+        if (!smartTouchSetting || !smartTouchFieldOk || !::session.isInitialized) return@hook false
+        val b = session.bridge
+        val prior = TelexKeyPrior.sharedIfReady
+        if (b.passthrough || prior == null) return@hook false
+        val mode = if (b.englishMode) SpaceGap.Mode.ENGLISH else if (b.vniMode) SpaceGap.Mode.VNI else SpaceGap.Mode.TELEX
+        SpaceGap.endsWord(b.rawWord, key, mode, prior.trie)
     }
 
     // MARK: gõ vuốt

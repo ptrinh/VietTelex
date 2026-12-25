@@ -1,0 +1,76 @@
+# Khe giữa hàng chữ cuối và phím cách (SpaceGap) — vector chung iOS TouchTargetTests / Android TouchSimTests.
+# kiểu gõ<TAB>phím thô đang gõ<TAB>phím router chọn<TAB>space|letter
+# --- Telex: từ đã trọn, không từ nào đi tiếp
+telex	anh	v	space
+telex	anh	b	space
+telex	khoong	v	space
+telex	cuar	b	space
+telex	ddeens	v	space
+telex	nguwowif	n	space
+telex	tooi	c	space
+telex	Anh	V	space
+telex	ANH	b	space
+telex	the	b	space
+telex	ok	b	space
+# còn từ đi tiếp bằng chữ đó
+telex	tha	n	letter
+telex	cas	c	letter
+telex	the	n	letter
+telex	mo	m	letter
+# x z là dấu Telex (ngã, xoá dấu); chữ thứ hai của aa ee oo dd; s f r j w
+telex	anh	x	letter
+telex	anh	z	letter
+telex	khoong	x	letter
+telex	tooi	z	letter
+telex	anh	s	letter
+telex	anh	w	letter
+telex	anh	a	letter
+telex	dan	d	letter
+# bỏ dấu sau: đến = dense, được = duocwjd, đang = dangd
+telex	des	n	letter
+telex	duo	c	letter
+telex	dad	n	letter
+telex	troj	m	letter
+# lặp phím cuối (nn → ng, kéo dài chữ)
+telex	than	n	letter
+telex	anh	h	letter
+# rỗng, một chữ, chưa trọn, ngoài từ điển, quá dài, ký tự lạ
+telex		v	letter
+telex	a	v	letter
+telex	kh	v	letter
+telex	dduw	v	letter
+telex	nghie	b	letter
+telex	qqq	v	letter
+telex	nghieengnghieeng	v	letter
+telex	an1	v	letter
+telex	anh	.	letter
+# --- VNI: số là phím dấu, chữ x z chỉ là chữ
+vni	kho6ng	v	space
+vni	khong6	v	space
+vni	d9e6n1	v	space
+vni	den169	v	space
+vni	ngu7o7i2	n	space
+vni	nguoi72	v	space
+vni	cua3	b	space
+vni	anh	v	space
+vni	la2	v	space
+vni	la21	v	space
+vni	cho	b	space
+vni	ca1	c	letter
+vni	tha	n	letter
+vni	d9e6	n	letter
+vni	duo7	c	letter
+vni	anh	x	space
+vni	d9u7	v	letter
+vni	cas	v	letter
+vni	too	v	letter
+vni	la22	v	letter
+vni	kho66ng	v	letter
+vni	1	v	letter
+# --- Chế độ tiếng Anh: chỉ xét từ điển, không phím nào là dấu
+english	the	b	space
+english	and	c	space
+english	the	n	letter
+english	the	y	letter
+english	of	c	space
+english	an1	v	letter

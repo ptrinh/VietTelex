@@ -28,8 +28,9 @@ internal object SettingDeps {
     fun autoFixAdjacentReason(showSuggestions: Boolean): String? = if (showSuggestions) null else NEEDS_SUGGESTIONS
 
     /**
-     * "Tự sửa từ gõ sai" và "Chọn phím thông minh": engine tắt lặng ở VNI (KeyboardSession: autoCorrectOn
-     * cần !vniMode; TelexKeyPrior.forTyping trả null khi VNI). Bộ chọn Telex/VNI ở tab khác ⇒ mờ + lý do.
+     * "Tự sửa từ gõ sai": engine tắt lặng ở VNI (KeyboardSession: autoCorrectOn cần !vniMode). Bộ chọn
+     * Telex/VNI ở tab khác ⇒ mờ + lý do. "Chọn phím thông minh" KHÔNG mờ: ở VNI vẫn lo khe trên phím cách
+     * ([com.viettelex.keyboard.SpaceGap]).
      */
     fun telexOnlyReason(vniMode: Boolean): String? = if (vniMode) MixedTypingUI.TELEX_ONLY else null
 

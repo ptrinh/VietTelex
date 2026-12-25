@@ -144,6 +144,19 @@ final class KeyTrie {
         return weights[node]
     }
 
+    /// Phần trọng số của các chuỗi KẾT THÚC đúng ở `node` (0…1): 1 − Σ con / nút. Chỉ gọi khi chạm
+    /// rơi vào khe trên phím cách (SpaceGap) — không cần bảng "từ trọn" riêng.
+    func endShare(_ node: Int) -> Float {
+        let w = weight(node)
+        guard w > 0 else { return 0 }
+        var sum: Float = 0
+        for k in 0..<26 {
+            let c = child(node, k)
+            if c >= 0 { sum += weight(c) }
+        }
+        return 1 - sum / w
+    }
+
     final class Builder {
         private var children: [Int: Int] = [:]
         private var weights: [Float] = [0]
@@ -260,6 +273,160 @@ enum TouchTarget {
         let uy = Float(p.y - f.midY) / (q.sigmaY * h)
         let pr = (1 - q.floor) * prior + q.floor / 26
         return -0.5 * (ux * ux + uy * uy) + logf(pr)
+    }
+}
+
+/// KHE GIỮA HÀNG CHỮ CUỐI VÀ PHÍM CÁCH (26/12/2026). Nhắm phím cách mà chạm hơi cao thì rơi vào
+/// khe này và ra một chữ ("anh em" → "anhvem"). Khi từ đang gõ ĐÃ TRỌN và không từ nào đi tiếp bằng
+/// chữ mà cú chạm sẽ ra ⇒ cú chạm là DẤU CÁCH. Mọi trường hợp khác giữ nguyên router cũ.
+///  - Chỉ trong KHE: chạm trong khung nhìn thấy của phím chữ luôn ra chữ đó; hai hàng sát nhau ⇒
+///    luật không bao giờ chạy. Dải = cả khe (đo: Android SpaceGapTests.experiment).
+///  - Từ trọn / đi tiếp: trie `keyprior.bin` đang có sẵn trong bộ nhớ, không dữ liệu mới.
+///  - Phím còn có thể là DẤU (Telex x, z…) hay phụ âm cuối của từ bỏ dấu sau ("duo" + c → được)
+///    ⇒ vẫn là chữ.
+/// Thuần, không cấp phát; song sinh Kotlin SpaceGap, vector chung Fixtures/space-gap.txt.
+/// Chỗ cho ngữ cảnh câu (từ đứng trước) sau này: thêm tham số vào `endsWord`, nơi gọi không đổi.
+enum SpaceGap {
+    enum Mode { case telex, vni, english }
+
+    /// Từ một chữ ("a", "z") quá dễ là đầu của viết tắt ⇒ không xét.
+    static let minLetters = 2
+    /// Chuỗi coi là từ trọn khi ≥ 0.1% trọng số đi qua nút kết thúc ở đó (sai số float ≈ 1e-6).
+    static let minEnd: Float = 1e-3
+
+    /// `p` = điểm chạm THÔ: dưới mép phím chữ `r` (phím router chọn), trên mép phím cách `s`, trong
+    /// bề ngang phím cách.
+    static func contains(_ p: CGPoint, letter r: CGRect, space s: CGRect) -> Bool {
+        p.y >= r.maxY && p.y < s.minY && p.x >= s.minX && p.x < s.maxX
+    }
+
+    /// Từ `raw` (phím thô đang gõ) đã trọn và phím `key` không thể đi tiếp?
+    static func endsWord(_ raw: String, key: Character, mode: Mode, trie: KeyTrie) -> Bool {
+        guard let a = key.asciiValue else { return false }
+        let k = Int(a | 0x20) - 0x61
+        guard k >= 0, k < 26, has(bottomRow, k) else { return false }
+        var letters = KeyRun(), base = KeyRun(), tone = -1
+        for b in raw.utf8 {
+            let c = Int(b | 0x20) - 0x61
+            if c >= 0, c < 26 {
+                // VNI: chữ trùng phím dấu Telex (as, oo, w…) không phải dấu mà trie lại hiểu là dấu ⇒ bỏ.
+                if mode == .vni, isTelexOnly(c, after: letters) { return false }
+                guard letters.insert(c, at: letters.count), base.insert(c, at: base.count) else { return false }
+            } else if mode == .vni, b >= 0x30, b <= 0x39 {
+                guard applyVNI(Int(b) - 0x30, &base, &tone) else { return false }
+            } else { return false }
+        }
+        guard letters.count >= minLetters, k != letters[letters.count - 1] else { return false }  // lặp chữ: "nhaa", nn → ng
+        if mode == .telex, has(toneMarks, k) { return false }
+        let n = base.node(in: trie)
+        guard n > 0 else { return false }
+        let w = tone < 0 ? n : trie.child(n, tone)
+        guard w > 0, trie.child(w, k) < 0, trie.endShare(w) > minEnd else { return false }
+        return mode == .english || !has(codas, k) || !isOpen(letters)
+    }
+
+    // MARK: chữ cái = 0…25
+
+    private static func bits(_ s: StaticString) -> UInt32 {
+        s.withUTF8Buffer { $0.reduce(0) { $0 | 1 << UInt32($1 - 0x61) } }
+    }
+    private static let vowels = bits("aeiouy"), toneMarks = bits("sfrxjzw"), doubles = bits("aeod"), codas = bits("cmn")
+    /// Chỉ hàng chữ cuối kề phím cách; luật phụ âm cuối (isOpen) cũng chỉ đủ cho các phím này.
+    private static let bottomRow = bits("zxcvbnm")
+    @inline(__always) private static func has(_ set: UInt32, _ k: Int) -> Bool { set >> UInt32(k) & 1 == 1 }
+
+    /// Tối đa 12 phím, 5 bit mỗi phím — không cấp phát.
+    struct KeyRun {
+        private var bits: UInt64 = 0
+        private(set) var count = 0
+        subscript(i: Int) -> Int { Int(bits >> UInt64(5 * i) & 31) }
+        mutating func insert(_ k: Int, at i: Int) -> Bool {
+            guard count < TelexKeyPrior.maxRaw else { return false }
+            let s = UInt64(5 * i), low = bits & (1 << s - 1)
+            bits = low | UInt64(k) << s | (bits >> s) << (s + 5)
+            count += 1
+            return true
+        }
+        func lastIndex(_ k: Int) -> Int {
+            var i = count - 1
+            while i >= 0, self[i] != k { i -= 1 }
+            return i
+        }
+        func node(in trie: KeyTrie) -> Int {
+            var n = 0
+            for i in 0..<count {
+                n = trie.child(n, self[i])
+                if n < 0 { return -1 }
+            }
+            return n
+        }
+    }
+
+    /// Âm tiết còn chỗ cho phụ âm cuối (c m n)? Bỏ qua phím dấu; vần đã đóng (ai, ao, iu…) hay đã có
+    /// phụ âm cuối ⇒ không. Cần vì người bỏ dấu sau gõ "duo" + "c" rồi mới w, j, d — trie không có thứ tự đó.
+    private static func isOpen(_ r: KeyRun) -> Bool {
+        var v1 = -1, v2 = -1
+        for i in 0..<r.count {
+            let c = r[i]
+            if has(vowels, c) {
+                if c == v2, has(doubles, c) { continue }                       // aa ee oo = mũ
+                v1 = v2; v2 = c
+            } else if v2 >= 0 {
+                if has(toneMarks, c) || (c == 3 && r[0] == 3) { continue }     // dấu; d thứ hai = đ
+                return false
+            }
+        }
+        switch v2 {
+        case -1: return false
+        case 8: return !(v1 == 0 || v1 == 14 || v1 == 20)                      // ai oi ui
+        case 24: return v1 != 0                                                // ay
+        case 14: return !(v1 == 0 || v1 == 4)                                  // ao eo
+        case 20: return !(v1 == 0 || v1 == 4 || v1 == 8 || v1 == 14)           // au eu iu ou
+        default: return true
+        }
+    }
+
+    private static func isTelexOnly(_ c: Int, after r: KeyRun) -> Bool {
+        if c == 22 || c == 5 || c == 9 || c == 25 { return true }              // w f j z
+        guard r.count > 0 else { return false }
+        if c == r[r.count - 1] { return true }                                 // aa ee oo dd
+        guard c == 18 || c == 17 || c == 23 else { return false }              // s r x sau nguyên âm
+        for i in 0..<r.count where has(vowels, r[i]) { return true }
+        return false
+    }
+
+    /// Phím số VNI → chuỗi Telex tương ứng. false = không chắc engine hiểu thế nào ⇒ không đổi gì.
+    private static func applyVNI(_ d: Int, _ r: inout KeyRun, _ tone: inout Int) -> Bool {
+        func marked(_ i: Int) -> Bool { i + 1 < r.count && (r[i + 1] == r[i] || r[i + 1] == 22) }
+        func isVowel(at i: Int) -> Bool { has(vowels, r[i]) }
+        switch d {
+        case 0:
+            guard tone >= 0 else { return false }
+            tone = -1
+            return true
+        case 1...5:
+            var seen = false
+            for i in 0..<r.count where isVowel(at: i) { seen = true }
+            let t = d == 1 ? 18 : d == 2 ? 5 : d == 3 ? 17 : d == 4 ? 23 : 9   // s f r x j
+            guard seen, t != tone else { return false }                        // lặp = bỏ dấu
+            tone = t
+            return true
+        case 6:
+            let i = max(r.lastIndex(0), r.lastIndex(4), r.lastIndex(14))
+            guard i >= 0, !(i > 0 && r[i - 1] == r[i]), !marked(i) else { return false }
+            return r.insert(r[i], at: i + 1)
+        case 7:
+            let o = r.lastIndex(14), i = o >= 0 ? o : r.lastIndex(20)
+            guard i >= 0, !(i > 0 && r[i - 1] == r[i]), !marked(i) else { return false }
+            return r.insert(22, at: i + 1)
+        case 8:
+            let i = r.lastIndex(0)
+            guard i >= 0, !(i > 0 && r[i - 1] == 0), !marked(i) else { return false }
+            return r.insert(22, at: i + 1)
+        default:
+            guard r.count > 0, r[0] == 3, !(r.count > 1 && r[1] == 3) else { return false }
+            return r.insert(3, at: 1)
+        }
     }
 }
 

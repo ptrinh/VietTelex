@@ -504,7 +504,7 @@ private fun SuaLoiPage(onBack: () -> Unit) {
             tr(SettingCaption.autoFixAdjacent), SettingDeps.autoFixAdjacentReason(suggestions)?.let { tr(it) })
         RowDivider()
         DependentToggle(Keys.SMART_TOUCH, Prefs.D.smartTouch, tr("Chọn phím thông minh"), tr(SettingCaption.smartTouch),
-            SettingDeps.telexOnlyReason(vni)?.let { tr(it) }, experimental = true, indent = false)
+            null, experimental = true, indent = false)
         RowDivider()
         DependentToggle(Keys.AUTO_CORRECT, Prefs.D.autoCorrect, tr("Tự sửa từ gõ sai"), tr(SettingCaption.autoCorrect),
             SettingDeps.telexOnlyReason(vni)?.let { tr(it) }, experimental = true, indent = false)

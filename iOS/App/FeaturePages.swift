@@ -421,10 +421,10 @@ struct SuaLoiPage: View {
             } header: { Text(L("Chính tả")) }
             Section {
                 // Mục cha ở trang/nhóm khác ⇒ mờ + lý do (SETTINGS-CLEANUP-SPEC §0.4/§6): bàn phím
-                // tắt ngầm hai mục đầu ở VNI; gợi ý chạm trượt hiện trên Thanh gợi ý (nhóm dưới).
+                // tắt ngầm Tự sửa ở VNI (Chọn phím thông minh ở VNI vẫn lo khe trên phím cách); gợi ý chạm trượt hiện trên Thanh gợi ý (nhóm dưới).
                 let telexOnly = SettingsDeps.telexOnlyReason(vniMode: vniMode)
                 dependentToggle(L("Chọn phím thông minh"), L(SettingCaption.smartTouch), isOn: $smartTouch,
-                                reason: telexOnly, experimental: true)
+                                reason: nil, experimental: true)
                 dependentToggle(L("Tự sửa từ gõ sai"), L(SettingCaption.autoCorrect), isOn: $autoCorrect,
                                 reason: telexOnly, experimental: true)
                 dependentToggle(L("Gợi ý sửa lỗi chạm trượt"), L(SettingCaption.autoFixAdjacent), isOn: $autoFixAdjacent,
