@@ -64,4 +64,33 @@ final class TouchLogFormatTests: XCTestCase {
         let out = String(decoding: TouchLogFormat.trimmed(Data("a\nb\n".utf8), keep: 1000, header: []), as: UTF8.self)
         XCTAssertEqual(out, "… (older lines trimmed)\na\nb\n")
     }
+
+    // #223: mốc vòng đời lần hiện — phân biệt tiến trình lạnh, controller mới / dựng lại, và lần co
+    // khung sau "oversize → remeasure" (do hệ thống hay do lời xin của mình). Chỉ số + thời gian.
+    func testShowTraceLinesCarryOnlyGeometryAndTiming() {
+        XCTAssertEqual(ShowTraceFormat.viewDidLoad(processFirst: true, sinceProcess: 0, controllers: 1),
+                       "life load ctl#1 cold-process")
+        XCTAssertEqual(ShowTraceFormat.viewDidLoad(processFirst: false, sinceProcess: 2.5004, controllers: 3),
+                       "life load ctl#3 sinceProc=2500ms")
+        XCTAssertEqual(ShowTraceFormat.configure(reason: "willAppear", processShow: 2, controllerShow: 1,
+                                                 reinstalled: true, sinceLoad: 0.0346, viewHeight: 932),
+                       "life willAppear show#2 ctlShow#1 reinstall=1 sinceLoad=35ms view=932.0")
+        XCTAssertEqual(ShowTraceFormat.didAppear(sinceWillAppear: 0.0301, viewHeight: 419),
+                       "life didAppear view=419.0 +30ms")
+        XCTAssertEqual(ShowTraceFormat.didAppear(sinceWillAppear: nil, viewHeight: 266),
+                       "life didAppear view=266.0 (no willAppear)")
+        XCTAssertEqual(ShowTraceFormat.animFlags(view: false, superview: true, window: false), "anim=v0/s1/w0")
+    }
+
+    func testRemeasureFollowUpReportsFirstFrameChangeOnce() {
+        var f = RemeasureFollowUp()
+        XCTAssertNil(f.observe(now: 1, viewHeight: 266), "chưa xin đo lại: im")
+        f.arm(now: 10, viewHeight: 419)
+        XCTAssertNil(f.observe(now: 10.001, viewHeight: 419), "khung chưa đổi")
+        XCTAssertEqual(f.observe(now: 10.008, viewHeight: 266), "oversize followup view=419.0→266.0 +8ms")
+        XCTAssertNil(f.observe(now: 10.02, viewHeight: 300), "một lần mỗi lần xin")
+        f.arm(now: 20, viewHeight: 461)
+        f.reset()
+        XCTAssertNil(f.observe(now: 20.01, viewHeight: 266), "lần hiện mới: bỏ lời chờ cũ")
+    }
 }
