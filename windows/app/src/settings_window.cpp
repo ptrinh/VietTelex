@@ -2075,7 +2075,13 @@ void applyProfileIcon(const std::string& name) {
 bool onAdminSwitch(bool on) {
     // The knob already moved: the "Bật"/"Tắt" label next to it follows before any dialog
     // opens (2.0.1: "Bật" beside a switch that was off while the notice was up).
+    // Turned off, the note "on, but this session runs normally" goes at once too: it stayed
+    // under a switch reading "Tắt" while the consent prompt and the answer were up. (Text
+    // only: the page is rebuilt after this click, its controls must not go away inside it.)
     if (g_page) {
+        if (!on)
+            for (Item& it : g_items)
+                if (it.toggle >= 0 && kToggles[it.toggle].field == &Settings::adminAtStartup) it.descText.clear();
         InvalidateRect(g_page, nullptr, FALSE);
         UpdateWindow(g_page);
     }

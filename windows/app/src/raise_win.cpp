@@ -230,7 +230,8 @@ const wchar_t kRaisedFromSettings[] = L"Local\\VietTelex.RaisedFromSettings";
 }
 
 void raisedFromSettingsMark() {
-    CreateEventW(nullptr, TRUE, FALSE, kRaisedFromSettings);  // held until this process exits
+    static HANDLE mark = nullptr;  // held until this process exits; one, however often it is tried
+    if (!mark) mark = CreateEventW(nullptr, TRUE, FALSE, kRaisedFromSettings);
 }
 
 bool raisedFromSettingsMarked() {
