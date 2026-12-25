@@ -67,6 +67,8 @@ class SpaceGapFlowTest {
         kb.listener = rec
         kb.swipeTyping = false
         TelexKeyPrior.warmUp()
+        // Đồng hồ Robolectric bắt đầu ở ~100 ms: dấu cách đầu tiên sẽ bị tính là lần bấm thứ hai (". ").
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
         return kb to rec
     }
 
