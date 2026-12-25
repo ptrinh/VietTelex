@@ -26,6 +26,8 @@ public struct SimConfig: Sendable {
     /// "Tự sửa từ phía trước" BẬT = tự áp phép sửa ngược. Tắt (mặc định app) = chỉ đề xuất
     /// cạnh con trỏ, người gõ "lười" không bấm Tab ⇒ văn bản không đổi.
     public var retroApply = false
+    /// Kiểu gõ VNI (phím số mang dấu). Không nằm trong `all`: golden chỉ đo Telex.
+    public var vniMode = false
 
     /// Mặc định của app macOS (AppState.init / EngineFlags, 30/10/2026).
     public static let appDefault = SimConfig(name: "default",
@@ -50,6 +52,11 @@ public struct SimConfig: Sendable {
         c.retroApply = true; c.englishByFrequency = true
         return c
     }()
+    public static let vni: SimConfig = {
+        var c = SimConfig(name: "vni", summary: "mặc định app, kiểu gõ VNI")
+        c.vniMode = true
+        return c
+    }()
     public static let all = [appDefault, retro, noContext, frequency, retroFrequency]
 
     /// Nhóm `teen`: người gõ teencode bật công tắc Teencode (app mặc định tắt).
@@ -61,6 +68,7 @@ public struct SimConfig: Sendable {
         e.collisionPrefersVietnamese = collisionPrefersVietnamese
         e.eagerEnglishRestore = autoRestore; e.modernTone = modernTone
         e.englishByFrequency = englishByFrequency
+        e.vniMode = vniMode
         return e
     }
 }

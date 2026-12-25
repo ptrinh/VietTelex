@@ -1,0 +1,398 @@
+# Sinh bởi: swift run -c release mixed-eval --write-typing-scripts (docs/REGRESSION.md)
+default	0	chusc {click 1}{right 1}muwngf sinh nhaatj{enter}	chúc mừng sinh nhật{enter}
+default	0	ddoois thoaij {left 7}se{click 0}ngoaij giao hjen{bs}{bs}{bs}{bs}ddax giusp keets thucs cuoocj xung ddootj{enter}	đôise thoại ngoại giao đã giúp kết thúc cuộc xung đột{enter}
+default	0	dhi{bs}{bs}{bs}chi oj{bs}{bs}j cuar banj ox{bs}sex lamf owt{bs}r trunfg {bs}{bs}{bs}{bs}ung taam ddieeuf hanhf bay naof{enter}	chị của bạn sẽ làm ở trung tâm điều hành bay nào{enter}
+default	0	anh yeeu{enter}em hown em {bs}{bs}m yeeu anh{enter}	anh yêu{enter}em hơn em yêu anh{enter}
+default	0	tooi khoong {left 1}{click 0}thichs {toggle}món {toggle}kem nayf{enter}	tôi không thích món kem này{enter}
+default	0	banj cos bawngf lais tayf {bs}{bs}{bs}auf khoong vaayj{enter}	bạn có bằng lái tàu không vậy{enter}
+default	0	tom nayf{enter}	tom này{enter}
+default	0	banj cos bieret{bs}{bs}eets hai buwcs tranh nayf khacs {toggle}nhau {toggle}owr ddieemr nafo{enter}khoont {bs}{bs}g{enter}	bạn có biết hai bức tranh này khác nhau ở điểm nào{enter}không{enter}
+default	0	tooi rj{bs}{bs}nghi a{bs}{bs}x laf tooi sex r{bs}khoong ddi lwa{bs}{bs}{bs}usc muaf ddoong f{bs}nawm szu {bs}{bs}{bs}au{enter}	tôi nghĩ là tôi sẽ không đi úc mùa đông năm sau{enter}
+default	0	vaanx conf hosi {bs}{bs}{bs}owi ddau rats moojt chuts{enter}	vẫn còn hơi đau rát một chút{enter}
+default	0	khacs {click 1}{click 0}nhau{enter}	khác nhau{enter}
+default	0	hoj ddeeuf ddax meetj mori{enter}	họ đều đã mệt mỏi{enter}
+default	0	nos {left 1}n{right 1}ddax lw{bs}{bs}l{left 7}{click 0}af mootj {bs} chuyeens{enter}ddi dafi vaf {click 18}{right 18}tooi raats bieets own suwj ddoongf hanhf cuar anh say{bs}{bs}{bs}aays{enter}	nón đã là một chuyến{enter}đi dài và tôi rất biết ơn sự đồng hành của anh ấy{enter}
+default	0	tom chuwa bao giowf ddocj mootj{enter}cuoons sachs {bs}{bs}{bs}ch nzof {bs}{bs}{bs}{bs}ao as{bs}{bs}f trong ddowif{enter}	tom chưa bao giờ đọc một{enter}cuốn sách nào trong đời{enter}
+default	0	{toggle}anh {toggle}aays ngur gioongs nhuw{enter}	anh ấy ngủ giống như{enter}
+default	0	cos giaacs mow{enter}	có giấc mơ{enter}
+default	0	voi awn cor{enter}	voi ăn cỏ{enter}
+default	0	anh aays tuwngf chowi vowis coo aays{enter}	anh ấy từng chơi với cô ấy{enter}
+default	0	took {bs}{bs}i cos chust sowj haix vieecj mawsc sai{enter}laamf{enter}	tôi có chút sợ hãi việc mắc sai{enter}lầm{enter}
+default	0	maays giowf hooj{bs}opj caay{bs}{bs}{bs}vaayj?{enter}	mấy giờ họp vậy?{enter}
+default	0	ye {bs}{bs}{bs}he work wa{bs}{bs}{bs}s slowly{enter}	he works slowly{enter}
+default	0	i have many photos{enter}	i have many photos{enter}
+default	0	did you know her{enter}	đi you know her{enter}
+default	0	his {left 1}lh{click 0}{toggle}funeral {toggle}will be gh{bs}{bs}this {left 14}{bs}{click 0}weekend{enter}	hílh funera will be this weekend{enter}
+default	0	we have {bs} a great opportunity{enter}	we have a great opportunity{enter}
+default	0	am i supposed to do anything{enter}	am i supposed to do anything{enter}
+default	0	you should wait {bs} inside{enter}	you should wait inside{enter}
+default	0	am l{bs}i being helpful{enter}	am i being helpful{enter}
+default	0	ewe {bs}{bs}{bs}{bs}we {left 2}j{bs}{right 2}are not gooing{bs}{bs}{bs}{bs}oing {click 15}{right 15}to o{bs}be back w{bs}tomorrow{enter}	we are not going to be back tomorrow{enter}
+default	0	he wore {left 6}r{right 6}a nw{bs}{bs}{left 8}kslh{click 0}very loud ax{bs}tie{enter}	herkslh wore a very loud tie{enter}
+default	0	that looks xnn{bs}{bs}{bs}{click 1}{bs} {click 0}appropriate{enter}	that look  appropriate{enter}
+default	0	that{enter}fire hjs{bs}{bs}{bs}burned the entire town to ashes{enter}	that{enter}fire burned the entire town to ashes{enter}
+default	0	i know almost nothing {bs} about it{enter}	i know almost nothing about it{enter}
+default	0	give me something rl{bs}{bs}to work wirh {bs}{bs}{bs}{bs}{bs}with{enter}	give me something to work with{enter}
+default	0	have you already done that{enter}	have you already done that{enter}
+default	0	he says {left 1}{click 0}he ha jlh{bs}{bs}{bs}{bs}{left 5}o{bs}{click 0}s to jdo{bs}{bs}{bs}{click 1}eoe{click 0}wait {bs} for her{enter}	he says he há toêo wait for her{enter}
+default	0	minhf ddang {click 6}{click 0}checi{bs}k mail{enter}	mình đang check mail{enter}
+default	0	ddeer minhf xwin{bs}{bs}{bs}{bs}call {click 2}{right 2}laij sau{enter}	để mình call lại sau{enter}
+default	0	banj cos{enter}plan gif ih{bs}{bs}chuwa{enter}	bạn có{enter}plan gì chưa{enter}
+default	0	the automobile hl{bs}{bs}has cj{bs}{left 13}{click 0}hanged o{click 20}{click 0}ur l{click 10}{click 0}ife tooi ddeer queen {bs}{bs}n bops owr phongf rooif{enter}	the automobile has changed oủ life tôi để quên bóp ở phòng rồi{enter}
+default	0	the exacy {bs}{bs}t amount must be inserted tooi sowj {left 20}{right 20}cheets{enter}	the exact amount must be inserted tôi sợ chết{enter}
+default	0	can i have a j{click 8}r{click 0}uice bi{bs}ox ddaij suws quans phaps o{left 30}h{click 0}wr {left 16} l{bs}{click 0}ddaau wfl{bs}{bs}thees{enter}	can i rhaveh a juice bõ đại  sứ quán pháp ở đâu thế{enter}
+default	0	xe cuar mayf {click 5}{bs} ll{right 5}raats {left 16}{right 16}nhanh show{enter}	xe củ ll mày rất nhanh show{enter}
+default	0	now{bs}os cos code{enter}	nó có code{enter}
+default	0	{toggle}thỏ {toggle}cox {bs}{bs}os xdei{bs}{bs}{bs}{bs}tai wwrs{bs}{bs}{bs}daif save {bs}{bs}{bs}ve vaf {bs} dduooi ngawns{enter}	thỏ có tai dài save và đuôi ngắn{enter}
+default	0	vaf jlx{bs}{bs}{bs}{click 1}{right 1}taay ban {left 1}{click 0}share nha{enter}	và tây ban share nha{enter}
+default	0	nhaf truowfng coong g{bs}boos tawng hocj phis they disappeared and we remained{enter}	nhà trường công bố tăng học phí they disappeared and we remained{enter}
+default	0	vex roongf neen giun tnhe{bs}{bs}{bs}hey caught sight ee{bs}of {click 27}{click 0}a cow{enter}	vẽ rồng nên giun they caught sight of a cơ{enter}
+default	0	d{bs}coor hxn{bs}{bs}{bs}phaanf the interior of the {left 17}{right 17}house was veey{bs}{bs}ery attractive{enter}	cổ phần the interior of the house was very attractive{enter}
+default	0	tieefn noye{bs}{bs}te chawrng laf gif dkad{bs}{bs}{bs}{bs}cae{bs}r{enter}	tiền note chẳng là gì cả{enter}
+default	0	trowfi nhuw muoons saapj free{enter}	trời như muốn sập free{enter}
+default	0	phair {left 1}{click 0}save khoong{enter}	phải save không{enter}
+default	0	em{enter}ddax f{left 3}{bs}{click 0}ix d{bs}xong cais crash hoom qua{enter}	em{enter}ã fĩ xong cái crash hôm qua{enter}
+default	0	khachs {bs} baos b{click 11}{click 0}ug treen Safari{enter}	khách báo bug trên Safari{enter}
+default	0	cluster mowsi chayj{enter}oonr ddinhj rooif{enter}	cluster mới chạy{enter}ổn định rồi{enter}
+default	0	khachs {click 2}{click 0}muoons ddooir scope duwj an dn{bs}{bs}{bs}s{enter}	khách muốn đổi scope dự án{enter}
+default	0	woeker{bs}{bs}{bs}{bs}rke {bs}r xue{bs}wr lys khoong {left 8}{bs}{click 0}kipj{enter}	worker xử ý không kịp{enter}
+default	0	toois wu xomng {bs}{bs}{bs}{bs}ng giamr dduoswcj {bs}{bs}{bs}owcj mootj nuwar {click 14}{click 0}thowfk {bs}{bs}i gian{enter}	tối ưu xong giảm được một nửa thời gian{enter}
+default	0	ticket nayf priority cao{enter}	ticket này priority cao{enter}
+default	0	been UIT{bs}{bs}{bs}IT baor chieeuf mowis xuwr lys{enter}	bên IT bảo chiều mới xử lý{enter}
+default	0	changelog caapj nhaajt chuwa em?{enter}	changelog cập nhật chưa em?{enter}
+default	0	His {bs} past is {click 3}{right 3}a mystery.{enter}	Hí pát í a mystery.{enter}
+default	0	Guwir {left 1}{click 0}file cho ca idn{bs}{bs}{bs}{bs}r nha d{bs}{bs}f{enter}	Gửi file cho cả nhà{enter}
+default	0	his wodo{bs}{bs}{bs}{bs}idea yay {bs}{bs}{bs}{bs}hay ddaays{enter}	hí idea hay đấy{enter}
+default	1	j {bs} zaayj trowif{enter}	j zậy trời{enter}
+default	1	uwf, ok luoon{enter}	ừ, ok luôn{enter}
+default	0	Theer naof cung lrh{bs}{bs}{bs}{bs}x muwa{enter}	Thể nào cũng mưa{enter}
+retro	0	phaanf nhieeuf {toggle}người {toggle}ta vieest veef chuyeenj cuoocj ddowif hangf{enter}ngayf{enter}	phần nhiều người ta viết về chuyện cuộc đời hàng{enter}ngày{enter}
+retro	0	chusng tq{bs}a khoong ddamf phans vowis bojn khungr aa{bs}boos{enter}	chúng ta không đàm phán với bọn khủng bố{enter}
+retro	0	coo ddax thwfa huwowngr {click 7}{right 7}taif nawng aam nhacj{enter}	cô đã thừa hưởng tài năng âm nhạc{enter}
+retro	0	bij bao ls{bs}{bs}vaay hoafn tpoan{bs}{bs}{bs}{bs}oanf {left 15}{click 0}bowri quaan ta{enter}	bị bao vây hoàn toàn bởi quân ta{enter}
+retro	0	troong anh tooi{enter}tuwowrng laf boos anh{enter}	trông anh tôi{enter}tưởng là bố anh{enter}
+retro	0	goo{bs}{bs}tooi {toggle}không {toggle}nhinf dduwowjc gif{enter}	tôi không nhìn được gì{enter}
+retro	0	caauj aays laf hocj sinh trung hocj {toggle}phổ {toggle}thoong{enter}	cậu ấy là học sinh trung học phổ thông{enter}
+retro	0	tooi vaanx thuowngf mow bveef{bs}{bs}{bs}{bs}{bs}veef em{enter}	tôi vẫn thường mơ về em{enter}
+retro	0	ddax nhowf tom keos khoas {bs}{bs}a vays rr{bs}{bs}leen giups k{bs}coo {toggle}ấy {toggle}{enter}	đã nhờ tom kéo khóa váy lên giúp cô ấy {enter}
+retro	0	coo aays dda {bs}x sai{enter}	cô ấy đã sai{enter}
+retro	0	haxy dduwa {click 1}{click 0}cho aejk{bs}{bs}{bs}{bs}tooi caix {bs}{bs}{bs}ai rkw{bs}{bs}{bs}{bs}s chsi {bs}{bs}{bs}ai ddos{enter}	hãy đưa cho tôi cái chai đó{enter}
+retro	0	tooi ddax voo tifnh gawoj {bs}{bs}{bs}{bs}wpj mej banj s{bs}owr thw kj{bs}{bs}vieeun {bs}{bs}{bs}{bs}ejn{enter}	tôi đã vô tình gặp mẹ bạn ở thư viện{enter}
+retro	0	bof {click 2}{right 2}thisch awn cor{enter}	bò thích ăn cỏ{enter}
+retro	0	ai {bs} owr ddaay cungx {bs}{bs}g toost heest{enter}	ai ở đây cũng tốt hết{enter}
+retro	0	bajn co {bs}s {left 1}{click 0}muoosn thuws gif ddos thay yth{bs}{bs}{bs}thee s{bs}{bs}s khoong{enter}	bạn có muốn thứ gì đó thay thế không{enter}
+retro	0	tree{bs}er em hocj bawfng vis duj{enter}	trẻ em học bằng ví dụ{enter}
+retro	0	tom thichs cowf vua{enter}	tom thích cờ vua{enter}
+retro	0	banj {click 1}{right 1}nois moojt ddawfng{enter}	bạn nói một đằng{enter}
+retro	0	ddaay laf cwar hangf nowi msaf {bs}{bs}{bs}{bs}af anh aays {toggle}mua {toggle}banhs mif mooix sangs{enter}	đây là cửa hàng nơi mà anh ấy mua bánh mì mỗi sáng{enter}
+retro	0	x{bs}cuoosi tuaafn{enter}nayf cos kees hoajch gif chuwa{enter}	cuối tuần{enter}này có kế hoạch gì chưa{enter}
+retro	0	i her{bs}{bs}hate these flowers{enter}	i hate these flowers{enter}
+retro	0	afe{bs}{bs}are you totally sure now{enter}though{enter}	are you totally sure now{enter}though{enter}
+retro	0	what did {click 1}{click 0}you pay {click 5}{right 5}fo a{bs}{bs}r those shoes{enter}	what did you pay for those shoes{enter}
+retro	0	she is not angry with me{enter}	she is not angry with me{enter}
+retro	0	there {bs} is some milk left in yhe {bs}{bs}{bs}{bs}the fridge{enter}	there is some milk left in the fridge{enter}
+retro	0	red is an aggressive colour{enter}	red is an aggressive colour{enter}
+retro	0	the teacher fell ibn{bs}{bs}n love with the student{enter}	the teacher fell in love with the student{enter}
+retro	0	she often travelled when she was young{enter}	she often travelled when she was young{enter}
+retro	0	have {left 2}{click 0}you already eaten today{enter}	have you already eaten today{enter}
+retro	0	he was {toggle}almost {toggle}{bs}{bs}{bs}st {left 12}{right 12}v{bs}blind right before dying{enter}	he was almost blind right before dying{enter}
+retro	0	they caught{enter}sight of a cow{enter}	they caught{enter}sight ò a cơ{enter}
+retro	0	the young {left 8}{click 0}girk{bs}l {left 6}exxh{click 0}lost her bracelet{enter}	the youngexh girl lót hẻ bracelet{enter}
+retro	0	she has {bs}{bs}s a quew{bs}{bs}uestion{enter}	she has a question{enter}
+retro	0	curiosity is a defining trait ogf{bs}{bs}f human beings{enter}	curiosity is a defining trait of human beings{enter}
+retro	0	the man equipped {bs}{bs}{bs}ed the {toggle}mule {toggle}{enter}	the man equipped the mule {enter}
+retro	0	they were to {bs} meet here at oel{bs}{bs}{bs}seven{enter}	they were to meet here at seven{enter}
+retro	0	guwir file cho ahh {bs}{bs}{bs}nh dsof{bs}{bs}{bs}{bs}nhes{enter}	gửi file cho anh nhé{enter}
+retro	0	banj cos free jhoo{bs}{bs}{bs}{bs}khoong{enter}	bạn có free không{enter}
+retro	0	thang er{bs}{bs}s{enter}sau minhf nghir pheps{enter}	tháng{enter}sau mình nghỉ phép{enter}
+retro	0	tooi s{click 1}{click 0}ex khoong queen banj she caughy {bs}{bs}t a {bs} ride with him{enter}	tôi sẽ không quên bạn she caught a ride with him{enter}
+retro	0	tom thichs cowf {left 1}{right 1}vua bow to {bs} no man{enter}	tom thích cờ vua bơ to no man{enter}
+retro	0	tom khoong muoons trair qua ngafy today i ate{enter}lunch at the school csafe{bs}{bs}{bs}{bs}afeteria{enter}	tom không muốn trải qua ngày today i ate{enter}lunch at the school cafeteria{enter}
+retro	0	ng{left 1}h{click 0}uowif ddazu{bs}{bs}auf tieen maf like tooi fwa{bs}{bs}{bs}gawpj owr{enter}	nhgười đầu tiên mà like tôi gặp ở{enter}
+retro	0	giwx build yeen tay dua{bs}{bs}{bs}cuar mayf naof{enter}	giữ build yên tay của mày nào{enter}
+retro	0	nos cos sorry{enter}	nó có sorry{enter}
+retro	0	tooi training chowi bongs roor{enter}	tôi training chơi bóng rổ{enter}
+retro	0	who cleaned it {bs} tooi ddax {bs} nois{enter}	who cleaned it tôi đã nói{enter}
+retro	0	stand {click 1}{click 0}iv{bs}{bs}over there anh{enter}aays ddi {click 7}{right 7}muoonj nhuw moij khi{enter}	stand over there anh{enter}ấy đi muộn như mọi khi{enter}
+retro	0	{toggle}the {toggle}book ix {bs}{bs}is being written by {bs} my husband khi lafm theem trong sieeu thij{enter}	the book í being written by my husband khi làm thêm trong siêu thị{enter}
+retro	0	anh aayd {bs}{bs}{bs}{bs}ays phone ddweu{bs}{bs}{bs}eeuf towis moojt hieeuj sachs{enter}	anh ấy phone đều tới một hiệu sách{enter}
+retro	0	nois e{bs}vaayj laf ys gif show chws{enter}	nói vậy là ý gì show chứ{enter}
+retro	0	nhaf {click 1}{right 1}truowngf coong boos password {bs} tawn{click 15}{click 0}g hocj phis{enter}	nhà trường công bố password tăng học phí{enter}
+retro	0	anh merge PR cuar {left 1}{right 1}em {left 2}h {click 0}cyhuw{bs}{bs}{bs}{bs}huwa?{enter}	anh merge PR của eh m chưa?{enter}
+retro	0	treen Chrome thif chayj binhf o{bs}thuowfng{enter}	trên Chrome thì chạy bình thường{enter}
+retro	0	ai {left 2}{right 2}cos quyeenf {left 10}r{click 0}admin treen {toggle}AWS {toggle}khoong{enter}	ải có quyền admin trên AWS không{enter}
+retro	0	midfn{bs}{bs}{bs}fnh caanf estimate laij timel{left 14}{bs}r{click 0}ine{enter}	mình cần estrmate lại timeline{enter}
+retro	0	retry ba o{bs}laanf rooif vaanx eanw{bs}{bs}{bs}{bs}fail{enter}	retry ba lần rồi vẫn fail{enter}
+retro	0	arnh nens ka{bs}{bs}laij chl{bs}o nhej {click 1}os{click 0}trang{enter}	ảnh nén lại cho nhẹó trang{enter}
+retro	0	buh {bs}{bs}g ken{bs}{bs}{bs}{click 1}{click 0}blocker phair suwar tfu{bs}{bs}ruowsc releasw {bs}{bs}e{enter}	bug blocker phải sửa trước release{enter}
+retro	0	en {bs}{bs}m reset password maix khoong dduowcj{enter}	em rết password mãi không được{enter}
+retro	0	em{enter}queen maats, leok{bs}{bs}{bs}{bs}{bs} ddeer {bs} em theem ngay{enter}	em{enter}quên mất, để em thêm ngay{enter}
+retro	0	Hder {bs}{bs}{bs}{bs}er fns{bs}{bs}{bs}list {bs}{bs}t oi{bs}{bs}is on the desk.{enter}	Hẻ lít í on the desk.{enter}
+retro	0	car team meeting{enter}	cả team meeting{enter}
+retro	0	minhv {bs}{bs}f thichs baif this is{enter}it{enter}	mình thích bài thí í{enter}it{enter}
+retro	1	g{click 1}k{bs}{click 0}oyf, {left 2}ad{right 2}ddi ngur thu{click 18}{bs}{bs}{click 0}i{enter}	gòyad, đi ngủ thui{enter}
+retro	1	nhanh sa{bs}{bs}leen treex goyf{enter}	nhanh lên trễ gòy{enter}
+no-context	0	coongj sanr sex akw{bs}{bs}chawrng bao giowf toonf {click 22}{right 22}tai {bs}j jie{bs}{bs}{bs}ddeens ddowif cuar tooi{enter}	cộng sản sẽ chẳng bao giờ tồn tại đến đời của tôi{enter}
+no-context	0	yeeu caauf {click 1}{right 1}banj nois dha{bs}{bs}{bs}chaamj hown mootj{enter}chuts{enter}	yêu cầu bạn nói chậm hơn một{enter}chút{enter}
+no-context	0	mej coo{enter}	mẹ cô{enter}
+no-context	0	dduwngf ddee rro{bs}{bs}{bs}{bs}r us {bs}{bs}ys ddeen{click 11}{click 0}s nos{enter}	đừng để ý đến nó{enter}
+no-context	0	chungs tooi ddax awn cosm{bs}{bs}owm rang vaf uoongs chuts bia{enter}	chúng tôi đã ăn cơm rang và uống chút bia{enter}
+no-context	0	dan thaam wie{bs}{bs}{bs}{bs}j chis chawrng{enter}coos hg{bs}{bs}giaaus camr xucs ddos{enter}	dan thậm chí chẳng{enter}cố giấu cảm xúc đó{enter}
+no-context	0	ngayf nay{enter}	ngày nay{enter}
+no-context	0	saj{bs}au khi timf thaays qnh {bs}{bs}{bs}{bs}anh aays{enter}	sau khi tìm thấy anh ấy{enter}
+no-context	0	cuoois cungf tom ddax thay ddooir teen x{bs}cuar {bs}{bs}a mifnh{enter}	cuối cùng tom đã thay đổi tên của mình{enter}
+no-context	0	mayf clos {bs}{bs}{bs}{bs}o ino{bs}{bs}{bs}{bs}s nghuix {bs}{bs}{bs}ix cheets laf heets khoong{enter}	mày có nghĩ chết là hết không{enter}
+no-context	0	tom khoong muoons{enter}	tom không muốn{enter}
+no-context	0	nawm keer tuwf {left 7}{right 7}ngayf boos tooi maagts {bs}{bs}{bs}{bs}{bs}ats{enter}	năm kể từ ngày bố tôi mất{enter}
+no-context	0	tooi caanf dduowcj mats{enter}	tôi cần được mát{enter}
+no-context	0	chaof banj{enter}	chào bạn{enter}
+no-context	0	toom khoong nghix rawngf anh aays sangs lesj{bs}{bs}{bs} taoj nhuw{enter}	tôm không nghĩ rằng anh ấy sáng tạo như{enter}
+no-context	0	tom ddax lamf baif taapj veef nhaf{enter}	tom đã làm bài tập về nhà{enter}
+no-context	0	tom thichs uoongs nuowcs voosi{enter}	tom thích uống nước vối{enter}
+no-context	0	lam{click 3}{bs}{click 0}f mootj neor{enter}	làm một nẻo{enter}
+no-context	0	tooi co je{bs}{bs}{bs}s {left 1}l{click 0}pnats{bs}{bs}{bs}{bs}hats aam kjk{bs}{bs}{bs}ddungs hay khoong{enter}	tôi cól phát âm đúng hay không{enter}
+no-context	0	ddieenj thoaij minhf heest pin rooif{enter}	điện thoại mình hết pin rồi{enter}
+no-context	0	we still so{bs}{bs}work on our own{enter}	we still work on our ơn{enter}
+no-context	0	i waw {bs}{bs}{bs}{bs}was tired after doing that{enter}	i was tired after doing that{enter}
+no-context	0	the automobile has changed our life{enter}	the automobile há changed our life{enter}
+no-context	0	i was absent{enter}fof{bs}r aii{bs}{bs}{bs}a week{enter}	i was absent{enter}for a week{enter}
+no-context	0	she had to go there by herself{enter}	she had to go thể by herself{enter}
+no-context	0	we are football players{enter}	we are football players{enter}
+no-context	0	the {toggle}wall {toggle}has {left 1}{click 0}{click 1}{bs}f{right 1}ears{enter}	the wall hf ears{enter}
+no-context	0	{toggle}we {toggle}decided hn{bs}{bs}not yo{bs}{bs}to do tn{bs}hat{enter}	we decided not to do that{enter}
+no-context	0	the door is broken{enter}	the dổ í broken{enter}
+no-context	0	i quickly {bs}{bs}{bs}ly ate lunch{enter}	i quickly ate lunch{enter}
+no-context	0	my head is {left 4}{bs}{click 0}really cold{enter}	my hed í really cold{enter}
+no-context	0	there is a {click 1}{click 0}lack of help among people{enter}	thể í a lack ò help among people{enter}
+no-context	0	i waited {toggle}for {toggle}him for a long time{enter}	i waited for him for a long time{enter}
+no-context	0	my life is a l{bs}{bs}{bs}a mistake{enter}	my life í a mistake{enter}
+no-context	0	and what did you {bs}{bs}u do {left 16}{bs}{right 16}then{enter}	an what đi you do then{enter}
+no-context	0	you need to make a real change{enter}	you need to make a real change{enter}
+no-context	0	em guwir email cho seesp rooif{enter}	em gửi email cho sếp rồi{enter}
+no-context	0	toosi {bs}{bs}i nay minhf chikl {bs}{bs}{bs}ll owr nhaf{enter}	tối nay mình chill ở nhà{enter}
+no-context	0	anh {bs} aays raats wa{bs}{bs}professional{enter}	anh ấy rất professional{enter}
+no-context	0	i kmo{bs}{bs}now what {bs}{bs}{bs}at {click 1}{click 0}you were doing anh thuw l{bs}{bs}r{enter}	i know what you were doing anh thử{enter}
+no-context	0	ger {bs}{bs}et off{enter}of mr{bs}e vaf y{bs}taay ban nha{enter}	get of{enter}ò me và tây ban nha{enter}
+no-context	0	she wanted {bs}{bs}d to be indepren{bs}{bs}{bs}endent and dre{bs}{bs}{bs}free tichs {bs}{bs}{bs}ch cuwcj leen ddi{enter}	she wanted to be independent and free tích cực lên đi{enter}
+no-context	0	vi eks{bs}{bs}{bs}{bs}s training cuar tom nmong{bs}{bs}{bs}{bs}{bs}mongr vaf sssa{bs}{bs}{bs}{bs}{click 1}{right 1}troosng {bs}{bs}g roongx{enter}	ví training của tom mỏng và trống rỗng{enter}
+no-context	0	xe cuar mayf raats download nhanh{enter}	xe của mày rất download nhanh{enter}
+no-context	0	giuwx yeen drl{bs}{bs}{bs}tay cuar mayf naof time{enter}	giữ yên tay của mày nào time{enter}
+no-context	0	thor cos gt{bs}{bs}tai deadline {left 10}n{click 0}dafi i{bs}vaf dduooi ngawns{enter}	thỏ có tain deadline dài và đuôi ngắn{enter}
+no-context	0	taij sao moij nguwowif lai ied{bs}{bs}{bs}{bs}j sowj caaju {bs} so e{bs}what do i do now{enter}	tại sao mọi người lại sợ cậu so what do i do nơ{enter}
+no-context	0	baf {left 1}{bs}{right 1}ta ddax xif muix {bs}{bs}i which bicycle is yours{enter}	b ta đã xì mũi which bicycle í yours{enter}
+no-context	0	tooi {toggle}tưởng {toggle}la {bs}f banj caanf giups ddowx billy is good at {left 20}{right 20}sports{enter}	tôi tưởng là bạn cần giúp đỡ billy í good at sports{enter}
+no-context	0	trowif busy nhuw muoons eklr{bs}{bs}{bs}{bs}{click 1}{click 0}saapj{enter}	trời búy như muốn sập{enter}
+no-context	0	tooi mupon{bs}{bs}{bs}oons dduowcj tuwj like do{enter}	tôi muốn được tự like do{enter}
+no-context	0	boos em kam{bs}{bs}{bs}lamf ngheef gif thees plan{enter}	bố em làm nghề gì thế plan{enter}
+no-context	0	server {toggle}staging {toggle}bij dixr{bs}{bs}down tuwf {click 1}{click 0}sasng{enter}	server staging bị dơn từ sáng{enter}
+no-context	0	em updzte {bs}{bs}{bs}{bs}ate version mowsi rooi ldj{bs}{bs}{bs}{bs}f, anh thwr laij xem{enter}	em update version mới rồi, anh thử lại xem{enter}
+no-context	0	bill cloud thangs nay ird{bs}{bs}{bs}f tawb{bs}ng nhieeuf{enter}	bill cloud tháng này tăng nhiều{enter}
+no-context	0	em niw{bs}{bs}{bs}{bs} nghix phair theen {bs}{bs}m hai jeih{bs}{bs}{bs}{bs}sprint nuwax{enter}	em nghĩ phải thêm hai sprint nữa{enter}
+no-context	0	em ddawtj backoff e{bs}cho maays laahnf {bs}{bs}{bs}{bs}{bs}anf eet{bs}{bs}retry{enter}	em đặt backoff cho mấy lần retry{enter}
+no-context	0	trang {bs}{bs}g chur dh{bs}{bs}load {bs}{bs}d maats 5 {bs}{bs}5 {left 7}{bs}{bs}{right 7}giaay{enter}	trang chủ lo mất 5 giây{enter}
+no-context	0	cais nayf ddeer ohas{bs}{bs}{bs}{bs}phase hai {click 18}{right 18}lamf sau{enter}	cái này để phase hai làm sau{enter}
+no-context	0	account {bs} bij {toggle}khoá {toggle}sau {toggle}năm {toggle}laanf sai{enter}	account bị khoá sau năm lần sai{enter}
+no-context	0	banr {left 1}{click 0}nayf cos k{bs}breaking change khoong{enter}	bản này có breaking change không{enter}
+no-context	0	This {bs} box is too heavy.{enter}	Thí bõ í tô heavy.{enter}
+no-context	0	cais nayf{enter}as the {click 7}k{click 0}best{enter}	cái nàyk{enter}á the bét{enter}
+no-context	0	nos nois is it true af{enter}	nó nói í it true à{enter}
+no-context	1	wkf, mai {click 1}{click 0}tga{bs}{bs}{bs}gawpj {toggle}nha {toggle}{enter}	ừk, mai gặp nha {enter}
+no-context	1	cos c{left 5}i{click 0}aanf {click 1}{right 1}{left 1}ln{click 0}mua j hok{enter}	icó cầnln mua j hok{enter}
+freq	0	tooi cos choongf vaf {click 1}{click 0}hai ddwas con{enter}	tôi có chồng và hai đứa con{enter}
+freq	0	coo aasy sowj ddi du lichj mootj minyf {bs}{bs}{bs}hf{enter}	cô ấy sợ đi du lịch một mình{enter}
+freq	0	oong ta{enter}	ông ta{enter}
+freq	0	cangf nghe cafng thaays trowr neen thus vij{enter}	càng nghe càng thấy trở nên thú vị{enter}
+freq	0	anh az{bs}ays aje{bs}{bs}khoong thisch coo aays ngay cais nhinf ddaauf tieen{enter}	anh ấy không thích cô ấy ngay cái nhìn đầu tiên{enter}
+freq	0	nhawcs anh aays veef nhaf sowms do{bs}{bs}nhes{enter}	nhắc anh ấy về nhà sớm nhé{enter}
+freq	0	ngayf cangf cos nhieeuf {click 7}{click 0}nguwowfi trowr neen thisch cuoocj sopng{bs}{bs}{bs}ongs {bs} owr noong thoon {bs} hown laf cuoocj soosng owr thanhf phoos{enter}	ngày càng có nhiều người trở nên thích cuộc sống ở nông thôn hơn là cuộc sống ở thành phố{enter}
+freq	0	tooi nghix {click 1} s{bs}{bs}{right 1}laf car tom {left 1}n{right 1}laanx{enter}	tôi nghĩ là cả tomn lẫn{enter}
+freq	0	ta khoong caamf{bs}{bs}aanf lod{bs}fng thuwowng haij cuar cac k{bs}{bs}s nguwowi{enter}	ta không cần lòng thương hại của các ngươi{enter}
+freq	0	moji {toggle}người {toggle}trong coong ty suoox{bs}oost {bs}{bs}t ngayf banf tans veef tin ddos{enter}	mọi người trong công ty suốt ngày bàn tán về tin đó{enter}
+freq	0	{toggle}người {toggle}conf o{bs}lai {bs}j ddax hoir{enter}	người còn lại đã hỏi{enter}
+freq	0	tooi ddax khoong {bs} nghix rawngf ai ddos nghi hi{bs}{bs}ngowf bajn {bs}{bs}n khoong {bs} phair tom{enter}	tôi đã không nghĩ rằng ai đó nghi ngờ bạn không phải tom{enter}
+freq	0	hayx tanf nhaaxn{enter}	hãy tàn nhẫn{enter}
+freq	0	thur {left 1}sw {click 0}ddoo cuar hoa {left 1}{click 0}kyf nawmf krk{bs}{bs}{bs}owr ddaau{enter}	thứ  đô của hoa kỳ nằm ở đâu{enter}
+freq	0	khoong cos ai ddeens muoonj{enter}	không có ai đến muộn{enter}
+freq	0	tom troomj giee{bs}{bs}{bs}tieenf{enter}	tom trộm tiền{enter}
+freq	0	tooi dda {bs}x theem nuowcs{enter}	tôi đã thêm nước{enter}
+freq	0	nan{bs}{bs}{bs}banj lamf cho cuoojc ddowif {left 10}{right 10}ddangs soosng{enter}	bạn làm cho cuộc đời đáng sống{enter}
+freq	0	baf bij {left 4}d{bs}{bs}{bs}{right 4}ooms{enter}	 bị ốm{enter}
+freq	0	ddeer em hori laij seeps ddax{enter}	để em hỏi lại sếp đã{enter}
+freq	0	tobacco was one of their major crops{enter}	tobacco was one of their major crops{enter}
+freq	0	always a good time on front street{enter}	always a good time on front street{enter}
+freq	0	havw{bs}e you {left 5}{right 5}already talked {bs} to somebody about this{enter}	have you already talked to somebody about this{enter}
+freq	0	he works from eigjt{bs}{bs}ht ffd{bs}{bs}{bs}{click 12} {bs} {click 0}to five{enter}	he works  from eight to five{enter}
+freq	0	we lho{bs}{bs}{bs}had a lshr{bs}{bs}{bs}{bs}really goo{left 13}s{click 0}d time{enter}	we hád a really gôd time{enter}
+freq	0	we ve{bs}{bs}feel bored{enter}	we feel bored{enter}
+freq	0	i wilkl {bs}{bs}{bs}l watch{enter}it{enter}	i will watch{enter}it{enter}
+freq	0	eat s{bs}wherever you {click 5}{right 5}want{enter}	eat wherever you want{enter}
+freq	0	is there oe{bs}{bs}anything prohibiting us from doing that{enter}	is there anything prohibiting us from doing that{enter}
+freq	0	did {left 2}{right 2}you {bs} wash{enter}my shirt{enter}	đi you wash{enter}my shirt{enter}
+freq	0	be ready to laugh at yourself{enter}	be ready to laugh at yourself{enter}
+freq	0	please wait for five minutes{enter}	please wait for five minutes{enter}
+freq	0	the road is all clear{enter}	the road is all clear{enter}
+freq	0	this is a film all parents should watch{enter}	this is a film all parents should watch{enter}
+freq	0	eo{bs}{bs}do {bs}{bs}o you want to go with him{enter}	do you want to go with him{enter}
+freq	0	nothing interests yoj {bs}{bs}u{enter}	nothing interests you{enter}
+freq	0	hoom nay {toggle}có {toggle}r{bs}meeting khoong{enter}	hôm nay có meeting không{enter}
+freq	0	mifnh {left 1}{click 0}ddang busy o{bs}lawms{enter}	mình đang búy lắm{enter}
+freq	0	mifnh d{bs}{click 1}{click 0}caafn mootj casi charger{enter}	mình cần một cái charger{enter}
+freq	0	tom ddax khoong ngacj nhieen khi it was a {toggle}risky {toggle}thing to do{enter}	tom đã không ngạc nhiên khi it was a risky thing to do{enter}
+freq	0	trais ddaats fdan{bs}{bs}{bs}{bs}ddang tawsm muwa sao issk{bs}{bs}{bs}b{click 7}o{bs}{click 0}awng {click 10}{right 10}that hotel was good {click 22}{click 0}and inexpensive{enter}	trái đất đang tắm mưa sao băng that hotel was good and inexpensive{enter}
+freq	0	vaf giam caam oa{bs}{bs}{bs}f ah{bs}nh towis ta{click 23}{click 0}anj how {click 12}f{click 0}much more do {left 14}w{bs}w{click 0}we need{enter}	và giam cầm ành tới tận how much more do we need{enter}
+freq	0	tom ddax khoong ngac w{bs}{bs}j nhieen cool khi{enter}	tom đã không ngạc nhiên cool khi{enter}
+freq	0	nguwowig {bs}{bs}{bs}{bs}{bs}{bs}wowif bush {bs}{bs}y ddaauf tieen maf tooi gawpj owr{enter}	người búy đầu tiên mà tôi gặp ở{enter}
+freq	0	xe cuar note mayf raats nhanh{enter}	xe của note mày rất nhanh{enter}
+freq	0	nos {bs} cos team{enter}	nó có team{enter}
+freq	0	she gave her guesta {bs}{bs}s a heartt {bs}{bs}y reception hoj sex {bs} toor chuwcs {toggle}một {toggle}cuoocj hopj{enter}	she gave her guests a hearty reception họ sẽ tổ chức một cuộc họp{enter}
+freq	0	i was ffd{bs}{bs}{bs}pretty relaxed tooi khoong muoon ndi{bs}{bs}{bs}{bs}s nois chuyeejn lucs nayf{enter}	i was pretty relaxed tôi không muốn nói chuyện lúc này{enter}
+freq	0	china was {toggle}thriving {toggle}neesu {left 1}{click 0}caauj thaatj swj muoons lamf sn{bs}{bs}nos{enter}	china was thriving nếu cậu thật sự muốn làm nó{enter}
+freq	0	nois vaayj laf cooo {bs}{bs}l ys gi ef{bs}{bs}f chuws{enter}	nói vậy là cool ý gì chứ{enter}
+freq	0	nhaf truowngf {left 8}{click 0}coong {bs}{bs}{bs}ng boos tawng hojc phis free{enter}	nhà trường công bố tăng học phí free{enter}
+freq	0	tooi lkk{bs}{bs}{bs}nois rooif video{enter}	tôi nói rồi video{enter}
+freq	0	cho dm{bs}{bs}em xin quyeenf {click 14}{right 14}access vaof repo {bs} nhed {bs}{bs}s{enter}	cho em xin quyền access vào repo nhé{enter}
+freq	0	anh x{bs}cos rarny {bs}{bs}h pair vowkis{bs}{bs}{bs}is em mootj chuts khoong{enter}	anh có rảnh pải với em một chút không{enter}
+freq	0	mifnh tawst no{bs}{bs}bowst maays instance {click 22}{click 0}khoong edung{bs}{bs}{bs}{bs}{bs}dungf{enter}	mình tắt bớt mấy instance không dùng{enter}
+freq	0	PM {bs}{bs}{bs}PM baor uwu tieen feature thanh toans{enter}	PM bảo ưu tiên feature thanh toán{enter}
+freq	0	thuw vieenj nayf heets dduowcj maintain rooif{enter}	thư viện này hết được maintain rồi{enter}
+freq	0	SEO kems vif {toggle}thiếu {toggle}meta ta{click 7}{click 0}g{enter}	SEO kém vì thiếu meta tag{enter}
+freq	0	scope phase noo{bs}{bs}mootj choost ropi{bs}{bs}oif{enter}	scope phase một chốt rồi{enter}
+freq	0	goih {bs}{bs}j helpdesk {bs}{bs}k ddi em{enter}	gọi helpdesk đi em{enter}
+freq	0	cps {bs}{bs}{bs}os, ddooir teen moojt hamf {bs} public{enter}	có, đổi tên một hàm public{enter}
+freq	0	His room w{bs}is very clean.{enter}	His rôm is very clean.{enter}
+freq	0	check ca e{bs}{bs}r deploy build{enter}	check cả deploy build{enter}
+freq	0	car nhaf owi, awn {click 1}{click 0}cowm thooi{enter}	cả nhà ơi, ăn cơm thôi{enter}
+freq	1	nhifu sw{bs}{bs}wwas ko {click 1}{click 0}ddeems nooir{enter}	nhìu was ko đếm nổi{enter}
+freq	1	tui bits mar {bs}{bs}af{enter}	tui bít mà{enter}
+retro-freq	0	tooi thaays nhuwngx tuwf maf giair thisch fwxo{bs}{bs}{bs}{bs}ngawn wx{bs}{bs}s gojn {click 24}{click 0}thif luoon deex nhows nhaats{enter}	tôi thấy những từ mà giải thích ngắn gọn thì luôn dễ nhớ nhất{enter}
+retro-freq	0	ba giowf cos thichs howpj khoong{enter}	ba giờ có thích hợp không{enter}
+retro-freq	0	tooi chir bieets raq{bs}wngf nguowif ta {bs}{bs}a sex bij dduwa vao {bs}f ytuf{bs}{bs}{bs}{bs}tuf neeus lamf frws{bs}{bs}{bs}{bs}{bs} vieecj aays{enter}	tôi chỉ biết rằng người ta sẽ bị đưa vào tù nếu làm việc ấy{enter}
+retro-freq	0	towsi duwj cos bis thw gh{bs}{bs}thuws nhaats trung uowng ddoan a{bs}{bs}f{enter}	tới dự có bí thư thứ nhất trung ương đoàn{enter}
+retro-freq	0	vieetj {bs} nam laf mootj nuowcs owr khu vuwcj ddoong{enter}nam as{enter}	việt nam là một nước ở khu vực đông{enter}nam á{enter}
+retro-freq	0	cos theer {toggle}bạn {toggle}ddax ddocj cuoosn nayf rooif{enter}	có thể bạn đã đọc cuốn này rồi{enter}
+retro-freq	0	chusng ta sex gawpj nhau vaof{enter}	chúng ta sẽ gặp nhau vào{enter}
+retro-freq	0	x{bs}coo aays ddax bawts ddaauf vex tranh sown {click 18}{right 18}d{left 6}{bs}{bs}{click 0}aauf{enter}	cô ấy đã bắt đầu vẽ tra sơn dầu{enter}
+retro-freq	0	tom khoong {left 7}{right 7}phari la or{bs}{bs}f l{bs}mootj nhaf soanj kichj{enter}	tom không phải là một nhà soạn kịch{enter}
+retro-freq	0	an{click 2}{click 0}h aay fnl{bs}{bs}{bs}{bs}s chawcs phair hoqn{bs}{bs}wn{enter}	anh ấy chắc phải hơn{enter}
+retro-freq	0	cos gioir khoong{enter}	có giỏi không{enter}
+retro-freq	0	tooi ddang ra{left 7}f{click 0}ast nghieem tucs{enter}	tôi fđang rất nghiêm túc{enter}
+retro-freq	0	coo {left 1}{right 1}aays cod {bs}{bs}s mais toc j{bs}{bs}s khoo{enter}	cô ấy có mái tóc khô{enter}
+retro-freq	0	quys coo{enter}	quý cô{enter}
+retro-freq	0	hayx hieesn maus{enter}	hãy hiến máu{enter}
+retro-freq	0	ddaay laf {bs} caau {left 8}{right 8}thuws muowfi ba trieeju boons trawm{enter}ba muowi moots nghifn {left 20}{click 0}tams trawm boons muwowi saus{enter}	đây là câu thứ mười ba triệu bốn trăm{enter}ba mươi mốt nghìn tám trăm bốn mươi sáu{enter}
+retro-freq	0	ngooi {toggle}nhà {toggle}supj ddoor{enter}	ngôi nhà sụp đổ{enter}
+retro-freq	0	tooi khoong bieest lis cdo {bs}{bs}{bs}{bs}do taij sao coo aays vawngs mawtj{enter}	tôi không biết lí do tại sao cô ấy vắng mặt{enter}
+retro-freq	0	gra{bs}{bs}{bs}trawm {left 1}h{click 0}nawm trp{bs}ong coix nguowfi ta{enter}	trămh năm trong cõi người ta{enter}
+retro-freq	0	anh{enter}nhows {left 6}{right 6}mang thdo {bs}{bs}{bs}e{left 9}{bs}{bs}{click 0}o oo nhes, trowif sawps muwa{enter}	anh{enter}n mang theo ô nhé, trời sắp mưa{enter}
+retro-freq	0	this is the captain speaking{enter}	this is the captain speaking{enter}
+retro-freq	0	my {bs} sister watches television{enter}	my sister watches television{enter}
+retro-freq	0	the new fir{bs}{bs}urniture came today{enter}	the new furniture came today{enter}
+retro-freq	0	what was the hold up{enter}	what was the hold up{enter}
+retro-freq	0	do you listen to this show frequently{enter}	do you listen to this show frequently{enter}
+retro-freq	0	yesterday was partly{enter}cloudy{enter}	yesterday was partly{enter}cloudy{enter}
+retro-freq	0	what h{bs}is his email {bs}{bs}l address{enter}	what is his email address{enter}
+retro-freq	0	all i want o{bs}{click 8}{click 0}tp {bs}{bs}o {bs}{bs}o do now is sleeo {bs}{bs}p{enter}	all i want to do now is sleep{enter}
+retro-freq	0	i want to avoid ad{bs}{bs}unnecessary risks{enter}	i want to avoid unnecessary risks{enter}
+retro-freq	0	she heard a ke{left 15}{bs}{click 0}y {bs}{bs}{bs}ey turning {left 13}{right 13}inside nak{bs}{bs}{bs}the lock{enter}	she heard a key turning inside the lock{enter}
+retro-freq	0	they are hns{bs}{bs}{bs}my io{bs}{bs}classmate na{bs}{bs}{bs}s{enter}	they are my classmates{enter}
+retro-freq	0	can i pet i{bs}the{enter}dog{enter}	can i pet the{enter}dog{enter}
+retro-freq	0	he forgot his grocery list{enter}	he forgot his grocery list{enter}
+retro-freq	0	i really want it{enter}	i really want it{enter}
+retro-freq	0	and why {click 5}i{right 5}is that topic of interest{enter}	andi why is that topic of interest{enter}
+retro-freq	0	i work rfor{bs}{bs}{bs}{bs}for a shipping company{enter}	i work for a shipping company{enter}
+retro-freq	0	share link cho minhf vowis{enter}	share link cho mình với{enter}
+retro-freq	0	{toggle}cái {toggle}game nayf vui w{bs}ghee{enter}	cái game này vui ghê{enter}
+retro-freq	0	dduwfng queen backup duwx lieeuj{enter}	đừng quên backup dữ liệu{enter}
+retro-freq	0	xshe {bs}{bs}{bs}{bs}{bs}she said that sh{click 11}{click 0}e plans on going vaof toois nay{enter}	she said that she plans on going vào tối nay{enter}
+retro-freq	0	he xaox{bs}{bs}{bs}stared {bs}{bs}d at his coffee mug howi khos lamrf {bs}{bs}{bs}amf hoj vuwag {bs}{bs}{bs}{bs}waf longf{enter}	he stared at his coffee mug hơi khó làm họ vừa lòng{enter}
+retro-freq	0	who would have imagined tooi chuwa {toggle}bao {toggle}fojx{bs}{bs}{bs}{bs}giowf g{bs}thich x{bs}{bs}s sinh hojc{enter}	who would have imagined tôi chưa bao giờ thích sinh học{enter}
+retro-freq	0	vaof review mnga{bs}{bs}{bs}{bs}ngay h{bs}{bs}f mai{enter}	vào review ngày mai{enter}
+retro-freq	0	vis cura tom morng nod{bs}{bs}{bs}va {bs}f lloj{bs}{bs}{bs}{bs}troosng roongx ola{bs}{bs}kay{enter}	ví của tom mỏng và trống rỗng okay{enter}
+retro-freq	0	nguowif ddaauf tieen maf tooi video gawpj{enter}lwr {bs}{bs}{bs}owr{enter}	người đầu tiên mà tôi video gặp{enter}ở{enter}
+retro-freq	0	giwx yeen tsa{bs}{bs}ay hwi{bs}{bs}{bs}cuar {click 13}{click 0}may f{bs}{bs}f nz{bs}aof meeting{enter}	giữ yên tay của mày nào meeting{enter}
+retro-freq	0	chungs {toggle}tôi {toggle}cos theer {toggle}lấy {toggle}gowij ys i {toggle}certainly {toggle}never killed anyone{enter}	chúng tôi có thể lấy gợi ý i certainly never killed anyone{enter}
+retro-freq	0	khaanr caaps hn{bs}{bs}this {toggle}is {toggle}my favourite book{enter}	khẩn cấp thí is my favourite book{enter}
+retro-freq	0	{toggle}đưa {toggle}tooi ther tins dungj cuar banj lkw{bs}{bs}{bs}{toggle}i {toggle}{bs}{bs}{bs} i am afraid{enter}	đưa tôi thẻ tín dụng của bạn i am afraid{enter}
+retro-freq	0	yooi{bs}{bs}{bs}{bs}tooi mulo{bs}{bs}oons {toggle}được {toggle}tuwj {left 4}{right 4}do training{enter}	tôi muốn được tự do training{enter}
+retro-freq	0	boos {click 1} {bs}{click 0}em lafm {bs} phone ngheef gif thees{enter}	bố em làm phone nghề gì thế{enter}
+retro-freq	0	neeus{enter}caauj l{bs}thasjt{bs}{bs}aajt {toggle}sự {toggle}muoons phone{enter}lamf nos{enter}	nếu{enter}cậu thật sự muốn phone{enter}làm nó{enter}
+retro-freq	0	cais API nayf trar veef looix 500{enter}	cái API này trả về lỗi 500{enter}
+retro-freq	0	meeting dowif sang 3 giowf chieeuf nhe {bs}s{enter}	meeting dời sang 3 giờ chiều nhé{enter}
+retro-freq	0	domain mowis tror veef server chwa?{enter}	domain mới trỏ về server chưa?{enter}
+retro-freq	0	{toggle}stakeholder {toggle}chwa {bs} djyee{bs}{bs}{bs}{bs}uyeetj design{enter}	stakeholder chưa duyệt design{enter}
+retro-freq	0	minhf neen ddooir {click 9}{right 9}sang thuw vieenj khacs{enter}	mình nên đổi sang thư viện khác{enter}
+retro-freq	0	marketon{bs}{bs}ing muoosn theem banner khuyeens mau{bs}ix{enter}	marketing muốn thêm banner khuyến mãi{enter}
+retro-freq	0	em tisnh{enter}effort {left 13}{click 0}khoangr ba ngayf{enter}	em tính{enter}effort khoảng ba ngày{enter}
+retro-freq	0	em caif laij macOS cho wa{bs}{bs}sachj{enter}	em cài lại macOS cho sạch{enter}
+retro-freq	0	vaayj phair bump major version{enter}	vậy phải bump mảo version{enter}
+retro-freq	0	This rest area is co{bs}losed.{enter}	This rest area is closed.{enter}
+retro-freq	0	Minhf bieest its people liie{bs}{bs}ke this{enter}	Mình biết ít people like this{enter}
+retro-freq	0	bes miw{bs}{bs}owis ba ty{bs}uooir{enter}	bé mới ba tuổi{enter}
+retro-freq	1	ok lun{enter}	ok lun{enter}
+retro-freq	1	ak{bs}i bits ddaau{enter}	ai bít đâu{enter}
+vni	0	be6n ngoa2i tro72i ra6t1 to6i1{enter}	bên ngoài trời rất tối{enter}
+vni	0	kho6ng phai3 ta6t1 ca3 ho5 d9e6u2 hanh {bs}5 {toggle}phúc {toggle}{enter}	không phải tất cả họ đều hạnh phúc {enter}
+vni	0	me5 cua3 con co1 o73 nha2 kn{bs}ho6ng{enter}	mẹ của con có ở nhà không{enter}
+vni	0	tu5i tao {click 5}{right 5}se4 cho7 {bs}2 o73 {toggle}ngoài {toggle}{enter}	tụi tao sẽ chờ ở ngoài {enter}
+vni	0	d9a4 d9e63 {bs} cai1 {click 5}{click 0}vi e3{bs}{bs}1 o{left 11}{click 0}73 yre6{bs}{bs}{bs}{bs}tre6n ba2n{enter}	đã để cái ví ở trên bàn{enter}
+vni	0	tom a8n mo6t5 pha6n2 gia8m {click 1}{click 0}bo6ng{enter}	tom ăn một phần giăm bông{enter}
+vni	0	nha2 tru7o72ng 2sol{bs}{bs}{bs}{bs}co6nb {bs}{bs}{bs}{bs}6ng bo61 ta8ng ij{bs}{bs}yhoc5{bs}{bs}{bs}{bs}{bs}hoc5 phi1{enter}	nhà trường công bố tăng học phí{enter}
+vni	0	ban5 co1 the63 d9oc5 cai1 nay2 cho to6i d9u7o75c kho6ng{enter}	bạn có thể đọc cái này cho tôi được không{enter}
+vni	0	co6 a6y1 d9a4 cho 35ij{bs}{bs}{bs}{bs}ra8ng2 to6i la2 mo6t5 b{click 28}{click 0}a1c sy4{enter}	cô ấy đã cho rằng tôi là một bác sỹ{enter}
+vni	0	ta6t1 ca3 ban5 co1{enter}the63 lam2 la2 tin tu7o7ng3 la6n4 nhau{enter}	tất cả bạn có{enter}thể làm là tin tưởng lẫn nhau{enter}
+vni	0	ba5n d9a4 hu7a1 {left 2}{click 0}la2 kho6ng cu7o7i 1n2{bs}{bs}{bs}{bs}2 ro6i2 ma2{enter}	bạn đã hứa là không cười rồi mà{enter}
+vni	0	te6n to6i la2{enter}	tên tôi là{enter}
+vni	0	tho72i d9ai5 cua43 {bs}{bs}{bs}ua3 khung3 long d9a4 ke6t1 thuc1 hang2 trie6u5 na8m tru7o7c1{enter}	thời đại của khủng long đã kết thúc hàng triệu năm trước{enter}
+vni	0	d9ie6u2 ban sn{bs}{bs}{bs}5 vu72a noi1 co1 gi2 qu{left 21}h{click 0}an jf4l{bs}{bs}{bs}{bs}{click 12}{right 12}tr{left 25}h{bs}{click 0}ong jje{bs}{bs}{bs}{bs}5{enter}	điềuh bạn vừa nói có gì quan trọng{enter}
+vni	0	tl{bs}o6i la2 ngu7o7o2 {bs}{bs}{bs}{bs}{bs}{bs}7o7i2 {click 1}{click 0}trung qi{bs}uo6c1 va2 to6i {click 5}{right 5}ye6u{enter}trung quo6c1{enter}	tôi là người trung quốc và tôi yêu{enter}trung quốc{enter}
+vni	0	chung1 ta 4il{bs}{bs}{bs}se4 kho6ng quay tro73 lai5 vbinh{bs}{bs}{bs}{bs}{bs}binh2 thu7o7ng2 bo7i3 vi2 binh2 thu7o72ng chi1nh la2 va61n d9e62{enter}	chúng ta sẽ không quay trở lại bình thường bởi vì bình thường chính là vấn đề{enter}
+vni	0	to6i se4 i73 {bs}{bs}{bs}{bs}o73{enter}nha2 ne6u1 mai tro7i2 mu7a{enter}	tôi sẽ ở{enter}nhà nếu mai trời mưa{enter}
+vni	0	d9{left 1}lh{click 0}a6t1 {toggle}nước {toggle}khk{bs}i d9o1 d9ang chua63n bi5 sa8{click 19}{click 0}n4 sang2 xho {bs}{bs}{bs}{bs}cho chie6n1 {bs} trang{bs}h{enter}	lhđất nước khi đó đang chuẩn bị săn4 sàng cho chiến tranh{enter}
+vni	0	re4 trai1 o73 cho64 d9en2 giao tho6ng{enter}	rẽ trái ở chỗ đèn giao thông{enter}
+vni	0	xin{enter}lo6i4, minh2 d9e6n1 tre64{enter}mo6t5 chut1{enter}	xin{enter}lỗi, mình đến trễ{enter}một chút{enter}
+vni	0	why should i leave{enter}	why should i leave{enter}
+vni	0	can you qait{bs}{bs}{bs}{bs}wait a few {click 12}{click 0}{left 1}{bs}{bs}{click 0}weeks{enter}	can you wait a f weeks{enter}
+vni	0	this{enter}dress is {toggle}good {toggle}value{enter}	this{enter}dress is good value{enter}
+vni	0	he {bs} {left 2}{click 0}was givem {bs}{bs}n three a{bs}ships vy {bs}{bs}{bs}by the queen{enter}	he was given three ships by the queen{enter}
+vni	0	i spent the jhd1{bs}{bs}{bs}{bs}day rw{bs}eading{enter}	i spent the day reading{enter}
+vni	0	did you see what i got{enter}	did you see what i got{enter}
+vni	0	we went e4o{bs}{bs}to{enter}the zoo{enter}	we went to{enter}the zoo{enter}
+vni	0	shre {bs}{bs}{bs}e is a runner{enter}	she is a runner{enter}
+vni	0	which one costs morr {bs}{bs}e{enter}	which one costs more{enter}
+vni	0	drag is{enter}an ancient {left 15}{bs}{bs} {bs}{click 0}{toggle}art {toggle}form{enter}	dr is{enter}an ancient art form{enter}
+vni	0	god has not willed hk{bs}{bs}it{enter}	god has not willed it{enter}
+vni	0	how do you spell your fsamil{bs}{bs}{bs}{bs}{bs}amily name{enter}	how do you spell your family name{enter}
+vni	0	ahe{bs}{bs}{bs}she quickly made hersel ea{bs}{bs}{bs}f a sandwich{enter}	she quickly made herself a sandwich{enter}
+vni	0	he pressed {bs}{bs}d hias {bs}{bs}{bs}s lips against mine{enter}	he pressed his lips against mine{enter}
+vni	0	his father was noble{enter}	his father was noble{enter}
+vni	0	that all {left 5}4kii{click 0}happened before lunch{enter}	that4kii all happened before lunch{enter}
+vni	0	deadline la2 3jd{bs}{bs}{bs}thu71 sau1{enter}	deadline là thứ sáu{enter}
+vni	0	em d9a4 a3i{bs}{bs}fi d{bs}{bs}x cai1 bug f{bs}ro62i{enter}	em đã fix cái bug rồi{enter}
+vni	0	em gu73i invoice cho khach1 {bs}{bs}{bs}ch {toggle}rồi {toggle}{enter}	em gửi invoice cho khách rồi {enter}
+vni	0	kho6ng phai3 tom d9a4 o73 i am in a stew{enter}	không phải tom đã ở i am in a stew{enter}
+vni	0	lai5 kho6ng the63 lam2{enter}d9u7o7c5 d9ie62u{enter}{toggle}đó {toggle}she {bs}{bs}{bs}he wants to{enter}{toggle}sing {toggle}old songs{enter}	lại không thể làm{enter}được điều{enter}đó she wants to{enter}sing old songs{enter}
+vni	0	d9o1 la {bs}2 vo75 ba5n a2 his father {click 15}{right 15}is {bs} a {toggle}respected {toggle}cop{enter}	đó là vợ bạn à his father is a respected cop{enter}
+vni	0	ban5 co d4d{bs}{bs}{bs}{bs}1 bo7i ea3f{bs}{bs}{bs}{bs}vu{bs}{bs}build {left 1}{right 1}d9u7o7c5 nhu7 tom kho6ng{enter}	bạn có bơi build được như tom không{enter}
+vni	0	tom d9a4 {left 1}h{bs}{right 1}feed{click 9}{click 0}back kho6ng {click 16}{bs}{bs}2{click 0}ngac5 nhie6n khi{enter}	tom 2 feedback không ngạc nhiên khi{enter}
+vni	0	vi1 cu3a {bs}{bs}a tom mong3 o33{bs}{bs}{bs} va2 tro6ng1 {bs} ro6ng4 feedback{enter}	ví của tom mỏng và trống rỗng feedback{enter}
+vni	0	xe laptop cua3 jm{bs}{bs}may2 ra6t1 nhanh{enter}	xe laptop của mày rất nhanh{enter}
+vni	0	barley is our main product chung1 fhkk{bs}{bs}{bs}{bs}to6i ca62n ajd{bs}{bs}{bs}{click 28}{right 28}ba5n{enter}	barley is our main product chúng tôi cần bạn{enter}
+vni	0	she lsij{bs}{bs}{bs}{bs}knew who was inside her {bs} house boc5 no1 lai5 d9i {bs}{bs}{bs}d9i jjo{bs}{bs}{bs}a5{enter}	she knew who was inside her house bọc nó lại đi ạ{enter}
+vni	0	be more precise{enter}to6i thich1 42d{bs}{bs}{bs}chie6c1 co6c1 na2y{enter}	be more precise{enter}tôi thích chiếc cốc này{enter}
+vni	0	phai {bs}3 free lnf2{bs}{bs}{bs}{bs}kho6ng{enter}	phải free không{enter}
+vni	0	to6i noi1 ro63i {bs}{bs}{bs}o62i thanks{enter}	tôi nói rồi thanks{enter}
+vni	0	ba6y {left 1}{bs}n{right 1}gio72 laptop to7i {bs}{bs}{bs}o6i {bs} so6ng1 o73 d9a6y{enter}	bân giờ laptop tôi sống ở đây{enter}
+vni	0	nho71 vie6t1 unit test tri7o{bs}{bs}{bs}u7o7c1 khi{enter}merge{enter}	nhớ viết unit test trước khi{enter}merge{enter}
+vni	0	mi2nh hop5 online 2aa{bs}{bs}{bs}w{bs}qua Zoom{enter}	mình họp online qua Zoom{enter}
+vni	0	W{bs}SSL sa81p hd6{bs}{bs}e6t1 han5, nho71 {toggle}gia {toggle}{bs}{bs}a ha5n nhe1{enter}	SSL sắp hết hạn, nhớ gia hạn nhé{enter}
+vni	0	minh2 {bs}{bs}{bs}nh ch{left 7}{click 0}o72 feedback {bs}{bs}k cua3 {bs}{bs}a khach1{enter}	mình chờ feedback của khách{enter}
+vni	0	license d{bs}cu3a {toggle}nó {toggle}co d{bs}{bs}1 dung2 thu7o7ng ma5i d9u7o7c5 kho6ng{enter}	license của nó có dùng thương mại được không{enter}
+vni	0	campaign cha5y tu72 thu71 hai{enter}	campaign chạy từ thứ hai{enter}
+vni	0	anh estimate giup1 en {bs}{bs}m task na2y{enter}	anh estimate giúp em task này{enter}
+vni	0	may1 cha6m5 do sdkj{bs}{bs}{bs}{bs}o63 d9ia4 {left 1}{right 1}d9a62y{enter}	máy chậm do ổ đĩa đầy{enter}
+vni	0	tho6ng ba1o {click 5}{click 0}cho ma6y1 team d9ang dung2 nhe1{enter}	thông báo cho mấy team đang dùng nhé{enter}
+vni	0	thr {bs}{bs}e test is done{enter}	the test is done{enter}
+vni	0	lam2 ca4 {bs}{bs}a ji{bs}{bs}{bs}3 {bs} review code{enter}	làm cả review code{enter}
+vni	0	minh2 cung {bs}4 tha6y1 the61{enter}	mình cũng thấy thế{enter}
+vni	1	ak, hiu kia{bs}{bs}{bs}{bs}3 lie{bs}{bs}{bs}goy2{enter}	ak, hỉu gòy{enter}
+vni	1	sao z {bs}{bs}{bs} z ban5{enter}	sao z bạn{enter}
