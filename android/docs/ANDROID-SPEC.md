@@ -139,6 +139,15 @@ tới trong lúc `applyingEdit`.
   `TouchGeometry.yOffset = 4dp`. Trong footprint phím nở (dx 3, dy 5.5) ⇒ phím đó; không
   thì phím gần nhất nếu khoảng cách ≤ 21 dp; phím chữ **thắng** vùng nở của shift/⌫.
   Touch ở strip gợi ý không bị router cướp.
+- **Khe trên phím cách** (`SpaceGap`, chung logic + vector với iOS; theo công tắc Chọn phím
+  thông minh): chạm trong khe NHÌN THẤY giữa hàng chữ cuối và phím cách (cả khe, trong bề
+  ngang phím cách) là **dấu cách** khi từ đang gõ đã trọn và không từ nào đi tiếp bằng chữ
+  router sắp chọn. Từ trọn / đi tiếp tra trong trie `keyprior.bin` có sẵn (Telex, VNI, tiếng
+  Anh). Phím còn có thể là dấu (Telex s f r x j z w) hay phụ âm cuối c m n của từ bỏ dấu sau
+  ("duo" + c → được) vẫn là chữ. Trong khung phím chữ luôn ra chữ đó. Không áp: từ dưới 2
+  chữ, từ lạ, trie chưa nạp, ô mật khẩu / URL / email / nguyên văn, đang giữ ⇧ gõ ký tự phụ,
+  Gõ vuốt hoặc Vuốt phím ra lệnh bật (cú chạm có thể là đầu nét vuốt), TalkBack. Khi áp, cú
+  chạm là của phím cách trọn vẹn: sáng phím, âm, giữ = di con trỏ. Số đo: `SpaceGapTests`.
 - **KeyCommitQueue** (port nguyên + test): phím chữ chèn lúc DOWN; space/dấu câu/số/
   return **arm lúc DOWN, chốt lúc UP**, hoặc lúc `ACTION_CANCEL`, hoặc sớm hơn khi ngón
   khác chạm xuống (flush theo thứ tự). Trackpad ⇒ disarm. Cancel **vẫn chốt** phím chữ.

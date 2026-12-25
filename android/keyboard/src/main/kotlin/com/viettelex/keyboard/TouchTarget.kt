@@ -102,6 +102,21 @@ abstract class KeyTrie {
         return n
     }
 
+    /**
+     * Phần trọng số của các chuỗi KẾT THÚC đúng ở [node] (0…1): 1 − Σ con / nút. Chỉ gọi khi chạm rơi
+     * vào khe trên phím cách ([SpaceGap]) — không cần bảng "từ trọn" riêng.
+     */
+    fun endShare(node: Int): Float {
+        val w = weight(node)
+        if (w <= 0f) return 0f
+        var sum = 0f
+        for (k in 0 until 26) {
+            val c = child(node, k)
+            if (c >= 0) sum += weight(c)
+        }
+        return 1f - sum / w
+    }
+
     /** CSR trên heap (thứ tự nút = thứ tự chèn). */
     private class Arrays(
         val edgeStart: IntArray,   // [node] → dải cạnh; size = nodes + 1
@@ -314,6 +329,153 @@ object TouchTarget {
         val uy = (p.y - (f.top + f.bottom) / 2) / (q.sigmaY * h)
         val pr = (1 - q.floor) * prior + q.floor / 26f
         return -0.5f * (ux * ux + uy * uy) + ln(pr)
+    }
+}
+
+/**
+ * KHE GIỮA HÀNG CHỮ CUỐI VÀ PHÍM CÁCH (26/12/2026). Nhắm phím cách mà chạm hơi cao thì rơi vào khe
+ * này và ra một chữ ("anh em" → "anhvem"). Khi từ đang gõ ĐÃ TRỌN và không từ nào đi tiếp bằng chữ
+ * mà cú chạm sẽ ra ⇒ cú chạm là DẤU CÁCH. Mọi trường hợp khác giữ nguyên router cũ.
+ *  - Chỉ trong KHE: chạm trong khung nhìn thấy của phím chữ luôn ra chữ đó; hai hàng sát nhau ⇒ luật
+ *    không bao giờ chạy. Dải = cả khe (đo: SpaceGapTests.experiment).
+ *  - Từ trọn / đi tiếp: trie keyprior.bin đang có sẵn trong bộ nhớ, không dữ liệu mới.
+ *  - Phím còn có thể là DẤU (Telex x, z…) hay phụ âm cuối của từ bỏ dấu sau ("duo" + c → được) ⇒ vẫn
+ *    là chữ.
+ * Thuần, không cấp phát; song sinh Swift SpaceGap, vector chung
+ * iOS/KeyboardTests/Fixtures/space-gap.txt. Chỗ cho ngữ cảnh câu (từ đứng trước) sau này: thêm tham số
+ * vào [endsWord], nơi gọi không đổi.
+ */
+object SpaceGap {
+    enum class Mode { TELEX, VNI, ENGLISH }
+
+    /** Từ một chữ ("a", "z") quá dễ là đầu của viết tắt ⇒ không xét. */
+    const val MIN_LETTERS = 2
+    /** Chuỗi coi là từ trọn khi ≥ 0.1% trọng số đi qua nút kết thúc ở đó (sai số float ≈ 1e-6). */
+    const val MIN_END = 1e-3f
+
+    /** Điểm chạm THÔ: dưới mép phím chữ router chọn, trên mép phím cách, trong bề ngang phím cách. */
+    fun contains(x: Float, y: Float, letterBottom: Float, spaceLeft: Float, spaceTop: Float, spaceRight: Float): Boolean =
+        y >= letterBottom && y < spaceTop && x >= spaceLeft && x < spaceRight
+
+    /** Từ [raw] (phím thô đang gõ) đã trọn và phím [key] không thể đi tiếp? */
+    fun endsWord(raw: CharSequence, key: Char, mode: Mode, trie: KeyTrie): Boolean {
+        val k = letter(key)
+        if (k < 0 || !has(BOTTOM_ROW, k)) return false
+        // Chuỗi phím nén 5 bit mỗi phím (≤ 12 phím trong một Long): không cấp phát.
+        var letters = 0L; var nl = 0
+        var base = 0L; var nb = 0
+        var tone = -1
+        for (i in raw.indices) {
+            val ch = raw[i]
+            val c = letter(ch)
+            if (c >= 0) {
+                // VNI: chữ trùng phím dấu Telex (as, oo, w…) không phải dấu mà trie lại hiểu là dấu ⇒ bỏ.
+                if (mode == Mode.VNI && isTelexOnly(c, letters, nl)) return false
+                if (nl >= TelexKeyPrior.MAX_RAW || nb >= TelexKeyPrior.MAX_RAW) return false
+                letters = insert(letters, c, nl++)
+                base = insert(base, c, nb++)
+            } else if (mode == Mode.VNI && ch in '1'..'5') {
+                val t = when (ch) { '1' -> S; '2' -> F; '3' -> R; '4' -> X; else -> J }
+                if (t == tone || !hasVowel(letters, nl)) return false          // lặp = bỏ dấu
+                tone = t
+            } else if (mode == Mode.VNI && ch == '0') {
+                if (tone < 0) return false
+                tone = -1
+            } else if (mode == Mode.VNI && ch in '6'..'9') {
+                // Phím số VNI → chuỗi Telex; không chắc engine hiểu thế nào ⇒ không đổi gì.
+                val pos = markIndex(ch, base, nb)
+                if (pos < 0 || nb >= TelexKeyPrior.MAX_RAW) return false
+                base = insert(base, if (ch == '6' || ch == '9') at(base, pos) else W, pos + 1)
+                nb++
+            } else return false
+        }
+        if (nl < MIN_LETTERS || k == at(letters, nl - 1)) return false           // lặp chữ: "nhaa", nn → ng
+        if (mode == Mode.TELEX && has(TONE_MARKS, k)) return false
+        var n = 0
+        for (i in 0 until nb) {
+            n = trie.child(n, at(base, i))
+            if (n < 0) return false
+        }
+        val w = if (tone < 0) n else trie.child(n, tone)
+        if (w <= 0 || trie.child(w, k) >= 0 || trie.endShare(w) <= MIN_END) return false
+        return mode == Mode.ENGLISH || !has(CODAS, k) || !isOpen(letters, nl)
+    }
+
+    // MARK: chữ cái = 0…25
+
+    private const val D = 3; private const val F = 5; private const val J = 9
+    private const val R = 17; private const val S = 18; private const val W = 22; private const val X = 23
+    private val VOWELS = bits("aeiouy")
+    private val TONE_MARKS = bits("sfrxjzw")
+    private val DOUBLES = bits("aeod")
+    private val CODAS = bits("cmn")
+    /** Chỉ hàng chữ cuối kề phím cách; luật phụ âm cuối ([isOpen]) cũng chỉ đủ cho các phím này. */
+    private val BOTTOM_ROW = bits("zxcvbnm")
+
+    private fun bits(s: String): Int { var b = 0; for (c in s) b = b or (1 shl (c - 'a')); return b }
+    private fun has(set: Int, k: Int) = (set ushr k) and 1 == 1
+    private fun letter(c: Char): Int = when (c) { in 'a'..'z' -> c - 'a'; in 'A'..'Z' -> c - 'A'; else -> -1 }
+
+    private fun at(run: Long, i: Int): Int = ((run ushr (5 * i)) and 31).toInt()
+    private fun insert(run: Long, k: Int, i: Int): Long {
+        val s = 5 * i
+        return (run and ((1L shl s) - 1)) or (k.toLong() shl s) or ((run ushr s) shl (s + 5))
+    }
+    private fun lastIndex(run: Long, n: Int, k: Int): Int {
+        var i = n - 1
+        while (i >= 0 && at(run, i) != k) i--
+        return i
+    }
+    private fun hasVowel(run: Long, n: Int): Boolean {
+        for (i in 0 until n) if (has(VOWELS, at(run, i))) return true
+        return false
+    }
+
+    /**
+     * Âm tiết còn chỗ cho phụ âm cuối (c m n)? Bỏ qua phím dấu; vần đã đóng (ai, ao, iu…) hay đã có phụ
+     * âm cuối ⇒ không. Cần vì người bỏ dấu sau gõ "duo" + "c" rồi mới w, j, d — trie không có thứ tự đó.
+     */
+    private fun isOpen(run: Long, n: Int): Boolean {
+        var v1 = -1; var v2 = -1
+        for (i in 0 until n) {
+            val c = at(run, i)
+            if (has(VOWELS, c)) {
+                if (c == v2 && has(DOUBLES, c)) continue                         // aa ee oo = mũ
+                v1 = v2; v2 = c
+            } else if (v2 >= 0) {
+                if (has(TONE_MARKS, c) || (c == D && at(run, 0) == D)) continue  // dấu; d thứ hai = đ
+                return false
+            }
+        }
+        return when (v2) {
+            -1 -> false
+            8 -> !(v1 == 0 || v1 == 14 || v1 == 20)                              // ai oi ui
+            24 -> v1 != 0                                                        // ay
+            14 -> !(v1 == 0 || v1 == 4)                                          // ao eo
+            20 -> !(v1 == 0 || v1 == 4 || v1 == 8 || v1 == 14)                   // au eu iu ou
+            else -> true
+        }
+    }
+
+    private fun isTelexOnly(c: Int, run: Long, n: Int): Boolean {
+        if (c == W || c == F || c == J || c == 25) return true                   // w f j z
+        if (n == 0) return false
+        if (c == at(run, n - 1)) return true                                     // aa ee oo dd
+        return (c == S || c == R || c == X) && hasVowel(run, n)                  // s r x sau nguyên âm
+    }
+
+    /** Vị trí chữ mang dấu của phím số VNI 6 / 7 / 8 / 9 trong [run], -1 = không có / đã mang dấu. */
+    private fun markIndex(d: Char, run: Long, n: Int): Int {
+        if (d == '9') return if (n > 0 && at(run, 0) == D && !(n > 1 && at(run, 1) == D)) 0 else -1
+        val o = lastIndex(run, n, 14)
+        val i = when (d) {
+            '6' -> maxOf(lastIndex(run, n, 0), lastIndex(run, n, 4), o)
+            '7' -> if (o >= 0) o else lastIndex(run, n, 20)
+            else -> lastIndex(run, n, 0)
+        }
+        if (i < 0 || (i > 0 && at(run, i - 1) == at(run, i))) return -1
+        if (i + 1 < n && (at(run, i + 1) == at(run, i) || at(run, i + 1) == W)) return -1
+        return i
     }
 }
 

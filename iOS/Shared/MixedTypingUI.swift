@@ -151,8 +151,8 @@ enum SettingsDeps {
 
     // MARK: Sửa lỗi & gợi ý (trang khác với bộ chọn Telex/VNI)
 
-    /// "Chọn phím thông minh" và "Tự sửa từ gõ sai": bàn phím tắt ngầm ở VNI
-    /// (KeyboardViewController autoCorrectSetting, TelexKeyPrior.forTyping) ⇒ mờ + lý do.
+    /// "Tự sửa từ gõ sai": bàn phím tắt ngầm ở VNI (KeyboardViewController autoCorrectSetting) ⇒ mờ + lý do.
+    /// "Chọn phím thông minh" KHÔNG mờ: ở VNI vẫn lo khe trên phím cách (SpaceGap).
     static func telexOnlyReason(vniMode: Bool) -> String? { vniMode ? TelexOnly.reasonKey : nil }
 
     /// "Gợi ý sửa lỗi chạm trượt" hiện trên thanh gợi ý nhưng nằm ở nhóm "Chạm trượt" ⇒ mờ + lý do.

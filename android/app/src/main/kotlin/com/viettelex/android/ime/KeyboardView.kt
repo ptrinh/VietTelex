@@ -463,6 +463,12 @@ class KeyboardView(
      */
     var letterPrior: (() -> ((Char) -> Float?)?)? = null
 
+    /**
+     * Khe trên phím cách ([com.viettelex.keyboard.SpaceGap]): IME trả "từ đang gõ đã trọn và phím này
+     * không đi tiếp được?". null = công tắc Chọn phím thông minh tắt.
+     */
+    var spaceGapEndsWord: ((Char) -> Boolean)? = null
+
     // --- gõ vuốt ---
     /** IME bật khi setting + loại ô + không TalkBack. Tắt ⇒ không tính layout, không theo dõi ngón. */
     var swipeTyping = false
@@ -1366,6 +1372,11 @@ class KeyboardView(
     /** Test: tâm phím cách (toạ độ view này). */
     internal fun spaceCenter(): android.graphics.PointF? = spaceKey?.let { android.graphics.PointF(it.centerX, it.centerY) }
 
+    /** Test: khung nhìn thấy của phím chữ [label] / phím cách (null = phím cách). */
+    internal fun keyFace(label: String?): android.graphics.RectF? =
+        keys.firstOrNull { if (label == null) it.kind == KeyKind.SPACE else it.kind == KeyKind.LETTER && it.label == label }
+            ?.let { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
+
     private fun drawKey(c: Canvas, k: LaidKey) {
         // Gboard: phím phẳng bo góc, KHÔNG bóng; phím chức năng tô màu phụ (secondary
         // container); enter là pill màu nhấn. Nhấn = state layer ink 12%.
@@ -1868,7 +1879,12 @@ class KeyboardView(
         val shiftSym = if (shiftPtr >= 0 && hit.kind == KeyKind.LETTER && shiftAlts.isNotEmpty())
             shiftHold.symbol(hit.label[0], shiftAlts, e.eventTime) else null
         val prior = if (shiftSym == null && forced == null && hit.kind == KeyKind.LETTER && plane == Plane.LETTERS) letterPrior?.invoke() else null
-        val k = if (prior != null) SmartTouch.refine(keys, hit, x, y - TouchGeometry.yOffset * d, prior) else hit
+        val picked = if (prior != null) SmartTouch.refine(keys, hit, x, y - TouchGeometry.yOffset * d, prior) else hit
+        // Khe trên phím cách khi từ đang gõ đã trọn ⇒ phím cách (từ đây như chạm thẳng vào nó: sáng phím,
+        // âm, giữ = di con trỏ). Gõ vuốt / vuốt-phím-ra-lệnh bật ⇒ không áp: có thể là đầu một nét vuốt.
+        val ends = spaceGapEndsWord
+        val k = if (ends != null && shiftSym == null && forced == null && plane == Plane.LETTERS && !keyCommands &&
+            (!swipeTyping || splitNow)) SmartTouch.spaceInGap(keys, picked, x, y, ends) ?: picked else picked
         ptrKey[pid] = k
         // Chạm ở dải mép cử chỉ hệ thống ⇒ tạm: chữ / ⌫ chờ nhấc; chữ, ⌫, space, return bị huỷ ⇒ bỏ.
         val edge = forced == null && (k.kind == KeyKind.LETTER || k.kind == KeyKind.BACKSPACE ||

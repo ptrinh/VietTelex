@@ -7386,6 +7386,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // Khe cùng hàng cạnh phím chức năng (m↔⌫, z↔⇧, mép màn hình) ⇒ phím chức năng,
         // trừ 3pt sát mép phím chữ (SpecialKeyGutter) — trước đây router chữ ăn trọn nửa khe.
         if v != nil, lettersLike, let s = gutterSpecial(at: point) { return biasedHit(s, at: point, time: time) ?? s }
+        // Khe trên phím cách khi từ đang gõ đã trọn (SpaceGap) ⇒ phím cách: trả về NÚT THẬT để sáng phím,
+        // âm, giữ = di con trỏ, vuốt đổi ngôn ngữ đều là của phím cách.
+        if v != nil, let ends = spaceGapEndsWord, let s = gapSpace(at: point, event: event, ends: ends) { return s }
         // Khe / mép trong vùng phím: nút thật GẦN NHẤT (123, emoji, ⇧, ⌫, số…) hoặc phím chữ
         // gần hơn (router). Trước đây khe trên mỗi hàng nút (4.5pt: nút chỉ nở 5.5 trong khe
         // 10) là vùng CHẾT — chạm cao phím 123/ABC/emoji mất hẳn, chạm cao emoji ra chữ z.
@@ -7483,7 +7486,47 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Frame phím chữ (toạ độ self) + ký tự gốc, CACHE giữa các lần layout: router chạy
     /// hitTest + routeDown (+ smartPick) mỗi chạm — trước đây 2–3 lượt convert 26 phím và
     /// cấp phát 2 mảng mỗi chạm. Vứt ở mỗi layoutSubviews / rebuild (phím dời ⇒ tính lại).
-    private var letterGeometryCache: (rects: [CGRect], chars: [Character])?
+    private var letterGeometryCache: (rects: [CGRect], chars: [Character])? {
+        didSet { if letterGeometryCache == nil { spaceGeometryCache = nil } }
+    }
+    /// Phím cách đang hiện (bàn tách đôi có hai) + khung, vứt cùng `letterGeometryCache`. Dựng ở lần
+    /// chạm đầu rơi dưới hàng chữ cuối.
+    private var spaceGeometryCache: [(key: KeyButton, rect: CGRect)]?
+    private func spaceGeometry() -> [(key: KeyButton, rect: CGRect)] {
+        if let c = spaceGeometryCache { return c }
+        var out: [(key: KeyButton, rect: CGRect)] = []
+        for row in rowsContainer.arrangedSubviews {
+            for c in rowControls(row) {
+                if let k = c as? KeyButton, k.isSpaceKey, !k.isHidden { out.append((k, convert(k.bounds, from: k))) }
+            }
+        }
+        spaceGeometryCache = out
+        return out
+    }
+
+    /// Khe giữa hàng chữ cuối và phím cách (SpaceGap): controller trả "từ đang gõ đã trọn và phím này
+    /// không đi tiếp được?". nil (công tắc Chọn phím thông minh tắt) ⇒ hitTest không thêm việc gì.
+    var spaceGapEndsWord: ((Character) -> Bool)?
+
+    /// Phím cách nhận điểm chạm trong khe, nil = để router chữ như cũ. Gõ vuốt hoặc vuốt-phím-ra-lệnh
+    /// đang bật ⇒ không áp: cú chạm trong khe có thể là đầu một nét vuốt từ phím chữ.
+    private func gapSpace(at point: CGPoint, event: UIEvent?, ends: (Character) -> Bool) -> KeyButton? {
+        guard plane == .letters, let bottom = letterGeometry().rects.last?.maxY, point.y >= bottom,
+              !swipeEnabled || builtSplit, !keyCommandsEnabled, !(shiftHold.held && !shiftAlts.isEmpty),
+              event == nil || event?.type == .touches,
+              let space = spaceGeometry().first(where: { point.x >= $0.rect.minX && point.x < $0.rect.maxX }),
+              point.y < space.rect.minY, !UIAccessibility.isVoiceOverRunning else { return nil }
+        // Gõ cuộn: chốt phím đang đè TRƯỚC để thấy từ mới nhất — nút / router nhận chạm này ngay sau
+        // đây cũng chốt đúng như vậy (lần hai không còn gì để chốt).
+        settleAltHold()
+        commits.flush(except: nil)
+        let p = TouchGeometry.keySelectionPoint(point, top: rowsContainer.frame.minY)
+        guard var hit = nearestLetterButton(at: p) else { return nil }
+        if let lp = letterPrior { hit = smartPick(hit, at: p, prior: lp) }
+        guard let i = letterKeys.firstIndex(where: { $0.button === hit }), let c = letterKeys[i].base.first,
+              SpaceGap.contains(point, letter: letterGeometry().rects[i], space: space.rect), ends(c) else { return nil }
+        return space.key
+    }
     private func letterGeometry() -> (rects: [CGRect], chars: [Character]) {
         if let c = letterGeometryCache, c.rects.count == letterKeys.count { return c }
         let g = (letterKeys.map { convert($0.button.bounds, from: $0.button) },

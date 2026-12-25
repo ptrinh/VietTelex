@@ -40,7 +40,7 @@ không nạp dữ liệu, không đọc context, không lên lịch việc mỗi
 | Thanh gợi ý (+ học từ) | `showSuggestions` | không tạo UserLangModel, không nạp bigram, không asyncAfter mỗi phím |
 | Emoji / chip số / nút Dán | `emojiSuggest` / `numberChips` / `pasteButton` | không tra emoji; không đọc context sau số; không hỏi UIPasteboard |
 | Chip "Thêm dấu" (Plus) | `addTonesChip` (mặc định TẮT) | không đọc câu + chạy AddTones ở mỗi dấu cách |
-| Chọn phím thông minh | `smartTouch` | router không gọi prior (letterPrior = nil), không nạp trie |
+| Chọn phím thông minh | `smartTouch` | router không gọi prior (letterPrior = nil), không xét khe trên phím cách (spaceGapEndsWord = nil), không nạp trie |
 | Gõ vuốt | `swipeTyping` | không template, không SwipeLexicon, không checkpoint engine mỗi phím (iPhone) |
 | Sửa lỗi chạm trượt / sửa dấu từ đã gõ / gõ tắt | `autoFixAdjacent` / `reEditWord` / `shortcutsEnabled` | không chạy fixer nền; không đọc context đầu từ; không tra bảng |
 | Lịch sử clipboard / theme–ảnh nền / rung / Debug log | `clipboardHistory` / theme / `hapticFeedback` / `debugTouchLog` | không đọc clipboard; không giải ảnh; không rung; không ghi log |
