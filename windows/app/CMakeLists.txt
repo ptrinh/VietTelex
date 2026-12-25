@@ -11,12 +11,26 @@ if(MSVC)
   target_compile_options(vtx_app_core PRIVATE /utf-8)
 endif()
 
+# src/ holds strings.h (the UI text). On a plain -I path it also answers <strings.h>, the POSIX
+# header that glibc's <string.h> includes INSIDE extern "C": the tests then saw tr() / setEnglish()
+# with C linkage and did not link against strings.cpp ("undefined reference to `tr'"; Apple's
+# <string.h> includes it outside the block, so macOS linked). -iquote keeps src/ for "…" includes
+# only. MSVC has neither -iquote nor a <strings.h>.
+function(vtx_quote_include_src target)
+  if(MSVC)
+    target_include_directories(${target} PRIVATE src)
+  else()
+    target_compile_options(${target} PRIVATE "SHELL:-iquote ${CMAKE_CURRENT_SOURCE_DIR}/src")
+  endif()
+endfunction()
+
 if(VTX_IME_TESTS)
   add_executable(vtx_app_tests ../ime/tests/test_main.cpp tests/app_tests.cpp tests/typo_fix_tests.cpp
                  tests/onboarding_game_tests.cpp tests/word_prediction_tests.cpp tests/settings_pages_tests.cpp
                  tests/app_feel_tests.cpp tests/hook_reopen_tests.cpp tests/word_adopt_tests.cpp tests/omnibox_direct_tests.cpp tests/omnibox_reedit_tests.cpp
                  tests/robustness_tests.cpp tests/chord_watch_tests.cpp src/strings.cpp)  # strings.cpp: portable UI text
-  target_include_directories(vtx_app_tests PRIVATE ../ime/tests src)
+  target_include_directories(vtx_app_tests PRIVATE ../ime/tests)
+  vtx_quote_include_src(vtx_app_tests)
   target_link_libraries(vtx_app_tests PRIVATE vtx_app_core)
   target_compile_definitions(vtx_app_tests PRIVATE
                              VTX_KB_RESOURCES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/Keyboard/Resources"
@@ -30,7 +44,7 @@ if(VTX_IME_TESTS)
   add_test(NAME vtx_app_tests COMMAND vtx_app_tests)
   # Heap bytes of each language-data component + the start sequence per mode (budgets).
   add_executable(vtx_memory_report tests/memory_report.cpp)
-  target_include_directories(vtx_memory_report PRIVATE src)
+  vtx_quote_include_src(vtx_memory_report)
   target_link_libraries(vtx_memory_report PRIVATE vtx_app_core)
   target_compile_definitions(vtx_memory_report PRIVATE
                              VTX_KB_RESOURCES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/Keyboard/Resources")

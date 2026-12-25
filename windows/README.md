@@ -13,7 +13,7 @@ Spec: [docs/WINDOWS-SPEC.md](docs/WINDOWS-SPEC.md). Engine C ABI: [engine/API.md
 ## Build
 
 ```
-# any OS: core + tests
+# any OS: core + tests (CI: job "C++ engine + Windows core tests", ubuntu-24.04, GCC + libstdc++)
 cmake -S windows -B build && cmake --build build && ctest --test-dir build
 # RELEASE (macOS): cross-compile x86/x64/ARM64 in Docker, sign, build MSIs, verify
 windows/scripts/release.sh --version 1.0.0          # -> windows/dist/release/

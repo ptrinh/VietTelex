@@ -175,20 +175,34 @@ class EnglishAssistTests {
                         "responsability", "neccessary", "definately", "information", "experience")
         fun keys(ws: List<String>) = ws.flatMap { w -> (1..w.length).map { w.take(it) } }.map { it to bridge.composeTrial(it) }
         val vk = keys(vn); val ek = keys(en)
-        fun time(k: List<Pair<String, String>>, assist: Boolean): Double {
-            var best = Double.MAX_VALUE
-            repeat(9) { r ->
-                val t = System.nanoTime()
-                for ((raw, composed) in k) {
-                    val pool = VNSuggest.matches(composed, 24, composed.lowercase())
-                    SuggestRank.inlinePmi(pool, null, prev2 = null)
-                    if (assist && EnglishAssist.eligible(raw)) EnglishAssist.suggest(raw, composed, pool, VNSuggest.frequency(composed))
-                }
-                if (r >= 2) best = minOf(best, (System.nanoTime() - t) / 1e3 / k.size)
+        /** Một lượt qua mọi phím, µs/phím. */
+        fun pass(k: List<Pair<String, String>>, assist: Boolean): Double {
+            val t = System.nanoTime()
+            for ((raw, composed) in k) {
+                val pool = VNSuggest.matches(composed, 24, composed.lowercase())
+                SuggestRank.inlinePmi(pool, null, prev2 = null)
+                if (assist && EnglishAssist.eligible(raw)) EnglishAssist.suggest(raw, composed, pool, VNSuggest.frequency(composed))
             }
-            return best
+            return (System.nanoTime() - t) / 1e3 / k.size
         }
-        val vb = time(vk, false); val va = time(vk, true); val eb = time(ek, false); val ea = time(ek, true)
+        // Lượt nền và lượt có trợ giúp chạy XEN KẼ, mỗi bên lấy lượt nhanh nhất. Trước đây đo hết
+        // nền rồi mới đo trợ giúp (hai cửa sổ ~20 ms nối nhau): runner CI bị chen CPU, hoặc JIT biên
+        // dịch lại, trùm đúng một cửa sổ là tỉ số lệch và test đỏ oan (24/12/2026, chạy lại thì xanh).
+        // Xen kẽ thì nhiễu rơi vào cả hai bên, và 15 lượt trải dài đủ để mỗi bên có một lượt sạch.
+        fun measure(k: List<Pair<String, String>>): Pair<Double, Double> {
+            repeat(3) { pass(k, false); pass(k, true) }      // làm nóng
+            var base = Double.MAX_VALUE; var withAssist = Double.MAX_VALUE
+            repeat(15) { base = minOf(base, pass(k, false)); withAssist = minOf(withAssist, pass(k, true)) }
+            return base to withAssist
+        }
+        // Tới 3 lần đo độc lập, chỉ đỏ khi cả 3 đều vượt: chậm thật thì lần nào cũng chậm, nhiễu thì
+        // không (cùng cách với cổng hiệu năng phím trong .github/workflows/ci.yml).
+        var vb = 0.0; var va = 0.0
+        for (attempt in 1..3) {
+            val (b, a) = measure(vk); vb = b; va = a
+            if (va < vb * 1.3 + 5) break
+        }
+        val (eb, ea) = measure(ek)
         // Mỗi phím lấy lần nhanh nhất qua các vòng rồi mới lấy phím chậm nhất: một lần dừng GC /
         // runner CI bị chen CPU rơi vào đúng một phép đo không làm test đỏ (đã đỏ oan 2 lần
         // 17–18/12/2026), còn một phím chậm thật thì vòng nào cũng chậm nên vẫn bị bắt.
@@ -206,10 +220,16 @@ class EnglishAssistTests {
         var reads = 0
         for ((raw, composed) in vk) EnglishAssist.suggest(raw, composed, VNSuggest.matches(composed, 24, composed.lowercase()),
             VNSuggest.frequency(composed)) { reads++; SwipeEnglish.lexicon }
-        println("ENGLISH-ASSIST phím tiếng Việt chạm lexicon Anh: $reads / ${vk.size}")
+        val eligible = vk.count { EnglishAssist.eligible(it.first) }
+        println("ENGLISH-ASSIST phím tiếng Việt chạm lexicon Anh: $reads / ${vk.size} (qua cổng rẻ: $eligible)")
         println(String.format(Locale.ROOT, "ENGLISH-ASSIST LAT JVM (µs/phím, nền): tiếng Việt %.1f → %.1f (×%.2f) | tiếng Anh %.1f → %.1f | chậm nhất một phím %.2f ms",
             vb, va, va / vb, eb, ea, worst))
-        assertTrue("tiếng Việt: gần như không thêm chi phí", va < vb * 1.3 + 5)
+        // Đếm việc, không phụ thuộc đồng hồ: phím tiếng Việt gần như không bao giờ tới lexicon Anh.
+        // Bỏ nhầm một cổng trong EnglishAssist.suggest ⇒ số này nhảy lên gần `eligible` ⇒ đỏ chắc chắn.
+        // CI 25/12/2026: 2 / 55 phím qua cổng rẻ. Ngưỡng 1/5 để đổi dữ liệu từ điển không làm đỏ.
+        assertTrue("phím tiếng Việt chạm lexicon Anh: $reads / $eligible", reads * 5 <= eligible)
+        assertTrue(String.format(Locale.ROOT, "tiếng Việt: gần như không thêm chi phí (%.1f → %.1f µs/phím)", vb, va),
+                   va < vb * 1.3 + 5)
         assertTrue("một phím tiếng Anh ≪ ngân sách", worst < 10)
     }
 

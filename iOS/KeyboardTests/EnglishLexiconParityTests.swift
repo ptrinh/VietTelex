@@ -311,18 +311,31 @@ final class EnglishLexiconParityTests: XCTestCase {
     func testMainThreadNeverLoads() {
         XCTAssertTrue(Thread.isMainThread)
         let mainLoads = SwipeEnglish.debugMainThreadLoads
-        // Việc nạp nền của test trước có thể vừa về ⇒ thử lại vài lần cho tới khi thấy "chưa nạp".
+        // Khối nạp nền của test trước phải xong HẲN rồi mới bỏ bản đã nạp. `top` ở nền chạy ba nhịp
+        // (xem topCache · nạp lexicon + xếp hạng · ghi topCache); debugUnload rơi vào giữa nhịp 2 và 3
+        // để lại "có topCache, chưa có lexicon" — vòng chờ cũ (chỉ nhìn topIfLoaded) thoát ngay và
+        // containsIfLoaded trả nil ⇒ đỏ oan. (Trạng thái đó chỉ debugUnload tạo ra được: bản phát hành
+        // không bao giờ bỏ lexicon đã nạp.)
+        func settled() -> Bool {
+            // Hỏi cả hai: cái nào còn thiếu thì tự hẹn nạp nền (không bao giờ nạp trên main).
+            let known = SwipeEnglish.containsIfLoaded("hello") != nil
+            return SwipeEnglish.topIfLoaded != nil && known && !SwipeEnglish.debugWarmPending
+        }
+        func settle() {
+            let deadline = Date(timeIntervalSinceNow: 10)
+            while !settled(), Date() < deadline { RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01)) }
+        }
+        settle()
+        // Một luồng nền khác (hàng đợi gợi ý của test trước) vẫn có thể nạp lại ngay sau debugUnload
+        // ⇒ thử lại vài lần cho tới khi thấy "chưa nạp".
         var unknown = false
         for _ in 0..<5 where !unknown {
-            Thread.sleep(forTimeInterval: 0.05)
             SwipeEnglish.debugUnload()
             unknown = SwipeEnglish.containsIfLoaded("hello") == nil
+            if !unknown { settle() }
         }
         XCTAssertTrue(unknown, "chưa nạp ⇒ chưa biết, không chặn")
-        let deadline = Date(timeIntervalSinceNow: 10)
-        while SwipeEnglish.topIfLoaded == nil, Date() < deadline {
-            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
-        }
+        settle()
         XCTAssertEqual(SwipeEnglish.containsIfLoaded("hello"), true)
         XCTAssertEqual(SwipeEnglish.containsIfLoaded("xin"), false)
         XCTAssertEqual(SwipeEnglish.topIfLoaded, SwipeEnglish.topWords(limit: 12))
