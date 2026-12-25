@@ -296,6 +296,35 @@ TEST(hook_reopen_backspace_past_word_start) {
     CHECK_EQ(w.trail.words(), ReopenTrail::kMaxWords);
 }
 
+// #227 (macOS report, cross-checked here): Space a key too early, the tone key after it, both
+// taken back, the tone key again. The trail already accounts for a word typed after the
+// separator and erased again — pinned with the reported keys.
+TEST(hook_reopen_issue227_stray_tone_key_after_space) {
+    HookRig r;
+    r.type("thaay s");
+    CHECK_EQ(r.text(), std::string("thây s"));
+    r.type("\b\b");
+    CHECK_EQ(r.text(), std::string("thây"));
+    CHECK_EQ(r.reopens, 1);
+    r.type("s");
+    CHECK_EQ(r.text(), std::string("thấy"));
+    HookRig a;
+    a.type("toan aa\b\bs");  // two keys, one character ("â"), one ⌫
+    CHECK_EQ(a.text(), std::string("toán"));
+    // Only one ⌫: the caret is still after the space, the tone key starts a word.
+    HookRig o;
+    o.type("thaay s\bs");
+    CHECK_EQ(o.text(), std::string("thây s"));
+    CHECK_EQ(o.reopens, 0);
+    // A click in between: plain ⌫, plain letter.
+    HookRig c;
+    c.type("thaay s\b");
+    c.click();
+    c.type("\bs");
+    CHECK_EQ(c.text(), std::string("thâys"));
+    CHECK_EQ(c.reopens, 0);
+}
+
 // Each uncertain event in between drops the trail: the ⌫ is a plain ⌫, the tone key a
 // letter ("toans"), never an edit of characters the hook can no longer vouch for.
 TEST(hook_reopen_invalidated_by_uncertainty) {

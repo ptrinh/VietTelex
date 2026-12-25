@@ -149,6 +149,8 @@ void TypingSession::reset() {
     rewritePending_ = false;
     overflow_ = false;
     reopenArmed_ = false;
+    stray_ = Stray::Idle;  // #227: the text before the caret is unknown
+    ++resets_;
     retroUndo_.clear();
     retroOffer_.clear();
     runBreak();  // the caret may have moved: the text before it is unknown
@@ -348,14 +350,48 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
         if (k.kind == KeyKind::Char && isWordKey(k)) return false;
         if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) passingWord_ = false;
     }
+    // #227: the stray-key count belongs to this key; only the two steps below keep it.
+    const Stray was = k.kind == KeyKind::Modifier || k.kind == KeyKind::Other ? Stray::Idle : stray_;
+    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) stray_ = Stray::Idle;
+    strayVouches_ = false;
+    reEdited_ = false;
     switch (k.kind) {
         case KeyKind::Char:
-            if (isWordKey(k)) return handleWordKey(k.ch, sink);
+            if (isWordKey(k)) {
+                if (was == Stray::Idle) return handleWordKey(k.ch, sink);
+                // The keystream put the caret right after W: this key may re-edit W (and only W).
+                strayVouches_ = was == Stray::AtWord && asyncStore_ && mayReadBack();
+                const bool emptyBefore = !wordActive();
+                const uint32_t resets = resets_;
+                const bool r = handleWordKey(k.ch, sink);
+                strayVouches_ = false;
+                // A key of the stray word: it must have left that word, and nothing else, open.
+                if ((was == Stray::Boundary || was == Stray::Typing) && emptyBefore == (was == Stray::Boundary) &&
+                    resets == resets_ && !reEdited_ && asyncStore_ && !overflow_ && !passingWord_ &&
+                    !vtx_is_empty(engine_) && !shown_.empty() &&
+                    shown_.size() <= static_cast<size_t>(kMaxStrayKeys) && strayKeys_ < kMaxStrayKeys) {
+                    stray_ = Stray::Typing;
+                    ++strayKeys_;
+                }
+                return r;
+            }
             return commitWord(sink, KeyKind::Char, k.ch);
-        case KeyKind::Backspace:
+        case KeyKind::Backspace: {
             runBreak();
             if (undo.armed() && vtx_is_empty(engine_) && tryRetroUndo(undo, sink)) return true;
-            return handleBackspace(sink);
+            const bool counting = (was == Stray::Typing || was == Stray::Deleting) && wordActive() && !overflow_;
+            const size_t shownBefore = shown_.size();
+            const bool r = handleBackspace(sink);
+            // #227: ⌫ on the stray word. Eaten with the word still open: one character less.
+            // Eaten with no word left: only when it removed the last character on screen (the
+            // session deleted it itself, or ended the composition empty) — the caret is back
+            // right after the boundary. A ⌫ left to the app, or a dropped word: not counted.
+            if (counting && r && asyncStore_) {
+                if (wordActive() && !overflow_ && !shown_.empty() && shown_.size() < shownBefore) stray_ = Stray::Deleting;
+                else if (!wordActive() && shownBefore == 1) stray_ = Stray::Ready;
+            }
+            return r;
+        }
         case KeyKind::Boundary:
         case KeyKind::Navigation:
         case KeyKind::Chord:
@@ -383,6 +419,10 @@ void TypingSession::noteKeyPassedBy(const KeyInput& k) {
     if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) {
         reopenArmed_ = false;
         focusSettled_ = false;  // that key is on its way to the page (#207)
+        // #227: the app's own ⌫ right after the stray word was deleted removes the boundary —
+        // the caret is right after W. Any other key that passes by ends the count.
+        const Stray was = stray_;
+        stray_ = k.kind == KeyKind::Backspace && was == Stray::Ready && !wordActive() ? Stray::AtWord : Stray::Idle;
     }
     // Any other key drops the one-key undo (retro rewrite or boundary restore), and the
     // engine hears about every boundary character even with retro off: it also uses them
@@ -582,7 +622,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
         }
     }
     const bool comp = wordMode_ == OutputMode::Composition;
-    if (vtx_is_empty(engine_) && (mayReEdit() || sink.reEditContext()) && !sink.hasSelection() &&
+    if (vtx_is_empty(engine_) && (mayReEdit() || sink.reEditContext() || strayVouches_) && !sink.hasSelection() &&
         (!comp || !sink.compositionActive())) {
         if (tryReEdit(c, sink)) return true;
     } else if (opt_.verboseLog && vtx_is_empty(engine_) && opt_.reEditWord &&
@@ -699,6 +739,14 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
         return false;
     }
     const std::u16string word = before.substr(start);
+    // #227: let in only by the session's stray-key count (an async store, a key with others
+    // in flight): the store must show exactly the word that count vouches for.
+    const bool byCount = strayVouches_ && !mayReEdit() && !sink.reEditContext();
+    if (byCount && word != strayWord_) {
+        say("re-edit: skipped (async store, stray keys deleted: the word before the caret is not the word just "
+            "typed) -> new word");
+        return false;
+    }
 
     vtx_engine* t = vtx_clone(engine_);
     if (!t) {
@@ -746,9 +794,11 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     }
     swapEngine(t);
     shown_ = now;
+    reEdited_ = true;
     if (opt_.verboseLog)
         note(("re-edit: a tone key reached back into the word before the caret (len " + std::to_string(len) + ")" +
-              (asyncStore_ ? " (async store, nothing in flight: key after a pause / settled focus change)" : ""))
+              (byCount ? " (async store: stray keys typed after the word were deleted again, keystream count)"
+               : asyncStore_ ? " (async store, nothing in flight: key after a pause / settled focus change)" : ""))
                  .c_str());
     return true;
 }
@@ -1019,6 +1069,16 @@ bool TypingSession::commitWord(TextSink& sink, KeyKind kind, char32_t ch) {
         vtx_forget_last_commit(engine_);
     }
     armRestoreUndo(printable ? static_cast<char16_t>(ch) : 0);
+    // #227: the boundary a stray word may follow (async stores) — W is on screen as committed
+    // (the engine kept its re-open record: no restore, no expansion, no retro rewrite, no
+    // overflow — finishRetro above disarms reopenArmed_ when it rewrote), then this ONE
+    // printable ASCII character, typed by the app.
+    if (reopenArmed_ && !r && printable && ch >= 0x20 && ch < 0x7F && asyncStore_ && opt_.reEditWord &&
+        !lastText_.empty() && vtx_can_reopen_last_commit(engine_)) {
+        stray_ = Stray::Boundary;
+        strayKeys_ = 0;
+        strayWord_ = lastText_;
+    }
     return r;
 }
 

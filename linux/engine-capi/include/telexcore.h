@@ -112,6 +112,13 @@ bool vt_seed(vt_engine *h, const char *utf8_word);
 /* reopenLastCommit(): returns byte length of the reopened word written to buf, or -1
  * when there was nothing to reopen. */
 long vt_reopen(vt_engine *h, char *buf, size_t cap);
+/* #227 — the first key of the next word PARKS the re-open snapshot instead of erasing it
+ * (vt_can_reopen is false from then on, as before). A caller that can prove every character
+ * typed after the boundary was deleted again, one for one, may take it back with
+ * vt_reopen_parked at the ⌫ that deletes the boundary (Session, Direct mode). Same return
+ * value as vt_reopen; vt_reset / vt_forget_last_commit / a new commit drop it. */
+bool vt_can_reopen_parked(const vt_engine *h);
+long vt_reopen_parked(vt_engine *h, char *buf, size_t cap);
 
 bool vt_is_empty(const vt_engine *h);
 bool vt_is_overflowed(const vt_engine *h);
