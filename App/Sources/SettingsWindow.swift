@@ -53,11 +53,15 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// id của app đang gõ — maintainer 12/09/2026).
     /// `revealUpdate`: cuộn tab Chung tới khối cập nhật (mục menu "Có bản cập nhật",
     /// thông báo cập nhật hằng tuần).
-    func show(tab: SettingsTab, modeFilter: String? = nil, revealUpdate: Bool = false) {
+    /// `diagnostics`: thông tin chẩn đoán chụp lúc bấm dòng menu "Cách gõ: …" — chỉ GIỮ trong
+    /// model cho nút "Sao chép thông tin chẩn đoán"; mở cửa sổ không ghi clipboard.
+    func show(tab: SettingsTab, modeFilter: String? = nil, revealUpdate: Bool = false,
+              diagnostics: String? = nil) {
         NSApp.setActivationPolicy(.regular)
         buildWindowIfNeeded(tab: tab)
         model?.selectedTab = tab
         if let modeFilter { model?.modeFilter = modeFilter }
+        if let diagnostics { model?.holdDiagnostics(diagnostics) }
         if revealUpdate { model?.revealUpdate = true }
         // NOT in this runloop turn: the .accessory→.regular policy flip above needs a
         // window-server round trip before an activation can stick. Activating in the
@@ -249,6 +253,13 @@ final class SettingsModel: ObservableObject {
     @Published var systemShortcutCount = AppState.shared.systemShortcutCount
     @Published var modeRows: [AppModeRow] = []            // Bảng chế độ gõ
     @Published var modeFilter: String = ""                // live filter over the table
+    /// Thông tin chẩn đoán chụp lúc bấm "Cách gõ: …" trong menu (nil = mở tab theo đường khác).
+    private(set) var heldDiagnostics: String?
+    /// Dòng xác nhận dưới nút "Sao chép thông tin chẩn đoán".
+    @Published var diagnosticsCopied = false
+    /// "Show inline predictive text" của macOS, đọc cho GIAO DIỆN (không đụng bộ nhớ đệm của
+    /// đường gõ): gợi ý từ và "Học từ bạn gõ" chỉ chạy khi mục này bật.
+    @Published var systemPredictionOn = SystemInlinePrediction.readForDisplay()
     /// Header-click sort for the mode table (default: App name A-Z).
     @Published var modeSortOrder: [KeyPathComparator<AppModeRow>] = [
         KeyPathComparator(\AppModeRow.name),
@@ -731,6 +742,25 @@ final class SettingsModel: ObservableObject {
     func clearLearned() {
         AppState.shared.resetLearnedApps()
         reloadModeTable()
+    }
+
+    /// Nhận thông tin chẩn đoán từ dòng menu "Cách gõ: …". Chỉ giữ — KHÔNG ghi clipboard.
+    func holdDiagnostics(_ text: String) {
+        heldDiagnostics = text
+        diagnosticsCopied = false
+    }
+
+    /// Nút "Sao chép thông tin chẩn đoán" (bảng cách gõ): hành động tường minh duy nhất đưa
+    /// thông tin này vào clipboard. Mở tab không qua menu ⇒ dùng phần đầu của nhật ký gỡ lỗi.
+    func copyDiagnostics() {
+        StrategyDiagnostics.copy(heldDiagnostics ?? DebugHeader.build().joined(separator: "\n"))
+        diagnosticsCopied = true
+    }
+
+    /// Cửa sổ Cài đặt hiện / quay lại từ Cài đặt hệ thống: đọc lại công tắc của macOS.
+    func refreshSystemPrediction() {
+        let on = SystemInlinePrediction.readForDisplay()
+        if on != systemPredictionOn { systemPredictionOn = on }
     }
 
     /// Merge imported manual pins (bundleID → AppMode raw value). Invalid mode
@@ -1314,11 +1344,15 @@ struct ToolsTab: View {
         static let tones = "After 3+ unaccented syllables, toi di hoc → tôi đi học shows by the cursor; Tab replaces."
         static let dates = "Type hôm nay (or today) + space → the date (28/09/2026) shows; Tab replaces."
         static let filter = "Suggestions never offer swear words; typing them yourself still works."
-        static let learn = "Learns words you type often; stays on this Mac. Needs macOS inline predictive text."
+        static let learn = SettingsDeps.learnOnCaption
+        static let learnOff = SettingsDeps.learnOffCaption
+        static let predictionOn = SettingsDeps.predictionOnCaption
+        static let predictionOff = SettingsDeps.predictionOffCaption
         static let toolsHotkey = "Opens Tools… by the cursor in any app; press again to close."
         static let addTones = "Adds tones to the selection in any app. Needs {PANE}; clipboard is restored."
         static let translate = "Translates the selection, or back to Vietnamese. Runs on this Mac; text is never sent."
-        static let all = [math, money, typo, tones, dates, filter, learn, toolsHotkey, addTones, translate,
+        static let all = [math, money, typo, tones, dates, filter, learn, learnOff, predictionOn, predictionOff,
+                          toolsHotkey, addTones, translate,
                           SettingsModel.textToolsCaptionKey(toolCount: 6),
                           SettingsModel.textToolsCaptionKey(toolCount: 7)]
     }
@@ -1336,8 +1370,20 @@ struct ToolsTab: View {
                 toggleRow("Suggest tones for unaccented sentences", isOn: $model.toneHints, caption: C.tones)
                 toggleRow("Suggest dates and times", isOn: $model.dateHints, caption: C.dates)
                 toggleRow("Filter sensitive words", isOn: $model.filterSensitive, caption: C.filter)
-                // Học từ bạn gõ (LearnedWords.swift) — cạnh "Lọc từ nhạy cảm", cùng nhóm gợi ý từ.
-                toggleRow("Learn from your typing", isOn: $model.learnWords, caption: C.learn)
+                // Gợi ý từ không có công tắc riêng: chạy theo "Show inline predictive text" của macOS
+                // (WordPrediction.swift). Hiện trạng thái đang đọc được + nút mở đúng chỗ, để
+                // người dùng không phải đoán vì sao gợi ý từ / học từ không chạy.
+                HStack {
+                    SettingRowLabel(title: model.loc(SettingsDeps.predictionTitle),
+                                    caption: model.loc(SettingsDeps.predictionCaption(systemOn: model.systemPredictionOn)))
+                    Spacer()
+                    Button(model.loc("Open…")) { TelexInputController.openKeyboardInputSources() }
+                }
+                // Học từ bạn gõ (LearnedWords.swift) — cùng nhóm gợi ý từ; macOS tắt gợi ý từ ⇒ làm
+                // mờ + một dòng lý do. "Lọc từ nhạy cảm" KHÔNG mờ theo: nó còn lọc gợi ý sửa từ gõ nhầm.
+                toggleRow("Learn from your typing", isOn: $model.learnWords,
+                          caption: SettingsDeps.learnCaption(systemOn: model.systemPredictionOn))
+                    .disabled(!SettingsDeps.learnEnabled(systemPredictionOn: model.systemPredictionOn))
                 Button(model.loc("Clear learned words…")) { confirmClearLearned() }
             }
             Section(header: Label(model.loc("Text tools"), systemImage: "textformat")) {
@@ -1363,6 +1409,12 @@ struct ToolsTab: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear { model.refreshSystemPrediction() }
+        // Người dùng bấm Mở…, bật công tắc trong Cài đặt hệ thống rồi quay lại: đọc lại ngay
+        // (theo sự kiện, không hẹn giờ).
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { _ in
+            model.refreshSystemPrediction()
+        }
     }
 
     /// "Xoá từ đã học…": hỏi xác nhận (Huỷ là nút mặc định) rồi xoá RAM + file (LearnedWords).
@@ -1396,6 +1448,8 @@ struct ModeTableTab: View {
         static let all = [intro, safe, relearn]
     }
     static let safeTitle = "Safe typing for unrecognized apps"
+    static let copyDiagnosticsTitle = "Copy diagnostic info"
+    static let diagnosticsCopiedNote = "Diagnostic info copied — paste it into your bug report."
 
     /// Một dòng giải thích cách gõ đang chọn (tooltip của picker trong bảng), theo tag
     /// AppState.AppMode. Khoá Localizable.strings.
@@ -1541,8 +1595,18 @@ struct ModeTableTab: View {
                 }
                 .help(model.loc(C.relearn))
                 Spacer()
+                // Thông tin "vì sao app này dùng cách gõ này" — trước đây tự vào clipboard khi bấm
+                // dòng menu "Cách gõ: …"; nay chỉ khi bấm nút này.
+                Button { model.copyDiagnostics() } label: {
+                    Label(model.loc(Self.copyDiagnosticsTitle), systemImage: "doc.on.doc")
+                }
                 Button { importModes() } label: { Label(model.loc("Import…"), systemImage: "square.and.arrow.down") }
                 Button { exportModes() } label: { Label(model.loc("Export to YAML…"), systemImage: "square.and.arrow.up") }
+            }
+            if model.diagnosticsCopied {
+                Text(model.loc(Self.diagnosticsCopiedNote))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
             }
             // Từ tab Thử nghiệm (14/10/2026): "app nào gõ thế nào". "Giữ VietTelex khi macOS tự đổi
             // bộ gõ" chuyển sang Gõ phím → Chuyển Việt/Anh (spec cleanup §1, 05/11/2026).
@@ -1618,7 +1682,7 @@ struct GeneralTab: View {
 
     /// Chú thích MỘT dòng ngắn của tab Chung (06/11/2026, như `TypingTab.C`): ≤ 95 ký tự.
     enum C {
-        static let menuIcon = "One color only. Changing it breaks the app’s code seal (it still works). Restart to apply."
+        static let menuIcon = "One color only. Restart your Mac to see the new icon."
         static let icloud = "Same Apple ID as VietTelex on iPhone. Syncs Telex options and shortcuts; iCloud wins first."
         static let icloudUnavailable = "Not available in this build (it isn’t signed with iCloud)."
         static let weekly = "Manual check: the newest release on GitHub. Weekly check: the stable channel."
@@ -1627,6 +1691,12 @@ struct GeneralTab: View {
         static let skipCaret = "One fewer round trip to the app per word. Turn off if letters land in the wrong place."
         static let all = [menuIcon, icloud, icloudUnavailable, weekly, debugLog, endWord, skipCaret]
     }
+
+    /// Điều người dùng cần biết khi đổi biểu tượng, nói đúng và bình thường (không giấu): đổi
+    /// biểu tượng = ghi lại một tệp trong bundle ⇒ `codesign --verify` của bundle không còn
+    /// đạt; app vẫn chạy; chọn lại mặc định là tệp gốc trở về (MenuIcon1.pdf ≡ MenuIcon.pdf —
+    /// MenuIconSwitcherTests). Xem MenuIconSwitcher.swift. Dài hơn một dòng ⇒ không nằm trong `C`.
+    static let menuIconNote = "Choosing another icon rewrites one file inside the VietTelex app, so macOS’s signature check of the app no longer passes. VietTelex keeps working. Choosing the default icon puts the original file back."
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -1650,6 +1720,9 @@ struct GeneralTab: View {
                     } label: {
                         SettingRowLabel(title: model.loc("Icon"), caption: model.loc(C.menuIcon))
                     }
+                    Text(model.loc(Self.menuIconNote))
+                        .font(.caption).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                     if model.menuIconApplied {
                         Text(model.loc("Icon saved — restart your Mac to see it."))
                             .font(.caption).foregroundStyle(.orange)

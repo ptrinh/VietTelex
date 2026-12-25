@@ -18,7 +18,6 @@
 "Live spell-check" = "Kiểm tra chính tả khi gõ";
 "App compatibility" = "Tương thích ứng dụng";
 "No apps learned yet." = "Chưa có ứng dụng nào được nhận diện.";
-"No in-place (tap / marked text): %@" = "Không thể gõ trực tiếp (dùng Tap khi có quyền Trợ năng, nếu không dùng chế độ Gõ có gạch chân): %@";
 "In-place OK: %@" = "Gõ trực tiếp được: %@";
 "Reset (re-probe)" = "Đặt lại và dò lại";
 
@@ -59,8 +58,9 @@
 "VietTelex — Settings" = "VietTelex — Cài đặt";
 
 /* Input-method menu + Accessibility alert */
-"Status: OK" = "Tình trạng: OK";
-"Status: Permission needed" = "Tình trạng: Thiếu quyền";
+/* Dòng trạng thái của menu: mã nguồn tự thêm "⚠️ " ở đầu (TelexInputController.statusLine);
+   mẫu chung "<chuyện gì> — bấm để <làm gì>", không còn tiền tố "Tình trạng:". */
+"Status: Permission needed" = "Chưa có quyền {PANE} — bấm để cấp quyền";
 "System Settings…" = "Cài đặt hệ thống…";
 "Opens Keyboard settings — set automatic input-source switching per app / document there." = "Mở mục Bàn phím trong Cài đặt hệ thống. Tại đây, bạn có thể bật tính năng tự đổi bộ gõ theo ứng dụng hoặc tài liệu.";
 "Settings…" = "Cài đặt…";
@@ -81,7 +81,7 @@
 "Safety" = "An toàn";
 "Cascade circuit breaker" = "Tự ngắt khi có lỗi";
 "Record debug log" = "Ghi nhật ký gỡ lỗi";
-"Copy debug log" = "Chép nhật ký gỡ lỗi";
+"Copy debug log" = "Sao chép nhật ký gỡ lỗi";
 "Save debug log…" = "Lưu nhật ký gỡ lỗi…";
 "Clear" = "Xoá";
 "Copied — paste it into your bug report." = "Đã sao chép. Bạn có thể dán nhật ký vào báo lỗi.";
@@ -131,14 +131,14 @@
 
 /* UX batch 21/07 pm */
 "Missing {PANE} permission — click to open System Settings" = "Chưa có quyền {PANE} — bấm để mở Cài đặt hệ thống";
-"Check weekly and notify me" = "Tự kiểm tra hàng tuần và báo khi có bản mới";
+"Check weekly and notify me" = "Tự kiểm tra hằng tuần và báo khi có bản mới";
 "VietTelex %@ is available" = "Đã có VietTelex %@";
 "You can download the update from the releases page. This check ran because weekly update checks are enabled in Settings." = "Bạn có thể tải bản cập nhật từ trang phát hành. VietTelex đã kiểm tra vì tính năng cập nhật hằng tuần đang bật trong Cài đặt.";
 "Later" = "Để sau";
 "Forget this app (pin + learned data)" = "Xoá lựa chọn riêng và dữ liệu đã học của ứng dụng này";
 
-"Status: Permission stale — click to fix" = "⚠️ Quyền {PANE} cần sửa — bấm để khắc phục";
-"Status: Tap paused — click to retry" = "⚠️ Bộ gõ đã tạm dừng để tự bảo vệ — bấm để thử lại";
+"Status: Permission stale — click to fix" = "Quyền {PANE} cần sửa — bấm để khắc phục";
+"Status: Tap paused — click to retry" = "Bộ gõ đã tạm dừng để tự bảo vệ — bấm để thử lại";
 
 "Stale permission title" = "Cần cấp lại quyền {PANE}";
 
@@ -168,7 +168,7 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Export to YAML…" = "Xuất ra YAML…";
 
 /* System Settings → Input Sources how-to (AX press failed or not allowed) */
-"Input sources howto title" = "Thêm VietTelex vào danh sách bộ gõ";
+"Input sources howto title" = "Còn một bước trong Cài đặt hệ thống";
 "Input sources howto body" = "Trong mục Bàn phím vừa mở, tìm “Nguồn nhập liệu” (Input Sources) bên dưới “Nhập văn bản” (Text Input), rồi chọn “Sửa…” (Edit…).";
 "Input source hotkey…" = "Phím tắt chuyển bộ gõ…";
 "Input source hotkey howto title" = "Thiết lập phím tắt chuyển bộ gõ";
@@ -195,7 +195,7 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 
 /* Keyboard layout (bố cục bàn phím Telex đọc) */
 "Keyboard layout" = "Bố cục bàn phím";
-"Follow the previous input source" = "Theo nguồn nhập trước đó";
+"Follow the previous input source" = "Theo bộ gõ trước đó";
 "FAQ" = "Câu hỏi thường gặp";
 "Bracket vowels: [ types ơ, ] types ư (experimental)" = "Phím ngoặc: [ ra ơ, ] ra ư (thử nghiệm)";
 
@@ -206,9 +206,9 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Vietnamese typing is blocked by %@" = "Không gõ được tiếng Việt — %@";
 "an app" = "một ứng dụng";
 "Lock Screen now" = "Khoá màn hình ngay";
-"Lock Screen to try clearing it" = "Khóa màn hình để thử gỡ";
+"Lock Screen to try clearing it" = "Khoá màn hình để thử gỡ";
 "If this is Terminal/iTerm2: turn off “Secure Keyboard Entry”" = "Nếu đang dùng Terminal hoặc iTerm2, hãy tắt “Secure Keyboard Entry” trong menu của ứng dụng đó";
-"Status: Blocked by Secure Input" = "Tình trạng: Tạm dừng vì macOS bảo vệ ô mật khẩu (Secure Input)";
+"Status: Blocked by Secure Input" = "Tạm dừng vì macOS bảo vệ ô mật khẩu (Secure Input)";
 "%@ left Secure Input on — click its window then click away, or quit it" = "%@ vẫn đang khoá bàn phím. Hãy bấm vào cửa sổ đó rồi bấm sang nơi khác, hoặc thoát ứng dụng.";
 "%@ is usually holding the keyboard lock after sleep — click its window then click away, or quit it" = "Sau khi máy thức dậy, %@ thường vẫn giữ khoá bàn phím. Hãy bấm vào cửa sổ đó rồi bấm sang nơi khác, hoặc thoát ứng dụng.";
 "%@ was holding the keyboard lock before the screen was locked and probably still is — quit it to type Vietnamese again" = "%@ đã giữ khoá bàn phím từ trước khi khoá màn hình và nhiều khả năng vẫn đang giữ. Hãy thoát ứng dụng này để gõ lại tiếng Việt.";
@@ -247,11 +247,13 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 
 /* Dòng "Chế độ gõ" trong menu (maintainer 19/08/2026) */
 "Typing mode" = "Cách gõ";
-"Click to copy the debug info explaining this choice" = "Bấm để sao chép thông tin giúp giải thích cách gõ này";
-"Debug info copied" = "Đã sao chép thông tin gỡ lỗi";
+"Debug info copied" = "Đã sao chép thông tin chẩn đoán";
 "Paste it into your bug report (⌘V)." = "Dán thông tin này vào báo lỗi (⌘V).";
 
-"Click: open the Typing modes table + copy debug info" = "Bấm để mở bảng cách gõ (tab Ứng dụng) và sao chép thông tin chẩn đoán";
+/* Bấm dòng "Cách gõ: …" chỉ MỞ bảng; sao chép là nút riêng trong bảng (25/12/2026). */
+"Click: open the typing modes table (Apps tab)" = "Bấm để mở bảng cách gõ (tab Ứng dụng)";
+"Copy diagnostic info" = "Sao chép thông tin chẩn đoán";
+"Diagnostic info copied — paste it into your bug report." = "Đã sao chép thông tin chẩn đoán. Bạn có thể dán vào báo lỗi.";
 
 "Teencode spelling" = "Chính tả teencode";
 "Auto-add circumflex" = "Tự thêm dấu mũ";
@@ -311,11 +313,11 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Tools panel hotkey" = "Phím tắt mở bảng Công cụ";
 "Keep VietTelex when macOS auto-switches the input source" = "Giữ VietTelex khi macOS tự đổi bộ gõ";
 "Play a sound when switching Vietnamese/English" = "Phát tiếng khi đổi Việt/Anh";
-"A rising tone means VietTelex, a falling one another keyboard. Not when macOS switches per app." = "Tiếng đi lên là VietTelex, đi xuống là bộ gõ khác. Không kêu khi macOS tự đổi theo app.";
+"A rising tone means VietTelex, a falling one another keyboard. Not when macOS switches per app." = "Tiếng đi lên là VietTelex, đi xuống là bộ gõ khác. Không kêu khi macOS tự đổi theo ứng dụng.";
 "Input Sources…" = "Nguồn nhập liệu…";
 
 /* Tự đổi nguồn nhập theo ứng dụng / tài liệu — cài đặt của macOS (Phil 10/11/2026) */
-"Remember the keyboard for each app or document" = "Nhớ bàn phím riêng cho từng ứng dụng, tài liệu";
+"Remember the keyboard for each app or document" = "Nhớ bộ gõ riêng cho từng ứng dụng, tài liệu";
 "Click Open… and turn on “Automatically switch to a document’s input source” in macOS settings." = "Bấm Mở… rồi bật “Tự động chuyển sang nguồn đầu vào của tài liệu” trong cài đặt macOS.";
 
 /* Cài đặt nguồn nhập liệu của macOS (Phil 18/10/2026) */
@@ -402,16 +404,16 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Vietnamese off" = "Tắt tiếng Việt";
 "needs {PANE}" = "cần quyền {PANE}";
 "Safe typing for unrecognized apps" = "Dùng cách gõ an toàn cho ứng dụng chưa nhận diện";
-"App types wrong or underlines? Change its mode — if unsure, leave it on Auto." = "App gõ sai hoặc bị gạch chân? Đổi cách gõ cho app đó — không chắc thì để Tự động.";
-"Unrecognized apps: Real keystrokes (Underline without permission) instead of guessing." = "App chưa nhận diện: dùng Phím thật (chưa cấp quyền thì Gạch chân) thay vì tự đoán.";
-"Auto: VietTelex picks how to type in this app." = "Tự động: VietTelex tự chọn cách gõ cho app này.";
+"App types wrong or underlines? Change its mode — if unsure, leave it on Auto." = "Ứng dụng gõ sai hoặc bị gạch chân? Đổi cách gõ cho nó — không chắc thì để Tự động.";
+"Unrecognized apps: Real keystrokes (Underline without permission) instead of guessing." = "Ứng dụng chưa nhận diện: dùng Phím thật (chưa cấp quyền thì Gạch chân) thay vì tự đoán.";
+"Auto: VietTelex picks how to type in this app." = "Tự động: VietTelex tự chọn cách gõ cho ứng dụng này.";
 "Edit in the field: tones are fixed right inside the text field." = "Sửa thẳng trong ô: dấu được sửa ngay trong ô chữ.";
 "Real keystrokes: types like a keyboard (Backspace, retype), no underline." = "Phím thật: gõ như bàn phím (xoá rồi gõ lại), không gạch chân.";
 "Underline: the word being typed is underlined and always shows correctly." = "Gạch chân: từ đang gõ được gạch chân, luôn hiện đúng.";
 "Detect per field: picks a mode for each field (address bar, page…)." = "Tự dò từng ô: chọn cách gõ cho từng ô (thanh địa chỉ, trang…).";
 "Select and retype: selects the word being typed, then types over it." = "Chọn rồi gõ lại: chọn từ đang gõ rồi gõ đè lên.";
 "Excel style: only for Excel cells." = "Kiểu Excel: chỉ dành cho ô của Excel.";
-"Vietnamese off: keys reach this app unchanged." = "Tắt tiếng Việt: phím tới app này nguyên vẹn.";
+"Vietnamese off: keys reach this app unchanged." = "Tắt tiếng Việt: phím tới ứng dụng này nguyên vẹn.";
 "Import…" = "Nhập…";
 "Supported formats: YAML, JSON, or one key:value per line." = "Định dạng hỗ trợ: YAML, JSON, hoặc mỗi dòng một cặp khoá:giá trị.";
 "Forgets learned modes; the modes you picked stay." = "Quên cách gõ đã học; cách gõ bạn tự chọn vẫn giữ.";
@@ -422,22 +424,28 @@ Chọn “Sửa tự động” để VietTelex xoá mục quyền cũ của ch�
 "Type hôm nay (or today) + space → the date (28/09/2026) shows; Tab replaces." = "Gõ hôm nay (hoặc today) + dấu cách → ngày (28/09/2026) hiện ra; Tab để thay.";
 "Suggestions never offer swear words; typing them yourself still works." = "Gợi ý không bao giờ đưa ra từ tục; tự gõ thì vẫn bình thường.";
 "Learns words you type often; stays on this Mac. Needs macOS inline predictive text." = "Học từ bạn hay gõ, chỉ lưu trên máy này. Cần bật văn bản tiên đoán của macOS.";
+/* Gợi ý từ chạy theo công tắc “Show inline predictive text” của macOS: hiện trạng thái + nút Mở… */
+"Word suggestions" = "Gợi ý từ";
+"On — follows “Show inline predictive text” in macOS keyboard settings." = "Đang bật — theo mục “Show inline predictive text” (văn bản tiên đoán) của macOS.";
+"Off in macOS. Click Open… and turn on “Show inline predictive text”." = "macOS đang tắt. Bấm Mở… rồi bật “Show inline predictive text” (văn bản tiên đoán).";
+"Not running: macOS inline predictive text is off (see Word suggestions above)." = "Chưa chạy: văn bản tiên đoán của macOS đang tắt (xem dòng Gợi ý từ ở trên).";
 "Opens Tools… by the cursor in any app; press again to close." = "Mở Công cụ… cạnh con trỏ ở mọi ứng dụng; nhấn lần nữa để đóng.";
 "Adds tones to the selection in any app. Needs {PANE}; clipboard is restored." = "Thêm dấu cho đoạn đang chọn ở mọi ứng dụng. Cần quyền {PANE}; clipboard được giữ.";
 "Translates the selection, or back to Vietnamese. Runs on this Mac; text is never sent." = "Dịch đoạn đang chọn, hoặc dịch ngược về tiếng Việt. Chạy trên máy, chữ không gửi đi đâu.";
 "Select text, open Tools…, press 1–7: add tones, change case, remove tones, translate." = "Chọn chữ, mở Công cụ…, bấm 1–7: thêm dấu, đổi hoa/thường, xoá dấu, dịch.";
 "Select text, open Tools…, press 1–6: add tones, change case, remove tones." = "Chọn chữ, mở Công cụ…, bấm 1–6: thêm dấu, đổi hoa/thường, xoá dấu.";
-"One color only. Changing it breaks the app’s code seal (it still works). Restart to apply." = "Chỉ một màu. Đổi biểu tượng làm mất niêm chữ ký của app (vẫn chạy). Cần khởi động lại máy.";
+"One color only. Restart your Mac to see the new icon." = "Chỉ một màu. Khởi động lại máy để thấy biểu tượng mới.";
+"Choosing another icon rewrites one file inside the VietTelex app, so macOS’s signature check of the app no longer passes. VietTelex keeps working. Choosing the default icon puts the original file back." = "Chọn biểu tượng khác sẽ ghi lại một tệp bên trong ứng dụng VietTelex, nên bước kiểm tra chữ ký của macOS đối với ứng dụng không còn đạt. VietTelex vẫn chạy bình thường. Chọn lại biểu tượng mặc định thì tệp gốc được đặt lại.";
 "Same Apple ID as VietTelex on iPhone. Syncs Telex options and shortcuts; iCloud wins first." = "Cùng Apple ID với VietTelex trên iPhone. Đồng bộ tuỳ chọn Telex và gõ tắt; lần đầu lấy iCloud.";
-"Records events in memory, never your text. Reproduce the bug, then copy the log." = "Ghi sự kiện trong bộ nhớ, không ghi chữ bạn gõ. Tái hiện lỗi rồi chép nhật ký.";
-"Accept the “end of word” signal from other apps" = "Nhận tín hiệu “kết thúc từ” từ app khác";
-"Apps and scripts can post com.viettelex.endWord to end the word being typed." = "App và script có thể gửi com.viettelex.endWord để kết thúc từ đang gõ.";
+"Records events in memory, never your text. Reproduce the bug, then copy the log." = "Ghi sự kiện trong bộ nhớ, không ghi chữ bạn gõ. Tái hiện lỗi rồi sao chép nhật ký.";
+"Accept the “end of word” signal from other apps" = "Nhận tín hiệu “kết thúc từ” từ ứng dụng khác";
+"Apps and scripts can post com.viettelex.endWord to end the word being typed." = "Ứng dụng và script có thể gửi com.viettelex.endWord để kết thúc từ đang gõ.";
 "Skip the caret query at the start of a word (experimental)" = "Bỏ lượt hỏi vị trí con trỏ ở đầu từ (thử nghiệm)";
-"One fewer round trip to the app per word. Turn off if letters land in the wrong place." = "Bớt một lượt hỏi app ở mỗi từ. Tắt đi nếu chữ nhảy sai chỗ.";
+"One fewer round trip to the app per word. Turn off if letters land in the wrong place." = "Bớt một lượt hỏi ứng dụng ở mỗi từ. Tắt đi nếu chữ nhảy sai chỗ.";
 "Expands on space/Enter; case follows (ko → không, Ko → Không). ⌥↩ new line." = "Bung ra khi gõ dấu cách/Enter; hoa thường theo bạn (ko → không, Ko → Không). ⌥↩ xuống dòng.";
 "Also use macOS Text Replacements" = "Dùng cả Thay thế văn bản của macOS";
 "Adds the list in System Settings › Keyboard. On a clash, the VietTelex entry wins." = "Thêm danh sách trong Cài đặt hệ thống › Bàn phím. Trùng khoá thì mục của VietTelex thắng.";
-"Chrome/Electron apps expand these via macOS. Short ones (h) can break words: delete in macOS." = "App Chrome/Electron dùng bản của macOS. Mục ngắn (h) có thể làm hỏng chữ: hãy xoá trong macOS.";
+"Chrome/Electron apps expand these via macOS. Short ones (h) can break words: delete in macOS." = "Ứng dụng Chrome/Electron dùng bản của macOS. Mục ngắn (h) dễ làm hỏng chữ: hãy xoá trong macOS.";
 
 /* Gõ lẫn tiếng Anh: chọn VNI ⇒ ẩn nhóm (SETTINGS-CLEANUP-SPEC §1) */
 "VNI leaves English words as typed, so there is nothing to set here." = "Gõ VNI không làm đổi từ tiếng Anh nên không cần chỉnh phần này.";

@@ -22,6 +22,23 @@ enum SettingsDeps {
         vniMode ? StyleRow.allCases.filter { !telexOnlyStyleRows.contains($0) } : StyleRow.allCases
     }
 
+    // MARK: Gợi ý & công cụ › gợi ý từ (theo "Show inline predictive text" của macOS)
+
+    /// Gợi ý từ không có công tắc riêng trong VietTelex: chạy theo cài đặt hệ thống
+    /// (SystemInlinePrediction). Dòng này cho thấy trạng thái đang đọc được + nút Mở….
+    static let predictionTitle = "Word suggestions"
+    static let predictionOnCaption = "On — follows “Show inline predictive text” in macOS keyboard settings."
+    static let predictionOffCaption = "Off in macOS. Click Open… and turn on “Show inline predictive text”."
+    static let learnOffCaption = "Not running: macOS inline predictive text is off (see Word suggestions above)."
+    static let learnOnCaption = "Learns words you type often; stays on this Mac. Needs macOS inline predictive text."
+
+    static func predictionCaption(systemOn: Bool) -> String { systemOn ? predictionOnCaption : predictionOffCaption }
+
+    /// "Học từ bạn gõ" chỉ chạy khi gợi ý từ chạy (learnGate của controller) ⇒ macOS tắt thì làm
+    /// mờ dòng này và thay chú thích bằng lý do. Giá trị đã lưu không đổi.
+    static func learnEnabled(systemPredictionOn: Bool) -> Bool { systemPredictionOn }
+    static func learnCaption(systemOn: Bool) -> String { systemOn ? learnOnCaption : learnOffCaption }
+
     // MARK: Gõ lẫn tiếng Anh › Nâng cao (VNI ⇒ cả nhóm ẩn: OnboardingLogic.mixedRows)
 
     enum MixedAdvancedRow: CaseIterable, Equatable {
