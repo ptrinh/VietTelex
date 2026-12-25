@@ -9,6 +9,7 @@
 //     --trace "đoạn"    in vết gõ từng phím của câu chứa đoạn đó (cấu hình --config)
 //     --check           so với golden, exit 1 nếu tụt
 //     --write-golden    ghi TelexCore/Corpus/mixed-typing-golden.json
+//     --write-typing-scripts  ghi TelexCore/Corpus/typing-scripts.tsv ("gõ như người thật" cho C++) rồi thoát
 // Chi tiết: docs/REGRESSION.md mục "Mô phỏng gõ câu trộn".
 
 import Foundation
@@ -39,6 +40,14 @@ let corpus: [MixedSentence]
 do { corpus = try MixedCorpus.load() } catch { print("không đọc được corpus: \(error)"); exit(2) }
 
 // --trace "đoạn câu": in vết gõ từng phím của các câu chứa đoạn đó (cấu hình --config, mặc định default).
+if flag("--write-typing-scripts") {
+    do {
+        try TypingScriptFile.make(MixedCorpus.load()).write(to: TypingScriptFile.url, atomically: true, encoding: .utf8)
+        print("Đã ghi \(TypingScriptFile.url.path)")
+        exit(0)
+    } catch { print("ghi kịch bản lỗi: \(error)"); exit(2) }
+}
+
 if let needle = opt("--trace") {
     let cfg = configs.count == 1 ? configs[0] : SimConfig.appDefault
     for s in corpus where s.text.contains(needle) {

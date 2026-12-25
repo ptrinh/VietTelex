@@ -33,10 +33,12 @@ if(VTX_IME_TESTS)
     tests/caret_hints_tests.cpp
     tests/chromium_store_tests.cpp
     tests/core_tests.cpp
+    tests/person_typing_tests.cpp
     tests/session_tests.cpp)
   target_include_directories(vtx_ime_tests PRIVATE tests)
   target_compile_definitions(vtx_ime_tests PRIVATE
                              VTX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/KeyboardTests/Fixtures"
+                             VTX_TYPING_SCRIPTS="${CMAKE_CURRENT_SOURCE_DIR}/../../TelexCore/Corpus/typing-scripts.tsv"
                              VTX_IME_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(vtx_ime_tests PRIVATE vtx_ime_core)
   if(MSVC)

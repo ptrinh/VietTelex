@@ -280,3 +280,28 @@ Nhóm lỗi: (a) từ chức năng Anh ở ĐẦU mạch (is/this/his/how/did/th
 cứu được phần lớn; (b) từ mượn công nghệ trong câu Việt (test, post, down, pair) — cần chính sách
 riêng, ngữ cảnh hai phía là Việt; (c) phụ âm đôi tiếng Anh bị nuốt (pass/off/boss/chess/kissed/
 borrowed) — chỉ từ điển cứu được; (d) teencode chữ w không gõ được ở Telex chuẩn.
+
+## Gõ như người thật: chữ không đụng tới thì không được đổi (từ 26/12/2026)
+
+Mô phỏng ở trên chỉ gõ tới. Bộ này lấy cùng corpus nhưng người gõ làm đủ chuyện: phím kề thấy ra sau
+0–3 phím rồi ⌫ gõ lại, phím thừa sau từ, bấm cách quá sớm, ⌫ qua dấu cách vào từ trước, mũi tên / bấm
+chuột về từ cũ rồi quay lại, bỏ dở từ, bật/tắt giữa câu, Enter, dấu câu, số — tất định theo seed.
+
+```bash
+cd TelexCore && swift test --filter PersonTypingTests                 # ~7 s debug (phần corpus chia theo cấu hình)
+VTX_PERSON_SEEDS=20 swift test -c release -Xswiftc -enable-testing --filter PersonTypingTests   # mọi câu × 20 seed
+swift run -c release mixed-eval --write-typing-scripts                # sinh lại kịch bản cho C++
+```
+
+**Kiểm sau từng phím** (`Sources/MixedTyping/TypingField.swift`, ô nhập có con trỏ, sổ sách riêng):
+màn hình = chữ engine giữ; lệnh sửa không xoá quá từ đang gõ; chữ ngoài từ đó y nguyên, trừ đúng vùng mà
+sửa ngược / hoàn tác tự khai và mỗi từ chỉ đổi sang dạng còn lại của chính nó; con trỏ nhảy rồi thì không
+sửa gì trước chỗ mới. **Kiểm cuối câu** (`PersonCheck.swift`): bỏ hết các đoạn gõ nhầm + sửa thì văn bản
+phải y như cũ; khác thì phải chứng minh được lý do bằng cách phát lại (`CleanDifference`), không thì fail.
+Fail in ra seed, cấu hình, chuỗi phím ngắn nhất (`tooi {bs}s {click 3}`) và màn hình trước / sau.
+
+**Phiên gõ C++ của Windows** phát lại `TelexCore/Corpus/typing-scripts.tsv` ở cả hai chế độ xuất chữ
+(`windows/ime/tests/person_typing_tests.cpp`) và phải ra đúng văn bản của engine Swift.
+
+**Lỗi đã biết** nằm trong các test `testKnownBug…` / `session_known_bug…`: còn lỗi thì xanh, sửa xong
+thì test tự đỏ để bỏ nhãn (và bỏ ngoại lệ tương ứng ở bài chạy cả corpus).
