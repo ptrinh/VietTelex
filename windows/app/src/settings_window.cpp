@@ -37,6 +37,7 @@ using std::min;
 #include <string>
 #include <vector>
 
+#include "raise_win.h"
 #include "app.h"
 #include "conflicts.h"
 #include "game_logic.h"
@@ -158,6 +159,7 @@ const ToggleDef kToggles[] = {
     {&Settings::switchSound, S::SwitchSound, S::SwitchSoundDesc},                      // 29
     {&Settings::autoCircumflex, S::AutoCircumflex, S::AutoCircumflexDesc},             // 30
     {&Settings::consonantShorthand, S::ConsonantShorthand, S::ConsonantShorthandDesc}, // 31
+    {&Settings::adminAtStartup, S::AdminAtStartup, S::AdminAtStartupDesc},             // 32 (#225)
 };
 constexpr int kToggleCount = static_cast<int>(sizeof(kToggles) / sizeof(kToggles[0]));
 
@@ -529,7 +531,7 @@ S hotkeyNoteString(HotkeyNote n) {
 }
 
 void openTypingSettings() {
-    ShellExecuteW(nullptr, L"open", kTypingSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+    shellOpenForUser(nullptr, kTypingSettingsUri);
 }
 
 void onPerAppButton() {
@@ -633,6 +635,7 @@ S expanderTitle(Expander e) {
         case Expander::TextTools: return S::SecTextTools;
         case Expander::Games: return S::SecGames;
         case Expander::Appearance: return S::SecAppearance;
+        case Expander::ElevatedApps: return S::SecElevatedApps;
         default: return S::Advanced;
     }
 }
@@ -646,6 +649,7 @@ S expanderSummary(Expander e) {
         case Expander::TextTools: return g_settings.showTrayIcon ? S::TextToolsSummary : S::TextToolsNoTray;
         case Expander::Games: return S::GamesSummary;
         case Expander::Appearance: return S::AppearanceSummary;
+        case Expander::ElevatedApps: return S::ElevatedAppsSummary;
         default: return S::Count;
     }
 }
@@ -2030,7 +2034,7 @@ void uninstallVietTelex() {
         return;
     const std::string code = findInstalledProductCode(msiRelatedProducts, nativeArm64());
     if (code.empty()) {
-        ShellExecuteW(g_wnd, L"open", L"ms-settings:appsfeatures", nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(g_wnd, L"ms-settings:appsfeatures");
         return;
     }
     const std::wstring params = widen(uninstallParameters(code));
@@ -2045,17 +2049,62 @@ void uninstallVietTelex() {
 // Keyboard-profile icon (HKLM) — changed by the elevated helper; one UAC prompt. The
 // taskbar indicator / tray icon change immediately without it.
 void applyProfileIcon(const std::string& name) {
-    wchar_t exe[MAX_PATH];
-    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
+    const std::wstring exe = selfExePath();
+    if (exe.empty()) return;
     const std::wstring params = L"--set-profile-icon " + widen(name);
     SHELLEXECUTEINFOW sei = {};
     sei.cbSize = sizeof sei;
     sei.hwnd = g_wnd;
     sei.lpVerb = L"runas";
-    sei.lpFile = exe;
+    sei.lpFile = exe.c_str();
     sei.lpParameters = params.c_str();
     sei.nShow = SW_HIDE;
     ShellExecuteExW(&sei);  // declined UAC = only the profile icon stays as it was
+}
+
+// #225 (core/raise.h): "Chạy với quyền Administrator khi khởi động" was clicked.
+// Returns false when it cannot be turned on here (the reason was shown): the switch stays off.
+bool onAdminSwitch(bool on) {
+    if (on) {
+        if (adminBlockNow() != AdminBlock::None) {
+            MessageBoxW(g_wnd, tr(S::RaiseAdminNotAdmin), tr(S::AdminAtStartup), MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+        // One UAC consent: the elevated helper registers the task. Already elevated: no prompt.
+        if (!(processElevated() ? adminTaskInstall() : runSelfElevated(g_wnd, L"--admin-task-install"))) {
+            MessageBoxW(g_wnd, tr(S::RaiseAdminDeclined), tr(S::AdminAtStartup), MB_OK | MB_ICONWARNING);
+            return false;
+        }
+    }
+    g_settings.adminAtStartup = on;
+    // Off: the task goes. Removing needs the rights that created it: ask once if this process
+    // lacks them.
+    if (!on && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
+    changed();
+    if (!on) {
+        if (processElevated())
+            MessageBoxW(g_wnd, tr(S::RaiseOffNextStart), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
+        return true;
+    }
+    // On: run the task now and let the elevated instance take over (it waits for this one to leave).
+    if (!raiseRunsTask(raiseStateNow(true, false, false, false))) return true;  // already elevated
+    DWORD err = 0;
+    HANDLE signal = raisedSignalCreate();
+    bool ok = adminTaskRun(err);
+    // This instance leaves only when the elevated one is up in this session; else it stays.
+    if (ok) {
+        const HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        ok = raisedSignalWait(signal, kRaisedSignalWaitMs);
+        SetCursor(old);
+    } else if (signal) {
+        CloseHandle(signal);
+    }
+    if (ok) {
+        if (g_mainWnd) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
+    } else {
+        MessageBoxW(g_wnd, tr(S::RaiseAdminFailed), tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
+    }
+    return true;
 }
 
 void onCommand(int id, int code, HWND ctl) {
@@ -2069,6 +2118,12 @@ void onCommand(int id, int code, HWND ctl) {
             uiaNotifySelected(ctl);
             applyProfileIcon(name);
         }
+        return;
+    }
+    if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED &&
+        kToggles[id - IdToggleBase].field == &Settings::adminAtStartup) {
+        onAdminSwitch(SendMessageW(ctl, BM_GETCHECK, 0, 0) == BST_CHECKED);
+        PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // rebuild: the switch shows its real state
         return;
     }
     if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED) {
@@ -2093,7 +2148,7 @@ void onCommand(int id, int code, HWND ctl) {
         return;
     }
     if (id >= IdWebLink && id < IdWebLink + kWebLinkCount && code == BN_CLICKED) {
-        ShellExecuteW(nullptr, L"open", kWebLinks[id - IdWebLink].url, nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(nullptr, kWebLinks[id - IdWebLink].url);
         return;
     }
     const auto sel = [&]() { return static_cast<int>(SendMessageW(ctl, CB_GETCURSEL, 0, 0)); };

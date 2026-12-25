@@ -3,7 +3,7 @@
 
 add_library(vtx_app_core STATIC core/update_check.cpp core/uninstall.cpp core/setup_helper_logic.cpp core/direct_policy.cpp core/input_switch.cpp
             core/text_action_logic.cpp core/typo_fix.cpp core/word_prediction.cpp core/learned_words.cpp core/onboarding.cpp core/game_logic.cpp core/macro_import.cpp core/settings_pages.cpp
-            core/app_feel.cpp core/portable.cpp core/hook_reopen.cpp core/word_adopt.cpp core/store_files.cpp core/switch_sound.cpp)
+            core/app_feel.cpp core/portable.cpp core/hook_reopen.cpp core/word_adopt.cpp core/store_files.cpp core/switch_sound.cpp core/raise.cpp)
 target_include_directories(vtx_app_core PUBLIC core)
 target_link_libraries(vtx_app_core PUBLIC vtx_ime_core viettelex_text)
 if(MSVC)
@@ -26,7 +26,7 @@ endfunction()
 
 if(VTX_IME_TESTS)
   add_executable(vtx_app_tests ../ime/tests/test_main.cpp tests/app_tests.cpp tests/typo_fix_tests.cpp
-                 tests/onboarding_game_tests.cpp tests/word_prediction_tests.cpp tests/settings_pages_tests.cpp
+                 tests/onboarding_game_tests.cpp tests/word_prediction_tests.cpp tests/settings_pages_tests.cpp tests/raise_tests.cpp
                  tests/app_feel_tests.cpp tests/hook_reopen_tests.cpp tests/word_adopt_tests.cpp tests/omnibox_direct_tests.cpp tests/omnibox_reedit_tests.cpp
                  tests/robustness_tests.cpp tests/chord_watch_tests.cpp src/strings.cpp)  # strings.cpp: portable UI text
   target_include_directories(vtx_app_tests PRIVATE ../ime/tests)
@@ -75,6 +75,8 @@ if(WIN32)
     src/hook_fallback.cpp
     ../ime/src/icons.cpp
     src/main.cpp
+    src/raise_win.cpp
+    src/schtasks_run.cpp
     src/settings_store.cpp
     src/settings_uia.cpp
     src/settings_window.cpp
@@ -105,7 +107,7 @@ if(WIN32)
                         dwmapi uxtheme winhttp wintrust crypt32 ole32 oleaut32 uuid gdiplus msi winmm)
   # MSI-only helper (Binary table): quit the app before files are replaced, move in-use
   # TIP DLLs aside. Tiny, windowless, no settings/engine code.
-  add_executable(VietTelexSetupHelper WIN32 src/setup_helper.cpp src/app_quit.cpp)
+  add_executable(VietTelexSetupHelper WIN32 src/setup_helper.cpp src/app_quit.cpp src/schtasks_run.cpp)
   target_include_directories(VietTelexSetupHelper PRIVATE src)
   target_compile_definitions(VietTelexSetupHelper PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX
                              _WIN32_WINNT=0x0A00 WINVER=0x0A00)

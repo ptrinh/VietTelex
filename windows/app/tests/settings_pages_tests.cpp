@@ -35,7 +35,7 @@ const Field kAllToggles[] = {
     &Settings::autoOffFullscreen, &Settings::gameMode,          &Settings::filterSensitive,
     &Settings::learnWords,       &Settings::retroactiveEnglish, &Settings::englishByFrequency,
     &Settings::startEnglish,     &Settings::startHidden,        &Settings::switchSound,
-    &Settings::autoCircumflex,   &Settings::consonantShorthand,
+    &Settings::autoCircumflex,   &Settings::consonantShorthand, &Settings::adminAtStartup,
 };
 
 PageContext allOpen() {
@@ -112,6 +112,9 @@ TEST(settings_pages_structure) {
     CHECK(placed(&Settings::textToolsInMenu, SettingsPage::Suggestions, ex(Expander::TextTools)));
     CHECK(placed(&Settings::gameMode, SettingsPage::Apps, ex(Expander::Games)));
     CHECK(placed(&Settings::autoOffFullscreen, SettingsPage::Apps, ex(Expander::Games)));
+    // #225: the "apps running as administrator" switch, off by default.
+    CHECK(placed(&Settings::adminAtStartup, SettingsPage::Apps, ex(Expander::ElevatedApps)));
+    CHECK(!Settings().adminAtStartup);
     CHECK(placed(&Settings::showTrayIcon, SettingsPage::General, ex(Expander::Appearance)));
     CHECK(placed(&Settings::startHidden, SettingsPage::General, ex(Expander::Appearance)));
     CHECK(placed(&Settings::debugLogging, SettingsPage::General, -1));

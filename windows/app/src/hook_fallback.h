@@ -31,7 +31,11 @@ void hookSetDirectFromTip(bool on, bool adoptTyped, bool inlineAutocomplete);
 void hookDisableCurrentField();
 // Called (UI thread) when a hook-mode app is elevated above VietTelex.exe: SendInput
 // cannot reach it (UIPI). The app shows a non-modal notice.
-void hookSetElevationNotifier(void (*notify)(const std::wstring& exe));
+// `composes` (#225): the TIP composes in that app (its handover to the hook is blocked) —
+// a different text from "nothing types there" (explicit hook-fallback app).
+void hookSetElevationNotifier(void (*notify)(const std::wstring& exe, bool composes));
+// AppCommand::DirectBlocked: the TIP in the foreground app could not ask for the hook (UIPI).
+void hookNoteHandoverBlocked();
 // Game / fullscreen / Chế độ game (game_mode.cpp): the hook types nothing while on.
 void hookSetSuspended(bool on);
 // Ctrl+Shift watcher (input_switch.h): post `msg` to `wnd` (UI thread) when the chord

@@ -60,7 +60,8 @@ struct ListRig {
     int handledByHook = 0;    // keys the hook routed to its session
     WordAdoption::Start lastStart = WordAdoption::Start::Unknown;
 
-    ListRig() {
+    explicit ListRig(bool vni = false) {
+        st.vniMode = vni;
         SessionOptions o;  // hook_fallback.cpp configureSession
         o.engineFlags = st.engineFlags() & ~static_cast<uint32_t>(VTX_RETRO_ENGLISH);
         o.autoRestore = st.autoRestore;
@@ -147,8 +148,8 @@ struct ListRig {
 
 // Focus the list, type `before` (passed as typed, the TIP asked at the first key), the hook
 // acks, type `after`.
-std::string run(const char* before, const char* after, bool adopt = true) {
-    ListRig r;
+std::string run(const char* before, const char* after, bool adopt = true, bool vni = false) {
+    ListRig r(vni);
     r.type(before);
     r.engage(adopt);
     r.type(after);
@@ -324,4 +325,33 @@ TEST(word_adopt_telex_digit_ends_record_word) {
     r.key('j');
     CHECK(r.lastStart == WordAdoption::Start::Unknown);
     CHECK_EQ(r.text(), std::string("do1j"));
+}
+
+// #225 (Java AWT / Swing): the first word after a focus change used to be composed by the
+// TIP while the hook's ack was on its way, and a Swing text pane that rewrites its document
+// doubled it ("vie65t" -> "viêviệt", "tieng61" -> "tietiengtiếng"). The TIP now lets that
+// word pass as typed, recorded, and the hook adopts it at its first key — whenever the ack
+// arrives inside the word.
+TEST(word_adopt_java_first_word_vni_any_ack_point) {
+    const std::string word = "vie65t";
+    for (size_t ack = 1; ack < word.size(); ++ack)
+        CHECK_EQ(run(word.substr(0, ack).c_str(), (word.substr(ack) + " hoa2 to6i").c_str(), true, true),
+                 std::string("việt hòa tôi"));
+    const std::string second = "tieng61";
+    for (size_t ack = 1; ack <= 5; ++ack)
+        CHECK_EQ(run(second.substr(0, ack).c_str(), second.substr(ack).c_str(), true, true), std::string("tiếng"));
+}
+
+TEST(word_adopt_java_first_word_telex_any_ack_point) {
+    const std::string word = "vieetj";
+    for (size_t ack = 1; ack < word.size(); ++ack)
+        CHECK_EQ(run(word.substr(0, ack).c_str(), (word.substr(ack) + " hoaf tooi").c_str()),
+                 std::string("việt hòa tôi"));
+}
+
+// The ack later than the record holds (more than kTypedWordMax keys): that word stays as
+// typed — never doubled, never half accented — and the hook types from the next one.
+TEST(word_adopt_java_late_ack_leaves_the_word_as_typed) {
+    CHECK_EQ(run("tieng6", "1 hoa2 ", true, true), std::string("tieng61 hòa "));
+    CHECK_EQ(run("vie65t ", "hoa2 ", true, true), std::string("vie65t hòa "));
 }

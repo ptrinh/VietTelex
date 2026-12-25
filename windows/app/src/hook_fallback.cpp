@@ -57,6 +57,7 @@ enum : UINT {
 // ---------------------------------------------------------------- hook-thread state
 constexpr UINT_PTR kSplitTimer = 1;  // on HookState::sink: the next pending chunk (Java AWT)
 bool isUnicodeInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && (in.ki.dwFlags & KEYEVENTF_UNICODE); }
+bool isKeyDownInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && !(in.ki.dwFlags & KEYEVENTF_KEYUP); }
 
 struct Foreground {
     FgApp app;
@@ -138,7 +139,7 @@ struct UiState {
     DWORD fgThread = 0;
 };
 UiState* u = nullptr;
-void (*g_elevationNotify)(const std::wstring&) = nullptr;
+void (*g_elevationNotify)(const std::wstring&, bool) = nullptr;
 std::set<std::wstring> g_warnedExes;
 
 // Collects the edits a TypingSession wants and turns them into ONE SendInput batch:
@@ -274,8 +275,10 @@ void verifyLatestEdit() {
 // Pending text no longer belongs where it would land (another window, the hook stopping).
 void splitDrop(const char* why) {
     if (!h->split.busy()) return;
+    const bool pending = h->split.pending();
     h->split.clear();
     stopSplitTimer();
+    if (!pending) return;  // the last text was only settling: nothing is lost
     dropWord();
     hookLog(std::string("split correction: pending text dropped, word reset (") + why + ")");
 }
@@ -303,7 +306,10 @@ SendOutcome splitSend(std::vector<INPUT>& ev) {
 SendOutcome splitSubmit(const std::vector<INPUT>& batch) {
     const bool wasBusy = h->split.busy();
     std::vector<INPUT> now = h->split.submit(batch);
-    if (!wasBusy && h->split.busy()) SetTimer(h->sink, kSplitTimer, kSplitCorrectionDelayMs, nullptr);
+    // (Re)started also when text goes out while the previous text settles: one full pause
+    // after the latest text. Never while something waits (its own pause is running).
+    if (h->split.busy() && (!wasBusy || !now.empty()))
+        SetTimer(h->sink, kSplitTimer, kSplitCorrectionDelayMs, nullptr);
     return splitSend(now);
 }
 
@@ -318,7 +324,13 @@ void splitFlush(const std::vector<INPUT>& after, const char* why) {
 }
 
 void splitTick() {
-    if (!h->split.busy()) return stopSplitTimer();
+    if (!h->split.pending()) {  // nothing waits: the last text has settled (#225)
+        const bool settled = h->split.busy();
+        h->split.next();
+        stopSplitTimer();
+        if (settled) verifyLatestEdit();
+        return;
+    }
     if (!injectionAllowed(reinterpret_cast<uintptr_t>(GetForegroundWindow()), reinterpret_cast<uintptr_t>(h->fgHwnd),
                           false))
         return splitDrop("foreground changed");
@@ -332,8 +344,17 @@ void splitTick() {
 
 // A key the hook lets through as is. Behind pending split text it must not overtake: it
 // is eaten and replayed after that text (a shortcut cannot wait: the text goes at once).
+// While the last text only settles (#225) a character goes through as is; any other key
+// (Backspace, Enter, arrows) waits for the end of that pause.
 LRESULT passKey(int code, WPARAM wp, LPARAM lp, const KBDLLHOOKSTRUCT& kb, const KeyInput& k) {
-    if (!h->split.busy()) return CallNextHookEx(nullptr, code, wp, lp);
+    if (!splitHoldsKey(h->split.busy(), h->split.pending(), k.kind == KeyKind::Char, h->split.paced())) {
+        // Paced host (#225): this key is an edit too — the next one keeps its distance.
+        if (h->split.paced() && k.kind != KeyKind::Chord && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+            h->split.noteEdit();
+            SetTimer(h->sink, kSplitTimer, kSplitCorrectionDelayMs, nullptr);
+        }
+        return CallNextHookEx(nullptr, code, wp, lp);
+    }
     HookSink s;
     if (k.kind == KeyKind::Char) s.addUnicode(static_cast<char16_t>(k.ch));
     else s.addUserKey(kb);
@@ -396,7 +417,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         // Behind pending split text: Ctrl/Alt/Win or an F-key would act before that text
         // lands (and turn its Backspaces into Ctrl+Backspace): the text goes now, the key
         // right after it. Shift / Caps Lock change nothing pending and pass.
-        if (h->split.busy() && !keyPassesPendingSplit(kb->vkCode)) {
+        if (h->split.pending() && !keyPassesPendingSplit(kb->vkCode)) {
             HookSink s;
             s.addUserKey(*kb);
             splitFlush(s.inputs, "modifier / function key");
@@ -787,6 +808,8 @@ DWORD WINAPI hookThreadMain(void*) {
                         h->session.resetContext();
                     }
                     h->splitHost = f->install && splitsCorrection(f->app.windowClass);
+                    h->split.setPaced(h->splitHost && pacesEveryEdit(narrowAscii(f->app.identity)) ? &isKeyDownInput
+                                                                                                    : nullptr);
                     h->fgExe = f->exe;
                     h->app = f->app;
                     h->fgThread = f->tid;
@@ -920,7 +943,7 @@ void publishForegroundPortable(bool fresh) {
         why = known ? "target integrity higher (UIPI)" : "target integrity unreadable";
         if (g_elevationNotify && !u->fgExe.empty() && !g_warnedExes.count(u->fgExe)) {
             g_warnedExes.insert(u->fgExe);
-            g_elevationNotify(u->fgExe);
+            g_elevationNotify(u->fgExe, false);
         }
     }
     if (appLogging())
@@ -960,7 +983,7 @@ void publishForeground(bool fresh) {
         why = known ? "target integrity higher (UIPI)" : "target integrity unreadable";
         if (!direct && g_elevationNotify && !u->fgExe.empty() && !g_warnedExes.count(u->fgExe)) {
             g_warnedExes.insert(u->fgExe);
-            g_elevationNotify(u->fgExe);
+            g_elevationNotify(u->fgExe, false);
         }
     }
     if (appLogging()) {
@@ -1027,7 +1050,27 @@ void hookSetDirectFromTip(bool on, bool adoptTyped, bool inlineAutocomplete) {
     publishForeground(false);
 }
 
-void hookSetElevationNotifier(void (*notify)(const std::wstring& exe)) { g_elevationNotify = notify; }
+void hookSetElevationNotifier(void (*notify)(const std::wstring& exe, bool composes)) { g_elevationNotify = notify; }
+
+// (#225) The TIP never asks for the hook in an app above us (#134), so publishForeground
+// never saw the blocked handover: nothing was logged and no notice shown. The TIP now says
+// so once per focus; checked against the foreground here (the message alone proves nothing),
+// logged once per app, with the notice where composition misbehaves (Java AWT).
+void hookNoteHandoverBlocked() {
+    if (!u || u->fgExe.empty() || g_warnedExes.count(u->fgExe)) return;
+    HWND fg = GetForegroundWindow();
+    DWORD pid = 0, fgRid = 0, ourRid = 0x2000;
+    if (fg) GetWindowThreadProcessId(fg, &pid);
+    const bool known = processIntegrity(pid, fgRid);
+    integrityOf(GetCurrentProcess(), ourRid);
+    if (directUsable(known, fgRid, ourRid)) return;  // not above us: nothing to say
+    g_warnedExes.insert(u->fgExe);
+    const bool notice = elevatedHandoverNotice(u->fgApp.windowClass);
+    appLog("hook", "TIP handover blocked: " + narrowAscii(u->fgExe) + " class " + u->fgApp.windowClass +
+                       " runs above VietTelex.exe (UIPI) -> the TIP composes there" +
+                       (notice ? ", notice shown (Java AWT: composition may double words)" : ""));
+    if (notice && g_elevationNotify) g_elevationNotify(u->fgExe, true);
+}
 
 void hookSetChordTarget(HWND wnd, UINT msg) {
     g_chordTarget = wnd;

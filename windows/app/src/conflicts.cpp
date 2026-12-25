@@ -1,3 +1,4 @@
+#include "raise_win.h"
 #include "conflicts.h"
 
 #include <commctrl.h>
@@ -305,17 +306,17 @@ void resolveConflicts(HWND owner, const std::vector<FoundConflict>& list) {
             MessageBoxW(owner, tr(S::ConflictRemoved), tr(S::AppName), MB_OK | MB_ICONINFORMATION);
         } else {
             MessageBoxW(owner, tr(S::ConflictRemoveFailed), tr(S::AppName), MB_OK | MB_ICONWARNING);
-            ShellExecuteW(owner, L"open", kLanguageSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+            shellOpenForUser(owner, kLanguageSettingsUri);
         }
     } else if (pressed == 500) {
         if (fixWindowsHotkey()) {
             MessageBoxW(owner, tr(S::WinHotkeyFixed), tr(S::AppName), MB_OK | MB_ICONINFORMATION);
         } else {
             MessageBoxW(owner, tr(S::WinHotkeyFixFailed), tr(S::AppName), MB_OK | MB_ICONWARNING);
-            ShellExecuteW(owner, L"open", kTypingSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+            shellOpenForUser(owner, kTypingSettingsUri);
         }
     } else if (pressed == 400) {
-        ShellExecuteW(owner, L"open", kLanguageSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(owner, kLanguageSettingsUri);
     }
 }
 

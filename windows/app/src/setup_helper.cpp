@@ -7,6 +7,7 @@
 #include <string>
 #include <vector>
 
+#include "schtasks_run.h"
 #include "app_quit.h"
 #include "setup_helper_logic.h"
 
@@ -106,7 +107,12 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     const HelperArgs a = parseHelperArgs(args);
     if (a.quitApp) app::closeRunningApps(0, kQuitGraceMs);
     if (a.releaseTip) {
-        if (a.uninstall) terminateInstalledApps(a.dirs);  // QuitApp already asked nicely
+        if (a.uninstall) {
+            terminateInstalledApps(a.dirs);  // QuitApp already asked nicely
+            // #225: "Chạy với quyền Administrator khi khởi động" registered a scheduled task
+            // per user who turned it on. As SYSTEM, here: none survives the uninstall.
+            app::adminTaskRemoveAllUsers();
+        }
         unsigned tag = 0;
         for (const std::wstring& d : a.dirs)
             // A file that could only be parked in place keeps the folder until the next

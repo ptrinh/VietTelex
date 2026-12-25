@@ -1182,6 +1182,26 @@ TEST(private_window_address_bar_is_the_field_without_a_page_url) {
     CHECK(!fieldPrefersComposition("msedgewebview2.exe", priv, 1, PageUrl::Empty));
 }
 
+// #225: a Java AWT / Swing window takes the same route for the first word after a focus
+// change — keys pass as typed until the hook acks, never a composition meanwhile.
+TEST(java_awt_window_first_word_goes_to_the_hook) {
+    CHECK(javaAwtWindow(u"SunAwtFrame"));
+    CHECK(javaAwtWindow(u"SunAwtDialog"));
+    CHECK(javaAwtWindow(u"SunAwtCanvas"));
+    CHECK(!javaAwtWindow(u"SunAw"));
+    CHECK(!javaAwtWindow(u""));
+    CHECK(!javaAwtWindow(u"ConsoleWindowClass"));
+    CHECK(!javaAwtWindow(u"Chrome_WidgetWin_1"));
+    CHECK(!javaAwtWindow(u"HwndWrapper[OneCommander;;1]"));
+    CHECK(!javaAwtWindow(u"Edit"));
+    // The steps are the address bar's: pass as typed while the ack is pending, the hook once
+    // acked, composition when refused (no app, UIPI: an elevated Java app) or after the wait.
+    CHECK(omniboxStepAtWordStart(DirectAsk::Pending, 0) == OmniboxStep::PassAsTyped);
+    CHECK(omniboxStepAtWordStart(DirectAsk::Acked, 0) == OmniboxStep::HookTypes);
+    CHECK(omniboxStepAtWordStart(DirectAsk::Refused, 0) == OmniboxStep::Compose);
+    CHECK(omniboxStepAtWordStart(DirectAsk::Pending, kOmniboxAckWaitMs) == OmniboxStep::GiveUp);
+}
+
 // #173: the address bar first goes to the hook (the browser underlines any composition);
 // composition is the fallback whenever the hook cannot take it.
 TEST(address_bar_step_hook_first_composition_as_fallback) {

@@ -699,7 +699,9 @@ TEST(ipc_state_changed_is_internal) {
     CHECK(!isUserCommand(static_cast<unsigned>(AppCommand::TextToolReply)));
     CHECK(isValidAppCommand(static_cast<unsigned>(AppCommand::UserSwitched)));
     CHECK(!isUserCommand(static_cast<unsigned>(AppCommand::UserSwitched)));
-    CHECK(!isValidAppCommand(0) && !isValidAppCommand(11));
+    CHECK(isValidAppCommand(static_cast<unsigned>(AppCommand::DirectBlocked)));  // #225
+    CHECK(!isUserCommand(static_cast<unsigned>(AppCommand::DirectBlocked)));
+    CHECK(!isValidAppCommand(0) && !isValidAppCommand(12));
 }
 
 TEST(text_tool_ipc_roundtrip) {

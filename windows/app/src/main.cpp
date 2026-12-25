@@ -28,6 +28,7 @@
 #include <string>
 #include <vector>
 
+#include "raise_win.h"
 #include "app.h"
 #include "app_feel.h"
 #include "app_quit.h"
@@ -271,7 +272,7 @@ void showTrayMenu() {
 
 // Non-modal notice (notification-area balloon) that hook mode cannot type into an
 // elevated app — shown once per app; uses a temporary icon when the tray icon is off.
-void showElevationNotice(const std::wstring& exe) {
+void showBalloon(const std::wstring& msg) {
     NOTIFYICONDATAW nid = {};
     nid.cbSize = sizeof nid;
     nid.hWnd = g_mainWnd;
@@ -280,12 +281,43 @@ void showElevationNotice(const std::wstring& exe) {
     nid.hIcon = trayIcon();
     lstrcpynW(nid.szTip, tr(S::TrayTip), ARRAYSIZE(nid.szTip));
     lstrcpynW(nid.szInfoTitle, tr(S::AppName), ARRAYSIZE(nid.szInfoTitle));
-    std::wstring msg = std::wstring(tr(S::ElevatedHookNotice)) + L" (" + exe + L")";
     lstrcpynW(nid.szInfo, msg.c_str(), ARRAYSIZE(nid.szInfo));
     nid.dwInfoFlags = NIIF_WARNING;
     Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid);
     if (nid.hIcon) DestroyIcon(nid.hIcon);
     if (!g_trayShown) SetTimer(g_mainWnd, 77, 15000, nullptr);  // drop the temporary icon
+}
+
+void showElevationNotice(const std::wstring& exe, bool composes) {
+    showBalloon(std::wstring(tr(composes ? S::ElevatedComposeNotice : S::ElevatedHookNotice)) + L" (" + exe + L")");
+}
+
+// ---- #225: typing into apps that run as administrator (core/raise.h) -------------------
+bool g_raisedArg = false;      // --raised: started by the scheduled task
+bool g_raiseTried = false;     // this process ran the task and no elevated instance came up
+bool g_raiseNotElevated = false;  // started by the task, yet not elevated
+
+DWORD WINAPI renewAdminTask(void*) {
+    vtx::app::adminTaskInstall();  // pushes the task's self-removal date forward
+    return 0;
+}
+
+// After the window exists: log what this process is, say why the elevated start did not happen.
+void reportRaiseAtStart() {
+    using namespace vtx::app;
+    if (!g_settings.adminAtStartup && !g_raisedArg) return;  // off: nothing read, nothing logged
+    const bool elevated = processElevated();
+    appLog("app", std::string("raise: admin at startup ") + (g_settings.adminAtStartup ? "on" : "off") +
+                      ", this process: elevated " + (elevated ? "yes" : "no") +
+                      (g_raisedArg ? ", started by the task" : ""));
+    // An elevated VietTelex must still be closable by an installer running as the user (QuitApp).
+    if (elevated) ChangeWindowMessageFilterEx(g_mainWnd, WM_CLOSE, MSGFLT_ALLOW, nullptr);
+    if (g_settings.adminAtStartup && elevated && g_raisedArg)
+        if (HANDLE t = CreateThread(nullptr, 0, renewAdminTask, nullptr, 0, nullptr)) CloseHandle(t);
+    if (!g_raiseTried && !g_raiseNotElevated) return;
+    const std::wstring msg = tr(S::RaiseAdminFailed);
+    appLog("app", "raise failed, running normally: " + narrow(msg));
+    showBalloon(msg);
 }
 
 void setTrayStateEx(vtx::TrayState s) {
@@ -483,6 +515,7 @@ void runCommand(unsigned cmd, LPARAM lp = 0) {
             hookSetDirectFromTip(r.on, r.adoptTyped, r.inlineAutocomplete);
             break;
         }
+        case AppCommand::DirectBlocked: hookNoteHandoverBlocked(); break;  // #225
         case AppCommand::SetAppLanguage: onAppLanguage(lp); break;
         case AppCommand::TextToolReply: textActionsTipReply(lp); break;
         case AppCommand::OpenSettings: showSettings(Tab::Typing); break;
@@ -526,7 +559,7 @@ void autoUpdateTick() {
 // Yes / No box for a failed update: Yes opens the download page.
 void offerDownloadPage(S text) {
     if (MessageBoxW(nullptr, tr(text), tr(S::AppName), MB_YESNO | MB_ICONWARNING | MB_SETFOREGROUND) == IDYES)
-        ShellExecuteW(nullptr, L"open", vtx::kWindowsDownloadPageUrl, nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(nullptr, vtx::kWindowsDownloadPageUrl);
 }
 
 void onUpdateChecked(UpdateInfo* info) {
@@ -547,7 +580,7 @@ void onUpdateChecked(UpdateInfo* info) {
             wchar_t msg[256];
             wsprintfW(msg, tr(S::PortableUpdateAvailable), info->version);
             if (MessageBoxW(nullptr, msg, tr(S::AppName), ask) == IDYES)
-                ShellExecuteW(nullptr, L"open", vtx::portable::kDownloadPageUrl, nullptr, nullptr, SW_SHOWNORMAL);
+                shellOpenForUser(nullptr, vtx::portable::kDownloadPageUrl);
             updateFlow().promptDone(false);
         }
     } else if (info->available) {
@@ -808,6 +841,9 @@ unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot)
     for (int i = 1; argv && i < argc; ++i) {
         std::wstring a = argv[i];
         if (a == L"--background") background = true;
+        else if (a == L"--raised") g_raisedArg = true;                // #225 (core/raise.h)
+        else if (a == L"--admin-task-install") oneShot = 5;           // elevated helper
+        else if (a == L"--admin-task-remove") oneShot = 6;            // elevated helper
         else if (a == L"--settings") {  // installer: open Settings
             background = false;
             g_settingsArg = true;
@@ -929,6 +965,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     const bool isPortable = setUpPortable();
     // Installer / uninstaller / elevated helpers / update watcher: never for a portable copy
     // (no MSI, no HKLM, no keyboard list).
+    // (#225: except the scheduled-task helpers, which a portable copy uses too.)
+    if (oneShot == 5) return adminTaskInstall() ? 0 : 1;
+    if (oneShot == 6) return adminTaskRemove() ? 0 : 1;
     if (isPortable && oneShot != 0) return 0;
     if (isPortable &&
         vtx::portable::decideStart(FindWindowW(kAppWindowClass, nullptr) != nullptr) ==
@@ -967,6 +1006,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         closeRunningApps(GetCurrentProcessId(), vtx::kQuitGraceMs);
         removeKeyboardForUser();
         setAutostart(false);
+        if (readFlag(L"adminAtStartup")) adminTaskRemove();  // #225 (the MSI helper removes every user's too)
         eraseUserData();
         // So that a later reinstall runs the per-user setup (Active Setup) for this user again.
         const std::wstring as = std::wstring(L"Software\\Microsoft\\Active Setup\\Installed Components\\") +
@@ -979,8 +1019,46 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // ("yield, not kill" — macOS SingleInstance) — unless the running one is OLDER (an
     // upgrade just replaced the files): then it is asked to quit and this one takes over.
     // Portable copies use their own mutex + window class: the installed TIP never finds them.
-    HANDLE mutex = CreateMutexW(nullptr, TRUE, isPortable ? vtx::portable::kMutexName : L"Local\\VietTelex.App");
-    if (mutex && GetLastError() == ERROR_ALREADY_EXISTS) {
+    const wchar_t* const mutexName = isPortable ? vtx::portable::kMutexName : L"Local\\VietTelex.App";
+    // #225: "Chạy với quyền Administrator khi khởi động" is on — this plain instance runs the
+    // scheduled task and leaves. One registry flag decides; off = nothing else.
+    if (oneShot == 0 && readFlag(L"adminAtStartup")) {
+        const RaiseState rs = raiseStateNow(true, g_raisedArg, FindWindowW(appWindowClass(), nullptr) != nullptr, false);
+        if (raiseRunsTask(rs)) {
+            // Leave only once the elevated instance says it is up IN THIS SESSION
+            // (raisedSignal*): a task can be "started" and start nothing here.
+            HANDLE signal = raisedSignalCreate();
+            DWORD err = 0;
+            const bool ok = adminTaskRun(err);
+            const bool up = ok ? raisedSignalWait(signal, kRaisedSignalWaitMs) : (signal && CloseHandle(signal), false);
+            if (up) {
+                // The task always starts in the background: pass on what this launch asked for.
+                if (cmd || !background) {
+                    HWND h = nullptr;
+                    for (int i = 0; i < 50 && !(h = FindWindowW(appWindowClass(), nullptr)); ++i) Sleep(100);
+                    if (h)
+                        PostMessageW(h, kAppCommandMsg,
+                                     cmd ? cmd : static_cast<unsigned>(vtx::AppCommand::OpenSettings), 0);
+                }
+                return 0;
+            }
+            g_raiseTried = true;  // stay, run normally, say why once the window exists
+        }
+        g_raiseNotElevated = raiseNotElevated(rs);
+    }
+    if (g_raisedArg) raisedSignalSet();  // whoever started us may leave now
+    HANDLE mutex = CreateMutexW(nullptr, TRUE, mutexName);
+    DWORD mutexErr = GetLastError();
+    // An elevated instance's mutex cannot even be opened from here: it exists all the same.
+    auto taken = [&] { return (mutex && mutexErr == ERROR_ALREADY_EXISTS) || (!mutex && mutexErr == ERROR_ACCESS_DENIED); };
+    // Started by the task from Settings: the instance that started us is on its way out.
+    for (int i = 0; g_raisedArg && taken() && i < 100; ++i) {
+        if (mutex) CloseHandle(mutex);
+        Sleep(100);
+        mutex = CreateMutexW(nullptr, TRUE, mutexName);
+        mutexErr = GetLastError();
+    }
+    if (taken()) {
         HWND h = FindWindowW(appWindowClass(), nullptr);
         wchar_t title[64] = {};
         if (h) GetWindowTextW(h, title, 64);
@@ -990,7 +1068,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             AllowSetForegroundWindow(ASFW_ANY);
             PostMessageW(h, kAppCommandMsg,
                          cmd ? cmd : (background ? 0 : static_cast<unsigned>(vtx::AppCommand::OpenSettings)), 0);
-            CloseHandle(mutex);
+            if (mutex) CloseHandle(mutex);
             return 0;
         }
         if (!isPortable) closeRunningApps(GetCurrentProcessId(), vtx::kQuitGraceMs);  // older instance: replace it
@@ -1075,6 +1153,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     gameConfigure();
     mirrorAppLanguage();  // AppContainer hosts read the per-app Việt/Anh memory from here
     appLog("app", std::string("started ") + VTX_VER_STRING);
+    reportRaiseAtStart();
 
     if (welcome == vtx::WelcomeAction::Show) {
         // first run: instead of Settings (it has an "Open Settings" button)

@@ -228,12 +228,13 @@ TEST(onboarding_start_english_snapshot_bit) {
     size_t n = 0;
     const BoolKey* keys = boolKeys(&n);
     CHECK(n <= 64);
-    CHECK_EQ(std::string(keys[n - 1].name), std::string("consonantShorthand"));  // appended, never reordered
-    CHECK_EQ(std::string(keys[n - 2].name), std::string("autoCircumflex"));
-    CHECK_EQ(std::string(keys[n - 3].name), std::string("switchSound"));
-    CHECK_EQ(std::string(keys[n - 4].name), std::string("startHidden"));
-    CHECK_EQ(std::string(keys[n - 5].name), std::string("startEnglish"));
-    CHECK_EQ(std::string(keys[n - 6].name), std::string("englishByFrequency"));
+    CHECK_EQ(std::string(keys[n - 1].name), std::string("adminAtStartup"));  // appended, never reordered (#225)
+    CHECK_EQ(std::string(keys[n - 2].name), std::string("consonantShorthand"));
+    CHECK_EQ(std::string(keys[n - 3].name), std::string("autoCircumflex"));
+    CHECK_EQ(std::string(keys[n - 4].name), std::string("switchSound"));
+    CHECK_EQ(std::string(keys[n - 5].name), std::string("startHidden"));
+    CHECK_EQ(std::string(keys[n - 6].name), std::string("startEnglish"));
+    CHECK_EQ(std::string(keys[n - 7].name), std::string("englishByFrequency"));
     Settings d;
     CHECK(!d.startEnglish);
     Settings s;
@@ -245,7 +246,7 @@ TEST(onboarding_start_english_snapshot_bit) {
     // A snapshot from a version before the bit existed (bool count one lower) reads as
     // "start in Vietnamese", whatever the stray high bit says.
     std::vector<uint8_t> ob = serialize(s);
-    ob[6] = static_cast<uint8_t>(n - 5);  // u32 magic, u16 version, u16 bool count (LE)
+    ob[6] = static_cast<uint8_t>(n - 6);  // u32 magic, u16 version, u16 bool count (LE)
     ob[7] = 0;
     Settings ro;
     CHECK(deserialize(ob.data(), ob.size(), ro) && !ro.startEnglish);
@@ -623,6 +624,17 @@ TEST(split_correction_hosts_are_awt_window_classes) {
     CHECK(kSplitCorrectionDelayMs >= 20 && kSplitCorrectionDelayMs <= 100);
 }
 
+// #225: the TIP's handover blocked by UIPI is always logged; the notice only where
+// composition is known to misbehave (Java AWT), not for an elevated console or Notepad.
+TEST(elevated_handover_notice_only_for_awt_windows) {
+    CHECK(elevatedHandoverNotice("SunAwtFrame"));
+    CHECK(elevatedHandoverNotice("SunAwtDialog"));
+    CHECK(!elevatedHandoverNotice("ConsoleWindowClass"));
+    CHECK(!elevatedHandoverNotice("CASCADIA_HOSTING_WINDOW_CLASS"));
+    CHECK(!elevatedHandoverNotice("Notepad"));
+    CHECK(!elevatedHandoverNotice(""));
+}
+
 TEST(split_correction_backspaces_now_text_after_pause) {
     SplitInjection<DirectKeyEvent> q(&isTextEvent);
     // "viet" + j -> ⌫⌫ "ệt": the Backspaces go now, the text after one pause.
@@ -631,15 +643,23 @@ TEST(split_correction_backspaces_now_text_after_pause) {
     CHECK(q.busy());
     CHECK_EQ(q.pendingChunks(), size_t(1));
     CHECK(sameEvents(q.next(), textEvents(u"ệt")));
-    CHECK(!q.busy());
+    // (#225) Nothing waits, but the text settles for one more pause.
+    CHECK(!q.pending());
+    CHECK(q.busy());
     CHECK(q.next().empty());
+    CHECK(!q.busy());
     // Text with no key before it (a plain retyped word, no Backspace): all at once.
     CHECK(sameEvents(q.submit(textEvents(u"đ")), textEvents(u"đ")));
+    CHECK(!q.pending());
+    CHECK(q.next().empty());
     CHECK(!q.busy());
-    // Text, then a replayed key (Enter after an auto-restored word): no pause needed.
+    // (#225) Text, then a replayed key (Enter after an auto-restored word): the key waits one
+    // pause too — a key event never leaves in one batch with the text before it.
     const auto restore = cat(textEvents(u"a"), keyEvents(0x0D));
-    CHECK(sameEvents(q.submit(restore), restore));
-    CHECK(!q.busy());
+    CHECK(sameEvents(q.submit(restore), textEvents(u"a")));
+    CHECK_EQ(q.pendingChunks(), size_t(1));
+    CHECK(sameEvents(q.next(), keyEvents(0x0D)));
+    CHECK(!q.busy());  // a key last: nothing to settle
 }
 
 TEST(split_correction_keys_during_pause_come_after_the_text) {
@@ -654,12 +674,140 @@ TEST(split_correction_keys_during_pause_come_after_the_text) {
     CHECK(q.submit(directEditEvents(1, u"ê")).empty());
     // A letter after it: still behind.
     CHECK(q.submit(textEvents(u"m")).empty());
-    CHECK_EQ(q.pendingChunks(), size_t(2));
-    // Tick 1: the pending text, then the keys typed meanwhile up to the next text-after-key.
-    CHECK(sameEvents(q.next(), cat(cat(textEvents(u"ện"), keyEvents(kVkBack)), keyEvents(kVkBack))));
-    // Tick 2: "ê" + "m" (text after the ⌫ + correction ⌫ waited one pause).
+    CHECK_EQ(q.pendingChunks(), size_t(3));
+    // Tick 1: the pending text and the letter typed meanwhile.
+    CHECK(sameEvents(q.next(), textEvents(u"ện")));
+    // Tick 2 (#225): the user's ⌫ and the correction's ⌫, one pause after that text.
+    CHECK(sameEvents(q.next(), cat(keyEvents(kVkBack), keyEvents(kVkBack))));
+    // Tick 3: "ê" + "m", one pause after the Backspaces.
     CHECK(sameEvents(q.next(), textEvents(u"êm")));
+    CHECK(!q.pending());
+    CHECK(q.next().empty());
     CHECK(!q.busy());
+}
+
+// #225 (a Swing text pane that rewrites its document from a copy of its own state): VNI
+// "nuoc" + 7 + 1 with the 1 inside the pause of the 7. The Backspaces of the second
+// correction used to leave in ONE SendInput with the text of the first ("ươc" ⌫⌫), and the
+// word came out as "ở".
+TEST(split_correction_tone_key_during_pending_text_waits_its_own_pause) {
+    SplitInjection<DirectKeyEvent> q(&isTextEvent);
+    CHECK(sameEvents(q.submit(directEditEvents(3, u"ươc")), directEditEvents(3, u"")));  // 7
+    CHECK(q.submit(directEditEvents(2, u"ớc")).empty());                                 // 1, 20 ms later
+    CHECK(q.submit(textEvents(u" ")).empty());                                           // Space
+    CHECK_EQ(q.pendingChunks(), size_t(3));
+    CHECK(sameEvents(q.next(), textEvents(u"ươc")));
+    CHECK(sameEvents(q.next(), directEditEvents(2, u"")));
+    CHECK(sameEvents(q.next(), textEvents(u"ớc ")));
+    CHECK(q.busy() && !q.pending());
+}
+
+// #225: the same key arriving just AFTER the text went out (55 ms after the 7) met the same
+// "text, Backspaces" burst. The queue settles for one pause after the last text.
+TEST(split_correction_text_settles_for_one_pause) {
+    SplitInjection<DirectKeyEvent> q(&isTextEvent);
+    q.submit(directEditEvents(3, u"ươc"));
+    CHECK(sameEvents(q.next(), textEvents(u"ươc")));
+    CHECK(q.busy() && !q.pending());
+    // A correction now: even its Backspaces wait for the end of the pause.
+    CHECK(q.submit(directEditEvents(2, u"ớc")).empty());
+    CHECK_EQ(q.pendingChunks(), size_t(2));
+    CHECK(sameEvents(q.next(), directEditEvents(2, u"")));
+    CHECK(sameEvents(q.next(), textEvents(u"ớc")));
+    // A character while the text settles goes at once (text after text) and settles again.
+    CHECK(sameEvents(q.submit(textEvents(u" ")), textEvents(u" ")));
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.next().empty());
+    CHECK(!q.busy());
+    // Settled: the next correction is the plain case again, Backspaces at once.
+    CHECK(sameEvents(q.submit(directEditEvents(1, u"ô")), directEditEvents(1, u"")));
+    // clear() / drain() end the settling too.
+    q.next();
+    CHECK(q.busy());
+    q.clear();
+    CHECK(!q.busy());
+    q.submit(textEvents(u"a"));
+    CHECK(q.drain().empty());
+    CHECK(!q.busy());
+}
+
+// #225: an editor that rebuilds its text from an asynchronous copy of its state (plain typing
+// below ~40 ms a key already loses letters there). Paced: one text-changing event per pause.
+TEST(split_correction_paced_host_sends_one_edit_per_pause) {
+    auto isDown = +[](const DirectKeyEvent& e) { return !e.up; };
+    SplitInjection<DirectKeyEvent> q(&isTextEvent);
+    CHECK(!q.paced());
+    q.setPaced(isDown);
+    CHECK(q.paced());
+    // "nươ" + c... : 2 Backspaces + "ướ" = four edits, four chunks; the first goes at once.
+    std::vector<DirectKeyEvent> now = q.submit(directEditEvents(2, u"ướ"));
+    CHECK(sameEvents(now, directEditEvents(1, u"")));
+    CHECK_EQ(q.pendingChunks(), size_t(3));
+    // A key typed meanwhile queues behind, as one more edit, in order.
+    CHECK(q.submit(textEvents(u"c")).empty());
+    CHECK_EQ(q.pendingChunks(), size_t(4));
+    CHECK(sameEvents(q.next(), directEditEvents(1, u"")));
+    CHECK(sameEvents(q.next(), textEvents(u"ư")));
+    CHECK(sameEvents(q.next(), textEvents(u"ớ")));
+    CHECK(sameEvents(q.next(), textEvents(u"c")));
+    // Everything out: the last edit settles for one pause, whatever it was.
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.submit(directEditEvents(1, u"")).empty());  // even a lone Backspace waits now
+    CHECK(sameEvents(q.next(), directEditEvents(1, u"")));
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.next().empty());
+    CHECK(!q.busy());
+    // A key that went straight to the app is an edit too: the next one keeps its distance.
+    q.noteEdit();
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.submit(textEvents(u"a")).empty());
+    CHECK(sameEvents(q.next(), textEvents(u"a")));
+    // Total order and nothing lost, whatever the mix.
+    q.clear();
+    std::vector<DirectKeyEvent> sent = q.submit(directEditEvents(3, u"xyz"));
+    std::vector<DirectKeyEvent> more = q.submit(directEditEvents(2, u"vw"));
+    sent.insert(sent.end(), more.begin(), more.end());
+    int chunks = 1;
+    while (q.pending()) {
+        const std::vector<DirectKeyEvent> c = q.next();
+        int downs = 0;
+        for (const DirectKeyEvent& e : c) downs += e.up ? 0 : 1;
+        CHECK_EQ(downs, 1);  // exactly one edit per chunk
+        sent.insert(sent.end(), c.begin(), c.end());
+        ++chunks;
+    }
+    std::vector<DirectKeyEvent> want = directEditEvents(3, u"xyz"), w2 = directEditEvents(2, u"vw");
+    want.insert(want.end(), w2.begin(), w2.end());
+    CHECK(sameEvents(sent, want));
+    CHECK_EQ(chunks, 10);
+    // Off again: the plain Java rule (Backspaces at once, text one pause later).
+    q.clear();
+    q.setPaced(nullptr);
+    CHECK(sameEvents(q.submit(directEditEvents(2, u"ab")), directEditEvents(2, u"")));
+    CHECK_EQ(q.pendingChunks(), size_t(1));
+}
+
+TEST(split_correction_paced_hosts) {
+    CHECK(pacesEveryEdit("qtranslate.exe"));
+    CHECK(!pacesEveryEdit("idea64.exe"));  // plain Swing / JetBrains: the one-pause rule is enough
+    CHECK(!pacesEveryEdit("javaw.exe"));
+    CHECK(!pacesEveryEdit(""));
+    // Paced: while the last edit settles a character waits too.
+    CHECK(splitHoldsKey(true, false, true, true));
+    CHECK(!splitHoldsKey(true, false, true, false));
+    CHECK(!splitHoldsKey(false, false, true, true));
+}
+
+TEST(split_correction_which_keys_are_held_while_text_settles) {
+    // Nothing waits, nothing settles: every key goes through as is.
+    CHECK(!splitHoldsKey(false, false, true));
+    CHECK(!splitHoldsKey(false, false, false));
+    // Text waits: every key goes behind it.
+    CHECK(splitHoldsKey(true, true, true));
+    CHECK(splitHoldsKey(true, true, false));
+    // The last text only settles: a character passes untouched, Backspace / Enter / arrows wait.
+    CHECK(!splitHoldsKey(true, false, true));
+    CHECK(splitHoldsKey(true, false, false));
 }
 
 TEST(split_correction_preserves_total_order) {
@@ -670,15 +818,26 @@ TEST(split_correction_preserves_total_order) {
         keyEvents(0x0D), textEvents(u"a"), directEditEvents(1, u"ă"), textEvents(u" "),
     };
     std::vector<DirectKeyEvent> want, got;
+    // Every group sent at once is all keys or all text: a pause at each change (#225).
+    auto oneKind = [](const std::vector<DirectKeyEvent>& g) {
+        for (const DirectKeyEvent& e : g)
+            if (isTextEvent(e) != isTextEvent(g.front())) return false;
+        return true;
+    };
     for (size_t i = 0; i < batches.size(); ++i) {
         want = cat(want, batches[i]);
-        got = cat(got, q.submit(batches[i]));
-        if (i == 4) got = cat(got, q.next());  // one tick in the middle
+        const std::vector<DirectKeyEvent> now = q.submit(batches[i]);
+        CHECK(oneKind(now));
+        got = cat(got, now);
+        if (i == 4) {  // one tick in the middle
+            const std::vector<DirectKeyEvent> c = q.next();
+            CHECK(oneKind(c));
+            got = cat(got, c);
+        }
     }
-    // No chunk that waits starts with a key: each pause is before text.
     while (q.busy()) {
         const std::vector<DirectKeyEvent> c = q.next();
-        CHECK(!c.empty() && c.front().unicode);
+        CHECK(oneKind(c));
         got = cat(got, c);
     }
     CHECK(sameEvents(got, want));

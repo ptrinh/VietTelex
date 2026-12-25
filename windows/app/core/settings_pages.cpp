@@ -154,6 +154,10 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.toggle(&Settings::gameMode);
             b.control(PageControl::GameHotkey);
             b.endExpander();
+            // #225 (raise.h): off by default; works in the portable copy too.
+            b.expander(Expander::ElevatedApps);
+            b.toggle(&Settings::adminAtStartup);
+            b.endExpander();
             break;
         case SettingsPage::General:
             b.control(PageControl::About);
