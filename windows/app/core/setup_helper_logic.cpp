@@ -31,7 +31,10 @@ bool versionTail(const std::wstring& t) {  // "" or "_1_0_6" (digits and undersc
 }
 }  // namespace
 
-bool isAppImage(const std::wstring& p) { return lower(baseName(p)) == L"viettelex.exe"; }
+bool isAppImage(const std::wstring& p) {
+    const std::wstring n = lower(baseName(p));
+    return n == L"viettelex.exe" || n == L"viettelexuia.exe";  // #225: the uiAccess variant is the app too
+}
 
 bool isTipDllName(const std::wstring& fileName) {
     const std::wstring n = lower(baseName(fileName));

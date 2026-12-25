@@ -85,6 +85,7 @@ if [ "$SKIP_BUILD" = 0 ]; then
   docker run --rm -v "$DIST:/out" "$IMAGE" chown -R "$(id -u):$(id -g)" /out
 fi
 for f in x86/VietTelexTIP$V.dll x64/VietTelexTIP$V.dll x64/VietTelex.exe arm64/VietTelex.exe \
+         x64/VietTelexUia.exe arm64/VietTelexUia.exe \
          x64/VietTelexSetupHelper.exe arm64/VietTelexSetupHelper.exe \
          arm64/VietTelexTIP$V.dll arm64/VietTelexTIP_arm64$V.dll arm64/VietTelexTIP_x64$V.dll; do
   [ -f "$DIST/bin/$f" ] || { echo "missing build output bin/$f" >&2; exit 1; }
@@ -154,7 +155,9 @@ verify() {  # verify <file>... — read the signature back off the bytes, with t
 }
 
 # ------------------------------------------------------------------ 2. sign binaries
-rm -f "$DIST/bin/x86/VietTelex.exe"  # the app ships x64/arm64 only; x86 is just the 32-bit TIP
+rm -f "$DIST/bin/x86/VietTelex.exe" "$DIST/bin/x86/VietTelexUia.exe"  # the app ships x64/arm64 only; x86 is just the 32-bit TIP
+# VietTelexUia.exe (#225: VietTelex.exe with a uiAccess="true" manifest) is signed below like
+# every other .exe: Windows grants uiAccess only to an Authenticode-signed file in Program Files.
 BINS=()
 while IFS= read -r f; do BINS+=("$f"); done < <(find "$DIST/bin" -type f \( -name '*.dll' -o -name '*.exe' \) | sort)
 # Issue #157: an exe that carried a hidden-shell command line was deleted by antivirus
@@ -261,7 +264,7 @@ build_msi() {  # build_msi <x64|arm64>
   for a in InstallFiles WriteRegistryValues RemoveRegistryValues CreateShortcuts RegisterProduct PublishProduct InstallFinalize; do
     table "$msi" InstallExecuteSequence | has "^$a	" || { echo "sequence missing $a" >&2; fail=1; }
   done
-  local files="VietTelex.exe VietTelexTIP$V.dll"
+  local files="VietTelex.exe VietTelexUia.exe VietTelexTIP$V.dll"
   [ "$arch" = arm64 ] && files="$files VietTelexTIP_arm64$V.dll VietTelexTIP_x64$V.dll"
   for f in $files; do
     table "$msi" File | has "	$f	" || { echo "MSI lacks $f" >&2; fail=1; }

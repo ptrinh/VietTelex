@@ -45,6 +45,8 @@ const BoolKey kBoolKeys[] = {
     // ---- extension word (bit 32 on): see serialize() ----
     {"autoCircumflex", &Settings::autoCircumflex},
     {"consonantShorthand", &Settings::consonantShorthand},
+    {"uiAccessMode", &Settings::uiAccessMode},      // #225
+    {"adminAtStartup", &Settings::adminAtStartup},  // #225
 };
 constexpr size_t kBoolCount = sizeof(kBoolKeys) / sizeof(kBoolKeys[0]);
 constexpr uint32_t kMagic = 0x53585456;  // "VTXS"

@@ -1,0 +1,4 @@
+// VietTelexUia.rc — VietTelexUia.exe (#225, core/raise.h): VietTelex.exe's resources with
+// the uiAccess manifest. Started only by VietTelex.exe when "uiAccess" is on in Settings.
+#define VTX_UIACCESS 1
+#include "VietTelex.rc"

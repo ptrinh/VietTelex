@@ -37,6 +37,7 @@ using std::min;
 #include <string>
 #include <vector>
 
+#include "raise_win.h"
 #include "app.h"
 #include "conflicts.h"
 #include "game_logic.h"
@@ -158,6 +159,8 @@ const ToggleDef kToggles[] = {
     {&Settings::switchSound, S::SwitchSound, S::SwitchSoundDesc},                      // 29
     {&Settings::autoCircumflex, S::AutoCircumflex, S::AutoCircumflexDesc},             // 30
     {&Settings::consonantShorthand, S::ConsonantShorthand, S::ConsonantShorthandDesc}, // 31
+    {&Settings::uiAccessMode, S::UiAccessMode, S::UiAccessModeDesc},                   // 32 (#225)
+    {&Settings::adminAtStartup, S::AdminAtStartup, S::AdminAtStartupDesc},             // 33 (#225)
 };
 constexpr int kToggleCount = static_cast<int>(sizeof(kToggles) / sizeof(kToggles[0]));
 
@@ -529,7 +532,7 @@ S hotkeyNoteString(HotkeyNote n) {
 }
 
 void openTypingSettings() {
-    ShellExecuteW(nullptr, L"open", kTypingSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+    shellOpenForUser(nullptr, kTypingSettingsUri);
 }
 
 void onPerAppButton() {
@@ -633,6 +636,7 @@ S expanderTitle(Expander e) {
         case Expander::TextTools: return S::SecTextTools;
         case Expander::Games: return S::SecGames;
         case Expander::Appearance: return S::SecAppearance;
+        case Expander::ElevatedApps: return S::SecElevatedApps;
         default: return S::Advanced;
     }
 }
@@ -646,6 +650,7 @@ S expanderSummary(Expander e) {
         case Expander::TextTools: return g_settings.showTrayIcon ? S::TextToolsSummary : S::TextToolsNoTray;
         case Expander::Games: return S::GamesSummary;
         case Expander::Appearance: return S::AppearanceSummary;
+        case Expander::ElevatedApps: return S::ElevatedAppsSummary;
         default: return S::Count;
     }
 }
@@ -2030,7 +2035,7 @@ void uninstallVietTelex() {
         return;
     const std::string code = findInstalledProductCode(msiRelatedProducts, nativeArm64());
     if (code.empty()) {
-        ShellExecuteW(g_wnd, L"open", L"ms-settings:appsfeatures", nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(g_wnd, L"ms-settings:appsfeatures");
         return;
     }
     const std::wstring params = widen(uninstallParameters(code));
@@ -2058,6 +2063,62 @@ void applyProfileIcon(const std::string& name) {
     ShellExecuteExW(&sei);  // declined UAC = only the profile icon stays as it was
 }
 
+// #225 (core/raise.h): one of the two "apps running as administrator" switches was clicked.
+// Returns false when it cannot be turned on here (the reason was shown): the switch stays off.
+bool onRaiseSwitch(bool Settings::*field, bool on) {
+    const bool wasAdmin = g_settings.adminAtStartup;
+    if (on && field == &Settings::uiAccessMode) {
+        S why = S::Count;
+        switch (uiAccessBlockNow()) {
+            case UiAccessBlock::None: break;
+            case UiAccessBlock::Portable: why = S::RaiseUiaPortable; break;
+            case UiAccessBlock::NoVariant: why = S::RaiseUiaNoVariant; break;
+            case UiAccessBlock::NotSecureLocation: why = S::RaiseUiaNotSecure; break;
+            case UiAccessBlock::NotSigned: why = S::RaiseUiaNotSigned; break;
+        }
+        if (why != S::Count) {
+            MessageBoxW(g_wnd, tr(why), tr(S::UiAccessMode), MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+    }
+    if (on && field == &Settings::adminAtStartup) {
+        if (adminBlockNow() != AdminBlock::None) {
+            MessageBoxW(g_wnd, tr(S::RaiseAdminNotAdmin), tr(S::AdminAtStartup), MB_OK | MB_ICONINFORMATION);
+            return false;
+        }
+        // One UAC consent: the elevated helper registers the task. Already elevated: no prompt.
+        if (!(processElevated() ? adminTaskInstall() : runSelfElevated(g_wnd, L"--admin-task-install"))) {
+            MessageBoxW(g_wnd, tr(S::RaiseAdminDeclined), tr(S::AdminAtStartup), MB_OK | MB_ICONWARNING);
+            return false;
+        }
+    }
+    setRaiseSwitch(g_settings, field, on);
+    // The task goes whenever the Administrator switch is (now) off — also when uiAccess took
+    // its place. Removing needs the rights that created it: ask once if this process lacks them.
+    if (wasAdmin && !g_settings.adminAtStartup && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
+    changed();
+    if (!on) {
+        if (processRaised()) MessageBoxW(g_wnd, tr(S::RaiseOffNextStart), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
+        return true;
+    }
+    // On: start the raised instance now and let it take over (it waits for this one to leave).
+    const RaiseState rs = raiseStateNow(g_settings, false, false, false);
+    const RaiseStart plan = planRaiseStart(rs);
+    if (plan == RaiseStart::Stay) return true;  // already raised enough
+    DWORD err = 0;
+    const bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(L"--raised --settings", err)
+                                                         : adminTaskRun(err);
+    if (ok) {
+        if (g_mainWnd) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
+    } else {
+        const std::wstring msg = plan == RaiseStart::RelaunchUiAccess
+                                     ? std::wstring(tr(S::RaiseUiAccessFailed)) + L" " + systemErrorText(err)
+                                     : std::wstring(tr(S::RaiseAdminFailed));
+        MessageBoxW(g_wnd, msg.c_str(), tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
+    }
+    return true;
+}
+
 void onCommand(int id, int code, HWND ctl) {
     if (id >= IdIconTile && id < IdIconTile + kIconChoiceCount && code == BN_CLICKED) {
         const std::string name = iconChoiceName(static_cast<IconChoice>(id - IdIconTile));
@@ -2069,6 +2130,12 @@ void onCommand(int id, int code, HWND ctl) {
             uiaNotifySelected(ctl);
             applyProfileIcon(name);
         }
+        return;
+    }
+    if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED &&
+        isRaiseSwitch(kToggles[id - IdToggleBase].field)) {
+        onRaiseSwitch(kToggles[id - IdToggleBase].field, SendMessageW(ctl, BM_GETCHECK, 0, 0) == BST_CHECKED);
+        PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // rebuild: both switches show their real state
         return;
     }
     if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED) {
@@ -2093,7 +2160,7 @@ void onCommand(int id, int code, HWND ctl) {
         return;
     }
     if (id >= IdWebLink && id < IdWebLink + kWebLinkCount && code == BN_CLICKED) {
-        ShellExecuteW(nullptr, L"open", kWebLinks[id - IdWebLink].url, nullptr, nullptr, SW_SHOWNORMAL);
+        shellOpenForUser(nullptr, kWebLinks[id - IdWebLink].url);
         return;
     }
     const auto sel = [&]() { return static_cast<int>(SendMessageW(ctl, CB_GETCURSEL, 0, 0)); };

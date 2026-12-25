@@ -37,11 +37,11 @@ for pair in i686:x86 x86_64:x64 aarch64:arm64; do
     [ "$sz" -le "${f##*:}" ] || { echo "${f%%:*}: $sz bytes > budget ${f##*:}" >&2; exit 1; }
   done
   # Size report (CI log): the numbers a change is compared against.
-  for f in "$b/ime/VietTelexTIP.dll" "$b/app/VietTelex.exe" "$b/app/VietTelexSetupHelper.exe"; do
+  for f in "$b/ime/VietTelexTIP.dll" "$b/app/VietTelex.exe" "$b/app/VietTelexUia.exe" "$b/app/VietTelexSetupHelper.exe"; do
     echo "  size $arch $(basename "$f") $(wc -c < "$f") bytes"
   done
   mkdir -p "/out/bin/$arch"
-  cp "$b/app/VietTelex.exe" "$b/app/VietTelexSetupHelper.exe" "/out/bin/$arch/"
+  cp "$b/app/VietTelex.exe" "$b/app/VietTelexUia.exe" "$b/app/VietTelexSetupHelper.exe" "/out/bin/$arch/"
   cp "$b/ime/VietTelexTIP.dll" "/out/bin/$arch/VietTelexTIP$V.dll"
   echo "  built $arch"
 done

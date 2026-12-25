@@ -14,7 +14,7 @@ REGTABLE="$1"
 here="$(cd "$(dirname "$0")" && pwd)"
 command -v wixl >/dev/null 2>&1 && command -v msibuild >/dev/null 2>&1 || { echo "skip: msitools absent"; exit 0; }
 d="$(mktemp -d)"; trap 'rm -rf "$d"' EXIT
-for f in VietTelex.exe VietTelexTIP_1_0_0.dll VietTelexSetupHelper.exe; do echo "$f" > "$d/$f"; done
+for f in VietTelex.exe VietTelexUia.exe VietTelexTIP_1_0_0.dll VietTelexSetupHelper.exe; do echo "$f" > "$d/$f"; done
 fill() {
   sed -e "s|@VERSION@|1.0.0|g; s|@UPGRADECODE@|0F0E0D0C-0B0A-4908-8706-050403020100|g; s|@PRODUCTCODE@|*|g; s|@TIPDLL@|VietTelexTIP_1_0_0.dll|g; s|@FILEVERSION@|1.0.0.0|g" \
       -e "s|@GUID_TIPFILE@|0F0E0D0C-0B0A-4908-8706-050403020105|; s|@GUID_TIPFILE86@|0F0E0D0C-0B0A-4908-8706-050403020106|" \

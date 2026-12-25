@@ -21,6 +21,7 @@
 #include <string>
 #include <vector>
 
+#include "raise_win.h"
 #include "app.h"
 #include "app_feel.h"
 #include "conflicts.h"
@@ -148,7 +149,7 @@ LRESULT CALLBACK welcomeProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                         EnableWindow(GetDlgItem(h, IdRemoveBuiltIn), FALSE);
                     } else {
                         MessageBoxW(h, tr(S::ConflictRemoveFailed), tr(S::AppName), MB_OK | MB_ICONWARNING);
-                        ShellExecuteW(h, L"open", kLanguageSettingsUri, nullptr, nullptr, SW_SHOWNORMAL);
+                        shellOpenForUser(h, kLanguageSettingsUri);
                     }
                     SetFocus(GetDlgItem(h, IdTryEdit));
                     return 0;

@@ -35,7 +35,8 @@ const Field kAllToggles[] = {
     &Settings::autoOffFullscreen, &Settings::gameMode,          &Settings::filterSensitive,
     &Settings::learnWords,       &Settings::retroactiveEnglish, &Settings::englishByFrequency,
     &Settings::startEnglish,     &Settings::startHidden,        &Settings::switchSound,
-    &Settings::autoCircumflex,   &Settings::consonantShorthand,
+    &Settings::autoCircumflex,   &Settings::consonantShorthand, &Settings::uiAccessMode,
+    &Settings::adminAtStartup,
 };
 
 PageContext allOpen() {
@@ -112,6 +113,10 @@ TEST(settings_pages_structure) {
     CHECK(placed(&Settings::textToolsInMenu, SettingsPage::Suggestions, ex(Expander::TextTools)));
     CHECK(placed(&Settings::gameMode, SettingsPage::Apps, ex(Expander::Games)));
     CHECK(placed(&Settings::autoOffFullscreen, SettingsPage::Apps, ex(Expander::Games)));
+    // #225: the two "apps running as administrator" switches, off by default.
+    CHECK(placed(&Settings::uiAccessMode, SettingsPage::Apps, ex(Expander::ElevatedApps)));
+    CHECK(placed(&Settings::adminAtStartup, SettingsPage::Apps, ex(Expander::ElevatedApps)));
+    CHECK(!Settings().uiAccessMode && !Settings().adminAtStartup);
     CHECK(placed(&Settings::showTrayIcon, SettingsPage::General, ex(Expander::Appearance)));
     CHECK(placed(&Settings::startHidden, SettingsPage::General, ex(Expander::Appearance)));
     CHECK(placed(&Settings::debugLogging, SettingsPage::General, -1));
@@ -332,7 +337,8 @@ TEST(settings_pages_portable_hides_tip_only_rows) {
                               &Settings::underlineMisspelled, &Settings::mathResults,
                               &Settings::numberChips,        &Settings::typoHints,
                               &Settings::toneHints,          &Settings::dateHints,
-                              &Settings::filterSensitive,    &Settings::learnWords};
+                              &Settings::filterSensitive,    &Settings::learnWords,
+                              &Settings::uiAccessMode};  // #225: needs the installed, signed variant
     auto tipOnly = [&](Field f) {
         for (Field t : kTipOnly)
             if (t == f) return true;

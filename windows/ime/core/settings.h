@@ -117,6 +117,14 @@ struct Settings {
     // toggle: VietTelex.exe reads the Windows value at load and when it changes, and only
     // puts it in the snapshot — never into HKCU\Software\VietTelex (isSystemMirror()).
     bool systemTextPrediction = false;
+    // Typing into apps that run as administrator (#225, app/core/raise.h). Both OFF by
+    // default and never both on; read by VietTelex.exe at start only (no TIP reads them).
+    //   uiAccessMode: start as VietTelexUia.exe (manifest uiAccess="true"): the hook reaches
+    //     elevated windows without VietTelex being an administrator. Installed build only.
+    //   adminAtStartup: start through a scheduled task "run with highest privileges" (one
+    //     UAC consent when turned on, none at logon).
+    bool uiAccessMode = false;
+    bool adminAtStartup = false;
     // VietTelex.exe only, registry-only like addTonesHotkey (not in the snapshot, not
     // compared by operator==): the Chế độ game hotkey (game_logic.h kGameModeHotkeys,
     // default "off") and the floating V/E indicator ("auto" | "on" | "off").
