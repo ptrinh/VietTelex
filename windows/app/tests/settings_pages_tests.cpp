@@ -857,13 +857,6 @@ TEST(window_fits_the_work_area) {
     CHECK_EQ(r.top, 0);
     CHECK_EQ(r.right, 1280);
     CHECK_EQ(r.bottom, 672);
-    // Centred, then fitted.
-    r = centredIn(936, 699, work1080);
-    CHECK_EQ(r.left, 492);
-    CHECK_EQ(r.top, 166);
-    r = centredIn(936, 699, work720);
-    CHECK_EQ(r.top, 0);
-    CHECK_EQ(r.height(), 672);
 }
 
 TEST(window_size_scales_with_dpi_and_still_fits) {

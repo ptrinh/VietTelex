@@ -2341,15 +2341,14 @@ SIZE outerSize(UINT dpi) {
 // Put the window at (x, y) with its full size for `dpi`, then move / shrink it into the
 // work area of the nearest monitor (settings_look.h fitToWorkArea): never under the
 // taskbar, never larger than the screen (the page scrolls), never on a monitor that is gone.
-void fitWindow(HWND h, int x, int y, UINT dpi, bool centre) {
+void fitWindow(HWND h, int x, int y, UINT dpi) {
     const SIZE sz = outerSize(dpi);
     RECT want = {x, y, x + sz.cx, y + sz.cy};
     MONITORINFO mi = {};
     mi.cbSize = sizeof mi;
     if (!GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mi)) return;
     const PlaceRect work = {mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom};
-    const PlaceRect f = centre ? centredIn(sz.cx, sz.cy, work)
-                               : fitToWorkArea({want.left, want.top, want.right, want.bottom}, work);
+    const PlaceRect f = fitToWorkArea({want.left, want.top, want.right, want.bottom}, work);
     SetWindowPos(h, nullptr, f.left, f.top, f.width(), f.height(), SWP_NOZORDER | SWP_NOACTIVATE);
 }
 
@@ -2442,13 +2441,13 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             // Windows suggests the old size scaled; the window takes its full size for the
             // new DPI again, fitted to the new monitor's work area.
             auto* r = reinterpret_cast<RECT*>(lp);
-            fitWindow(h, r->left, r->top, HIWORD(wp), false);
+            fitWindow(h, r->left, r->top, HIWORD(wp));
             rebuildAll();
             return 0;
         }
         case WM_DISPLAYCHANGE: {  // resolution / monitor layout changed: stay on a screen
             RECT r;
-            if (GetWindowRect(h, &r) && !IsIconic(h)) fitWindow(h, r.left, r.top, GetDpiForWindow(h), false);
+            if (GetWindowRect(h, &r) && !IsIconic(h)) fitWindow(h, r.left, r.top, GetDpiForWindow(h));
             break;
         }
         case WM_SETTINGCHANGE:
@@ -2456,7 +2455,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             if (wp == SPI_SETHIGHCONTRAST) scheduleRebuild();
             if (wp == SPI_SETWORKAREA && !IsIconic(h)) {  // taskbar moved / resized
                 RECT r;
-                if (GetWindowRect(h, &r)) fitWindow(h, r.left, r.top, GetDpiForWindow(h), false);
+                if (GetWindowRect(h, &r)) fitWindow(h, r.left, r.top, GetDpiForWindow(h));
             }
             break;
         // A contrast theme was turned on / off / changed: repaint with the new system colours.
@@ -2572,7 +2571,7 @@ void showSettings(Tab tab) {
     // monitor's DPI, inside that monitor's work area — a 1280×720 screen is shorter than
     // the window.
     RECT at;
-    if (GetWindowRect(w, &at)) fitWindow(w, at.left, at.top, GetDpiForWindow(w), false);
+    if (GetWindowRect(w, &at)) fitWindow(w, at.left, at.top, GetDpiForWindow(w));
     ShowWindow(w, SW_SHOWNORMAL);
     SetForegroundWindow(w);
 }

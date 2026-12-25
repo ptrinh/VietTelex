@@ -73,10 +73,4 @@ constexpr PlaceRect fitToWorkArea(const PlaceRect& want, const PlaceRect& work) 
     return {x, y, x + w, y + h};
 }
 
-// A window of `outer` size centred in `work` (then fitted).
-constexpr PlaceRect centredIn(int outerW, int outerH, const PlaceRect& work) {
-    const int x = work.left + (work.width() - outerW) / 2, y = work.top + (work.height() - outerH) / 2;
-    return fitToWorkArea({x, y, x + outerW, y + outerH}, work);
-}
-
 }  // namespace vtx::app

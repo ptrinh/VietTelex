@@ -16,7 +16,8 @@ namespace {
 // UIAutomationClient.h numbers this file uses (older SDK / mingw headers lack the newer ones).
 constexpr PROPERTYID kPropControlType = 30003, kPropLocalizedControlType = 30004, kPropName = 30005,
                      kPropIsKeyboardFocusable = 30009, kPropAutomationId = 30011, kPropHelpText = 30013,
-                     kPropIsControlElement = 30016, kPropIsContentElement = 30017, kPropToggleState = 30086,
+                     kPropIsControlElement = 30016, kPropIsContentElement = 30017, kPropIsOffscreen = 30022,
+                     kPropToggleState = 30086,
                      kPropIsSelected = 30079, kPropPositionInSet = 30152, kPropSizeOfSet = 30153,
                      kPropHeadingLevel = 30173;
 constexpr PATTERNID kPatInvoke = 10000, kPatExpandCollapse = 10005, kPatSelectionItem = 10010, kPatToggle = 10015;
@@ -145,6 +146,17 @@ class Provider final : public IRawElementProviderSimple,
                 setBstr(out, buf);
                 break;
             }
+            case kPropIsOffscreen:
+                // A text element paints nothing itself (empty window region), which the
+                // window provider would call "off screen": it is on screen when its
+                // rectangle shows inside the page.
+                if (n.traits.role == A11yRole::Text || n.traits.role == A11yRole::Heading) {
+                    RECT r, view, both;
+                    HWND parent = GetParent(h_);
+                    if (parent && GetWindowRect(h_, &r) && GetWindowRect(parent, &view))
+                        setBool(out, !IntersectRect(&both, &r, &view));
+                }
+                break;
             case kPropHeadingLevel:
                 if (n.headingLevel) setInt(out, uia::kHeadingLevelNone + n.headingLevel);
                 break;
