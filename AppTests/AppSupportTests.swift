@@ -362,7 +362,7 @@ final class AppSupportTests: XCTestCase {
                        "already gets the plain Lock Screen item")
         if let path = Bundle.main.path(forResource: "vi", ofType: "lproj"), let vi = Bundle(path: path) {
             XCTAssertEqual(vi.localizedString(forKey: "Lock Screen to try clearing it", value: nil, table: nil),
-                           "Khóa màn hình để thử gỡ")
+                           "Khoá màn hình để thử gỡ")
         } else { XCTFail("vi.lproj missing") }
         // KHÔNG assert trạng thái khoá thật của máy: bản đầu của test này đỏ ngay
         // khi maintainer rời máy lúc suite đang chạy (18/09/2026). Test cái parser.
@@ -1824,7 +1824,7 @@ final class EndWordSignalTests: XCTestCase {
         let path = try XCTUnwrap(Bundle.main.path(forResource: "vi", ofType: "lproj"))
         let vi = try XCTUnwrap(Bundle(path: path))
         XCTAssertEqual(vi.localizedString(forKey: DiagnosticsSection.endWordTitle, value: "∅", table: nil),
-                       "Nhận tín hiệu “kết thúc từ” từ app khác")
+                       "Nhận tín hiệu “kết thúc từ” từ ứng dụng khác")
     }
 }
 

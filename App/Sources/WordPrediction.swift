@@ -82,6 +82,14 @@ enum SystemInlinePrediction {
         return lock.withLock { forced ?? v }
     }
 
+    /// Đọc thẳng hệ thống cho GIAO DIỆN Cài đặt. Không ghi `cached`: đường gõ tự làm mới ở
+    /// activateServer và dựa vào giá trị cũ của chính nó để biết "vừa tắt" (bỏ dữ liệu đã nạp).
+    static func readForDisplay() -> Bool {
+        if let f = lock.withLock({ forced }) { return f }
+        CFPreferencesAppSynchronize(kCFPreferencesAnyApplication)
+        return resolve(CFPreferencesCopyAppValue(key as CFString, kCFPreferencesAnyApplication))
+    }
+
     static func setForTesting(_ v: Bool?) { lock.withLock { forced = v } }
 }
 

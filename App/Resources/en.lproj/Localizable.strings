@@ -6,8 +6,12 @@
    so an explicit "English" UI-language pick resolves to en.lproj even on a
    Vietnamese-language system (VTLocalized loads this bundle by name). */
 
-"Status: Permission stale — click to fix" = "⚠️ {PANE} permission stuck — click to fix";
-"Status: Tap paused — click to retry" = "⚠️ Typing engine paused (self-protect) — click to retry";
+/* Menu status lines: the code prepends "⚠️ " (TelexInputController.statusLine); one pattern,
+   "<what happened> — click to <do what>", no "Status:" prefix. */
+"Status: Permission needed" = "{PANE} permission needed — click to grant";
+"Status: Permission stale — click to fix" = "{PANE} permission stuck — click to fix";
+"Status: Tap paused — click to retry" = "Typing engine paused (self-protect) — click to retry";
+"Status: Blocked by Secure Input" = "Paused while macOS protects a password field (Secure Input)";
 
 "Stale permission title" = "{PANE} permission is stuck after an update";
 

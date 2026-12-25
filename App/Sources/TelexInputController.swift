@@ -3500,7 +3500,7 @@ final class TelexInputController: IMKInputController {
         // Không còn dòng version trong menu (maintainer 12/09/2026: header "VietTelex"
         // do TextInputMenuAgent vẽ từ Info.plist là tĩnh, không nhúng version được;
         // hai dòng "VietTelex" + "VietTelex 1.6.x" thừa). Version vẫn ở Cài đặt →
-        // Giới thiệu và dòng đầu của snapshot debug (bấm "Chế độ gõ").
+        // Giới thiệu và dòng đầu của thông tin chẩn đoán (nút trong bảng cách gõ, tab Ứng dụng).
         let menu = NSMenu(title: "VietTelex")
         // NO delegate / no stripping of the system "Edit Text Substitutions…" item any
         // more: macOS 27's TextInputMenuAgent builds its item views from the menu
@@ -3539,7 +3539,9 @@ final class TelexInputController: IMKInputController {
             statusTitle = nil                       // OK = im lặng, không chiếm dòng
         }
         if let statusTitle {
-            let status = NSMenuItem(title: statusTitle,
+            // MỘT kiểu cho mọi dòng trạng thái: "⚠️ <chuyện gì> — <bấm để làm gì>". Dấu ⚠️ thêm ở
+            // đây (như các dải cảnh báo trong Cài đặt), bản dịch không tự mang tiền tố.
+            let status = NSMenuItem(title: Self.statusLine(statusTitle),
                                     action: #selector(showStatus(_:)), keyEquivalent: "")
             status.target = self
             menu.addItem(status)
@@ -3560,7 +3562,7 @@ final class TelexInputController: IMKInputController {
 
         // Phần còn lại — PHẲNG, không menu con: macOS 27 TextInputMenuAgent vẽ menu con
         // nhưng không chuyển action của mục con về IME (thử d765295, revert fd8ef15).
-        // Thứ tự (maintainer 14/10/2026): Công cụ… (dùng nhiều nhất) → Cơ chế gõ →
+        // Thứ tự (maintainer 14/10/2026): Công cụ… (dùng nhiều nhất) → Cách gõ →
         // Cài đặt… → Nguồn nhập liệu… (Keyboard → Input Sources của macOS).
         // Phím tắt mở Công cụ KHÔNG gắn làm keyEquivalent: TextInputMenuAgent tự vẽ
         // menu từ bản sao, keyEquivalent ở đây không chắc hiện/chạy đúng — để Cài đặt nói.
@@ -3568,12 +3570,13 @@ final class TelexInputController: IMKInputController {
             let item: NSMenuItem
             switch key {
             case Self.typingModeItemKey:
-                // Chế độ gõ đang áp dụng + click = copy snapshot giải thích VÌ SAO chọn nó
-                // (maintainer 19/08/2026) và mở Bảng cơ chế gõ (tab Ứng dụng).
+                // Cách gõ đang áp dụng; click = mở bảng cách gõ (tab Ứng dụng). KHÔNG chép gì
+                // vào clipboard: thông tin giải thích VÌ SAO chọn cách gõ này đi theo sang cửa
+                // sổ Cài đặt, ở đó có nút "Sao chép thông tin chẩn đoán" (StrategyDiagnostics).
                 item = NSMenuItem(title: VTLocalized(key) + ": "
                                     + strategyLabel(AppState.shared.currentBundleID, localized: true),
-                                  action: #selector(copyStrategySnapshot(_:)), keyEquivalent: "")
-                item.toolTip = VTLocalized("Click: open the Typing modes table + copy debug info")
+                                  action: #selector(openTypingModeTable(_:)), keyEquivalent: "")
+                item.toolTip = VTLocalized(Self.typingModeTooltipKey)
             case Self.settingsItemKey:
                 item = NSMenuItem(title: VTLocalized(key), action: #selector(openSettings(_:)), keyEquivalent: "")
             case Self.inputSourcesItemKey:
@@ -3591,10 +3594,21 @@ final class TelexInputController: IMKInputController {
         return menu
     }
 
+    /// Các khoá chuỗi của dòng trạng thái (trừ dòng Secure Input có tên app — SecureInputMonitor).
+    static let statusKeys = ["Status: Blocked by Secure Input", "Status: Permission needed",
+                             "Status: Permission stale — click to fix", "Status: Tap paused — click to retry"]
+    static let statusPrefix = "⚠️ "
+    /// Dòng trạng thái của menu: luôn "⚠️ " + nội dung. Dòng chỉ hiện khi có chuyện (ổn = ẩn),
+    /// nên không còn kiểu "Tình trạng: …" lẫn với "⚠️ …". Pure — MenuStatusLineTests.
+    static func statusLine(_ text: String) -> String {
+        text.hasPrefix(statusPrefix) ? text : statusPrefix + text
+    }
+
     /// Khoá chuỗi của mục menu mở bảng công cụ (vi: "Công cụ…").
     static let toolsItemKey = "Tools…"
-    /// Dòng "Cơ chế gõ: …" (tiêu đề thật = khoá + ": " + cơ chế của app đang gõ).
+    /// Dòng "Cách gõ: …" (tiêu đề thật = khoá + ": " + cách gõ của app đang gõ).
     static let typingModeItemKey = "Typing mode"
+    static let typingModeTooltipKey = "Click: open the typing modes table (Apps tab)"
     static let settingsItemKey = "Settings…"
     /// Mở Keyboard → Input Sources của macOS (trước 14/10/2026 tên "Cài đặt hệ thống…").
     static let inputSourcesItemKey = "Input Sources…"
@@ -3882,15 +3896,19 @@ final class TelexInputController: IMKInputController {
     /// Trang hướng dẫn kiểu gõ cho user cuối — vẫn link từ Bảng cơ chế gõ / README.
     static let typingModesGuideURL = "https://viettelex.com/typing-modes"
 
-    @objc private func copyStrategySnapshot(_ sender: Any?) {
+    @objc private func openTypingModeTable(_ sender: Any?) {
         // Async: menu input-method còn đang đóng (cùng lý do đã ghi ở showStatus).
-        // Click dòng "Cơ chế gõ": copy debug VÀ mở thẳng Bảng cơ chế gõ trong Cài đặt
-        // (maintainer 12/09/2026 — thay cho trang web 23/08: user bấm vào là muốn
-        // ĐỔI cơ chế cho app đang gõ, bảng hiện ra là feedback đủ rõ, không alert).
+        // Click dòng "Cách gõ": mở thẳng bảng cách gõ trong Cài đặt (maintainer 12/09/2026:
+        // user bấm vào là muốn ĐỔI cách gõ cho app đang gõ). Trước đây lượt bấm này còn
+        // lặng lẽ ghi đè clipboard bằng thông tin chẩn đoán; nay thông tin được CHỤP ngay
+        // lúc bấm (khi app đang gõ còn là app hiện hành) rồi đưa sang cửa sổ Cài đặt, chỉ
+        // vào clipboard khi user bấm nút "Sao chép thông tin chẩn đoán".
         DispatchQueue.main.async { [weak self] in
-            self?.showDebugLog(alert: false)
-            SettingsWindowController.shared.show(tab: .apps,
-                                                 modeFilter: AppState.shared.currentBundleID)
+            guard let self else { return }
+            StrategyDiagnostics.openModeTable(snapshot: self.strategySnapshot(),
+                                              bundleID: AppState.shared.currentBundleID) { filter, diagnostics in
+                SettingsWindowController.shared.show(tab: .apps, modeFilter: filter, diagnostics: diagnostics)
+            }
         }
     }
 
@@ -4100,7 +4118,9 @@ final class TelexInputController: IMKInputController {
         return localized ? VTLocalized(ModeNames.inPlace) : "IMKit · in-place"
     }
 
-    private func showDebugLog(alert: Bool = true) {
+    /// Thông tin chẩn đoán của app đang gõ (tiếng Anh, để dán vào báo lỗi). Chỉ dựng chuỗi —
+    /// không đụng clipboard.
+    private func strategySnapshot() -> String {
         // Snapshot là lúc user đang thắc mắc "sao thế này" — re-check secure input
         // ngay thay vì đợi nhịp poll 5s.
         SecureInputMonitor.shared.check(reason: "snapshot")
@@ -4150,14 +4170,14 @@ final class TelexInputController: IMKInputController {
             "Auto restore: \(onOff(s.autoRestore))",
             "Collision priority: \(s.collisionPrefersVietnamese ? "Vietnamese" : "English")",
         ]
-        // Copy vào clipboard để user dán thẳng vào báo lỗi (lúc có sự cố thì gõ lại
-        // không đáng tin). CÓ alert xác nhận: đây là dòng menu TƯỜNG MINH ("Chế độ
-        // gõ: …"), khác hidden feature click-dòng-version đã bỏ 15/08 — user bấm có
-        // chủ đích thì phải biết chuyện gì vừa xảy ra.
-        let text = lines.joined(separator: "\n")
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
-        guard alert else { return }   // đường mở-web: browser hiện ra là feedback đủ
+        return lines.joined(separator: "\n")
+    }
+
+    /// Dòng trạng thái của menu (khi không có việc sửa nào khác): sao chép thông tin chẩn đoán
+    /// để user dán thẳng vào báo lỗi (lúc có sự cố thì gõ lại không đáng tin). LUÔN có hộp xác
+    /// nhận — clipboard không bao giờ bị ghi đè mà user không biết.
+    private func showDebugLog() {
+        StrategyDiagnostics.copy(strategySnapshot())
         let box = NSAlert()
         box.messageText = VTLocalized("Debug info copied")
         box.informativeText = VTLocalized("Paste it into your bug report (⌘V).")
