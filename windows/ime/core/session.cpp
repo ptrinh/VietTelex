@@ -340,6 +340,7 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
     lastText_.clear();
     lastWord_.clear();
     lastRetroWords_ = 0;
+    keyUnsure_ = false;
     retroOffer_.clear();
     // A rewrite can be reverted by the very next key only.
     const retro::Undo undo = std::move(retroUndo_);
@@ -400,6 +401,8 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
         case KeyKind::Boundary:
         case KeyKind::Navigation:
         case KeyKind::Chord:
+            // Same doubt as boundaryViaStore (commitWordInner) for a key that is no character.
+            keyUnsure_ = passed_ == 0 && !overflow_ && !passingWord_ && !vtx_is_empty(engine_) && hostUnproven(sink);
             rescueLostLetter(sink);
             return commitWord(sink, k.kind);
         case KeyKind::Modifier:

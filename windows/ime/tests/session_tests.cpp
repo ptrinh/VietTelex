@@ -2572,7 +2572,7 @@ std::string typeNotepad(TypingSession& s, NotepadEdit& d, const char* keys, bool
         }
         if (eaten) continue;
         CHECK(!d.compositionActive());  // a key reaching the app never finds a composition
-        if (claimed && dropsClaimed && !(s.hostDropsPassedKeys() && passedKeyRetype(k) != PassedKeyRetype::None))
+        if (claimed && dropsClaimed && !(s.passedKeyMayBeLost() && passedKeyRetype(k) != PassedKeyRetype::None))
             continue;  // VK_PROCESSKEY: gone
         if (k.kind == KeyKind::Boundary) {
             d.app.appInsert(u'\r');
@@ -2821,6 +2821,38 @@ TEST(edit_dropping_claimed_keys_one_letter_word_is_not_lost) {
         CHECK_EQ(typeNotepad(s, d, "wa, ", true),
                  std::string(before) + "\xc6\xb0 \xc6\xb0\xe1\xbb\x9b" "c \xc6\xb0" "a, ");  // "… ưa, "
     }
+}
+
+TEST(edit_dropping_claimed_keys_enter_after_a_word_typed_through_the_store) {
+    // Seen live after the fix above: a Việt/Anh switch, "w" (ư, through the store), Enter — the
+    // Enter was claimed, let through and lost ("ưa" on one line). No letter was let through, so
+    // nothing on screen tells whether the host keeps such keys: the TIP types that key again.
+    Settings st;
+    TypingSession s;
+    notepadSession(s, st);
+    NotepadEdit d;
+    d.app.setText(u"abc ");
+    CHECK_EQ(typeNotepad(s, d, "w\na\nhet ", true), std::string("abc \xc6\xb0\r\na\r\nhet "));
+    // Once per word like that, never for a key after it, an ordinary word, or a proven host.
+    TypingSession k;
+    notepadSession(k, st);
+    NotepadEdit e;
+    e.app.setText(u"abc ");
+    KeyInput enter;
+    enter.kind = KeyKind::Boundary;
+    typeNotepad(k, e, "w");
+    CHECK(!k.passedKeyMayBeLost());
+    CHECK(!k.handleKey(enter, e));
+    CHECK(k.passedKeyMayBeLost());
+    e.app.appInsert(u'\r');
+    e.app.appInsert(u'\n');
+    typeNotepad(k, e, "mai");
+    CHECK(!k.passedKeyMayBeLost());
+    CHECK(!k.handleKey(enter, e));
+    CHECK(!k.passedKeyMayBeLost());  // "mai" was let through and seen: the host keeps keys
+    typeNotepad(k, e, " w");
+    CHECK(!k.handleKey(enter, e));
+    CHECK(!k.passedKeyMayBeLost());
 }
 
 TEST(edit_keeping_claimed_keys_one_letter_word_stays_in_place) {

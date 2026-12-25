@@ -243,6 +243,11 @@ public:
     // resetContext().
     void setHostDropsPassedKeys(bool on);
     bool hostDropsPassedKeys() const { return dropsPassedKeys_; }
+    // The key just handled was claimed, is not eaten and may never reach the app: the TIP types
+    // it again (retypeClaimedKey). Every such key in a host known to drop them; in a host not
+    // yet known (hostUnproven) only Enter / Tab / navigation / a chord ending a word that had
+    // no letter let through ("w" -> ư, then Enter): nothing on screen could tell.
+    bool passedKeyMayBeLost() const { return dropsPassedKeys_ || keyUnsure_; }
     // The opposite case: a key the TIP claims (OnTestKeyDown) and then lets through still
     // reaches the app here (a TSF-native store — app_policy.h passedKeysReachApp). If such a
     // store keeps showing none of the letters let through, it is not the focused element's
@@ -469,7 +474,8 @@ private:
     //     composed (letters before it, typed through the store, are pulled in) and the host
     //     latched (setHostDropsPassedKeys);
     //   * inserts the printable key ending a word that had NO letter let through ("w" -> ư)
-    //     through the store itself (commitWordInner).
+    //     through the store itself (commitWordInner); any other key ending such a word is
+    //     typed again by the TIP (passedKeyMayBeLost).
     // rescueLostLetter is called by handleKey only, never by flush() (the focus may already
     // be elsewhere). No cost anywhere else: async stores, TSF-native stores, composing fields.
     bool hostUnproven(TextSink& sink) const;
@@ -478,6 +484,7 @@ private:
     bool passProven_ = false;   // a letter let through was seen on screen; until resetContext()
     uint8_t passed_ = 0;        // letters of this word let through (0, 1, 2 = more)
     bool lastPassed_ = false;   // the word's last key was a letter let through
+    bool keyUnsure_ = false;    // see passedKeyMayBeLost(); of the last key handled
     bool storeMisreads_ = false;         // see storeMisreads()
     bool passingWord_ = false;           // see passingWord()
     // Gõ tắt with symbol / digit keys ("=>", "<>", "->": shortcuts.h findTokenShortcut).
