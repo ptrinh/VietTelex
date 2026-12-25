@@ -1,19 +1,24 @@
-viettelex (1.0.46) UNRELEASED; urgency=medium
+viettelex (2.0.0) UNRELEASED; urgency=medium
 
-  * Gõ không gạch chân trên X11 (thử nghiệm): nhận đúng ứng dụng khi tiêu
-    điểm nằm ở khung cửa sổ của GNOME 44+, không còn quay về gạch chân cho
-    tới lần bấm chuột kế tiếp.
-  * Không còn đọc nhầm dòng lệnh của ứng dụng Electron thành biến môi trường.
-  * Nhật ký gỡ lỗi (VIETTELEX_DEBUG=1) ghi thời gian mỗi lần sửa chữ bằng
-    phím và số phím phải chờ; chỉ ghi số đếm và thời gian.
+  * Gõ không gạch chân trên X11 (thử nghiệm): phím bạn gõ không còn vượt lên
+    trước chữ vừa chèn trong ứng dụng họ Chromium (trước đây có thể ra
+    "sin hmềm" thay cho "sinh mềm"). Quay về cách cũ: đặt
+    x11_key_after_commit = "raw" trong mục [experimental].
+  * Tuỳ chọn x11_edit = "short" trong mục [experimental]: chèn chữ sớm hơn
+    khi sửa chữ bằng phím, ô nhập ít bị trống một nhịp hơn. Mặc định tắt.
+  * Chuyển Việt/Anh không còn ghi đĩa và phát âm thanh ngay trên đường xử lý
+    phím.
+  * Addon nhỏ hơn; ứng dụng Cài đặt mở nhanh hơn.
   * ---
-  * Typing without underline on X11 (experimental): the app is identified
-    correctly when focus is on a GNOME 44+ window frame, so it no longer
-    falls back to the underline until the next click.
-  * An Electron app's command line is no longer misread as environment
-    variables.
-  * The debug log (VIETTELEX_DEBUG=1) records how long each key-based edit
-    takes and how many keys waited for it; counts and times only.
+  * Typing without underline on X11 (experimental): your keys no longer
+    overtake text that was just inserted in Chromium-family apps (it could
+    give "sin hmềm" for "sinh mềm"). Old behaviour: set
+    x11_key_after_commit = "raw" under [experimental].
+  * Option x11_edit = "short" under [experimental]: text is inserted sooner
+    when a word is edited with keys, so the field is blank for a shorter
+    moment. Off by default.
+  * Switching Vietnamese/English no longer writes to disk or plays its sound
+    on the key-handling path.
+  * Smaller addon; the Settings app opens faster.
 
- -- VietTelex Maintainers <maintainers@viettelex.invalid>  Wed, 23 Dec 2026 16:00:00 +0700
-
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 25 Dec 2026 20:00:00 +0700
