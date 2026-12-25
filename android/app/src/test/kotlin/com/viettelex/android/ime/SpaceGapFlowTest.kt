@@ -5,7 +5,6 @@ import android.text.InputType
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
-import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import com.viettelex.keyboard.Key
 import com.viettelex.keyboard.Keys
@@ -23,7 +22,6 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
-import org.robolectric.util.ReflectionHelpers
 
 /**
  * Khe trên phím cách ([com.viettelex.keyboard.SpaceGap]) trên KeyboardView + IME thật (MotionEvent): từ đã trọn ⇒
@@ -53,8 +51,8 @@ class SpaceGapFlowTest {
         val c = Robolectric.buildService(VietTelexIME::class.java).create()
         ctrl = c
         val ime = c.get()
-        // Ô chữ thật (Editable): không có InputConnection thì IME không đưa phím vào engine.
-        ReflectionHelpers.setField(ime, "mInputConnection", BaseInputConnection(View(ime), true))
+        // Ô chữ giả: không có ô thì IME không đưa phím vào engine.
+        ime.testPort = editor
         val v = ime.onCreateInputView()
         ime.setInputView(v)
         val frame = v.parent as ViewGroup
@@ -78,6 +76,7 @@ class SpaceGapFlowTest {
         return null
     }
 
+    private val editor = FakeEditor("")
     private val t0 = 1_000L
     private val active = LinkedHashMap<Int, android.graphics.PointF>()
 
@@ -117,6 +116,7 @@ class SpaceGapFlowTest {
     private fun last(kb: KeyboardView, rec: Forward, word: String, p: android.graphics.PointF): Key {
         var t = t0
         for (c in word) { tap(kb, kb.keyCenter(c.toString())!!, t); t += 200 }
+        assertTrue("từ đang gõ phải vào ô: ${editor.text}", editor.text.lowercase().endsWith(word))
         rec.keys.clear()
         tap(kb, p, t)
         assertEquals("một phím mỗi chạm", 1, rec.keys.size)
@@ -128,6 +128,7 @@ class SpaceGapFlowTest {
     @Test fun completeWordGivesSpace() {
         val (kb, rec) = keyboard()
         assertEquals(Key.Space, last(kb, rec, "anh", gapOver(kb, "v")))
+        assertEquals("anh ", editor.text.lowercase())
     }
 
     @Test fun insideLetterFaceIsAlwaysThatLetter() {
@@ -173,5 +174,6 @@ class SpaceGapFlowTest {
         up(kb, 0, t0 + 470); up(kb, 1, t0 + 500)
         assertEquals(2, rec.keys.size)
         assertEquals('h', letter(rec.keys[0])); assertEquals(Key.Space, rec.keys[1])
+        assertEquals("anh ", editor.text.lowercase())
     }
 }
