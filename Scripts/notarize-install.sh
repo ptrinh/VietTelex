@@ -55,7 +55,7 @@ set -o pipefail   # xcodebuild's failure must reach `set -e`, not vanish into `|
 xcodebuild -project VietTelex.xcodeproj -scheme VietTelex \
            -configuration Release -destination 'platform=macOS' \
            -derivedDataPath "$DERIVED" \
-           build | { grep -E "BUILD|error:" || true; }
+           build | { grep -E "^\*\* BUILD|^error:|: error:" || true; }
 BUILD_RC=${pipestatus[1]}
 set +o pipefail   # scoped to the build: later pipes (spctl | head …) keep their old semantics
 # pipefail + `set -e` KHÔNG dừng script ở đây (zsh: nhóm lệnh cuối đường ống thành công thì
