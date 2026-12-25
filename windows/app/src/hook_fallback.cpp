@@ -57,6 +57,7 @@ enum : UINT {
 // ---------------------------------------------------------------- hook-thread state
 constexpr UINT_PTR kSplitTimer = 1;  // on HookState::sink: the next pending chunk (Java AWT)
 bool isUnicodeInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && (in.ki.dwFlags & KEYEVENTF_UNICODE); }
+bool isKeyDownInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && !(in.ki.dwFlags & KEYEVENTF_KEYUP); }
 
 struct Foreground {
     FgApp app;
@@ -346,8 +347,14 @@ void splitTick() {
 // While the last text only settles (#225) a character goes through as is; any other key
 // (Backspace, Enter, arrows) waits for the end of that pause.
 LRESULT passKey(int code, WPARAM wp, LPARAM lp, const KBDLLHOOKSTRUCT& kb, const KeyInput& k) {
-    if (!splitHoldsKey(h->split.busy(), h->split.pending(), k.kind == KeyKind::Char))
+    if (!splitHoldsKey(h->split.busy(), h->split.pending(), k.kind == KeyKind::Char, h->split.paced())) {
+        // Paced host (#225): this key is an edit too — the next one keeps its distance.
+        if (h->split.paced() && k.kind != KeyKind::Chord && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+            h->split.noteEdit();
+            SetTimer(h->sink, kSplitTimer, kSplitCorrectionDelayMs, nullptr);
+        }
         return CallNextHookEx(nullptr, code, wp, lp);
+    }
     HookSink s;
     if (k.kind == KeyKind::Char) s.addUnicode(static_cast<char16_t>(k.ch));
     else s.addUserKey(kb);
@@ -801,6 +808,8 @@ DWORD WINAPI hookThreadMain(void*) {
                         h->session.resetContext();
                     }
                     h->splitHost = f->install && splitsCorrection(f->app.windowClass);
+                    h->split.setPaced(h->splitHost && pacesEveryEdit(narrowAscii(f->app.identity)) ? &isKeyDownInput
+                                                                                                    : nullptr);
                     h->fgExe = f->exe;
                     h->app = f->app;
                     h->fgThread = f->tid;

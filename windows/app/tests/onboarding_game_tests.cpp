@@ -732,6 +732,73 @@ TEST(split_correction_text_settles_for_one_pause) {
     CHECK(!q.busy());
 }
 
+// #225: an editor that rebuilds its text from an asynchronous copy of its state (plain typing
+// below ~40 ms a key already loses letters there). Paced: one text-changing event per pause.
+TEST(split_correction_paced_host_sends_one_edit_per_pause) {
+    auto isDown = +[](const DirectKeyEvent& e) { return !e.up; };
+    SplitInjection<DirectKeyEvent> q(&isTextEvent);
+    CHECK(!q.paced());
+    q.setPaced(isDown);
+    CHECK(q.paced());
+    // "nươ" + c... : 2 Backspaces + "ướ" = four edits, four chunks; the first goes at once.
+    std::vector<DirectKeyEvent> now = q.submit(directEditEvents(2, u"ướ"));
+    CHECK(sameEvents(now, directEditEvents(1, u"")));
+    CHECK_EQ(q.pendingChunks(), size_t(3));
+    // A key typed meanwhile queues behind, as one more edit, in order.
+    CHECK(q.submit(textEvents(u"c")).empty());
+    CHECK_EQ(q.pendingChunks(), size_t(4));
+    CHECK(sameEvents(q.next(), directEditEvents(1, u"")));
+    CHECK(sameEvents(q.next(), textEvents(u"ư")));
+    CHECK(sameEvents(q.next(), textEvents(u"ớ")));
+    CHECK(sameEvents(q.next(), textEvents(u"c")));
+    // Everything out: the last edit settles for one pause, whatever it was.
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.submit(directEditEvents(1, u"")).empty());  // even a lone Backspace waits now
+    CHECK(sameEvents(q.next(), directEditEvents(1, u"")));
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.next().empty());
+    CHECK(!q.busy());
+    // A key that went straight to the app is an edit too: the next one keeps its distance.
+    q.noteEdit();
+    CHECK(q.busy() && !q.pending());
+    CHECK(q.submit(textEvents(u"a")).empty());
+    CHECK(sameEvents(q.next(), textEvents(u"a")));
+    // Total order and nothing lost, whatever the mix.
+    q.clear();
+    std::vector<DirectKeyEvent> sent = q.submit(directEditEvents(3, u"xyz"));
+    std::vector<DirectKeyEvent> more = q.submit(directEditEvents(2, u"vw"));
+    sent.insert(sent.end(), more.begin(), more.end());
+    int chunks = 1;
+    while (q.pending()) {
+        const std::vector<DirectKeyEvent> c = q.next();
+        int downs = 0;
+        for (const DirectKeyEvent& e : c) downs += e.up ? 0 : 1;
+        CHECK_EQ(downs, 1);  // exactly one edit per chunk
+        sent.insert(sent.end(), c.begin(), c.end());
+        ++chunks;
+    }
+    std::vector<DirectKeyEvent> want = directEditEvents(3, u"xyz"), w2 = directEditEvents(2, u"vw");
+    want.insert(want.end(), w2.begin(), w2.end());
+    CHECK(sameEvents(sent, want));
+    CHECK_EQ(chunks, 10);
+    // Off again: the plain Java rule (Backspaces at once, text one pause later).
+    q.clear();
+    q.setPaced(nullptr);
+    CHECK(sameEvents(q.submit(directEditEvents(2, u"ab")), directEditEvents(2, u"")));
+    CHECK_EQ(q.pendingChunks(), size_t(1));
+}
+
+TEST(split_correction_paced_hosts) {
+    CHECK(pacesEveryEdit("qtranslate.exe"));
+    CHECK(!pacesEveryEdit("idea64.exe"));  // plain Swing / JetBrains: the one-pause rule is enough
+    CHECK(!pacesEveryEdit("javaw.exe"));
+    CHECK(!pacesEveryEdit(""));
+    // Paced: while the last edit settles a character waits too.
+    CHECK(splitHoldsKey(true, false, true, true));
+    CHECK(!splitHoldsKey(true, false, true, false));
+    CHECK(!splitHoldsKey(false, false, true, true));
+}
+
 TEST(split_correction_which_keys_are_held_while_text_settles) {
     // Nothing waits, nothing settles: every key goes through as is.
     CHECK(!splitHoldsKey(false, false, true));

@@ -264,7 +264,21 @@ inline bool elevatedHandoverNotice(const std::string& topLevelWindowClass) {
 // A key the hook would let through as is, in such a host: true = it is eaten and replayed
 // through the queue. Behind waiting text every key is; while the last text only settles
 // (SplitInjection) a character goes through untouched and any other key waits (#225).
-inline bool splitHoldsKey(bool busy, bool pending, bool isChar) { return pending || (busy && !isChar); }
+// In a host that needs every edit paced (pacesEveryEdit) a character waits as well.
+inline bool splitHoldsKey(bool busy, bool pending, bool isChar, bool paced = false) {
+    return pending || (busy && (paced || !isChar));
+}
+
+// (#225) A Java editor that rebuilds its text from an asynchronous copy of its own state
+// loses an edit that arrives while the copy made for the previous edit is still on its
+// way back. It does so without any input method (plain typing at 30 ms a key drops
+// letters; at 40-50 ms it does not), and a correction — Backspaces, then two or three
+// characters, a few milliseconds apart — hits that window almost every time. In such a host
+// every event that changes the text (each Backspace, each character, each key the user
+// typed) goes out one pause after the previous one, in order (SplitInjection::setPaced).
+// An exe list, lower case: the fault is the app's own editor, not Swing's (a plain Swing
+// text area takes one-batch corrections at any speed), and no property of the window tells.
+bool pacesEveryEdit(const std::string& exeLower);
 
 // The hook's injection queue for such a host. `submit` takes one batch the hook would have
 // sent in ONE SendInput and returns what goes now: everything up to the first event that
@@ -288,6 +302,13 @@ public:
     using IsText = bool (*)(const T&);
     explicit SplitInjection(IsText isText) : isText_(isText) {}
 
+    // Paced (pacesEveryEdit): a pause before EVERY key-down event that follows another
+    // event, and every event settles for one pause. `isDown` = nullptr turns it off.
+    void setPaced(IsText isDown) { isDown_ = isDown; }
+    bool paced() const { return isDown_ != nullptr; }
+    // Paced host: a key that went straight to the app counts as an edit just made.
+    void noteEdit() { settling_ = true; }
+
     // Something waits, or the last text went out less than one pause ago.
     bool busy() const { return !chunks_.empty() || settling_; }
     // Something waits to be sent.
@@ -303,18 +324,22 @@ public:
             afterText = isText_(chunks_.back().back());
             afterKey = !afterText;
         }
+        bool prev = pending() || settling_;  // an event went before, less than one pause ago
         for (const T& e : batch) {
             const bool text = isText_(e);
-            if (text ? afterKey : afterText) parts.emplace_back();  // a pause before this event
+            // A pause before this event: text after a key / a key after text; paced, before
+            // every key-down that follows anything.
+            if ((text ? afterKey : afterText) || (isDown_ && prev && isDown_(e))) parts.emplace_back();
             parts.back().push_back(e);
             afterKey = !text;
             afterText = text;
+            prev = true;
         }
         std::vector<T> now;
         if (!pending()) {
             now = std::move(parts[0]);
             // Sent by the caller right away; text at the end of it settles like any other.
-            if (!now.empty() && parts.size() == 1) settling_ = isText_(now.back());
+            if (!now.empty() && parts.size() == 1) settling_ = isDown_ || isText_(now.back());
         } else {
             chunks_.back().insert(chunks_.back().end(), parts[0].begin(), parts[0].end());
         }
@@ -329,7 +354,7 @@ public:
         }
         std::vector<T> c = std::move(chunks_.front());
         chunks_.pop_front();
-        settling_ = chunks_.empty() && !c.empty() && isText_(c.back());
+        settling_ = chunks_.empty() && !c.empty() && (isDown_ || isText_(c.back()));
         return c;
     }
     // Everything that waits, in order, at once (a chord, a click: it cannot wait).
@@ -346,6 +371,7 @@ public:
 
 private:
     IsText isText_;
+    IsText isDown_ = nullptr;  // set = paced
     std::deque<std::vector<T>> chunks_;
     bool settling_ = false;  // the last event sent was text, less than one pause ago
 };

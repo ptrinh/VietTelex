@@ -81,6 +81,8 @@ std::vector<DirectKeyEvent> directEditEvents(unsigned backspaces, const std::u16
 
 bool splitsCorrection(const std::string& cls) { return cls.compare(0, 6, "SunAwt") == 0; }
 
+bool pacesEveryEdit(const std::string& exeLower) { return exeLower == "qtranslate.exe"; }
+
 std::array<KeyInjection, 2> replayKeyInjection(uint32_t vk, uint32_t scanCode, uint32_t llFlags,
                                                uint16_t mappedScan) {
     KeyInjection down;
