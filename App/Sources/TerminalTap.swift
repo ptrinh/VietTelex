@@ -3015,6 +3015,11 @@ final class TerminalTapController {
     /// EVERY physical keyDown and on click, so only the very next ⌫ can use it.
     /// TAP-thread confined.
     private var reopenKeystreamArmed = false
+    /// #227: the same trust carried across a stray word typed after that boundary and
+    /// deleted again, by exact accounting (ReopenAfterJunk). Copied and cleared at the
+    /// top of EVERY physical keyDown and on click; written back only by a word key
+    /// fed to the engine and by a ⌫ the engine applied. Five bytes, TAP-thread confined.
+    private var reopenJunk = ReopenAfterJunk.idle
     /// #163 RC5: the previous physical key was ←/→/Home/End (ReEditTapGate
     /// .navigationRearms) — the next tone key may re-edit via the AX-verified seed,
     /// like after a click. Cleared at the top of every physical keyDown / click.
@@ -3386,6 +3391,9 @@ final class TerminalTapController {
             if type == .tapDisabledByTimeout {
                 ClientStallBreaker.shared.noteTapTimeout(FrontmostApp.shared.bundleID)
             }
+            // Keys typed while the tap was off never reached the keystream accounting
+            // (#163 RC2 / #227): what it would vouch for is no longer provable.
+            reopenKeystreamArmed = false; reopenJunk = .idle
             // GRANT-REMOVAL guard (field bug 2026-07-22): when the user REMOVES the
             // Accessibility entry (−, not a toggle), AXIsProcessTrusted() keeps
             // returning a stale TRUE — so the old code re-enabled, the OS disabled
@@ -3445,6 +3453,7 @@ final class TerminalTapController {
             lastTapKeyWasBoundary = false   // click at a word's end re-arms re-edit
             reEditClickPoint = event.location   // …nhưng chỉ khi click trong ô (#135)
             reopenKeystreamArmed = false; tapLastKeyWasNav = false   // #163
+            reopenJunk = .idle                                       // #227
             let focus = ClientFocus.snapshot
             _ = reEditFocus.observe(focus.epoch)          // click = neo focus mới (#111)
             reEditAnchorActivations = FrontmostApp.shared.activation.count   // …và neo app (#207)
@@ -3472,6 +3481,10 @@ final class TerminalTapController {
         // (whatever branch it takes below, pass-throughs included) disarms them.
         let reopenArmed = reopenKeystreamArmed
         reopenKeystreamArmed = false
+        // #227: same contract — every branch below that is not one of the two
+        // continuing paths (word key → engine.feed, ⌫ → engine.backspace) leaves it idle.
+        var junk = reopenJunk
+        reopenJunk = .idle
         let afterNavKey = tapLastKeyWasNav
         tapLastKeyWasNav = false
         let keyArrivalNs = DispatchTime.now().uptimeNanoseconds
@@ -3844,7 +3857,12 @@ final class TerminalTapController {
                 // ⌫ on the boundary character the last word ended with re-opens that
                 // word ("tháy" ␣ ⌫ then `a` → "thấy" — issue #40); the ⌫ still goes
                 // through and deletes the boundary character either way.
-                if !tryReopenLastCommitTap(id: id, keystreamArmed: reopenArmed) {
+                // #227: …or the boundary after a stray word that was typed and deleted
+                // again, character for character (junk.expectsBoundaryDelete).
+                let reopened = junk.expectsBoundaryDelete
+                    ? tryReopenAfterJunkTap(id: id, junk: junk, key: junkKeyFacts(event))
+                    : tryReopenLastCommitTap(id: id, keystreamArmed: reopenArmed)
+                if !reopened {
                     // Deleting previously-committed text: the "previous word" is now unclear,
                     // so drop the English context (undetermined → Vietnamese). In-word
                     // backspace (buffer non-empty, below) keeps it — prev word unchanged.
@@ -3856,8 +3874,17 @@ final class TerminalTapController {
                 SyntheticKeyboard.postKey(CGKeyCode(kVK_Delete))
                 return nil
             }
-            if case let .replace(bs, insert) = engine.backspace() {
+            let deleted = engine.backspace()
+            if case let .replace(bs, insert) = deleted {
                 SyntheticKeyboard.apply(backspaces: bs, insert: insert, mode: emitMode)
+            }
+            // #227: ⌫ on the stray word typed after the boundary — keep the count.
+            if junk.isArmed {
+                if let why = junk.noteBackspace(junkKeyFacts(event), emit: Self.junkEmit(deleted, isBackspace: true),
+                                                engineIsEmpty: engine.isEmpty) {
+                    DebugLog.log("⌫ re-open(tap) \(id ?? "?"): stray-key count dropped (\(why.reason))")
+                }
+                reopenJunk = junk
             }
             // ⌫ xoá đúng chữ hoa tự động ⇒ user từ chối: chữ đầu kế tiếp giữ nguyên.
             if autoCappedWord, engine.isEmpty { suppressAutoCap = true; autoCappedWord = false }
@@ -4119,6 +4146,8 @@ final class TerminalTapController {
             reopenKeystreamArmed = ReopenKeystreamTrust.arms(
                 emitMode: emitMode, boundary: ch, smartQuoted: smartQuote != nil,
                 rewrote: rewrote, canReopen: engine.canReopenLastCommit)
+            // #227: …and a stray word typed and deleted after it (ReopenAfterJunk).
+            reopenJunk = .afterBoundary(armed: reopenKeystreamArmed, boundary: ch)
             if let q = smartQuote {
                 SyntheticKeyboard.apply(backspaces: 0, insert: q, mode: emitMode)
                 return nil
@@ -4202,7 +4231,18 @@ final class TerminalTapController {
         // whenever no synthetic keyDown is still in flight (the common case), and
         // only falls back to the synthetic channel while a burst is draining. The
         // tap callback is serial, so the decision itself cannot race.
-        switch engine.feed(ch) {
+        let junkWasEmpty = engine.isEmpty
+        let fed = engine.feed(ch)
+        // #227: a key of the stray word after the boundary — count what it put on
+        // screen. Idle (nearly always past the first keys of a word): one byte compare.
+        if junk.isArmed {
+            junk.noteWordKey(junkKeyFacts(event), engineWasEmpty: junkWasEmpty,
+                             emit: Self.junkEmit(fed, isBackspace: false), engineIsEmpty: engine.isEmpty,
+                             autoCapitalized: autoCapped,
+                             deadKey: deadRemap != nil || followsDeadKey || tapCurrentKeyDead)
+            reopenJunk = junk
+        }
+        switch fed {
         case .passthrough:
             if !autoCapped, AppState.shared.tapNativeFastPath, SyntheticKeyboard.queueDrained(),
                KeyboardLayoutOverride.translator == nil, deadRemap == nil {
@@ -4439,6 +4479,69 @@ final class TerminalTapController {
             return false
         }
         DebugLog.log("⌫ re-open(tap) \(id ?? "?"): \(wordLen) chars back in the buffer")
+        return true
+    }
+
+    // MARK: - Re-open after a stray word typed and deleted (#227)
+
+    /// Per-key facts of the #227 accounting (only built while it is armed).
+    private func junkKeyFacts(_ event: CGEvent) -> ReopenAfterJunk.Key {
+        .init(emitMode: emitMode, focusStable: reEditRefocus == .stable,
+              isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+    }
+
+    /// What an engine action put on screen, in characters (the engine emits precomposed
+    /// text: one scalar = one character = one ⌫). nil = nothing countable: `.none` from
+    /// a word key; anything but a replace from ⌫ (the tap swallows that key).
+    static func junkEmit(_ action: TelexAction, isBackspace: Bool) -> ReopenAfterJunk.Emit? {
+        switch action {
+        case .passthrough: return isBackspace ? nil : .oneCharacter
+        case .none: return nil
+        case let .replace(bs, insert): return .init(deleted: bs, inserted: insert.unicodeScalars.count)
+        }
+    }
+
+    /// The ⌫ being handled deletes the boundary after the last committed word, and the
+    /// stray word typed after that boundary is gone again by exact count — put the
+    /// word back in the engine (see ReopenAfterJunk for the rules and the evidence
+    /// asked of the screen). False = plain ⌫, exactly as before this existed.
+    private func tryReopenAfterJunkTap(id: String?, junk: ReopenAfterJunk, key: ReopenAfterJunk.Key) -> Bool {
+        func refuse(_ why: ReopenAfterJunk.Disarm) -> Bool {
+            engine.forgetLastCommit()
+            DebugLog.log("⌫ re-open(tap) \(id ?? "?"): skipped after \(junk.keys) stray keys (\(why.reason))")
+            return false
+        }
+        if let why = junk.refusalBeforeScreen(key, reEditEnabled: AppState.shared.reEditWord,
+                                              canReopenParked: engine.canReopenParkedCommit) {
+            // Feature off: silent, like tryReopenLastCommitTap.
+            if why == .featureOff { engine.forgetLastCommit(); return false }
+            return refuse(why)
+        }
+        guard let caret = AXTextEdit.readCaret() else {
+            if case let .refuse(why) = ReopenAfterJunk.verdict(screen: .noCaret,
+                                                               axDetectApp: AppState.shared.usesAxDetect(id)) {
+                return refuse(why)
+            }
+            guard let word = engine.reopenParkedCommit() else { return refuse(.noSnapshot) }
+            DebugLog.log("⌫ re-open(tap) \(id ?? "?"): \((word as NSString).length) chars back in the buffer "
+                + "(\(junk.keys) stray keys deleted; no AX caret → keystream count)")
+            return true
+        }
+        guard let word = engine.reopenParkedCommit() else { return refuse(.noSnapshot) }
+        let window = min(caret, junk.screenWindow(wordLength: (word as NSString).length))
+        let screen: ReopenAfterJunk.Screen
+        if let text = AXTextEdit.readString(at: caret - window, length: window) {
+            screen = junk.screenAgrees(textBeforeCaret: text, word: word) ? .agrees : .disagrees
+        } else {
+            screen = .unreadable
+        }
+        if case let .refuse(why) = ReopenAfterJunk.verdict(screen: screen, axDetectApp: false) {
+            engine.reset()
+            DebugLog.log("⌫ re-open(tap) \(id ?? "?"): skipped after \(junk.keys) stray keys (\(why.reason))")
+            return false
+        }
+        DebugLog.log("⌫ re-open(tap) \(id ?? "?"): \((word as NSString).length) chars back in the buffer "
+            + "(\(junk.keys) stray keys deleted; keystream count, screen agrees)")
         return true
     }
 

@@ -404,6 +404,11 @@ public struct TelexEngine {
     private var reopenOut: [UInt32]
     private var reopenRawCount = 0
     private var reopenOutCount = 0
+    // #227: the first key of the NEXT word parks the snapshot instead of erasing it.
+    // Parked, it is invisible to `canReopenLastCommit` / `reopenLastCommit` (behaviour
+    // unchanged for every caller that does not ask), and only a caller that can PROVE
+    // the screen is back to "<word><boundary>|" may take it — `reopenParkedCommit`.
+    private var reopenParked = false
     // `previousWordEnglish` as it was BEFORE the commit folded this word in. Re-opening
     // puts the word back into the buffer, so the context it composes against must be
     // the one from the word BEFORE it, not the one it just produced.
@@ -604,7 +609,10 @@ public struct TelexEngine {
         // edits away from the caret, so a later ⌫ must not re-open it (typing then
         // backspacing all the way back would otherwise resurrect the wrong word).
         if rawCount == 0 {
-            reopenRawCount = 0; reopenOutCount = 0
+            // One Bool store (was two Int stores). The snapshot stays in its buffers,
+            // parked — see `reopenParkedCommit` (#227); every path that used to find it
+            // gone still does (`canReopenLastCommit` is false while parked).
+            reopenParked = true
             if retroPending != nil { retroPending = nil }
             wordGlue = pendingGlue
             pendingGlue = 0
@@ -974,6 +982,7 @@ public struct TelexEngine {
         for i in 0..<outCount { reopenOut[i] = out[i] }
         reopenRawCount = rawCount
         reopenOutCount = outCount
+        reopenParked = false
         reopenPrevEnglish = previousWordEnglish
         reopenCandidate = englishCandidate
         reopenGateBits = previousGateBits
@@ -992,7 +1001,27 @@ public struct TelexEngine {
     }
 
     /// True while `reopenLastCommit()` has something to put back.
-    public var canReopenLastCommit: Bool { rawCount == 0 && reopenRawCount > 0 }
+    public var canReopenLastCommit: Bool { rawCount == 0 && reopenRawCount > 0 && !reopenParked }
+
+    /// #227 — the last commit's snapshot is PARKED: a new word was started after the
+    /// boundary (its first key used to erase the snapshot) and the buffer is empty
+    /// again. The engine cannot know what the screen shows at this point — only that
+    /// nothing reset it since (focus change, click, chord, a second boundary, a
+    /// rewrite… all go through `reset()` / `forgetLastCommit()` / a new commit, which
+    /// drop the snapshot, parked or not).
+    public var canReopenParkedCommit: Bool { rawCount == 0 && reopenRawCount > 0 && reopenParked }
+
+    /// `reopenLastCommit()` for a parked snapshot. The CALLER vouches for the screen:
+    /// every character typed after the boundary has been deleted again, one for one,
+    /// and the ⌫ being handled deletes the boundary itself — "tháy" ␣ `s` ⌫ ⌫ leaves
+    /// "tháy|" exactly as "tháy" ␣ ⌫ does (macOS tap: `ReopenAfterJunk`; Linux Direct:
+    /// `Session::junk…`). Same verified replay, same nil on a mismatch; the snapshot is
+    /// consumed either way.
+    public mutating func reopenParkedCommit() -> String? {
+        guard canReopenParkedCommit else { return nil }
+        reopenParked = false
+        return reopenLastCommit()
+    }
 
     /// RE-OPEN the word the last boundary committed — the ⌫ counterpart of `seed`.
     /// The user typed a word, ended it, then deleted the boundary character; the word
