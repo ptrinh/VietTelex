@@ -76,8 +76,8 @@
     "notes": "Gõ không gạch chân trên X11 (thử nghiệm): nhận đúng ứng dụng khi tiêu điểm nằm ở khung cửa sổ của GNOME 44+, không còn quay về gạch chân cho tới lần bấm chuột kế tiếp. Không còn đọc nhầm dòng lệnh của ứng dụng Electron thành biến môi trường. Nhật ký gỡ lỗi (VIETTELEX_DEBUG=1) ghi thời gian mỗi lần sửa chữ bằng phím và số phím phải chờ; chỉ ghi số đếm và thời gian."
   },
   "android": {
-    "version": "1.6.53",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v1.6.53/VietTelex-android-1.6.53.apk",
+    "version": "2.0.0",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.0/VietTelex-android-2.0.0.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
