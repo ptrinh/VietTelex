@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v1.9.30",
   "build": 178,
   "windows": {
-    "version": "1.3.52",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.52/VietTelex-1.3.52-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.52/VietTelex-1.3.52-arm64.msi",
-    "notes": "Biểu tượng VietTelex trong danh sách bàn phím (Win+Space) và trên thanh tác vụ nay rõ nét trên cả giao diện sáng lẫn tối; trước đây trên giao diện sáng chỉ còn lại đường viền.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.52/VietTelex-1.3.52-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v1.3.52/VietTelex-1.3.52-portable-arm64.zip"
+    "version": "2.0.0",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-arm64.msi",
+    "notes": "- Không còn giữ hook bàn phím thường trực: phím bạn gõ ở mọi ứng dụng không phải đi vòng qua VietTelex nữa (Ctrl+Shift vẫn chuyển Việt/Anh như cũ). - Cửa sổ Cài đặt dùng được với trình đọc màn hình, chế độ tương phản cao và chỉ bằng bàn phím; không còn chìm dưới thanh tác vụ trên màn hình nhỏ. - File cài đặt nhỏ hơn.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.0/VietTelex-2.0.0-portable-arm64.zip"
   },
   "linux": {
     "version": "1.0.46",
