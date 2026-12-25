@@ -167,6 +167,49 @@ nhóm "Gõ lẫn tiếng Anh" (phần Nâng cao) và "Chuyển Việt/Anh" của
   (log gỡ lỗi: Giới thiệu → Chẩn đoán; chế độ in-place/hook theo app: tab Ứng dụng).
 - Một instance (named mutex); lần mở thứ hai → đưa cửa sổ lên (nhường, không kill — như macOS
   `SingleInstance` "yield not kill").
+
+### 8.1 Trợ năng của cửa sổ Cài đặt (12/2026)
+
+Cửa sổ tự vẽ (GDI/GDI+), nên Windows không biết gì về nó nếu không được báo. Quy ước:
+
+- **Trình đọc màn hình (UI Automation).** Mọi thứ người dùng thao tác được là một cửa sổ con có
+  tiêu điểm bàn phím và trả lời `WM_GETOBJECT` bằng một provider nhỏ (`app/src/settings_uia.cpp`):
+  tên, loại, trạng thái, và hành động. Bảng ánh xạ nằm ở `app/core/settings_a11y.h` (thuần, có
+  test):
+
+  | Thứ trên màn hình | Loại UIA | Trạng thái / hành động |
+  |---|---|---|
+  | Mục trong danh sách trang | TabItem | SelectionItem (đang chọn, vị trí n/5) |
+  | Công tắc | Button "công tắc" | Toggle (bật/tắt) |
+  | Nút trong thẻ, nút dưới bảng | Button | Invoke |
+  | Thẻ mở rộng ("Nâng cao"…) | Button | ExpandCollapse + Invoke |
+  | Dòng hồ sơ, ô chọn biểu tượng | RadioButton | SelectionItem |
+  | Liên kết | Hyperlink | Invoke |
+  | Ô chọn, ô nhập, bảng | (provider có sẵn của Windows) | chỉ thêm tên + mô tả (direct annotation) |
+  | Tiêu đề trang, tiêu đề nhóm, chữ giải thích | Text (heading cấp 1/2) | — |
+
+  Tên bắt đầu bằng chữ vẽ trên nút rồi tới tên thẻ ("Chọn, Chủ yếu tiếng Việt") — không bao giờ
+  chỉ là "Chọn". Chú thích của thẻ là HelpText. Chữ tự vẽ không gắn với nút nào (tiêu đề, ghi
+  chú) được một cửa sổ con lớp `VietTelexText` đặt đúng chỗ, vùng cửa sổ rỗng (không vẽ, không
+  nhận chuột). Thêm một `PageControl` mới mà không khai trong `elementOf()` thì test
+  `a11y_every_row_of_every_page_has_an_element` đỏ.
+  `uiautomationcore.dll` / `oleacc.dll` chỉ nạp khi có trình trợ năng hỏi (không tốn RAM lúc
+  thường).
+- **Chủ đề tương phản** (`SPI_GETHIGHCONTRAST`): chỉ vẽ bằng màu hệ thống theo đúng cặp —
+  `COLOR_WINDOW`/`COLOR_WINDOWTEXT` (nền, chữ, viền thẻ), `COLOR_HIGHLIGHT`/`COLOR_HIGHLIGHTTEXT`
+  (đang bật, đang chọn, nút chính), `COLOR_BTNFACE`/`COLOR_BTNTEXT` (nút), `COLOR_HOTLIGHT` (liên
+  kết), `COLOR_GRAYTEXT` (vô hiệu) — `app/core/settings_look.h highContrastColors`. Vẽ lại khi
+  nhận `WM_SYSCOLORCHANGE` / `WM_THEMECHANGED` / `WM_SETTINGCHANGE(SPI_SETHIGHCONTRAST)`. Trạng
+  thái công tắc luôn có chữ "Bật"/"Tắt" bên cạnh, không chỉ dựa vào màu.
+- **Bàn phím.** Tab đi qua: trang đang chọn trong danh sách trang → các nút của trang. Mũi tên
+  lên/xuống trong danh sách trang đổi trang; mũi tên trên nút/công tắc sang nút kế. Space và
+  Enter bấm mọi nút, công tắc, thẻ mở rộng, liên kết. Ctrl+Tab đổi trang. Viền tiêu điểm 2 px
+  màu chữ, hiện từ lúc dùng bàn phím (bấm chuột không hiện — quy ước của Windows).
+- **Màn hình nhỏ.** Cửa sổ luôn nằm trọn trong vùng làm việc của màn hình gần nhất
+  (`settings_look.h fitToWorkArea`): cao/rộng hơn thì co lại (trang cuộn), lệch ra ngoài thì kéo
+  vào; áp dụng lúc mở, khi đổi DPI, đổi độ phân giải, đổi thanh tác vụ.
+- Chưa kiểm với NVDA / JAWS (chỉ Narrator và cây UIA); MSAA thuần (`OBJID_CLIENT`) vẫn là mặc
+  định của Windows.
 - Cập nhật: đọc `https://viettelex.com/stable.json` (cùng định dạng `docs/stable.json`, thêm
   trường `windows`), tải MSI đã ký, kiểm tra chữ ký Authenticode trước khi chạy.
 

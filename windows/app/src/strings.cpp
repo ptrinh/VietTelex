@@ -470,6 +470,7 @@ const Pair kStrings[] = {
     {L"Gõ tắt phụ âm (f→ph, g→ng…)", L"Consonant shorthand (f→ph, g→ng…)"},
     {L"Đầu từ: f → ph, j → gi, w → qu. Sau nguyên âm: g → ng, h → nh, k → ch.",
      L"Word start: f → ph, j → gi, w → qu. After a vowel: g → ng, h → nh, k → ch."},
+    {L"công tắc", L"toggle switch"},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

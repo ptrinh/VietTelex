@@ -76,6 +76,7 @@ if(WIN32)
     ../ime/src/icons.cpp
     src/main.cpp
     src/settings_store.cpp
+    src/settings_uia.cpp
     src/settings_window.cpp
     src/strings.cpp
     src/switch_toast.cpp
