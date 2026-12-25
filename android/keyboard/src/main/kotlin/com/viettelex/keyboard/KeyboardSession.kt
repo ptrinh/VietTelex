@@ -354,6 +354,18 @@ class KeyboardSession(
     private var lastWord: String? = null
     private var lastWord2: String? = null
     /**
+     * Ngữ cảnh câu cho chọn phím ([SentenceContext]) — IME đặt khi Chọn phím thông minh bật ở ô chữ thường;
+     * null ⇒ 0 việc. Chỉ báo từ mới ở đây; mọi chỗ xoá [lastWord] tự làm nó hết hiệu lực ([touchContext]).
+     */
+    var sentenceContext: SentenceContext? = null
+    private fun prepareTouchContext() {
+        val s = sentenceContext ?: return
+        if (!bridge.englishMode && !bridge.vniMode && !bridge.passthrough) s.update(lastWord, lastWord2)
+    }
+    /** Ngữ cảnh sẵn cho từ đang gõ, null = không có ⇒ chọn phím chỉ theo chuỗi phím trong từ. Không cấp phát. */
+    val touchContext: TouchContext?
+        get() = if (bridge.englishMode) null else sentenceContext?.current(lastWord, lastWord2)
+    /**
      * "Emoji theo chữ" ([EmojiWords]): IME bật khi chọn kiểu đó ⇒ ở RANH GIỚI TỪ (dấu cách / dấu câu) ghi
      * từ vừa chốt + từ liền trước. Tắt (mặc định) ⇒ không ghi gì.
      */
@@ -1336,6 +1348,7 @@ class KeyboardSession(
         val (p1, p2) = ReEdit.contextBefore(before, word)
         lastWord = p1?.takeIf { UserLangModel.learnable(it) }
         lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
+        prepareTouchContext()
     }
 
     /**
@@ -1347,6 +1360,7 @@ class KeyboardSession(
         val (p1, p2) = proxy.contextBeforeInput()?.let { ReEdit.contextAtCaret(it) } ?: (null to null)
         lastWord = p1?.takeIf { UserLangModel.learnable(it) }
         lastWord2 = if (lastWord != null) p2?.takeIf { UserLangModel.learnable(it) } else null
+        prepareTouchContext()
     }
 
     private fun commitAndLearn(word: String, accepted: Boolean = false) {
@@ -1369,6 +1383,7 @@ class KeyboardSession(
                 if (langRecent.size > SwipeLangContext.WINDOW) langRecent.removeFirst()
             }
         } else { lastWord = null; lastWord2 = null }
+        prepareTouchContext()
     }
 
     /**

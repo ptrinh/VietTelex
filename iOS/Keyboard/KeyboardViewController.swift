@@ -88,6 +88,8 @@ final class KeyboardViewController: UIInputViewController {
     private var swipeFutoSetting = false
     /// Chọn phím theo ngữ cảnh lúc chạm (thử nghiệm, mặc định BẬT) — TouchTarget.
     private var smartTouchSetting = true
+    /// Ngữ cảnh câu cho chọn phím (từ trước ⇒ từ hay đứng kế). nil khi tắt ⇒ 0 việc.
+    private var sentenceContext: SentenceContext?
     /// Tự sửa từ gõ sai (thử nghiệm, mặc định TẮT; VNI không sửa) — AutoCorrect.
     private var autoCorrectSetting = false
     /// "Gõ tắt ở thanh địa chỉ" (KeyboardSettings.shortcutsInAddressBar, #196).
@@ -321,6 +323,9 @@ final class KeyboardViewController: UIInputViewController {
     static var debugKeyboardInstalls = 0
     /// Test: gửi thẳng một phím vào handle() (dấu câu, ⌫…) như KeyboardView gửi.
     func debugHandle(_ key: KeyboardView.Key) { handle(key) }
+    var debugSentenceContext: SentenceContext? { sentenceContext }
+    var debugTouchContext: TouchContext? { sentenceContext?.current(prev: lastWord, prev2: lastWord2) }
+    func debugTouchPrior() -> ((Character) -> Float?)? { smartTouchPrior() }
     /// Test: một cú vuốt đúng đường thật — chạm phím chữ đầu (chèn lúc touchDown), rồi vuốt `path`.
     func debugSwipe(first: Character, path: SwipePath) {
         handle(.letter(first))
@@ -565,6 +570,18 @@ final class KeyboardViewController: UIInputViewController {
         keyboard.letterPrior = smartTouchSetting ? { [weak self] in self?.smartTouchPrior() } : nil
         keyboard.spaceGapEndsWord = smartTouchSetting ? { [weak self] in self?.smartTouchEndsWord($0) ?? false } : nil
         if smartTouchSetting { afterFirstFrame { TelexKeyPrior.warmUpInBackground() } }
+        // Ngữ cảnh câu: chỉ khi mô hình từ (vnlm.bin) đằng nào cũng nạp cho gợi ý / gõ vuốt — cùng điều kiện
+        // `warmUpData`, cùng hàng đợi ⇒ không bao giờ nạp chỉ vì nó. VNI: prior không áp ⇒ không soạn.
+        if smartTouchSetting, !settings.vniMode, showSuggestionsSetting || swipeSetting, AppFlavor.vietnameseInput {
+            if sentenceContext == nil {
+                sentenceContext = SentenceContext(background: { Self.suggestQueue.async(execute: $0) },
+                                                  main: { DispatchQueue.main.async(execute: $0) },
+                                                  model: {
+                    guard let trie = TelexKeyPrior.sharedIfReady?.trie, let lm = SyllableLM.shared else { return nil }
+                    return (lm, trie)
+                })
+            }
+        } else { sentenceContext = nil }
         // Bảng tĩnh của engine gõ (lười): làm ấm ở nền sau khung đầu, một lần mỗi tiến trình — phím đầu không trả.
         afterFirstFrame { EngineWarmUp.runOnceInBackground(settings) }
         if !swipeSetting { swipe = nil }              // tắt ⇒ bỏ template (RAM)
@@ -835,6 +852,7 @@ final class KeyboardViewController: UIInputViewController {
         TouchLog.write("life didDisappear view=\(viewIfLoaded?.bounds.height ?? 0)")
         swipeSuggest = nil
         addTonesCache = nil
+        sentenceContext?.reset()
         tearDownKeyboard()
     }
 
@@ -993,6 +1011,7 @@ final class KeyboardViewController: UIInputViewController {
         let old = fieldTraits
         guard force || FieldTraits.needsReconfigure(old: old, new: t) else { return }
         fieldTraits = t
+        if old != t { sentenceContext?.reset() }
         if !force { TouchLog.traits(t.logDescription); pasteOnce.ended() }   // đổi ô
         // #218: rời ô OTP đã bật Tiếng Việt bằng tay ⇒ về literal, engine về ngôn ngữ toàn cục.
         // reset TRƯỚC (không còn từ đang soạn) ⇒ setEnglish không chạm chữ ở ô mới.
@@ -1509,6 +1528,7 @@ final class KeyboardViewController: UIInputViewController {
                 let (p1, p2) = proxy.contextBeforeInput.map { CompositionSync.contextAtCaret($0) } ?? (nil, nil)
                 lastWord = p1.flatMap { UserLangModel.learnable($0) ? $0 : nil }
                 lastWord2 = lastWord == nil ? nil : p2.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+                prepareTouchContext()
             }
             if let orig = bridge.revertedAutoCorrect {
                 bridge.revertedAutoCorrect = nil
@@ -2160,6 +2180,7 @@ final class KeyboardViewController: UIInputViewController {
         let (p1, p2) = CompositionSync.contextBefore(before, word: word)
         lastWord = p1.flatMap { UserLangModel.learnable($0) ? $0 : nil }
         lastWord2 = lastWord == nil ? nil : p2.flatMap { UserLangModel.learnable($0) ? $0 : nil }
+        prepareTouchContext()
     }
 
     private func commitAndLearn(_ word: String, accepted: Bool = false) {
@@ -2186,6 +2207,7 @@ final class KeyboardViewController: UIInputViewController {
         } else {
             lastWord = nil; lastWord2 = nil
         }
+        prepareTouchContext()
     }
 
     /// Hoa/thường của `word` có được dạy bảng hoa/thường đã học không (UserLangModel CaseTable):
@@ -2980,7 +3002,16 @@ extension KeyboardViewController {
     /// Ô literal (email/URL/username/mật khẩu), layout số/email/URL: tắt.
     fileprivate func smartTouchPrior() -> ((Character) -> Float?)? {
         guard smartTouchFieldOk else { return nil }
-        return TelexKeyPrior.sharedIfReady?.forTyping(bridge.rawWord, vniMode: bridge.vniMode)
+        return TelexKeyPrior.sharedIfReady?.forTyping(
+            bridge.rawWord, vniMode: bridge.vniMode,
+            context: bridge.englishMode ? nil : sentenceContext?.current(prev: lastWord, prev2: lastWord2))
+    }
+
+    /// `lastWord` vừa thành từ mới: soạn ngữ cảnh cho từ kế ở nền. Mọi chỗ XOÁ `lastWord` không cần gọi —
+    /// `current` so lại hai từ lúc chạm.
+    fileprivate func prepareTouchContext() {
+        guard let s = sentenceContext, smartTouchFieldOk, !bridge.englishMode else { return }
+        s.update(prev: lastWord, prev2: lastWord2)
     }
 
     private var smartTouchFieldOk: Bool {

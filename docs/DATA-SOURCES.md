@@ -659,6 +659,54 @@ một phép thêm vào mảng 3 phần tử mỗi từ chốt khi bật vuốt; 
 Chạy lại: `SWIPE_LANG_TUNE=1 SWIPE_LANG_CFGS='old;base' [SWIPE_TEST=1] ./gradlew --offline
 :keyboard:test --tests '*SwipeLangTuneTests*' --rerun -i | grep LANG`.
 
+### Ngữ cảnh câu cho Chọn phím thông minh (26/12/2026, `TouchContext`)
+
+Vùng biên giữa hai phím chữ trước đây chỉ theo chuỗi phím trong từ (`keyprior.bin`); nay thêm 1–2 từ
+trước. Dữ liệu là chính vnlm.bin thanh gợi ý / gõ vuốt đã nạp: không tệp mới, chưa nạp thì như cũ.
+P(từ) = (1 − 0,5·m)·P_trie + 0,5·P(từ | từ trước), 64 từ kế nặng nhất, m = tổng xác suất của chúng.
+Lõi phím, reach, margin, floor không đổi. Chuỗi đang gõ không khớp từ dự đoán nào ⇒ đúng prior cũ.
+
+**Tất cả số dưới là điểm chạm MÔ PHỎNG (TouchSim), không phải người dùng thật.** Chọn tham số trên
+`suggest-dev.txt` + nhóm `val` của mixed-typing.tsv; báo cáo trên `bigram-heldout.txt` (cả hai đều giữ lại
+khỏi vnlm.bin). Nói thẳng: tập TEST được chạy HAI lần — lần đầu với tỉ trọng 0,7, thấy nhóm "từ hiếm sau
+ngữ cảnh" hơi tệ đi, quay lại DEV (6 seed) hạ xuống 0,5, rồi chạy lại test một lần với seed chạm mới. Vì vậy
+việc chọn 0,5 có chịu ảnh hưởng của một lần nhìn test (theo hướng thận trọng hơn: dev thích 0,7–0,85).
+
+Từ sai %, 3 seed, 41.814 lượt từ; trong ngoặc: thay đổi tương đối [khoảng 95 %, bootstrap theo câu]:
+
+| Bàn phím | Người gõ | Trước | Sau |
+|---|---|--:|--:|
+| iPhone dọc | cẩn thận | 0,16 | 0,11 (−29,9 % [−40,8; −18,5]) |
+| iPhone dọc | vừa | 5,68 | 4,79 (−15,6 % [−17,3; −14,0]) |
+| iPhone dọc | nhanh | 28,38 | 26,36 (−7,1 % [−7,6; −6,6]) |
+| Android 411 | cẩn thận | 0,11 | 0,08 (−25,0 % [−39,5; −9,8]) |
+| Android 411 | vừa | 4,58 | 3,77 (−17,6 % [−19,5; −15,8]) |
+| Android 411 | nhanh | 24,34 | 22,18 (−8,9 %) |
+| iPhone ngang | vừa | 11,00 | 10,08 (−8,4 % [−9,4; −7,5]) |
+
+Chữ chạm sai, người gõ vừa: iPhone 1,384 → 1,169 %, Android 1,108 → 0,909 %.
+
+Theo nhóm, người gõ vừa, từ sai % (iPhone dọc · Android 411):
+
+| Nhóm | n (lượt từ) | iPhone | Android |
+|---|--:|--:|--:|
+| Từ thường gặp sau ngữ cảnh | 31.458 | 5,69 → 4,50 | 4,59 → 3,50 |
+| Từ hiếm sau ngữ cảnh | 4.623 | 6,27 → 6,32 | 5,04 → 5,13 |
+| Văn xuôi docs/ của dự án | 21.117 | 6,29 → 5,82 | 4,89 → 4,57 |
+| — riêng từ hiếm sau ngữ cảnh | 7.746 | +2,7 % | +3,7 % |
+| Câu trộn tiếng Anh | 6.237 | 6,53 → 6,17 | 5,42 → 4,95 |
+| — riêng từ tiếng Anh | 2.124 | 8,29 → 8,38 | 6,97 → 6,97 |
+| Tên riêng chèn vào câu | 5.394 | 11,61 → 11,70 | 10,05 → 10,18 |
+| Lóng / viết tắt chèn vào câu | — | 7,55 → 7,62 | 6,64 → 6,73 |
+
+Từ hiếm, tên, lóng tệ đi rất ít (≤ 0,15 điểm ở các nhóm trên; tệ nhất 0,5 điểm: từ hiếm trong câu có chèn
+lóng, Android, 4,27 → 4,76). Tiếng Anh và VNI không dùng ngữ cảnh. Khe trên phím cách (`SpaceGap`) giữ nguyên:
+thử trên dev thì phần được thêm không đến từ ngữ cảnh.
+
+Chi phí (Mac, bản tối ưu — chưa đo trên điện thoại): soạn 20 µs/từ, dòng dài nhất 31 µs, ở luồng nền; mỗi
+chạm vùng biên 0,06 → 0,21 µs; bộ đệm ≈ 3,6 KB, tắt công tắc ⇒ không có. Hồi quy: `TouchContextTests`
+(bảng đầy đủ bản Android: `TOUCHSIM=1`), vector chung `Fixtures/touch-context.txt`.
+
 ## CommonSyllables.swift — âm tiết thường gặp (engine, 30/10/2026)
 
 `TelexCore/Sources/TelexCore/CommonSyllables.swift` (port: `EnglishWordLists.kt`,

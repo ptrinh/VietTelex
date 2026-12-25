@@ -139,6 +139,12 @@ tới trong lúc `applyingEdit`.
   `TouchGeometry.yOffset = 4dp`. Trong footprint phím nở (dx 3, dy 5.5) ⇒ phím đó; không
   thì phím gần nhất nếu khoảng cách ≤ 21 dp; phím chữ **thắng** vùng nở của shift/⌫.
   Touch ở strip gợi ý không bị router cướp.
+- **Ngữ cảnh câu** (`TouchContext` / `SentenceContext`, chung logic + vector với iOS; theo công tắc Chọn
+  phím thông minh): chạm vùng biên hai phím chữ xét thêm 1–2 từ trước ("mùa" + x ⇒ nghiêng về u). Lấy từ
+  vnlm.bin nếu thanh gợi ý / gõ vuốt ĐÃ nạp (`SyllableLM.sharedIfLoaded`), không tự nạp. Soạn một lần mỗi
+  từ ở worker vào bộ đệm cố định; chưa xong / từ trước đã khác / từ lạ ⇒ y như chỉ có `keyprior.bin`. Lõi
+  phím luôn ra chữ đó. Hết khi: ô mới, dời con trỏ, hết câu, xuống dòng. Không áp: VNI, chế độ tiếng Anh, ô
+  mật khẩu / URL / email / nguyên văn. Không lưu, không ghi log chữ. Số đo: docs/DATA-SOURCES.md.
 - **Khe trên phím cách** (`SpaceGap`, chung logic + vector với iOS; theo công tắc Chọn phím
   thông minh): chạm trong khe NHÌN THẤY giữa hàng chữ cuối và phím cách (cả khe, trong bề
   ngang phím cách) là **dấu cách** khi từ đang gõ đã trọn và không từ nào đi tiếp bằng chữ

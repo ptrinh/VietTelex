@@ -64,6 +64,7 @@ import com.viettelex.keyboard.TranslateLangs
 import com.viettelex.keyboard.TranslateJob
 import com.viettelex.keyboard.TranslateResult
 import com.viettelex.keyboard.TranslateRunner
+import com.viettelex.keyboard.SentenceContext
 import com.viettelex.keyboard.TelexKeyPrior
 import com.viettelex.keyboard.Templates
 import com.viettelex.keyboard.TouchLog
@@ -1110,6 +1111,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         root?.aiEye?.halt()                    // Mắt AI: lim dim, không hẹn giờ
         root?.rainbow?.halt()                  // Gaming RGB: đứng yên ở cầu vồng tĩnh
         root?.hueFill?.halt()                  // Ảo giác: nền đứng yên, hết gợn sóng
+        session.sentenceContext?.reset()
         session.finishInput()
     }
 
@@ -1505,6 +1507,11 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     /** Dựng trie prior (~vài chục ms) trên worker một lần; chưa xong ⇒ router cũ. */
     private fun warmSmartTouch() {
         keyboard?.spaceGapEndsWord = if (smartTouchSetting) endsWordHook else null
+        // Ngữ cảnh câu: ô mới ⇒ bộ đệm mới sạch; tắt / ô không cho ⇒ null. Mô hình từ chưa ai nạp ⇒ tự đứng yên.
+        session.sentenceContext = if (!smartTouchSetting || !smartTouchFieldOk) null
+            else (session.sentenceContext ?: SentenceContext({ worker().post(it) }, { handler.post(it) }) {
+                SyllableLM.sharedIfLoaded?.let { lm -> TelexKeyPrior.sharedIfReady?.let { lm to it.trie } }
+            }).also { it.reset() }
         if (!smartTouchSetting) { TelexKeyPrior.release(); return }   // tắt ⇒ nhả trie (0 RAM)
         if (TelexKeyPrior.sharedIfReady == null) worker().post { if (smartTouchSetting) TelexKeyPrior.warmUp() }
     }
@@ -1514,7 +1521,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         if (!smartTouchSetting || !smartTouchFieldOk || !::session.isInitialized) return null
         val b = session.bridge
         if (b.passthrough) return null
-        return TelexKeyPrior.sharedIfReady?.forTyping(b.rawWord, b.vniMode)
+        return TelexKeyPrior.sharedIfReady?.forTyping(b.rawWord, b.vniMode, session.touchContext)
     }
 
     /**
