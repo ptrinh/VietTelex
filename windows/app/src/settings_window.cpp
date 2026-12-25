@@ -159,8 +159,7 @@ const ToggleDef kToggles[] = {
     {&Settings::switchSound, S::SwitchSound, S::SwitchSoundDesc},                      // 29
     {&Settings::autoCircumflex, S::AutoCircumflex, S::AutoCircumflexDesc},             // 30
     {&Settings::consonantShorthand, S::ConsonantShorthand, S::ConsonantShorthandDesc}, // 31
-    {&Settings::uiAccessMode, S::UiAccessMode, S::UiAccessModeDesc},                   // 32 (#225)
-    {&Settings::adminAtStartup, S::AdminAtStartup, S::AdminAtStartupDesc},             // 33 (#225)
+    {&Settings::adminAtStartup, S::AdminAtStartup, S::AdminAtStartupDesc},             // 32 (#225)
 };
 constexpr int kToggleCount = static_cast<int>(sizeof(kToggles) / sizeof(kToggles[0]));
 
@@ -2063,25 +2062,10 @@ void applyProfileIcon(const std::string& name) {
     ShellExecuteExW(&sei);  // declined UAC = only the profile icon stays as it was
 }
 
-// #225 (core/raise.h): one of the two "apps running as administrator" switches was clicked.
+// #225 (core/raise.h): "Chạy với quyền Administrator khi khởi động" was clicked.
 // Returns false when it cannot be turned on here (the reason was shown): the switch stays off.
-bool onRaiseSwitch(bool Settings::*field, bool on) {
-    const bool wasAdmin = g_settings.adminAtStartup;
-    if (on && field == &Settings::uiAccessMode) {
-        S why = S::Count;
-        switch (uiAccessBlockNow()) {
-            case UiAccessBlock::None: break;
-            case UiAccessBlock::Portable: why = S::RaiseUiaPortable; break;
-            case UiAccessBlock::NoVariant: why = S::RaiseUiaNoVariant; break;
-            case UiAccessBlock::NotSecureLocation: why = S::RaiseUiaNotSecure; break;
-            case UiAccessBlock::NotSigned: why = S::RaiseUiaNotSigned; break;
-        }
-        if (why != S::Count) {
-            MessageBoxW(g_wnd, tr(why), tr(S::UiAccessMode), MB_OK | MB_ICONINFORMATION);
-            return false;
-        }
-    }
-    if (on && field == &Settings::adminAtStartup) {
+bool onAdminSwitch(bool on) {
+    if (on) {
         if (adminBlockNow() != AdminBlock::None) {
             MessageBoxW(g_wnd, tr(S::RaiseAdminNotAdmin), tr(S::AdminAtStartup), MB_OK | MB_ICONINFORMATION);
             return false;
@@ -2092,39 +2076,33 @@ bool onRaiseSwitch(bool Settings::*field, bool on) {
             return false;
         }
     }
-    setRaiseSwitch(g_settings, field, on);
-    // The task goes whenever the Administrator switch is (now) off — also when uiAccess took
-    // its place. Removing needs the rights that created it: ask once if this process lacks them.
-    if (wasAdmin && !g_settings.adminAtStartup && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
+    g_settings.adminAtStartup = on;
+    // Off: the task goes. Removing needs the rights that created it: ask once if this process
+    // lacks them.
+    if (!on && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
     changed();
     if (!on) {
-        if (processRaised()) MessageBoxW(g_wnd, tr(S::RaiseOffNextStart), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
+        if (processElevated())
+            MessageBoxW(g_wnd, tr(S::RaiseOffNextStart), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
         return true;
     }
-    // On: start the raised instance now and let it take over (it waits for this one to leave).
-    const RaiseState rs = raiseStateNow(g_settings, false, false, false);
-    const RaiseStart plan = planRaiseStart(rs);
-    if (plan == RaiseStart::Stay) return true;  // already raised enough
+    // On: run the task now and let the elevated instance take over (it waits for this one to leave).
+    if (!raiseRunsTask(raiseStateNow(true, false, false, false))) return true;  // already elevated
     DWORD err = 0;
     HANDLE signal = raisedSignalCreate();
-    bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(L"--raised --settings", err)
-                                                   : adminTaskRun(err);
-    // This instance leaves only when the raised one is up in this session; else it stays.
+    bool ok = adminTaskRun(err);
+    // This instance leaves only when the elevated one is up in this session; else it stays.
     if (ok) {
         const HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
         ok = raisedSignalWait(signal, kRaisedSignalWaitMs);
         SetCursor(old);
-        if (!ok) err = ERROR_TIMEOUT;
     } else if (signal) {
         CloseHandle(signal);
     }
     if (ok) {
         if (g_mainWnd) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
     } else {
-        const std::wstring msg = plan == RaiseStart::RelaunchUiAccess
-                                     ? std::wstring(tr(S::RaiseUiAccessFailed)) + L" " + systemErrorText(err)
-                                     : std::wstring(tr(S::RaiseAdminFailed));
-        MessageBoxW(g_wnd, msg.c_str(), tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
+        MessageBoxW(g_wnd, tr(S::RaiseAdminFailed), tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
     }
     return true;
 }
@@ -2143,9 +2121,9 @@ void onCommand(int id, int code, HWND ctl) {
         return;
     }
     if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED &&
-        isRaiseSwitch(kToggles[id - IdToggleBase].field)) {
-        onRaiseSwitch(kToggles[id - IdToggleBase].field, SendMessageW(ctl, BM_GETCHECK, 0, 0) == BST_CHECKED);
-        PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // rebuild: both switches show their real state
+        kToggles[id - IdToggleBase].field == &Settings::adminAtStartup) {
+        onAdminSwitch(SendMessageW(ctl, BM_GETCHECK, 0, 0) == BST_CHECKED);
+        PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // rebuild: the switch shows its real state
         return;
     }
     if (id >= IdToggleBase && id < IdToggleBase + kToggleCount && code == BN_CLICKED) {

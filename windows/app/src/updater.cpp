@@ -12,7 +12,6 @@
 #include "settings_store.h"
 #include "setup_helper_logic.h"
 #include "strings.h"
-#include "tip_control.h"
 #include "update_check.h"
 #include "version.h"
 
@@ -260,13 +259,10 @@ bool runMsiexecWithWatcher(const std::wstring& args, bool uninstall) {
         const DWORD pid = GetProcessId(sei.hProcess);
         CloseHandle(sei.hProcess);
         // Watcher = a COPY of this exe in %TEMP%: it holds no installed file open.
-        // (selfExePath: VietTelex.exe also from the uiAccess variant — a copy of the variant
-        // outside its folder would not start.)
-        wchar_t tmp[MAX_PATH];
-        const std::wstring self = selfExePath();
-        if (pid && !self.empty() && GetTempPathW(MAX_PATH, tmp)) {
+        wchar_t self[MAX_PATH], tmp[MAX_PATH];
+        if (pid && GetModuleFileNameW(nullptr, self, MAX_PATH) && GetTempPathW(MAX_PATH, tmp)) {
             const std::wstring watcher = std::wstring(tmp) + vtx::kWatcherFileName;
-            if (CopyFileW(self.c_str(), watcher.c_str(), FALSE)) {
+            if (CopyFileW(self, watcher.c_str(), FALSE)) {
                 std::wstring cmd = L"\"" + watcher + L"\" " + vtx::watcherArgs(pid, uninstall);
                 STARTUPINFOW si = {};
                 si.cb = sizeof si;

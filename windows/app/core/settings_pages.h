@@ -10,7 +10,7 @@
 //                    › Công cụ văn bản
 //   Gõ tắt           bảng gõ tắt
 //   Ứng dụng         bảng chế độ theo ứng dụng · › Chơi game / toàn màn hình ·
-//                    › Ứng dụng chạy quyền quản trị (uiAccess — not in portable; Administrator)
+//                    › Ứng dụng chạy quyền quản trị (chạy quyền Administrator khi khởi động)
 //   Chung            giới thiệu · ngôn ngữ · › Giao diện · cập nhật · gỡ lỗi · gỡ cài đặt
 //
 // "›" = an expander (collapsed by default, one level: an expander never holds another).

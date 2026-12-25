@@ -2,13 +2,10 @@
 
 #include <sddl.h>
 #include <shellapi.h>
-#include <softpub.h>
-#include <wintrust.h>
 
 #include <vector>
 
 #include "schtasks_run.h"
-#include "settings_store.h"
 #include "tip_control.h"
 
 namespace vtx::app {
@@ -42,40 +39,6 @@ std::wstring userSid() {
     return sid;
 }
 
-std::wstring dirOf(const std::wstring& path) {
-    const size_t i = path.find_last_of(L"\\/");
-    return i == std::wstring::npos ? std::wstring() : path.substr(0, i);
-}
-
-std::wstring envVar(const wchar_t* name) {
-    wchar_t buf[MAX_PATH];
-    const DWORD n = GetEnvironmentVariableW(name, buf, MAX_PATH);
-    return n > 0 && n < MAX_PATH ? std::wstring(buf, n) : std::wstring();
-}
-
-std::wstring variantPath() { return dirOf(selfExePath()) + L"\\" + kUiAccessExeName; }
-
-// Authenticode with a chain to a trusted root: what Windows itself checks before it grants
-// uiAccess. No revocation fetch (this runs when Settings is used; Windows has the last word).
-bool signedAndTrusted(const std::wstring& path) {
-    WINTRUST_FILE_INFO fi = {};
-    fi.cbStruct = sizeof fi;
-    fi.pcwszFilePath = path.c_str();
-    WINTRUST_DATA wd = {};
-    wd.cbStruct = sizeof wd;
-    wd.dwUIChoice = WTD_UI_NONE;
-    wd.fdwRevocationChecks = WTD_REVOKE_NONE;
-    wd.dwUnionChoice = WTD_CHOICE_FILE;
-    wd.pFile = &fi;
-    wd.dwStateAction = WTD_STATEACTION_VERIFY;
-    wd.dwProvFlags = WTD_CACHE_ONLY_URL_RETRIEVAL;
-    GUID action = WINTRUST_ACTION_GENERIC_VERIFY_V2;
-    const LONG st = WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &action, &wd);
-    wd.dwStateAction = WTD_STATEACTION_CLOSE;
-    WinVerifyTrust(static_cast<HWND>(INVALID_HANDLE_VALUE), &action, &wd);
-    return st == ERROR_SUCCESS;
-}
-
 std::wstring expiryIso() {
     SYSTEMTIME st;
     GetLocalTime(&st);
@@ -100,52 +63,20 @@ bool processElevated() {
     return tokenValue(TokenElevation, e) && e.TokenIsElevated != 0;
 }
 
-bool processHasUiAccess() {
-    DWORD v = 0;
-    return tokenValue(TokenUIAccess, v) && v != 0;
-}
-
-RaiseState raiseStateNow(const Settings& s, bool raisedArg, bool appRunning, bool oneShot) {
+RaiseState raiseStateNow(bool on, bool raisedArg, bool appRunning, bool oneShot) {
     RaiseState r;
-    r.mode = raiseMode(s);
+    r.on = on;
     r.raisedArg = raisedArg;
     r.appRunning = appRunning;
     r.oneShot = oneShot;
-    r.portable = portableMode();
-    if (r.mode != RaiseMode::Off) {  // off: the token is never even read
-        r.elevated = processElevated();
-        r.hasUiAccess = processHasUiAccess();
-    }
+    if (on) r.elevated = processElevated();  // off: the token is never even read
     return r;
-}
-
-UiAccessBlock uiAccessBlockNow() {
-    const std::wstring exe = variantPath();
-    const bool exists = GetFileAttributesW(exe.c_str()) != INVALID_FILE_ATTRIBUTES;
-    const bool secure = inSecureLocation(dirOf(exe), envVar(L"ProgramW6432").empty() ? envVar(L"ProgramFiles")
-                                                                                       : envVar(L"ProgramW6432"),
-                                         envVar(L"ProgramFiles(x86)"), envVar(L"SystemRoot"));
-    return uiAccessAvailability(portableMode(), exists, secure, exists && secure && signedAndTrusted(exe));
 }
 
 AdminBlock adminBlockNow() {
     TOKEN_ELEVATION_TYPE t = TokenElevationTypeDefault;
     const bool ok = tokenValue(TokenElevationType, t);
     return adminAvailability(ok ? static_cast<int>(t) : 0, processElevated());
-}
-
-bool startUiAccessVariant(const std::wstring& args, DWORD& err) {
-    const std::wstring exe = variantPath();
-    SHELLEXECUTEINFOW sei = {};
-    sei.cbSize = sizeof sei;
-    sei.fMask = SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI;
-    sei.lpVerb = L"open";
-    sei.lpFile = exe.c_str();
-    sei.lpParameters = args.c_str();
-    sei.nShow = SW_SHOWNORMAL;
-    if (ShellExecuteExW(&sei)) return true;
-    err = GetLastError();
-    return false;
 }
 
 bool adminTaskRun(DWORD& err) {
@@ -250,7 +181,7 @@ std::wstring systemErrorText(DWORD err) {
 }
 
 void shellOpenForUser(HWND owner, const wchar_t* target) {
-    static const bool raised = processRaised();  // one token read, at the first link opened
+    static const bool raised = processElevated();  // one token read, at the first link opened
     if (raised) ShellExecuteW(owner, L"open", L"explorer.exe", target, nullptr, SW_SHOWNORMAL);
     else ShellExecuteW(owner, L"open", target, nullptr, nullptr, SW_SHOWNORMAL);
 }

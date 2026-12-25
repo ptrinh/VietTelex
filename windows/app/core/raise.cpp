@@ -1,53 +1,14 @@
 #include "raise.h"
 
-#include <cwctype>
-
 namespace vtx::app {
 
-void setRaiseSwitch(Settings& s, bool Settings::*field, bool on) {
-    if (!isRaiseSwitch(field)) return;
-    s.*field = on;
-    if (!on) return;
-    if (field == &Settings::uiAccessMode) s.adminAtStartup = false;
-    else s.uiAccessMode = false;
+bool raiseRunsTask(const RaiseState& s) {
+    return s.on && !s.raisedArg && !s.appRunning && !s.oneShot && !s.elevated;
 }
 
-RaiseStart planRaiseStart(const RaiseState& s) {
-    if (s.mode == RaiseMode::Off || s.raisedArg || s.appRunning || s.oneShot) return RaiseStart::Stay;
-    if (s.elevated) return RaiseStart::Stay;  // already above what either mode gives
-    if (s.mode == RaiseMode::Admin) return RaiseStart::RunAdminTask;
-    if (s.portable || s.hasUiAccess) return RaiseStart::Stay;
-    return RaiseStart::RelaunchUiAccess;
-}
-
-RaiseFailure raiseOutcome(const RaiseState& s) {
-    if (!s.raisedArg || s.elevated) return RaiseFailure::None;
-    if (s.mode == RaiseMode::Admin) return RaiseFailure::NotElevated;
-    if (s.mode == RaiseMode::UiAccess && !s.hasUiAccess) return RaiseFailure::UiAccessNotGranted;
-    return RaiseFailure::None;
-}
-
-UiAccessBlock uiAccessAvailability(bool portable, bool variantExists, bool secureLocation, bool signedTrusted) {
-    if (portable) return UiAccessBlock::Portable;
-    if (!variantExists) return UiAccessBlock::NoVariant;
-    if (!secureLocation) return UiAccessBlock::NotSecureLocation;
-    if (!signedTrusted) return UiAccessBlock::NotSigned;
-    return UiAccessBlock::None;
-}
+bool raiseNotElevated(const RaiseState& s) { return s.on && s.raisedArg && !s.elevated; }
 
 namespace {
-std::wstring folded(std::wstring s) {
-    for (wchar_t& c : s) {
-        if (c == L'/') c = L'\\';
-        c = static_cast<wchar_t>(std::towlower(c));
-    }
-    while (!s.empty() && s.back() == L'\\') s.pop_back();
-    return s;
-}
-bool under(const std::wstring& dir, const std::wstring& root) {
-    if (root.empty() || dir.size() < root.size() || dir.compare(0, root.size(), root) != 0) return false;
-    return dir.size() == root.size() || dir[root.size()] == L'\\';
-}
 void xmlEscape(std::wstring& out, const std::wstring& s) {
     for (wchar_t c : s) {
         switch (c) {
@@ -60,22 +21,6 @@ void xmlEscape(std::wstring& out, const std::wstring& s) {
     }
 }
 }  // namespace
-
-std::wstring plainExePath(const std::wstring& runningExe) {
-    const size_t slash = runningExe.find_last_of(L"\\/");
-    const size_t at = slash == std::wstring::npos ? 0 : slash + 1;
-    const std::wstring variant = kUiAccessExeName;
-    if (runningExe.size() - at != variant.size()) return runningExe;
-    for (size_t i = 0; i < variant.size(); ++i)
-        if (towlower(runningExe[at + i]) != towlower(variant[i])) return runningExe;
-    return runningExe.substr(0, at) + L"VietTelex.exe";
-}
-
-bool inSecureLocation(const std::wstring& dir, const std::wstring& programFiles, const std::wstring& programFilesX86,
-                      const std::wstring& winDir) {
-    const std::wstring d = folded(dir);
-    return under(d, folded(programFiles)) || under(d, folded(programFilesX86)) || under(d, folded(winDir));
-}
 
 AdminBlock adminAvailability(int elevationType, bool elevated) {
     return (elevated || elevationType == 2 || elevationType == 3) ? AdminBlock::None : AdminBlock::NotAdministrator;

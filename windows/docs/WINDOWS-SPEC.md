@@ -231,48 +231,37 @@ Cửa sổ tự vẽ (GDI/GDI+), nên Windows không biết gì về nó nếu k
 TIP chạy ngay trong ứng dụng nên gõ được ở mọi mức quyền. Chỉ đường **hook dự phòng** (§5.3)
 bị Windows chặn (UIPI) khi cửa sổ đích có mức quyền cao hơn `VietTelex.exe`: ô đó quay về
 composition, và vài ứng dụng (Java Swing tự viết lại văn bản…) lặp chữ ở composition. Mặc định
-VietTelex **không** xin thêm quyền gì. Cài đặt → Ứng dụng → “Ứng dụng chạy quyền quản trị” có hai
-công tắc, **đều tắt mặc định, không bao giờ cùng bật** (bật cái này tự tắt cái kia; nếu registry có
-cả hai thì Administrator thắng, vì tiến trình elevated đã với tới mọi thứ uiAccess thêm vào).
-Logic thuần ở `app/core/raise.{h,cpp}` (test `app/tests/raise_tests.cpp`), Win32 ở
-`app/src/raise_win.cpp`, `app/src/schtasks_run.cpp`.
+VietTelex **không** xin thêm quyền gì. Cài đặt → Ứng dụng → “Ứng dụng chạy quyền quản trị” có
+một công tắc, **tắt mặc định**: “Chạy với quyền Administrator khi khởi động”. Logic thuần ở
+`app/core/raise.{h,cpp}` (test `app/tests/raise_tests.cpp`), Win32 ở `app/src/raise_win.cpp`,
+`app/src/schtasks_run.cpp`.
 
-1. **uiAccess (khuyên dùng).** `VietTelexUia.exe` = đúng `VietTelex.exe` (cùng object, link hai
-   lần) nhưng manifest khai `uiAccess="true"`. Khi công tắc bật, `VietTelex.exe` lúc khởi động
-   mở `VietTelexUia.exe --raised` bằng `ShellExecuteEx` rồi thoát. Windows chỉ cấp uiAccess khi
-   file **có chữ ký Authenticode nối tới root tin cậy** và nằm ở **vị trí an toàn**
-   (`%ProgramFiles%`, `%ProgramFiles(x86)%`, `%SystemRoot%\System32`; chính sách “Only elevate
-   UIAccess applications that are installed in secure locations”, mặc định bật) — theo tài liệu
-   Microsoft “Security Considerations for Assistive Technologies” và trang chính sách UAC. Tiến
-   trình uiAccess **không** phải Administrator: nó chỉ được phép gửi phím / đặt hook mức thấp
-   tới cửa sổ quyền cao hơn. Bản portable không có công tắc này; bản chưa ký, hoặc cài ngoài
-   Program Files, thì bấm công tắc sẽ hiện lý do và công tắc vẫn tắt. Nếu Windows vẫn không
-   cấp (token không có `TokenUIAccess`), VietTelex chạy bình thường và báo một lần + ghi log.
-2. **Chạy với quyền Administrator khi khởi động.** Một tác vụ Task Scheduler cho từng người
-   dùng, tên `VietTelex elevated start (<SID>)`, `RunLevel=HighestAvailable`, không có trigger
-   tự chạy; tạo một lần (một hộp UAC) bằng `VietTelex.exe --admin-task-install`. Mỗi lần khởi
-   động, `VietTelex.exe` thường gọi `schtasks /run` (không hộp UAC) rồi thoát khi bản
-   elevated báo đã lên **trong đúng phiên đăng nhập này** (event `Local\VietTelex.Raised`);
-   không có tín hiệu trong 6 giây (file bị dời, tác vụ bị xoá, hoặc cùng một người dùng đăng
-   nhập hai phiên — console và Remote Desktop — và tác vụ chạy ở phiên kia) thì chạy bình
-   thường và báo. Cửa sổ Cài đặt cũng chỉ nhường chỗ khi nhận được tín hiệu đó. Tác vụ bị xoá khi: tắt công tắc, bật uiAccess thay thế, `--cleanup-user` (gỡ sạch), gỡ
-   MSI (helper chạy quyền SYSTEM xoá tác vụ của **mọi** người dùng); ngoài ra nó tự hết hạn và
-   tự xoá sau 90 ngày không được gia hạn (bản elevated gia hạn mỗi lần khởi động) — thư mục
-   portable bị xoá tay cũng không để lại tác vụ mồ côi mãi. Cạnh công tắc ghi rõ: rủi ro bảo mật
-   cao hơn (chương trình đọc mọi phím chạy quyền cao nhất), phần mềm diệt virus có thể khắt khe
-   hơn, nên ưu tiên uiAccess. Tài khoản không thuộc nhóm Administrators: bấm sẽ báo không dùng được.
+Một tác vụ Task Scheduler cho từng người dùng, tên `VietTelex elevated start (<SID>)`,
+`RunLevel=HighestAvailable`, không có trigger tự chạy; tạo một lần (một hộp UAC) bằng
+`VietTelex.exe --admin-task-install`. Mỗi lần khởi động, `VietTelex.exe` thường gọi
+`schtasks /run` (không hộp UAC) rồi thoát khi bản elevated báo đã lên **trong đúng phiên đăng
+nhập này** (event `Local\VietTelex.Raised`); không có tín hiệu trong 6 giây (file bị dời, tác
+vụ bị xoá, hoặc cùng một người dùng đăng nhập hai phiên — console và Remote Desktop — và tác vụ
+chạy ở phiên kia) thì chạy bình thường và báo. Cửa sổ Cài đặt cũng chỉ nhường chỗ khi nhận được
+tín hiệu đó. Tác vụ bị xoá khi: tắt công tắc, `--cleanup-user` (gỡ sạch), gỡ MSI (helper chạy
+quyền SYSTEM xoá tác vụ của **mọi** người dùng); ngoài ra nó tự hết hạn và tự xoá sau 90 ngày
+không được gia hạn (bản elevated gia hạn mỗi lần khởi động) — thư mục portable bị xoá tay cũng
+không để lại tác vụ mồ côi mãi. Dùng được cho cả bản cài đặt lẫn bản portable. Cạnh công tắc
+ghi rõ: chỉ bật khi cần, vì chương trình đọc mọi phím chạy quyền cao nhất là rủi ro bảo mật lớn
+hơn và phần mềm diệt virus có thể khắt khe hơn. Tài khoản không thuộc nhóm Administrators: bấm
+sẽ báo không dùng được.
 
-Ràng buộc chung: **tắt = không tốn gì** (lúc khởi động chỉ đọc hai cờ registry; không tiến trình
-phụ, không việc gì thêm trên mỗi phím; token chỉ được đọc khi một công tắc bật). Bản đã nâng
-quyền mở liên kết / trang Cài đặt Windows qua `explorer.exe` để trình duyệt không thừa hưởng
-quyền; cho phép `WM_CLOSE` từ tiến trình quyền thấp hơn để bộ cài vẫn đóng được nó. Thông báo
-“ứng dụng này chạy quyền quản trị” chỉ tới hai công tắc này. Mọi thứ bên ngoài trỏ vào chương
-trình — mục khởi động cùng Windows, tác vụ, helper UAC, bản sao theo dõi cập nhật — luôn là
-`VietTelex.exe`, kể cả khi bản uiAccess đang chạy (`plainExePath`). Nâng cấp qua mọi kênh (MSI trực
-tiếp, winget, Chocolatey, Microsoft Store — đều chạy cùng MSI) giữ nguyên lựa chọn: đường dẫn
-không đổi nên tác vụ vẫn đúng, `VietTelexUia.exe` nằm cùng component với `VietTelex.exe`.
-Phát hành: `VietTelexUia.exe` phải được ký như mọi file `.exe` (release.sh ký mọi file trong
-`bin/`, và từ chối build thiếu file này); zip portable không chứa nó.
+Ràng buộc: **tắt = không tốn gì** (lúc khởi động chỉ đọc một cờ registry; không tiến trình phụ,
+không việc gì thêm trên mỗi phím; token chỉ được đọc khi công tắc bật). Bản đã nâng quyền mở
+liên kết / trang Cài đặt Windows qua `explorer.exe` để trình duyệt không thừa hưởng quyền; cho
+phép `WM_CLOSE` từ tiến trình quyền thấp hơn để bộ cài vẫn đóng được nó. Thông báo “ứng dụng
+này chạy quyền quản trị” chỉ tới công tắc này. Nâng cấp qua mọi kênh (MSI trực tiếp, winget,
+Chocolatey, Microsoft Store — đều chạy cùng MSI) giữ nguyên lựa chọn: đường dẫn không đổi nên
+tác vụ vẫn đúng.
+
+Đã cân nhắc và không đưa vào: quyền uiAccess của Windows (gửi phím tới cửa sổ quyền cao mà
+không chạy quyền Administrator). Lý do: chỉ giữ một công tắc; uiAccess cần file đã ký số cài
+trong Program Files nên bản portable không dùng được.
 
 ## 11. Cài đặt & phân phối
 - **MSI per-machine** (WiX v4): cài 3 kiến trúc DLL, `regsvr32`-equivalent qua custom action

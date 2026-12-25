@@ -62,10 +62,7 @@ bool hiddenInPortable(bool Settings::*field) {
     return field == &Settings::retroactiveEnglish || field == &Settings::englishByFrequency ||
            field == &Settings::underlineMisspelled || field == &Settings::mathResults ||
            field == &Settings::numberChips || field == &Settings::typoHints || field == &Settings::toneHints ||
-           field == &Settings::dateHints || field == &Settings::filterSensitive || field == &Settings::learnWords ||
-           // #225: not the TIP's, but equally impossible in a portable copy — Windows grants
-           // uiAccess only to a signed program installed in a secure location (raise.h).
-           field == &Settings::uiAccessMode;
+           field == &Settings::dateHints || field == &Settings::filterSensitive || field == &Settings::learnWords;
 }
 
 bool showsTrayStyle(const Settings& s) { return s.showTrayIcon; }
@@ -157,10 +154,8 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.toggle(&Settings::gameMode);
             b.control(PageControl::GameHotkey);
             b.endExpander();
-            // #225 (raise.h): both off by default, never both on. uiAccess needs the signed
-            // variant in Program Files: a portable copy never has it, so the row is not there.
+            // #225 (raise.h): off by default; works in the portable copy too.
             b.expander(Expander::ElevatedApps);
-            b.toggle(&Settings::uiAccessMode);
             b.toggle(&Settings::adminAtStartup);
             b.endExpander();
             break;

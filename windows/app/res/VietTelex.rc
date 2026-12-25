@@ -26,13 +26,7 @@ IDI_PROFILE_STAR ICON "../../ime/res/profile_star.ico"
 IDI_PROFILE_FLAG ICON "../../ime/res/profile_flag.ico"
 IDI_PROFILE_LOGO ICON "../../ime/res/profile_logo.ico"
 IDI_PROFILE_VI ICON "../../ime/res/profile_vi.ico"
-// VietTelexUia.rc (#225) includes this file with VTX_UIACCESS defined: the same resources,
-// a manifest that says uiAccess="true".
-#ifdef VTX_UIACCESS
-CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "VietTelexUia.manifest"
-#else
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "VietTelex.manifest"
-#endif
 
 // Công cụ văn bản → Thêm dấu: language data shared with iOS/Android/macOS (data_ids.h).
 #include "data_ids.h"
@@ -58,11 +52,7 @@ BEGIN
             VALUE "FileVersion", VTX_VER_STRING
             VALUE "InternalName", "VietTelex"
             VALUE "LegalCopyright", "MIT License"
-#ifdef VTX_UIACCESS
-            VALUE "OriginalFilename", "VietTelexUia.exe"
-#else
             VALUE "OriginalFilename", "VietTelex.exe"
-#endif
             VALUE "ProductName", "VietTelex"
             VALUE "ProductVersion", VTX_VER_STRING
         END

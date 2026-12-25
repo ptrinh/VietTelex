@@ -1,4 +1,4 @@
-// #225: typing into apps that run as administrator — the two opt-in switches (core/raise.h).
+// #225: typing into apps that run as administrator — the opt-in switch (core/raise.h).
 #include <string>
 
 #include "raise.h"
@@ -9,122 +9,48 @@ using namespace vtx;
 using namespace vtx::app;
 
 namespace {
-RaiseState st(RaiseMode m) {
+RaiseState on() {
     RaiseState s;
-    s.mode = m;
+    s.on = true;
     return s;
 }
 }  // namespace
 
-TEST(raise_switches_off_by_default_and_exclusive) {
-    Settings s;
-    CHECK(!s.uiAccessMode && !s.adminAtStartup);
-    CHECK(raiseMode(s) == RaiseMode::Off);
-    setRaiseSwitch(s, &Settings::uiAccessMode, true);
-    CHECK(raiseMode(s) == RaiseMode::UiAccess);
-    setRaiseSwitch(s, &Settings::adminAtStartup, true);  // turning one on turns the other off
-    CHECK(s.adminAtStartup && !s.uiAccessMode);
-    CHECK(raiseMode(s) == RaiseMode::Admin);
-    setRaiseSwitch(s, &Settings::uiAccessMode, true);
-    CHECK(s.uiAccessMode && !s.adminAtStartup);
-    setRaiseSwitch(s, &Settings::uiAccessMode, false);  // off touches nothing else
-    CHECK(raiseMode(s) == RaiseMode::Off);
-    // Both on (hand-edited registry): the elevated start wins.
-    s.uiAccessMode = s.adminAtStartup = true;
-    CHECK(raiseMode(s) == RaiseMode::Admin);
-    // Any other switch is not one of these.
-    CHECK(isRaiseSwitch(&Settings::uiAccessMode) && isRaiseSwitch(&Settings::adminAtStartup));
-    CHECK(!isRaiseSwitch(&Settings::gameMode));
-    Settings t;
-    setRaiseSwitch(t, &Settings::gameMode, true);
-    CHECK(!t.gameMode);
-}
-
-TEST(raise_off_costs_nothing_at_start) {
+TEST(raise_off_by_default_and_costs_nothing_at_start) {
+    CHECK(!Settings().adminAtStartup);
     // Off: this process stays whatever it is, however it was started.
-    RaiseState s = st(RaiseMode::Off);
-    CHECK(planRaiseStart(s) == RaiseStart::Stay);
-    s.portable = true;
-    CHECK(planRaiseStart(s) == RaiseStart::Stay);
-    CHECK(raiseOutcome(s) == RaiseFailure::None);
+    RaiseState s;
+    CHECK(!raiseRunsTask(s));
+    CHECK(!raiseNotElevated(s));
+    s.raisedArg = true;  // a stale task ran it after the switch went off: nothing to report
+    CHECK(!raiseRunsTask(s) && !raiseNotElevated(s));
 }
 
 TEST(raise_start_plan) {
-    CHECK(planRaiseStart(st(RaiseMode::UiAccess)) == RaiseStart::RelaunchUiAccess);
-    CHECK(planRaiseStart(st(RaiseMode::Admin)) == RaiseStart::RunAdminTask);
-    // The raised instance itself (or a failed attempt's product) never raises again: no loop.
-    for (RaiseMode m : {RaiseMode::UiAccess, RaiseMode::Admin}) {
-        RaiseState s = st(m);
-        s.raisedArg = true;
-        CHECK(planRaiseStart(s) == RaiseStart::Stay);
-        s = st(m);
-        s.appRunning = true;  // hand the request to the running instance instead
-        CHECK(planRaiseStart(s) == RaiseStart::Stay);
-        s = st(m);
-        s.oneShot = true;  // --setup-user, --cleanup-user, the elevated helpers
-        CHECK(planRaiseStart(s) == RaiseStart::Stay);
-        s = st(m);
-        s.elevated = true;  // started "as administrator" by hand: nothing to add
-        CHECK(planRaiseStart(s) == RaiseStart::Stay);
-    }
-    RaiseState s = st(RaiseMode::UiAccess);
-    s.hasUiAccess = true;
-    CHECK(planRaiseStart(s) == RaiseStart::Stay);
-    s = st(RaiseMode::UiAccess);
-    s.portable = true;  // no signed variant in a secure location: never tried
-    CHECK(planRaiseStart(s) == RaiseStart::Stay);
-    s = st(RaiseMode::Admin);
-    s.portable = true;  // the task works for a portable copy too
-    CHECK(planRaiseStart(s) == RaiseStart::RunAdminTask);
+    CHECK(raiseRunsTask(on()));
+    // The elevated instance itself (or a failed attempt's product) never runs the task again: no loop.
+    RaiseState s = on();
+    s.raisedArg = true;
+    CHECK(!raiseRunsTask(s));
+    s = on();
+    s.appRunning = true;  // hand the request to the running instance instead
+    CHECK(!raiseRunsTask(s));
+    s = on();
+    s.oneShot = true;  // --setup-user, --cleanup-user, the elevated helpers
+    CHECK(!raiseRunsTask(s));
+    s = on();
+    s.elevated = true;  // started "as administrator" by hand: nothing to add
+    CHECK(!raiseRunsTask(s));
 }
 
-TEST(raise_outcome_is_reported_when_the_right_was_not_granted) {
-    RaiseState s = st(RaiseMode::UiAccess);
+TEST(raise_outcome_is_reported_when_the_task_did_not_elevate) {
+    RaiseState s = on();
     s.raisedArg = true;
-    CHECK(raiseOutcome(s) == RaiseFailure::UiAccessNotGranted);
-    s.hasUiAccess = true;
-    CHECK(raiseOutcome(s) == RaiseFailure::None);
-    s = st(RaiseMode::Admin);
-    s.raisedArg = true;
-    CHECK(raiseOutcome(s) == RaiseFailure::NotElevated);
+    CHECK(raiseNotElevated(s));
     s.elevated = true;
-    CHECK(raiseOutcome(s) == RaiseFailure::None);
-    // Not started by a raise attempt: nothing to report (the attempt reports its own error).
-    CHECK(raiseOutcome(st(RaiseMode::UiAccess)) == RaiseFailure::None);
-    CHECK(raiseOutcome(st(RaiseMode::Admin)) == RaiseFailure::None);
-}
-
-TEST(raise_uiaccess_availability) {
-    CHECK(uiAccessAvailability(true, true, true, true) == UiAccessBlock::Portable);
-    CHECK(uiAccessAvailability(false, false, true, true) == UiAccessBlock::NoVariant);
-    CHECK(uiAccessAvailability(false, true, false, true) == UiAccessBlock::NotSecureLocation);
-    CHECK(uiAccessAvailability(false, true, true, false) == UiAccessBlock::NotSigned);
-    CHECK(uiAccessAvailability(false, true, true, true) == UiAccessBlock::None);
-}
-
-TEST(raise_secure_location) {
-    const std::wstring pf = L"C:\\Program Files", pf86 = L"C:\\Program Files (x86)", win = L"C:\\Windows";
-    CHECK(inSecureLocation(L"C:\\Program Files\\VietTelex", pf, pf86, win));
-    CHECK(inSecureLocation(L"c:\\program files\\viettelex\\", pf, pf86, win));  // case, trailing slash
-    CHECK(inSecureLocation(L"C:/Program Files (x86)/VietTelex", pf, pf86, win));
-    CHECK(inSecureLocation(L"C:\\Windows\\System32", pf, pf86, win));
-    CHECK(inSecureLocation(L"C:\\Program Files", pf, pf86, win));
-    // A sibling whose name merely starts the same is not inside.
-    CHECK(!inSecureLocation(L"C:\\Program Files Extra\\VietTelex", pf, pf86, win));
-    CHECK(!inSecureLocation(L"C:\\Users\\a\\Downloads\\VietTelex", pf, pf86, win));
-    CHECK(!inSecureLocation(L"D:\\Program Files\\VietTelex", pf, pf86, win));
-    CHECK(!inSecureLocation(L"C:\\Users\\a", L"", L"", L""));  // unknown roots never match
-    CHECK(!inSecureLocation(L"", pf, pf86, win));
-}
-
-TEST(raise_outside_pointers_name_the_plain_program) {
-    CHECK(plainExePath(L"C:\\Program Files\\VietTelex\\VietTelexUia.exe") == L"C:\\Program Files\\VietTelex\\VietTelex.exe");
-    CHECK(plainExePath(L"C:/PF/VietTelex/viettelexuia.EXE") == L"C:/PF/VietTelex/VietTelex.exe");
-    CHECK(plainExePath(L"VietTelexUia.exe") == L"VietTelex.exe");
-    CHECK(plainExePath(L"C:\\PF\\VietTelex\\VietTelex.exe") == L"C:\\PF\\VietTelex\\VietTelex.exe");
-    CHECK(plainExePath(L"C:\\VietTelexUia.exe\\Other.exe") == L"C:\\VietTelexUia.exe\\Other.exe");
-    CHECK(plainExePath(L"C:\\PF\\MyVietTelexUia.exe") == L"C:\\PF\\MyVietTelexUia.exe");
-    CHECK(plainExePath(L"").empty());
+    CHECK(!raiseNotElevated(s));
+    // Not started by the task: nothing to report (the attempt reports its own failure).
+    CHECK(!raiseNotElevated(on()));
 }
 
 TEST(raise_admin_availability) {

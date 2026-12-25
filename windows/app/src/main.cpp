@@ -293,39 +293,29 @@ void showElevationNotice(const std::wstring& exe, bool composes) {
 }
 
 // ---- #225: typing into apps that run as administrator (core/raise.h) -------------------
-bool g_raisedArg = false;                               // --raised: started by a raise attempt
-vtx::app::RaiseStart g_raiseTried = vtx::app::RaiseStart::Stay;  // what this process tried and could not do
-DWORD g_raiseErr = 0;
-vtx::app::RaiseFailure g_raiseOutcome = vtx::app::RaiseFailure::None;
+bool g_raisedArg = false;      // --raised: started by the scheduled task
+bool g_raiseTried = false;     // this process ran the task and no elevated instance came up
+bool g_raiseNotElevated = false;  // started by the task, yet not elevated
 
 DWORD WINAPI renewAdminTask(void*) {
     vtx::app::adminTaskInstall();  // pushes the task's self-removal date forward
     return 0;
 }
 
-// After the window exists: log what this process is, say why a raise did not happen.
+// After the window exists: log what this process is, say why the elevated start did not happen.
 void reportRaiseAtStart() {
     using namespace vtx::app;
-    const RaiseMode mode = raiseMode(g_settings);
-    if (mode == RaiseMode::Off && !g_raisedArg) return;  // off: nothing read, nothing logged
-    const bool elevated = processElevated(), uia = processHasUiAccess();
-    appLog("app", std::string("raise: mode ") + (mode == RaiseMode::Admin ? "admin" : mode == RaiseMode::UiAccess ? "uiaccess" : "off") +
-                      ", this process: elevated " + (elevated ? "yes" : "no") + ", uiAccess " + (uia ? "yes" : "no") +
-                      (g_raisedArg ? ", started by a raise" : ""));
-    // A raised VietTelex must still be closable by an installer running as the user (QuitApp).
-    if (elevated || uia) ChangeWindowMessageFilterEx(g_mainWnd, WM_CLOSE, MSGFLT_ALLOW, nullptr);
-    if (mode == RaiseMode::Admin && elevated && g_raisedArg)
+    if (!g_settings.adminAtStartup && !g_raisedArg) return;  // off: nothing read, nothing logged
+    const bool elevated = processElevated();
+    appLog("app", std::string("raise: admin at startup ") + (g_settings.adminAtStartup ? "on" : "off") +
+                      ", this process: elevated " + (elevated ? "yes" : "no") +
+                      (g_raisedArg ? ", started by the task" : ""));
+    // An elevated VietTelex must still be closable by an installer running as the user (QuitApp).
+    if (elevated) ChangeWindowMessageFilterEx(g_mainWnd, WM_CLOSE, MSGFLT_ALLOW, nullptr);
+    if (g_settings.adminAtStartup && elevated && g_raisedArg)
         if (HANDLE t = CreateThread(nullptr, 0, renewAdminTask, nullptr, 0, nullptr)) CloseHandle(t);
-    std::wstring msg;
-    if (g_raiseTried == RaiseStart::RelaunchUiAccess)
-        msg = std::wstring(tr(S::RaiseUiAccessFailed)) + L" " + systemErrorText(g_raiseErr);
-    else if (g_raiseTried == RaiseStart::RunAdminTask)
-        msg = tr(S::RaiseAdminFailed);
-    else if (g_raiseOutcome == RaiseFailure::UiAccessNotGranted)
-        msg = tr(S::RaiseUiAccessNotGranted);
-    else if (g_raiseOutcome == RaiseFailure::NotElevated)
-        msg = tr(S::RaiseAdminFailed);
-    if (msg.empty()) return;
+    if (!g_raiseTried && !g_raiseNotElevated) return;
+    const std::wstring msg = tr(S::RaiseAdminFailed);
     appLog("app", "raise failed, running normally: " + narrow(msg));
     showBalloon(msg);
 }
@@ -1030,28 +1020,20 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // upgrade just replaced the files): then it is asked to quit and this one takes over.
     // Portable copies use their own mutex + window class: the installed TIP never finds them.
     const wchar_t* const mutexName = isPortable ? vtx::portable::kMutexName : L"Local\\VietTelex.App";
-    // #225: one of the two "apps running as administrator" switches is on — this plain
-    // instance starts the raised one and leaves. Two registry flags decide; off = nothing else.
-    if (oneShot == 0 && (readFlag(L"uiAccessMode") || readFlag(L"adminAtStartup"))) {
-        vtx::Settings flags;
-        flags.uiAccessMode = readFlag(L"uiAccessMode");
-        flags.adminAtStartup = readFlag(L"adminAtStartup");
-        const RaiseState rs = raiseStateNow(flags, g_raisedArg, FindWindowW(appWindowClass(), nullptr) != nullptr, false);
-        const RaiseStart plan = planRaiseStart(rs);
-        if (plan != RaiseStart::Stay) {
-            std::wstring args = L"--raised";
-            if (background) args += L" --background";
-            if (g_settingsArg) args += L" --settings";
-            if (cmd) args += L" --command " + std::to_wstring(cmd);
-            // Leave only once the raised instance says it is up IN THIS SESSION
+    // #225: "Chạy với quyền Administrator khi khởi động" is on — this plain instance runs the
+    // scheduled task and leaves. One registry flag decides; off = nothing else.
+    if (oneShot == 0 && readFlag(L"adminAtStartup")) {
+        const RaiseState rs = raiseStateNow(true, g_raisedArg, FindWindowW(appWindowClass(), nullptr) != nullptr, false);
+        if (raiseRunsTask(rs)) {
+            // Leave only once the elevated instance says it is up IN THIS SESSION
             // (raisedSignal*): a task can be "started" and start nothing here.
             HANDLE signal = raisedSignalCreate();
-            const bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(args, g_raiseErr)
-                                                                 : adminTaskRun(g_raiseErr);
+            DWORD err = 0;
+            const bool ok = adminTaskRun(err);
             const bool up = ok ? raisedSignalWait(signal, kRaisedSignalWaitMs) : (signal && CloseHandle(signal), false);
             if (up) {
                 // The task always starts in the background: pass on what this launch asked for.
-                if (plan == RaiseStart::RunAdminTask && (cmd || !background)) {
+                if (cmd || !background) {
                     HWND h = nullptr;
                     for (int i = 0; i < 50 && !(h = FindWindowW(appWindowClass(), nullptr)); ++i) Sleep(100);
                     if (h)
@@ -1060,16 +1042,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
                 }
                 return 0;
             }
-            g_raiseTried = plan;  // stay, run normally, say why once the window exists
+            g_raiseTried = true;  // stay, run normally, say why once the window exists
         }
-        g_raiseOutcome = raiseOutcome(rs);
+        g_raiseNotElevated = raiseNotElevated(rs);
     }
     if (g_raisedArg) raisedSignalSet();  // whoever started us may leave now
     HANDLE mutex = CreateMutexW(nullptr, TRUE, mutexName);
     DWORD mutexErr = GetLastError();
     // An elevated instance's mutex cannot even be opened from here: it exists all the same.
     auto taken = [&] { return (mutex && mutexErr == ERROR_ALREADY_EXISTS) || (!mutex && mutexErr == ERROR_ACCESS_DENIED); };
-    // Started by a raise from Settings: the instance that started us is on its way out.
+    // Started by the task from Settings: the instance that started us is on its way out.
     for (int i = 0; g_raisedArg && taken() && i < 100; ++i) {
         if (mutex) CloseHandle(mutex);
         Sleep(100);

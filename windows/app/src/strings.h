@@ -78,9 +78,8 @@ enum class S {
     ElevatedHookNotice,
     ElevatedComposeNotice,  // #225: the TIP composes in an elevated Java app (hook blocked)
     // #225: Cài đặt → Ứng dụng → "Ứng dụng chạy quyền quản trị" (core/raise.h)
-    SecElevatedApps, ElevatedAppsSummary, UiAccessMode, UiAccessModeDesc, AdminAtStartup, AdminAtStartupDesc,
-    RaiseUiaPortable, RaiseUiaNoVariant, RaiseUiaNotSecure, RaiseUiaNotSigned, RaiseAdminNotAdmin,
-    RaiseAdminDeclined, RaiseOffNextStart, RaiseUiAccessFailed, RaiseUiAccessNotGranted, RaiseAdminFailed,
+    SecElevatedApps, ElevatedAppsSummary, AdminAtStartup, AdminAtStartupDesc,
+    RaiseAdminNotAdmin, RaiseAdminDeclined, RaiseOffNextStart, RaiseAdminFailed,
     // 1.1.5: per-app Việt/Anh — who remembers depends on how you switch
     HotkeyNoteWinPerApp, HotkeyNoteWinGlobal, HotkeyNoteWinUnknown,
     PerAppWin, PerAppWinOn, PerAppWinOff, PerAppWinUnknown, PerAppEnableButton, PerAppOpenButton,

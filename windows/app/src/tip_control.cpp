@@ -11,7 +11,6 @@
 
 #include "foreground.h"
 #include "input_switch.h"
-#include "raise.h"
 #include "registration.h"
 
 // Windows SDK msctf.h values (older mingw-w64 headers lack some).
@@ -60,11 +59,10 @@ bool callInstall(const std::wstring& spec, DWORD flags) {
     return ok;
 }
 
-// VietTelex.exe, also when this process is the uiAccess variant (raise.h plainExePath).
 std::wstring selfPath() {
     wchar_t buf[MAX_PATH];
     DWORD n = GetModuleFileNameW(nullptr, buf, MAX_PATH);
-    return (n > 0 && n < MAX_PATH) ? plainExePath(std::wstring(buf, n)) : std::wstring();
+    return (n > 0 && n < MAX_PATH) ? std::wstring(buf, n) : std::wstring();
 }
 }  // namespace
 

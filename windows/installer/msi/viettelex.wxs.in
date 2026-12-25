@@ -53,10 +53,6 @@
         <Directory Id="INSTALLFOLDER" Name="VietTelex">
           <Component Id="AppExe" Guid="@GUID_APP@" Win64="yes">
             <File Id="VietTelexExe" Name="VietTelex.exe" Source="@BIN_NATIVE@/VietTelex.exe" KeyPath="yes" DefaultVersion="@FILEVERSION@" DefaultLanguage="1033" />
-            <!-- #225: the same program with a uiAccess="true" manifest; started only by
-                 VietTelex.exe when the user turns "uiAccess" on (Settings, Apps). Same
-                 component: it lives and dies with VietTelex.exe. -->
-            <File Id="VietTelexUiaExe" Name="VietTelexUia.exe" Source="@BIN_NATIVE@/VietTelexUia.exe" DefaultVersion="@FILEVERSION@" DefaultLanguage="1033" />
             <!-- The TIP's language-bar menu finds the app through this (64-bit view). -->
             <RegistryValue Root="HKLM" Key="SOFTWARE\VietTelex" Name="AppPath" Type="string"
                            Value="[INSTALLFOLDER]VietTelex.exe" />
