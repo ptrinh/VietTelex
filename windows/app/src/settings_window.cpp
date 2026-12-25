@@ -2085,15 +2085,22 @@ bool onAdminSwitch(bool on) {
             return false;
         }
         // One UAC consent: the elevated helper registers the task. Already elevated: no prompt.
-        if (!(processElevated() ? adminTaskInstall() : runSelfElevated(g_wnd, L"--admin-task-install"))) {
-            MessageBoxW(g_wnd, tr(S::RaiseAdminDeclined), tr(S::AdminAtStartup), MB_OK | MB_ICONWARNING);
+        const bool installed = processElevated() ? adminTaskInstall() : runSelfElevated(g_wnd, L"--admin-task-install");
+        // Back from the consent prompt Windows may activate the window used before Settings
+        // (seen live: the answer below opened behind a terminal). Settings asked: it answers in front.
+        SetForegroundWindow(g_wnd);
+        if (!installed) {
+            MessageBoxW(g_wnd, tr(S::RaiseAdminDeclined), tr(S::AdminAtStartup), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
             return false;
         }
     }
     g_settings.adminAtStartup = on;
     // Off: the task goes. Removing needs the rights that created it: ask once if this process
     // lacks them.
-    if (!on && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
+    if (!on && !adminTaskRemove()) {
+        runSelfElevated(g_wnd, L"--admin-task-remove");
+        SetForegroundWindow(g_wnd);  // as above
+    }
     changed();
     if (!on) {
         // Always confirmed, in the words that fit this instance (2.0.1 said nothing from a
@@ -2105,7 +2112,7 @@ bool onAdminSwitch(bool on) {
             case RaiseOffNote::Plain: text = S::RaiseOffPlain; break;
             case RaiseOffNote::PlainOtherSession: text = S::RaiseOffOtherSession; break;
         }
-        MessageBoxW(g_wnd, tr(text), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
+        MessageBoxW(g_wnd, tr(text), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
         return true;
     }
     // On: run the task now and let the elevated instance take over (it waits for this one to leave).
@@ -2127,7 +2134,7 @@ bool onAdminSwitch(bool on) {
     } else {
         const RaiseGap gap = raiseGap(true, false, appInOtherSession());
         MessageBoxW(g_wnd, tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::RaiseAdminFailed),
-                    tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
+                    tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
     }
     return true;
 }
