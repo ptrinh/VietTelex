@@ -2698,7 +2698,6 @@ bool dialogMessage(MSG* msg) {
         }
     }
     return IsDialogMessageW(g_wnd, msg);
-}    return IsDialogMessageW(g_wnd, msg);
 }
 
 }  // namespace
