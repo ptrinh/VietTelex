@@ -10,6 +10,8 @@
 
 #include "onboarding.h"
 #include "settings.h"
+#include "settings_a11y.h"
+#include "settings_look.h"
 #include "settings_pages.h"
 #include "settings_scroll.h"
 #include "strings.h"
@@ -567,4 +569,331 @@ TEST(settings_scroll_tab_to_an_off_screen_control_reveals_it) {
     // Taller than the view (a table): its top.
     CHECK_EQ(revealScroll(300, 1200, 0, view, content, margin), 292);
     CHECK_EQ(revealScroll(300, 1200, 500, view, content, margin), 292);
+}
+
+// ---------------------------------------------------------------- accessibility
+// core/settings_a11y.h: what a screen reader is told about everything the window draws.
+// (The window paints itself: without this Narrator reads nothing but the title bar.)
+
+namespace {
+// Every page in every state that adds or removes rows: installed / portable, Telex / VNI,
+// with and without the cards that only show sometimes, every parent switch on and off.
+std::vector<PageRow> everyRowEverShown() {
+    std::vector<PageRow> out;
+    for (int mask = 0; mask < 64; ++mask) {
+        PageContext c = allOpen();
+        c.portable = (mask & 1) != 0;
+        c.conflicts = c.mixedCardPending = c.offerDefaultInput = (mask & 2) != 0;
+        Settings s;
+        s.vniMode = (mask & 4) != 0;
+        s.autoRestore = s.contextualEnglish = (mask & 8) != 0;
+        s.showTrayIcon = (mask & 16) != 0;
+        s.gameMode = s.learnWords = (mask & 32) != 0;
+        for (const PageRow& r : allRows(s, c)) out.push_back(r);
+    }
+    return out;
+}
+}  // namespace
+
+// The test that fails when someone adds a control to the page plan (a new PageControl, a
+// new RowKind) without saying what it is for a screen reader.
+TEST(a11y_every_row_of_every_page_has_an_element) {
+    const std::vector<PageRow> rows = everyRowEverShown();
+    CHECK(rows.size() > 500);
+    bool seen[static_cast<int>(Element::Count)] = {};
+    for (const PageRow& r : rows) {
+        const Element e = elementOf(r);
+        CHECK(e != Element::Count);
+        if (e == Element::Count) {
+            std::printf("  no accessibility mapping: row kind %d id %d\n", static_cast<int>(r.kind), r.id);
+            continue;
+        }
+        seen[static_cast<int>(e)] = true;
+        CHECK(traitsOf(e).role != A11yRole::None);
+    }
+    // The plan reaches every kind of card.
+    for (Element e : {Element::SectionTitle, Element::Caption, Element::Toggle, Element::Combo, Element::ActionButton,
+                      Element::LinkButton, Element::ProfileRow, Element::Expander, Element::IconTile, Element::Table})
+        CHECK(seen[static_cast<int>(e)]);
+    // Spot checks: the kind matters, not only "something".
+    CHECK(elementOf(RowKind::Toggle, 0) == Element::Toggle);
+    CHECK(elementOf(RowKind::Expander, static_cast<int>(Expander::Games)) == Element::Expander);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::InputMethod)) == Element::Combo);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::Uninstall)) == Element::ActionButton);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::ProfileRows)) == Element::ProfileRow);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::IconPicker)) == Element::IconTile);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::ShortcutTable)) == Element::Table);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::TextPredictionLink)) == Element::LinkButton);
+    // An id the plan does not know: no mapping (the check above would catch it in a page).
+    CHECK(elementOf(RowKind::Control, 9999) == Element::Count);
+}
+
+// Every kind of element: a role, and — when the user can act on it — keyboard focus and a
+// way to act that a screen reader can call.
+TEST(a11y_every_element_has_a_role_and_every_control_can_be_operated) {
+    for (int i = 0; i < static_cast<int>(Element::Count); ++i) {
+        const Element e = static_cast<Element>(i);
+        const A11yTraits t = traitsOf(e);
+        CHECK(t.role != A11yRole::None);
+        CHECK(uiaControlType(t.role) != 0);
+        const bool text = t.role == A11yRole::Text || t.role == A11yRole::Heading;
+        CHECK_EQ(isInteractive(e), !text);
+        if (text) {
+            CHECK(!t.focusable && !t.invoke && !t.toggle && !t.expand && !t.select && !t.native);
+            continue;
+        }
+        CHECK(t.focusable);
+        // Operable: our own action, or Windows' own provider for the native control.
+        CHECK(t.invoke || t.toggle || t.select || t.native);
+        if (t.native) CHECK(!t.invoke && !t.toggle && !t.expand && !t.select);  // one provider, not two
+    }
+    CHECK(traitsOf(Element::Count).role == A11yRole::None);
+    // Roles, as UI Automation control types.
+    CHECK_EQ(uiaControlType(traitsOf(Element::Toggle).role), uia::kButton);  // + Toggle pattern = a switch
+    CHECK(traitsOf(Element::Toggle).toggle && !traitsOf(Element::Toggle).invoke);
+    CHECK_EQ(uiaControlType(traitsOf(Element::ActionButton).role), uia::kButton);
+    CHECK(traitsOf(Element::ActionButton).invoke);
+    CHECK_EQ(uiaControlType(traitsOf(Element::TableButton).role), uia::kButton);
+    CHECK_EQ(uiaControlType(traitsOf(Element::Expander).role), uia::kButton);
+    CHECK(traitsOf(Element::Expander).expand && traitsOf(Element::Expander).invoke);
+    CHECK_EQ(uiaControlType(traitsOf(Element::LinkButton).role), uia::kHyperlink);
+    CHECK_EQ(uiaControlType(traitsOf(Element::NavItem).role), uia::kTabItem);
+    CHECK(traitsOf(Element::NavItem).select);
+    CHECK_EQ(uiaControlType(traitsOf(Element::ProfileRow).role), uia::kRadioButton);
+    CHECK_EQ(uiaControlType(traitsOf(Element::IconTile).role), uia::kRadioButton);
+    CHECK(traitsOf(Element::IconTile).select);
+    CHECK_EQ(uiaControlType(traitsOf(Element::Combo).role), uia::kComboBox);
+    CHECK_EQ(uiaControlType(traitsOf(Element::Table).role), uia::kList);
+    CHECK_EQ(uiaControlType(traitsOf(Element::TextField).role), uia::kEdit);
+    CHECK_EQ(uiaControlType(traitsOf(Element::Caption).role), uia::kText);
+    CHECK_EQ(uiaControlType(traitsOf(Element::PageTitle).role), uia::kText);
+}
+
+TEST(a11y_names_start_with_what_is_drawn_and_are_never_empty) {
+    // A switch / combo: the card title. The caption is the help text.
+    A11yNode n = makeA11yNode(Element::Toggle, tr(S::SimpleTelex), L"", tr(S::SimpleTelexDesc), A11yState());
+    CHECK(n.name == tr(S::SimpleTelex));
+    CHECK(n.help == tr(S::SimpleTelexDesc));
+    // A button whose caption says little ("Chọn", "Xoá…", "Mở cài đặt"): caption first (what
+    // is on screen), then the card it belongs to — never the caption alone.
+    n = makeA11yNode(Element::ActionButton, tr(S::ClearLearned), tr(S::ClearLearnedButton), tr(S::ClearLearnedDesc),
+                     A11yState());
+    CHECK(n.name.find(tr(S::ClearLearnedButton)) == 0);
+    CHECK(n.name.find(tr(S::ClearLearned)) != std::wstring::npos);
+    CHECK(n.name != tr(S::ClearLearnedButton));
+    // The same text on the button and the card: said once.
+    CHECK(a11yName(L"Kiểm tra", L"Kiểm tra") == L"Kiểm tra");
+    CHECK(a11yName(L"", L"Thêm") == L"Thêm");
+    CHECK(a11yName(L"Gõ phím", L"") == L"Gõ phím");
+    // Every title the window uses for the fixed parts is a non-empty string, in both languages.
+    const S titles[] = {S::TabTyping,   S::TabSpelling,  S::TabShortcuts, S::TabApps,     S::TabAbout,  S::SecInputStyle,
+                        S::SecMixed,    S::SecSwitch,    S::SecSpelling,  S::SecShortcuts, S::SecApps,  S::SecUpdates,
+                        S::SecDiagnostics, S::SecUninstall, S::Advanced,  S::SecTextTools, S::SecGames, S::SecAppearance,
+                        S::InputMethod, S::SwitchHotkey, S::SwitchIndicator, S::AddTonesHotkey, S::GameModeHotkey,
+                        S::UiLanguage,  S::TrayStyle,    S::MenuIcon,     S::ProfileVi,   S::ProfileMixed, S::ProfileEn,
+                        S::ProfileCustom, S::ProfileInUse, S::ProfileUse, S::IconVt,      S::IconStar,  S::IconFlag,
+                        S::IconLogo,    S::IconVi,       S::LinkWebsite,  S::LinkSource,  S::LinkLearn, S::ShortcutKey,
+                        S::ShortcutValue, S::AppExe,     S::AppModeLabel, S::Add,         S::Remove,    S::Import,
+                        S::Export,      S::CheckNow,     S::CheckButton,  S::Uninstall,   S::UninstallButton,
+                        S::ClearLearned, S::ClearLearnedButton, S::TextPrediction, S::TextPredictionButton,
+                        S::PerAppWin,   S::PerAppEnableButton, S::PerAppOpenButton, S::DefaultInputTitle,
+                        S::DefaultInputButton, S::ConflictTitle, S::ConflictButton, S::MixedCardTitle,
+                        S::MixedCardButton, S::A11ySwitch, S::On, S::Off};
+    for (int en = 0; en < 2; ++en) {
+        setEnglish(en != 0);
+        for (S t : titles) {
+            CHECK(tr(t)[0] != 0);
+            for (Element e : {Element::Toggle, Element::ActionButton, Element::NavItem})
+                CHECK(!makeA11yNode(e, tr(t), L"", L"", A11yState()).name.empty());
+        }
+    }
+    setEnglish(false);
+}
+
+TEST(a11y_state_follows_the_model) {
+    A11yState on;
+    on.on = true;
+    CHECK(makeA11yNode(Element::Toggle, L"t", L"", L"", on).state.on);
+    CHECK(!makeA11yNode(Element::Toggle, L"t", L"", L"", A11yState()).state.on);
+    A11yState open;
+    open.expanded = true;
+    CHECK(makeA11yNode(Element::Expander, L"t", L"", L"", open).state.expanded);
+    CHECK(!makeA11yNode(Element::Expander, L"t", L"", L"", A11yState()).state.expanded);
+    A11yState sel;
+    sel.selected = true;
+    sel.position = 2;
+    sel.setSize = 5;
+    for (Element e : {Element::NavItem, Element::ProfileRow, Element::IconTile}) {
+        const A11yNode n = makeA11yNode(e, L"t", L"", L"", sel);
+        CHECK(n.state.selected);
+        CHECK_EQ(n.state.position, 2);
+        CHECK_EQ(n.state.setSize, 5);
+        CHECK(!makeA11yNode(e, L"t", L"", L"", A11yState()).state.selected);
+    }
+    A11yState off;
+    off.enabled = false;
+    CHECK(!makeA11yNode(Element::Toggle, L"t", L"", L"", off).state.enabled);
+    CHECK(makeA11yNode(Element::Toggle, L"t", L"", L"", A11yState()).state.enabled);
+    // State that is not the role's is never reported (a button is not "on", a switch is not
+    // "selected", a text is nothing).
+    A11yState all;
+    all.on = all.expanded = all.selected = true;
+    all.position = 1;
+    all.setSize = 3;
+    A11yNode n = makeA11yNode(Element::ActionButton, L"t", L"", L"", all);
+    CHECK(!n.state.on && !n.state.expanded && !n.state.selected && n.state.position == 0);
+    n = makeA11yNode(Element::Toggle, L"t", L"", L"", all);
+    CHECK(n.state.on && !n.state.expanded && !n.state.selected);
+    n = makeA11yNode(Element::Caption, L"t", L"", L"", all);
+    CHECK(!n.state.on && !n.state.expanded && !n.state.selected);
+    // Headings: the page title above the sections.
+    CHECK_EQ(makeA11yNode(Element::PageTitle, L"t", L"", L"", A11yState()).headingLevel, 1);
+    CHECK_EQ(makeA11yNode(Element::SectionTitle, L"t", L"", L"", A11yState()).headingLevel, 2);
+    CHECK_EQ(makeA11yNode(Element::Caption, L"t", L"", L"", A11yState()).headingLevel, 0);
+    CHECK_EQ(makeA11yNode(Element::Toggle, L"t", L"", L"", A11yState()).headingLevel, 0);
+}
+
+// ---------------------------------------------------------------- contrast themes
+// core/settings_look.h: with a Windows contrast theme on, only the user's system colours,
+// in the pairs Windows defines.
+TEST(high_contrast_uses_only_system_colours_in_their_pairs) {
+    // "Night sky"-like and "Desert"-like themes, and one with made-up distinct values.
+    const SystemColors themes[] = {
+        {0x000000, 0xFFFFFF, 0xFFD6D7, 0x000000, 0x000000, 0x00FFFF, 0x8FA6A6, 0xFAFA75},
+        {0xDCF5FF, 0x16143D, 0x413090, 0xDCF5FF, 0xDCF5FF, 0x16143D, 0x5E5E67, 0x6A1F1F},
+        {0x010101, 0x020202, 0x030303, 0x040404, 0x050505, 0x060606, 0x070707, 0x080808},
+    };
+    for (const SystemColors& s : themes) {
+        const SettingsColors c = highContrastColors(s);
+        // Surfaces and their text: COLOR_WINDOW / COLOR_WINDOWTEXT.
+        CHECK_EQ(c.bg, s.window);
+        CHECK_EQ(c.card, s.window);
+        CHECK_EQ(c.ctrlBg, s.window);
+        CHECK_EQ(c.text, s.windowText);
+        CHECK_EQ(c.subtext, s.windowText);  // captions are not dimmed
+        // Cards are told apart from the page by a border in the text colour.
+        CHECK_EQ(c.cardBorder, s.windowText);
+        CHECK(c.cardBorder != c.card);
+        // On / selected / primary: COLOR_HIGHLIGHT with COLOR_HIGHLIGHTTEXT on it.
+        CHECK_EQ(c.accent, s.highlight);
+        CHECK_EQ(c.accentText, s.highlightText);
+        CHECK_EQ(c.navSelected, s.highlight);
+        CHECK_EQ(c.navSelectedText, s.highlightText);
+        // An off switch: outline and knob in the text colour on the window colour.
+        CHECK_EQ(c.toggleOffBorder, s.windowText);
+        // Push buttons: COLOR_BTNFACE / COLOR_BTNTEXT, the danger button too (no red).
+        CHECK_EQ(c.btnBg, s.btnFace);
+        CHECK_EQ(c.btnText, s.btnText);
+        CHECK_EQ(c.ctrlBorder, s.btnText);
+        CHECK_EQ(c.danger, s.btnFace);
+        CHECK_EQ(c.dangerText, s.btnText);
+        // Links, disabled, focus.
+        CHECK_EQ(c.link, s.hotlight);
+        CHECK_EQ(c.disabledText, s.grayText);
+        CHECK_EQ(c.focus, s.windowText);
+        // Nothing but the eight system colours comes out.
+        const Rgb in[] = {s.window, s.windowText, s.highlight, s.highlightText, s.btnFace, s.btnText, s.grayText,
+                          s.hotlight};
+        const Rgb outs[] = {c.bg,        c.card,       c.cardBorder, c.text,    c.subtext,         c.navHover,
+                            c.navSelected, c.accent,   c.accentText, c.ctrlBg,  c.toggleOffBorder, c.divider,
+                            c.ctrlBorder, c.danger,    c.dangerText, c.navSelectedText, c.btnBg,   c.btnText,
+                            c.link,      c.disabledText, c.focus};
+        for (Rgb o : outs) {
+            bool system = false;
+            for (Rgb i : in) system = system || o == i;
+            CHECK(system);
+        }
+    }
+}
+
+// ---------------------------------------------------------------- window placement
+// 2026-12 report: on a 1280×720 screen the bottom of the Settings window sat under the
+// taskbar. core/settings_look.h fitToWorkArea.
+TEST(window_fits_the_work_area) {
+    const PlaceRect work720 = {0, 0, 1280, 672};  // 1280×720, 48-px taskbar at the bottom
+    // 920×660 client at 100 % is ~936×699 outside: taller than the work area. It is
+    // shortened to it (the page scrolls) and stays where Windows put it horizontally.
+    PlaceRect r = fitToWorkArea({78, 78, 78 + 936, 78 + 699}, work720);
+    CHECK_EQ(r.top, 0);
+    CHECK_EQ(r.bottom, 672);
+    CHECK_EQ(r.left, 78);
+    CHECK_EQ(r.width(), 936);
+    // Fits already: not moved, not resized.
+    const PlaceRect work1080 = {0, 0, 1920, 1032};
+    r = fitToWorkArea({200, 100, 200 + 936, 100 + 699}, work1080);
+    CHECK_EQ(r.left, 200);
+    CHECK_EQ(r.top, 100);
+    CHECK_EQ(r.width(), 936);
+    CHECK_EQ(r.height(), 699);
+    // Fits in size but hangs over the bottom / right edge (a cascade position): moved in.
+    r = fitToWorkArea({1500, 600, 1500 + 936, 600 + 699}, work1080);
+    CHECK_EQ(r.right, 1920);
+    CHECK_EQ(r.bottom, 1032);
+    CHECK_EQ(r.width(), 936);
+    CHECK_EQ(r.height(), 699);
+    // Taskbar at the top / left: the work area does not start at 0.
+    const PlaceRect workTop = {60, 48, 1920, 1080};
+    r = fitToWorkArea({0, 0, 936, 699}, workTop);
+    CHECK_EQ(r.left, 60);
+    CHECK_EQ(r.top, 48);
+    // A position on a monitor that no longer exists (it was to the right, or above-left at
+    // negative coordinates): the whole window lands on the monitor given.
+    for (const PlaceRect& gone : {PlaceRect{2600, 300, 2600 + 936, 300 + 699}, PlaceRect{-1800, -900, -1800 + 936, -900 + 699},
+                                  PlaceRect{5000, 5000, 5936, 5699}}) {
+        r = fitToWorkArea(gone, work1080);
+        CHECK(r.left >= work1080.left && r.right <= work1080.right);
+        CHECK(r.top >= work1080.top && r.bottom <= work1080.bottom);
+        CHECK_EQ(r.width(), 936);
+        CHECK_EQ(r.height(), 699);
+    }
+    // A second monitor left of the primary (negative coordinates) is a real place.
+    const PlaceRect workLeft = {-1920, 0, 0, 1032};
+    r = fitToWorkArea({-1000, 900, -1000 + 936, 900 + 699}, workLeft);
+    CHECK_EQ(r.right, -64);
+    CHECK_EQ(r.bottom, 1032);
+    // Larger than the work area both ways: exactly the work area.
+    r = fitToWorkArea({-50, -50, 3000, 3000}, work720);
+    CHECK_EQ(r.left, 0);
+    CHECK_EQ(r.top, 0);
+    CHECK_EQ(r.right, 1280);
+    CHECK_EQ(r.bottom, 672);
+    // Centred, then fitted.
+    r = centredIn(936, 699, work1080);
+    CHECK_EQ(r.left, 492);
+    CHECK_EQ(r.top, 166);
+    r = centredIn(936, 699, work720);
+    CHECK_EQ(r.top, 0);
+    CHECK_EQ(r.height(), 672);
+}
+
+TEST(window_size_scales_with_dpi_and_still_fits) {
+    // DIP -> px, rounded like MulDiv.
+    CHECK_EQ(dipToPx(920, 96), 920);
+    CHECK_EQ(dipToPx(920, 120), 1150);
+    CHECK_EQ(dipToPx(660, 120), 825);
+    CHECK_EQ(dipToPx(920, 144), 1380);
+    CHECK_EQ(dipToPx(660, 144), 990);
+    CHECK_EQ(dipToPx(660, 192), 1320);
+    CHECK_EQ(dipToPx(1, 144), 2);   // 1.5 rounds up
+    CHECK_EQ(dipToPx(3, 120), 4);   // 3.75
+    CHECK_EQ(dipToPx(0, 144), 0);
+    // 1280×720 at 125 %: the client alone (1150×825) is taller than the screen; the fitted
+    // window is the work area's height and keeps its width.
+    const PlaceRect work = {0, 0, 1280, 660};  // the taskbar is 60 px at 125 %
+    PlaceRect r = fitToWorkArea({100, 100, 100 + dipToPx(920, 120) + 20, 100 + dipToPx(660, 120) + 50}, work);
+    CHECK_EQ(r.height(), 660);
+    CHECK_EQ(r.top, 0);
+    CHECK_EQ(r.width(), 1170);
+    CHECK(r.right <= 1280);
+    // 150 % on the same screen: wider than the screen too — exactly the work area.
+    r = fitToWorkArea({100, 100, 100 + dipToPx(920, 144) + 24, 100 + dipToPx(660, 144) + 60}, work);
+    CHECK_EQ(r.left, 0);
+    CHECK_EQ(r.width(), 1280);
+    CHECK_EQ(r.height(), 660);
+    // A 4K monitor at 150 %: the full size fits and is kept.
+    const PlaceRect work4k = {0, 0, 3840, 2088};
+    r = fitToWorkArea({300, 200, 300 + dipToPx(920, 144) + 24, 200 + dipToPx(660, 144) + 60}, work4k);
+    CHECK_EQ(r.width(), dipToPx(920, 144) + 24);
+    CHECK_EQ(r.height(), dipToPx(660, 144) + 60);
+    CHECK_EQ(r.left, 300);
 }

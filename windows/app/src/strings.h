@@ -171,6 +171,8 @@ enum class S {
     AutoCircumflex, AutoCircumflexDesc,
     // Gõ tắt phụ âm (#183): f -> ph, g -> ng…
     ConsonantShorthand, ConsonantShorthandDesc,
+    // Accessibility: what a screen reader calls an on/off switch (settings_uia.cpp)
+    A11ySwitch,
     Count
 };
 

@@ -46,9 +46,12 @@ using std::min;
 #include "hotkey.h"
 #include "onboarding.h"
 #include "res/icon_ids.h"
+#include "settings_a11y.h"
+#include "settings_look.h"
 #include "settings_pages.h"
 #include "settings_scroll.h"
 #include "settings_store.h"
+#include "settings_uia.h"
 #include "shortcuts.h"
 #include "strings.h"
 #include "text_action_logic.h"
@@ -66,7 +69,9 @@ namespace {
 constexpr wchar_t kWndClass[] = L"VietTelexSettings";
 constexpr wchar_t kPageClass[] = L"VietTelexSettingsPage";
 constexpr wchar_t kToggleClass[] = L"VietTelexToggle";
+constexpr wchar_t kTextClass[] = L"VietTelexText";  // painted text, as a screen reader finds it
 constexpr int kPageCount = 5;
+constexpr DWORD kWndStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
 
 // ---------------------------------------------------------------- metrics (DIP)
 constexpr int kWinW = 920, kWinH = 660;   // client size
@@ -112,6 +117,8 @@ enum Id : int {
     IdProfileRow = 5100,  // + 0..2 (kPickerProfiles), 3 = "Tuỳ chỉnh"
     IdIconTile = 6000,  // + IconChoice
     IdExpanderBase = 7000,  // + Expander
+    IdNav = 8000,      // + page (navigation column, children of the window)
+    IdWebLink = 8100,  // + link (Chung, bottom row)
 };
 
 struct ToggleDef {
@@ -163,13 +170,11 @@ const S kModeLabels[] = {S::ModeInPlace, S::ModeDirect, S::ModeComposition, S::M
 constexpr int kModeCount = 5;
 
 // ---------------------------------------------------------------- theme
-struct Palette {
-    COLORREF bg, card, cardBorder, text, subtext, navHover, navSelected, accent, accentText, ctrlBg,
-        toggleOffBorder, divider, ctrlBorder, danger;
-};
+using Palette = SettingsColors;  // core/settings_look.h
 
 Palette g_pal;
 bool g_dark = false;
+bool g_hc = false;  // Windows contrast theme (high contrast) is on: system colours only
 bool g_win11 = false;
 UINT g_dpi = 96;
 HFONT g_fBody = nullptr, g_fCaption = nullptr, g_fTitle = nullptr, g_fSection = nullptr, g_fIcon = nullptr,
@@ -215,7 +220,29 @@ bool isWin11() {
     return vi.dwMajorVersion >= 10 && vi.dwBuildNumber >= 22000;
 }
 
+bool readHighContrast() {
+    HIGHCONTRASTW hc = {};
+    hc.cbSize = sizeof hc;
+    return SystemParametersInfoW(SPI_GETHIGHCONTRAST, sizeof hc, &hc, 0) && (hc.dwFlags & HCF_HIGHCONTRASTON) != 0;
+}
+
 void makePalette() {
+    g_hc = readHighContrast();
+    if (g_hc) {
+        // Contrast theme: the user's system colours, nothing of ours (settings_look.h).
+        g_dark = false;
+        SystemColors sc;
+        sc.window = GetSysColor(COLOR_WINDOW);
+        sc.windowText = GetSysColor(COLOR_WINDOWTEXT);
+        sc.highlight = GetSysColor(COLOR_HIGHLIGHT);
+        sc.highlightText = GetSysColor(COLOR_HIGHLIGHTTEXT);
+        sc.btnFace = GetSysColor(COLOR_BTNFACE);
+        sc.btnText = GetSysColor(COLOR_BTNTEXT);
+        sc.grayText = GetSysColor(COLOR_GRAYTEXT);
+        sc.hotlight = GetSysColor(COLOR_HOTLIGHT);
+        g_pal = highContrastColors(sc);
+        return;
+    }
     g_dark = readDark();
     COLORREF accent = readAccent();
     if (g_dark) {
@@ -230,6 +257,16 @@ void makePalette() {
                  RGB(255, 255, 255), RGB(0xFF, 0xFF, 0xFF), RGB(0x86, 0x86, 0x86), RGB(0xE5, 0xE5, 0xE5),
                  RGB(0xD1, 0xD1, 0xD1), RGB(0xC4, 0x2B, 0x1C)};
     }
+    g_pal.dangerText = g_dark ? RGB(0, 0, 0) : RGB(255, 255, 255);
+    g_pal.navSelectedText = g_pal.btnText = g_pal.focus = g_pal.text;
+    g_pal.btnBg = g_pal.ctrlBg;
+    g_pal.link = g_pal.accent;
+    g_pal.disabledText = g_pal.subtext;
+}
+
+// A hover / pressed shade of `c` — none under a contrast theme (system colours only).
+COLORREF shade(COLORREF c, int pct) {
+    return g_hc ? c : mix(c, g_dark ? RGB(0, 0, 0) : RGB(255, 255, 255), pct);
 }
 
 int CALLBACK fontFound(const LOGFONTW*, const TEXTMETRICW*, DWORD, LPARAM p) {
@@ -360,6 +397,8 @@ struct Item {
     int indent = 0;            // 0 page level, 1 inside an expander, 2 under its parent switch
     bool dimmed = false;       // Setting: greyed, control disabled (§0.4 cross-page parent; none today)
     bool plain = false;        // Setting: no card (the link row to a Windows setting)
+    Element el = Element::Count;  // what it is for a screen reader (core/settings_a11y.h)
+    HWND text = nullptr, text2 = nullptr;  // painted text exposed as text elements (title, caption)
     // layout results (px, page coordinates before scrolling)
     RECT rc = {0, 0, 0, 0};
     HWND hwnd = nullptr;       // the control, if any
@@ -368,15 +407,50 @@ struct Item {
 bool hasDesc(const Item& it) { return !it.descText.empty() || it.desc != S::Count; }
 std::wstring descOf(const Item& it) { return it.descText.empty() ? std::wstring(tr(it.desc)) : it.descText; }
 
-struct LinkHit {
-    RECT rc;
-    const wchar_t* url;
-};
-
 HWND g_wnd = nullptr, g_page = nullptr;
 int g_tab = 0, g_hoverNav = -1;
 std::vector<Item> g_items;
-std::vector<LinkHit> g_links;
+HWND g_nav[kPageCount] = {};   // navigation column: one owner-drawn button per page
+HWND g_titleText = nullptr;    // the page title, as a text element
+std::vector<HWND> g_linkButtons;  // web links (Chung)
+
+struct WebLink {
+    S label;
+    const wchar_t* url;
+};
+const WebLink kWebLinks[] = {{S::LinkWebsite, L"https://viettelex.com"},
+                             {S::LinkSource, L"https://github.com/ptrinh/viettelex"},
+                             {S::LinkLearn, L"https://viettelex.com/hoc-go-telex"}};
+constexpr int kWebLinkCount = 3;
+
+// ---- accessibility (core/settings_a11y.h, settings_uia.h): what every control is, for a
+// screen reader. Filled when a control is created; its state is read when asked.
+struct A11yInfo {
+    HWND h;
+    Element el;
+    std::wstring title, label, help;
+    int position, setSize;
+};
+std::vector<A11yInfo> g_a11yPage, g_a11yNav;
+bool g_a11yClient = false;  // an assistive-technology client has asked about the window
+
+void describeCtl(HWND h, Element el, const std::wstring& title, const std::wstring& label = L"",
+                 const std::wstring& help = L"", int position = 0, int setSize = 0) {
+    if (!h || el == Element::Count) return;
+    (GetParent(h) == g_wnd ? g_a11yNav : g_a11yPage).push_back({h, el, title, label, help, position, setSize});
+    // Native controls keep Windows' own provider; they only lack a name (settings_uia.h).
+    if (g_a11yClient && traitsOf(el).native) uiaAnnotate(h, a11yName(title, label), help);
+}
+
+// The first question from a screen reader: name the native controls now (not before — it
+// loads oleacc.dll, which nobody needs otherwise).
+void noteA11yClient(LPARAM objid) {
+    if (g_a11yClient) return;
+    if (static_cast<long>(objid) != -25 /* UiaRootObjectId */ && static_cast<long>(objid) != OBJID_CLIENT) return;
+    g_a11yClient = true;
+    for (const A11yInfo& i : g_a11yPage)
+        if (traitsOf(i.el).native) uiaAnnotate(i.h, a11yName(i.title, i.label), i.help);
+}
 int g_scroll = 0, g_contentH = 0;
 bool g_syncing = false;
 HICON g_appIcon = nullptr, g_bigIcon = nullptr;
@@ -741,7 +815,7 @@ std::vector<Item> pageItems(int tab) {
                 }
                 break;
         }
-        for (size_t i = first; i < v.size(); ++i) v[i].indent = r.indent;
+        for (size_t i = first; i < v.size(); ++i) v[i].indent = r.indent, v[i].el = elementOf(r);
     }
     return v;
 }
@@ -756,13 +830,36 @@ struct ToggleState {
     bool hover = false;
 };
 
+A11yNode a11yNodeOf(HWND h);
+
+// WM_GETOBJECT / kMsgA11yNode for a control that has an A11yInfo: true = answered.
+bool a11yMessage(HWND h, UINT msg, WPARAM wp, LPARAM lp, LRESULT* out) {
+    if (msg == WM_GETOBJECT) {
+        noteA11yClient(lp);
+        return uiaGetObject(h, wp, lp, out);
+    }
+    if (msg == kMsgA11yNode && lp) {
+        *reinterpret_cast<A11yNode*>(lp) = a11yNodeOf(h);
+        *out = 1;
+        return true;
+    }
+    return false;
+}
+
+// The focus ring is drawn once the keyboard is used in the window (Windows' rule: a mouse
+// click does not show it), and always when the user asked Windows to show keyboard cues.
+bool focusCueShown(HWND h) { return !(SendMessageW(h, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS); }
+
 LRESULT CALLBACK toggleProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     auto* st = reinterpret_cast<ToggleState*>(GetWindowLongPtrW(h, GWLP_USERDATA));
+    LRESULT a11y = 0;
+    if (a11yMessage(h, msg, wp, lp, &a11y)) return a11y;
     switch (msg) {
         case WM_NCCREATE:
             SetWindowLongPtrW(h, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(new ToggleState()));
             break;
         case WM_NCDESTROY:
+            uiaForget(h);
             delete st;
             SetWindowLongPtrW(h, GWLP_USERDATA, 0);
             break;
@@ -787,14 +884,17 @@ LRESULT CALLBACK toggleProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_LBUTTONDOWN: SetFocus(h); return 0;
         case WM_LBUTTONUP:
         case WM_KEYUP:
+        case kMsgA11yPress:  // Enter, or a screen reader's "toggle"
             if (msg == WM_KEYUP && wp != VK_SPACE) break;
-            if (st) {
+            if (st && IsWindowEnabled(h)) {
                 st->on = !st->on;
                 InvalidateRect(h, nullptr, FALSE);
                 SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(h), BN_CLICKED),
                              reinterpret_cast<LPARAM>(h));
+                if (IsWindow(h)) uiaNotifyToggle(h, SendMessageW(h, BM_GETCHECK, 0, 0) == BST_CHECKED);
             }
             return 0;
+        case WM_UPDATEUISTATE: InvalidateRect(h, nullptr, FALSE); break;  // focus cue shown / hidden
         case WM_SETFOCUS:
         case WM_KILLFOCUS:
         case WM_ENABLE: InvalidateRect(h, nullptr, FALSE); return 0;
@@ -818,14 +918,15 @@ LRESULT CALLBACK toggleProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 const float x = (w - tw) / 2.0f, y = (hh - th) / 2.0f;
                 Gdiplus::GraphicsPath track;
                 roundRectPath(track, x, y, tw, th, th / 2);
+                // Under a contrast theme a disabled switch is COLOR_GRAYTEXT, like its label.
+                const COLORREF off = g_hc ? g_pal.disabledText : g_pal.ctrlBorder;
                 if (!enabled) {  // disabled switch
-                    Gdiplus::SolidBrush b(gc(on ? g_pal.ctrlBorder : g_pal.card));
+                    Gdiplus::SolidBrush b(gc(on ? off : g_pal.card));
                     g.FillPath(&b, &track);
-                    Gdiplus::Pen pen(gc(g_pal.ctrlBorder), 1.0f);
+                    Gdiplus::Pen pen(gc(off), 1.0f);
                     g.DrawPath(&pen, &track);
                 } else if (on) {
-                    Gdiplus::SolidBrush b(gc(hover ? mix(g_pal.accent, g_dark ? RGB(0, 0, 0) : RGB(255, 255, 255), 10)
-                                                   : g_pal.accent));
+                    Gdiplus::SolidBrush b(gc(hover ? shade(g_pal.accent, 10) : g_pal.accent));
                     g.FillPath(&b, &track);
                 } else {
                     Gdiplus::SolidBrush b(gc(hover ? g_pal.navHover : g_pal.card));
@@ -835,14 +936,14 @@ LRESULT CALLBACK toggleProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 }
                 const float knob = th - px(hover ? 6 : 8);  // 12px knob, 14px on hover (Win11)
                 const float kx = on ? x + tw - th / 2 - knob / 2 : x + th / 2 - knob / 2;
-                Gdiplus::SolidBrush kb(gc(!enabled ? (on ? g_pal.card : g_pal.ctrlBorder)
+                Gdiplus::SolidBrush kb(gc(!enabled ? (on ? g_pal.card : off)
                                           : on       ? g_pal.accentText
                                                      : g_pal.subtext));
                 g.FillEllipse(&kb, kx, y + (th - knob) / 2, knob, knob);
-                if (GetFocus() == h) {
+                if (GetFocus() == h && focusCueShown(h)) {
                     Gdiplus::GraphicsPath ring;
                     roundRectPath(ring, x - 3, y - 3, tw + 6, th + 6, (th + 6) / 2);
-                    Gdiplus::Pen pen(gc(g_pal.text), 2.0f);
+                    Gdiplus::Pen pen(gc(g_pal.focus), 2.0f);
                     g.DrawPath(&pen, &ring);
                 }
             }
@@ -856,6 +957,35 @@ LRESULT CALLBACK toggleProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         default: break;
     }
     return DefWindowProcW(h, msg, wp, lp);
+}
+
+// ---------------------------------------------------------------- painted text, for a screen reader
+// The page paints its own text (titles, captions, notes): a screen reader cannot see paint.
+// Each such text gets a child window of this class at the same place — with an EMPTY
+// window region, so it never paints, never takes the mouse and clips nothing of the page —
+// whose only job is to answer UI Automation (text / heading, name = the text).
+LRESULT CALLBACK textProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
+    LRESULT a11y = 0;
+    if (a11yMessage(h, msg, wp, lp, &a11y)) return a11y;
+    switch (msg) {
+        case WM_NCHITTEST: return HTTRANSPARENT;
+        case WM_GETDLGCODE: return DLGC_STATIC;
+        case WM_ERASEBKGND: return 1;
+        case WM_PAINT: ValidateRect(h, nullptr); return 0;
+        case WM_NCDESTROY: uiaForget(h); break;
+        default: break;
+    }
+    return DefWindowProcW(h, msg, wp, lp);
+}
+
+HWND makeText(Element el, const std::wstring& s) {
+    if (s.empty()) return nullptr;
+    HWND h = CreateWindowExW(0, kTextClass, s.c_str(), WS_CHILD | WS_VISIBLE, 0, 0, 0, 0, g_page, nullptr, g_inst,
+                             nullptr);
+    if (!h) return nullptr;
+    SetWindowRgn(h, CreateRectRgn(0, 0, 0, 0), FALSE);
+    describeCtl(h, el, s);
+    return h;
 }
 
 // ---------------------------------------------------------------- building a page
@@ -881,6 +1011,8 @@ enum ButtonKind : LONG_PTR {
     kBtnDanger = 2,
     kBtnLink = 3,      // accent text, no frame (link row to a Windows setting)
     kBtnExpander = 4,  // a whole expander header card (title, summary, chevron)
+    kBtnHyper = 5,     // a web link (left-aligned link text, no frame)
+    kBtnNav = 6,       // one page in the navigation column (child of the window, not the page)
     kBtnTile = 10 /* + IconChoice */
 };
 const Item* itemByCtlId(int id) {
@@ -894,16 +1026,99 @@ bool isExpanderOpen(int ctlId) {
 }
 std::vector<HWND> g_edits;  // edits get a painted Fluent frame (see paintPage)
 
+// What a control is right now, for a screen reader (answers kMsgA11yNode).
+A11yNode a11yNodeOf(HWND h) {
+    const A11yInfo* info = nullptr;
+    for (const std::vector<A11yInfo>* v : {&g_a11yPage, &g_a11yNav})
+        for (const A11yInfo& i : *v)
+            if (i.h == h) info = &i;
+    if (!info) return {};
+    A11yState st;
+    st.enabled = IsWindowEnabled(h) != FALSE;
+    st.position = info->position;
+    st.setSize = info->setSize;
+    const int id = GetDlgCtrlID(h);
+    switch (info->el) {
+        case Element::Toggle: st.on = SendMessageW(h, BM_GETCHECK, 0, 0) == BST_CHECKED; break;
+        case Element::Expander: st.expanded = isExpanderOpen(id); break;
+        case Element::NavItem: st.selected = id - IdNav == g_tab; break;
+        case Element::IconTile:
+            st.selected = static_cast<int>(parseIconChoice(g_settings.menuIcon)) == id - IdIconTile;
+            break;
+        case Element::ProfileRow: st.selected = id - IdProfileRow == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow); break;
+        default: break;
+    }
+    return makeA11yNode(info->el, info->title, info->label, info->help, st);
+}
+
+// Every owner-drawn button: accessibility, "press" from Enter / a screen reader, and for
+// the navigation column and links the hand cursor and hover.
+LRESULT CALLBACK buttonSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    LRESULT a11y = 0;
+    if (a11yMessage(h, msg, wp, lp, &a11y)) return a11y;
+    const LONG_PTR kind = GetWindowLongPtrW(h, GWLP_USERDATA);
+    switch (msg) {
+        case kMsgA11yPress:
+            if (IsWindowEnabled(h))
+                SendMessageW(GetParent(h), WM_COMMAND, MAKEWPARAM(GetDlgCtrlID(h), BN_CLICKED),
+                             reinterpret_cast<LPARAM>(h));
+            return 0;
+        case WM_SETCURSOR:
+            if (kind == kBtnNav || kind == kBtnHyper || kind == kBtnLink) {
+                SetCursor(LoadCursorW(nullptr, IDC_HAND));
+                return TRUE;
+            }
+            break;
+        case WM_MOUSEMOVE:
+            if (kind == kBtnNav && g_hoverNav != GetDlgCtrlID(h) - IdNav) {
+                const int was = g_hoverNav;
+                g_hoverNav = GetDlgCtrlID(h) - IdNav;
+                TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
+                TrackMouseEvent(&t);
+                InvalidateRect(h, nullptr, FALSE);
+                if (was >= 0 && was < kPageCount && g_nav[was]) InvalidateRect(g_nav[was], nullptr, FALSE);
+            }
+            break;
+        case WM_MOUSELEAVE:
+            if (kind == kBtnNav && g_hoverNav == GetDlgCtrlID(h) - IdNav) {
+                g_hoverNav = -1;
+                InvalidateRect(h, nullptr, FALSE);
+            }
+            break;
+        case WM_NCDESTROY:
+            uiaForget(h);
+            RemoveWindowSubclass(h, buttonSubclass, 1);
+            break;
+        default: break;
+    }
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
 // Owner-drawn Fluent button: identical in light/dark and on every Windows version.
-HWND makeButton(const wchar_t* label, int id, ButtonKind kind = kBtnSecondary) {
+HWND makeButton(const wchar_t* label, int id, LONG_PTR kind = kBtnSecondary) {
     HWND h = makeCtl(L"BUTTON", label, BS_OWNERDRAW | WS_TABSTOP, id);
     SetWindowLongPtrW(h, GWLP_USERDATA, kind);
+    SetWindowSubclass(h, buttonSubclass, 1, 0);
     return h;
+}
+
+// 2-px focus ring inside `rc`.
+void focusRing(Gdiplus::Graphics& g, const RECT& rc, int inset, float radius, COLORREF c) {
+    RECT fr = rc;
+    InflateRect(&fr, -inset, -inset);
+    Gdiplus::GraphicsPath p;
+    roundRectPath(p, fr.left + 1.0f, fr.top + 1.0f, static_cast<float>(fr.right - fr.left - 2),
+                  static_cast<float>(fr.bottom - fr.top - 2), radius);
+    Gdiplus::Pen pen(gc(c), 2.0f);
+    g.DrawPath(&pen, &p);
 }
 
 void drawButton(const DRAWITEMSTRUCT* di) {
     const LONG_PTR kind = GetWindowLongPtrW(di->hwndItem, GWLP_USERDATA);
-    const bool pressed = (di->itemState & ODS_SELECTED) != 0, focus = (di->itemState & ODS_FOCUS) != 0;
+    const bool pressed = (di->itemState & ODS_SELECTED) != 0;
+    // Keyboard focus is always drawn once the keyboard is in use (ODS_NOFOCUSRECT = the
+    // window has only been used with the mouse so far).
+    const bool focus = (di->itemState & ODS_FOCUS) != 0 && (di->itemState & ODS_NOFOCUSRECT) == 0;
     const int w = di->rcItem.right - di->rcItem.left, h = di->rcItem.bottom - di->rcItem.top;
     // Draw into a memory bitmap and blit: GDI+ straight on the owner-draw DC clips the
     // rounded right edge on some systems.
@@ -911,10 +1126,13 @@ void drawButton(const DRAWITEMSTRUCT* di) {
     HBITMAP bmp = CreateCompatibleBitmap(di->hDC, w, h);
     HGDIOBJ oldBmp = SelectObject(mem, bmp);
     RECT rc = {0, 0, w, h};
-    if (kind == kBtnExpander || kind == kBtnLink) {
+    wchar_t buf[128];
+    GetWindowTextW(di->hwndItem, buf, 128);
+    if (kind == kBtnExpander || kind == kBtnLink || kind == kBtnHyper || kind == kBtnNav) {
         FillRect(mem, &rc, g_brBg);
         Gdiplus::Graphics g(mem);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        COLORREF ring = g_pal.focus;
         if (kind == kBtnExpander) {
             const Item* it = itemByCtlId(static_cast<int>(di->CtlID));
             const bool open = isExpanderOpen(static_cast<int>(di->CtlID));
@@ -940,20 +1158,32 @@ void drawButton(const DRAWITEMSTRUCT* di) {
                      DT_SINGLELINE | DT_VCENTER | DT_CENTER);
             else
                 text(mem, open ? L"\u25B4" : L"\u25BE", cr, g_fBody, g_pal.text, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        } else if (kind == kBtnNav) {
+            const int i = static_cast<int>(di->CtlID) - IdNav;
+            const bool sel = i == g_tab;
+            if (sel || i == g_hoverNav || pressed)
+                fillRound(g, rc, static_cast<float>(px(4)), sel ? g_pal.navSelected : g_pal.navHover, 0, false);
+            if (sel) {  // accent pill, like Win11 Settings
+                RECT pill = {0, px(10), px(3), h - px(10)};
+                fillRound(g, pill, 1.5f * g_dpi / 96, g_hc ? g_pal.navSelectedText : g_pal.accent, 0, false);
+            }
+            const COLORREF fg = sel ? g_pal.navSelectedText : g_pal.text;
+            if (sel) ring = fg;
+            int tx = px(16);
+            if (g_fIcon && i >= 0 && i < kPageCount) {
+                RECT ir = {tx, 0, tx + px(20), h};
+                text(mem, std::wstring(1, kNavGlyphs[i]), ir, g_fIcon, fg, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+                tx += px(20 + 14);
+            }
+            RECT tr1 = {tx, 0, w - px(8), h};
+            text(mem, buf, tr1, g_fBody, fg, DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
         } else {
-            wchar_t buf[128];
-            GetWindowTextW(di->hwndItem, buf, 128);
-            text(mem, buf, rc, g_fBody, g_pal.accent, DT_SINGLELINE | DT_VCENTER | DT_RIGHT | DT_END_ELLIPSIS);
+            RECT lr = {px(4), 0, w - px(4), h};
+            if (kind == kBtnLink) lr.left = 0, lr.right = w;
+            text(mem, buf, lr, g_fBody, g_pal.link,
+                 DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | (kind == kBtnLink ? DT_RIGHT : DT_LEFT));
         }
-        if (focus) {
-            RECT fr = rc;
-            InflateRect(&fr, -px(2), -px(2));
-            Gdiplus::GraphicsPath p;
-            roundRectPath(p, fr.left + 0.5f, fr.top + 0.5f, static_cast<float>(fr.right - fr.left - 1),
-                          static_cast<float>(fr.bottom - fr.top - 1), static_cast<float>(px(4)));
-            Gdiplus::Pen pen(gc(g_pal.text), 2.0f);
-            g.DrawPath(&pen, &p);
-        }
+        if (focus) focusRing(g, rc, kind == kBtnExpander ? px(2) : 0, static_cast<float>(px(4)), ring);
         BitBlt(di->hDC, di->rcItem.left, di->rcItem.top, w, h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, oldBmp);
         DeleteObject(bmp);
@@ -964,10 +1194,10 @@ void drawButton(const DRAWITEMSTRUCT* di) {
     const bool tile = kind >= kBtnTile;
     const int choice = tile ? static_cast<int>(kind - kBtnTile) : -1;
     const bool selected = tile && static_cast<int>(parseIconChoice(g_settings.menuIcon)) == choice;
-    COLORREF fill = g_pal.ctrlBg, border = g_pal.ctrlBorder, fg = g_pal.text;
+    COLORREF fill = g_pal.btnBg, border = g_pal.ctrlBorder, fg = g_pal.btnText;
     if (kind == kBtnPrimary) fill = border = g_pal.accent, fg = g_pal.accentText;
-    if (kind == kBtnDanger) fill = border = g_pal.danger, fg = g_dark ? RGB(0, 0, 0) : RGB(255, 255, 255);
-    if (pressed) fill = mix(fill, g_dark ? RGB(0, 0, 0) : RGB(255, 255, 255), 15);
+    if (kind == kBtnDanger) fill = g_pal.danger, border = g_hc ? g_pal.ctrlBorder : g_pal.danger, fg = g_pal.dangerText;
+    if (pressed) fill = shade(fill, 15);
     {
         Gdiplus::Graphics g(mem);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -981,19 +1211,10 @@ void drawButton(const DRAWITEMSTRUCT* di) {
             Gdiplus::Pen pen(gc(g_pal.accent), 2.0f);
             g.DrawPath(&pen, &p);
         }
-        if (focus) {
-            RECT fr = rc;
-            InflateRect(&fr, -px(3), -px(3));
-            Gdiplus::GraphicsPath p;
-            roundRectPath(p, fr.left + 0.5f, fr.top + 0.5f, static_cast<float>(fr.right - fr.left - 1),
-                          static_cast<float>(fr.bottom - fr.top - 1), static_cast<float>(px(3)));
-            Gdiplus::Pen pen(gc(tile ? g_pal.text : fg), 1.0f);
-            pen.SetDashStyle(Gdiplus::DashStyleDot);
-            g.DrawPath(&pen, &p);
-        }
+        // Focus: a solid 2-px ring in the button's own text colour, inside its edge — the
+        // colour that is readable on the fill, whatever the fill is (accent, danger, plain).
+        if (focus) focusRing(g, rc, px(tile ? 4 : 3), static_cast<float>(px(tile ? 4 : 2)), fg);
     }
-    wchar_t buf[128];
-    GetWindowTextW(di->hwndItem, buf, 128);
     if (tile) {
         // Preview = the keyboard-profile icon the taskbar / Win+Space list will show.
         const int icon = px(32);
@@ -1009,7 +1230,7 @@ void drawButton(const DRAWITEMSTRUCT* di) {
             DestroyIcon(ic);
         }
         RECT cap = {px(4), px(58), w - px(4), h - px(4)};
-        text(mem, buf, cap, g_fCaption, g_pal.text, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS);
+        text(mem, buf, cap, g_fCaption, fg, DT_SINGLELINE | DT_VCENTER | DT_CENTER | DT_END_ELLIPSIS);
     } else {
         text(mem, buf, rc, g_fBody, fg, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
     }
@@ -1134,8 +1355,21 @@ void fitColumns() {
 void createControls() {
     g_list = g_edit1 = g_edit2 = g_combo = nullptr;
     g_blockButtons.clear();
+    g_linkButtons.clear();
     g_edits.clear();
+    // Creation order = the order a screen reader walks the page (and the Tab order).
+    g_titleText = makeText(Element::PageTitle, tr(kPageTitles[g_tab]));
     for (Item& it : g_items) {
+        const std::wstring title = tr(it.title), help = hasDesc(it) ? descOf(it) : std::wstring();
+        if (it.kind == ItemKind::Section) {
+            it.text = makeText(Element::SectionTitle, title);
+            it.text2 = makeText(Element::Caption, help);
+        } else if (it.kind == ItemKind::About) {
+            it.text = makeText(Element::Caption, std::wstring(L"VietTelex, ") + tr(S::Version) + L" " +
+                                                     widen(versionForDisplay(VTX_VER_STRING)) + L". " + tr(S::AboutText));
+        } else if (it.kind == ItemKind::Setting && it.ctl == Ctl::None) {
+            it.text = makeText(Element::Caption, help.empty() ? title : title + L". " + help);
+        }
         if (it.kind == ItemKind::Setting) {
             if (it.ctl == Ctl::Toggle) {
                 it.hwnd = CreateWindowExW(0, kToggleClass, tr(it.title), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0,
@@ -1143,6 +1377,7 @@ void createControls() {
                                           reinterpret_cast<HMENU>(static_cast<INT_PTR>(IdToggleBase + it.toggle)),
                                           g_inst, nullptr);
                 if (it.dimmed) EnableWindow(it.hwnd, FALSE);
+                describeCtl(it.hwnd, it.el, title, L"", help);
             } else if (it.ctl == Ctl::Combo) {
                 switch (it.ctlId) {
                     case IdComboMethod: {
@@ -1189,6 +1424,7 @@ void createControls() {
                     }
                     default: break;
                 }
+                describeCtl(it.hwnd, it.el, title, L"", help);
             } else if (it.ctl == Ctl::Button) {
                 if (it.ctlId == IdUninstall) it.hwnd = makeButton(tr(S::UninstallButton), it.ctlId, kBtnDanger);
                 else if (it.ctlId == IdConflicts) it.hwnd = makeButton(tr(S::ConflictButton), it.ctlId, kBtnPrimary);
@@ -1203,22 +1439,37 @@ void createControls() {
                     it.hwnd = makeButton(tr(S::TextPredictionButton), it.ctlId, kBtnLink);
                 else if (it.ctlId == IdMixedCard) it.hwnd = makeButton(tr(S::MixedCardButton), it.ctlId, kBtnPrimary);
                 else if (it.ctlId >= IdProfileRow && it.ctlId <= IdProfileRow + 3) {
-                    // Current row: "✓ Đang dùng" (accent, not clickable); others: "Chọn".
+                    // Current row: "✓ Đang dùng" (accent; pressing it changes nothing — it stays
+                    // focusable so the keyboard and a screen reader can find which row is in
+                    // use); others: "Chọn".
                     const int row = it.ctlId - IdProfileRow;
                     const bool current = row == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow);
                     it.hwnd = makeButton(tr(current ? S::ProfileInUse : S::ProfileUse), it.ctlId,
                                          current ? kBtnPrimary : kBtnSecondary);
-                    if (current) EnableWindow(it.hwnd, FALSE);
                 }
                 else it.hwnd = makeButton(tr(it.ctlId == IdCheckNow ? S::CheckButton : it.title), it.ctlId);
+                if (it.el == Element::ProfileRow)  // one of the rows is the one in use
+                    describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help, it.ctlId - IdProfileRow + 1,
+                                g_shownPickerRow < 0 ? 4 : 3);
+                else
+                    describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help);
             }
         } else if (it.kind == ItemKind::Expander) {
             it.hwnd = makeButton(tr(it.title), it.ctlId, kBtnExpander);
+            describeCtl(it.hwnd, it.el, title, L"", help);
         } else if (it.kind == ItemKind::IconPicker) {
+            it.text = makeText(Element::Caption, title);
+            it.text2 = makeText(Element::Caption, help);
             for (int i = 0; i < kIconChoiceCount; ++i) {
-                HWND t = makeCtl(L"BUTTON", tr(kIconLabels[i]), BS_OWNERDRAW | WS_TABSTOP, IdIconTile + i);
-                SetWindowLongPtrW(t, GWLP_USERDATA, kBtnTile + i);
+                HWND t = makeButton(tr(kIconLabels[i]), IdIconTile + i, kBtnTile + i);
+                describeCtl(t, it.el, tr(kIconLabels[i]), L"", title, i + 1, kIconChoiceCount);
                 g_blockButtons.push_back(t);
+            }
+        } else if (it.kind == ItemKind::Links) {
+            for (int i = 0; i < kWebLinkCount; ++i) {
+                HWND b = makeButton(tr(kWebLinks[i].label), IdWebLink + i, kBtnHyper);
+                describeCtl(b, it.el, tr(kWebLinks[i].label), L"", kWebLinks[i].url);
+                g_linkButtons.push_back(b);
             }
         } else if (it.kind == ItemKind::Block) {
             const bool sc = g_tab == 2;
@@ -1233,6 +1484,12 @@ void createControls() {
                 g_blockButtons.push_back(makeButton(tr(S::Import), IdScImport));
                 g_blockButtons.push_back(makeButton(tr(S::Export), IdScExport));
             }
+            // The table is named by its card; the boxes under it by their placeholder.
+            describeCtl(g_list, it.el, title, L"", help);
+            describeCtl(g_edit1, Element::TextField, tr(sc ? S::ShortcutKey : S::AppExe));
+            if (g_edit2) describeCtl(g_edit2, Element::TextField, tr(S::ShortcutValue));
+            if (g_combo) describeCtl(g_combo, Element::Combo, tr(S::AppModeLabel));
+            for (HWND b : g_blockButtons) describeCtl(b, Element::TableButton, windowText(b));
         }
     }
 }
@@ -1309,9 +1566,41 @@ void placeControls() {
     auto put = [&](HWND h, int x, int y, int w, int hh) {
         if (h) dwp = DeferWindowPos(dwp, h, nullptr, x, y - g_scroll, w, hh, SWP_NOZORDER | SWP_NOACTIVATE);
     };
+    {  // the page title's text element (same rectangle as paintPage)
+        RECT client;
+        GetClientRect(g_page, &client);
+        put(g_titleText, px(kPad), px(24), client.right - 2 * px(kPad), px(40));
+    }
     for (Item& it : g_items) {
         const RECT& r = it.rc;
         const int midY = (r.top + r.bottom) / 2;
+        // Text elements over the painted text (they paint nothing: see textProc).
+        if (it.kind == ItemKind::Section) {
+            put(it.text, r.left, r.top, r.right - r.left, px(32));
+            put(it.text2, r.left, r.top + px(32), r.right - r.left, r.bottom - r.top - px(32));
+        } else if (it.kind == ItemKind::IconPicker) {
+            const int headH = (r.bottom - r.top) - 2 * px(kCardPadY) - px(12) - px(kTileH);
+            put(it.text, r.left + px(kCardPadX), r.top + px(kCardPadY), r.right - r.left - 2 * px(kCardPadX), headH / 2);
+            put(it.text2, r.left + px(kCardPadX), r.top + px(kCardPadY) + headH / 2, r.right - r.left - 2 * px(kCardPadX),
+                headH - headH / 2);
+        } else if (it.text) {
+            put(it.text, r.left, r.top, r.right - r.left, r.bottom - r.top);
+        }
+        if (it.kind == ItemKind::Links) {
+            // Each link is as wide as its text (+4 px each side for the focus ring).
+            int x = r.left - px(4);
+            HDC dc = GetDC(g_page);
+            HGDIOBJ old = SelectObject(dc, g_fBody);
+            for (HWND b : g_linkButtons) {
+                const std::wstring s = windowText(b);
+                SIZE sz = {0, 0};
+                GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()), &sz);
+                put(b, x, r.top - px(4), sz.cx + px(8), (r.bottom - r.top) + px(8));
+                x += sz.cx + px(8) + px(16);
+            }
+            SelectObject(dc, old);
+            ReleaseDC(g_page, dc);
+        }
         if (it.kind == ItemKind::Setting && it.hwnd) {
             if (it.ctl == Ctl::Toggle) {
                 const int w = px(kToggleW + 8), h = px(kToggleH + 8);
@@ -1449,6 +1738,11 @@ void sync() {
 void buildPage() {
     if (!g_page) return;
     // Destroy the previous page's controls.
+    for (const A11yInfo& i : g_a11yPage)
+        if (traitsOf(i.el).native) uiaClearAnnotation(i.h);
+    g_a11yPage.clear();
+    g_titleText = nullptr;
+    SetWindowTextW(g_page, tr(kPageTitles[g_tab]));  // the pane's name for a screen reader
     HWND child = GetWindow(g_page, GW_CHILD);
     while (child) {
         HWND next = GetWindow(child, GW_HWNDNEXT);
@@ -1470,7 +1764,6 @@ void paintControlFrames(HDC dc, Gdiplus::Graphics& g);
 
 void paintPage(HDC dc, const RECT& client) {
     FillRect(dc, &client, g_brBg);
-    g_links.clear();
     Gdiplus::Graphics g(dc);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     const float radius = g_win11 ? static_cast<float>(px(6)) : 0.0f;
@@ -1550,31 +1843,7 @@ void paintPage(HDC dc, const RECT& client) {
                 text(dc, tr(S::AboutText), tr3, g_fCaption, g_pal.subtext, DT_WORDBREAK);
                 break;
             }
-            case ItemKind::Links: {
-                struct L {
-                    S label;
-                    const wchar_t* url;
-                };
-                const L links[] = {{S::LinkWebsite, L"https://viettelex.com"},
-                                   {S::LinkSource, L"https://github.com/ptrinh/viettelex"},
-                                   {S::LinkLearn, L"https://viettelex.com/hoc-go-telex"}};
-                int x = r.left;
-                HDC mdc = dc;
-                HGDIOBJ old = SelectObject(mdc, g_fBody);
-                for (const L& l : links) {
-                    SIZE sz;
-                    const wchar_t* s = tr(l.label);
-                    GetTextExtentPoint32W(mdc, s, lstrlenW(s), &sz);
-                    RECT lr = {x, r.top, x + sz.cx, r.bottom};
-                    text(dc, s, lr, g_fBody, g_pal.accent, DT_SINGLELINE | DT_VCENTER);
-                    RECT hit = lr;
-                    OffsetRect(&hit, 0, g_scroll);
-                    g_links.push_back({hit, l.url});
-                    x += sz.cx + px(24);
-                }
-                SelectObject(mdc, old);
-                break;
-            }
+            case ItemKind::Links: break;  // three link buttons (createControls)
         }
     }
     paintControlFrames(dc, g);
@@ -1614,30 +1883,12 @@ void paintControlFrames(HDC dc, Gdiplus::Graphics& g) {
 void paintNav(HDC dc, const RECT& client) {
     RECT nav = {0, 0, px(kNavW), client.bottom};
     FillRect(dc, &nav, g_brBg);
-    Gdiplus::Graphics g(dc);
-    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     // Header: app icon + name
     const int icon = px(32);
     if (g_appIcon) DrawIconEx(dc, px(20), px(20), g_appIcon, icon, icon, 0, nullptr, DI_NORMAL);
     RECT hr = {px(20) + icon + px(12), px(20), nav.right - px(12), px(20) + icon};
     text(dc, L"VietTelex", hr, g_fHeader, g_pal.text, DT_SINGLELINE | DT_VCENTER);
-    for (int i = 0; i < kPageCount; ++i) {
-        RECT r = {px(8), px(84) + i * px(40), nav.right - px(8), px(84) + i * px(40) + px(36)};
-        if (i == g_tab || i == g_hoverNav)
-            fillRound(g, r, static_cast<float>(px(4)), i == g_tab ? g_pal.navSelected : g_pal.navHover, 0, false);
-        if (i == g_tab) {  // accent pill, like Win11 Settings
-            RECT pill = {r.left, r.top + px(10), r.left + px(3), r.bottom - px(10)};
-            fillRound(g, pill, 1.5f * g_dpi / 96, g_pal.accent, 0, false);
-        }
-        int tx = r.left + px(16);
-        if (g_fIcon) {
-            RECT ir = {tx, r.top, tx + px(20), r.bottom};
-            text(dc, std::wstring(1, kNavGlyphs[i]), ir, g_fIcon, g_pal.text, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-            tx += px(20 + 14);
-        }
-        RECT tr1 = {tx, r.top, r.right - px(8), r.bottom};
-        text(dc, tr(kPageTitles[i]), tr1, g_fBody, g_pal.text, DT_SINGLELINE | DT_VCENTER);
-    }
+    // The page list is five owner-drawn buttons (buildNav / drawButton kBtnNav).
 }
 
 void paintBuffered(HWND h, void (*fn)(HDC, const RECT&)) {
@@ -1810,6 +2061,7 @@ void onCommand(int id, int code, HWND ctl) {
             g_settings.menuIcon = name;  // also migrates a retired value ("letter")
             changed();
             for (HWND t : g_blockButtons) InvalidateRect(t, nullptr, FALSE);
+            uiaNotifySelected(ctl);
             applyProfileIcon(name);
         }
         return;
@@ -1833,6 +2085,10 @@ void onCommand(int id, int code, HWND ctl) {
     }
     if (id >= IdProfileRow && id < IdProfileRow + 3 && code == BN_CLICKED) {
         onPickProfile(id - IdProfileRow);
+        return;
+    }
+    if (id >= IdWebLink && id < IdWebLink + kWebLinkCount && code == BN_CLICKED) {
+        ShellExecuteW(nullptr, L"open", kWebLinks[id - IdWebLink].url, nullptr, nullptr, SW_SHOWNORMAL);
         return;
     }
     const auto sel = [&]() { return static_cast<int>(SendMessageW(ctl, CB_GETCURSEL, 0, 0)); };
@@ -1990,6 +2246,7 @@ LRESULT colorCtl(HDC dc, bool ctrl) {
 
 LRESULT CALLBACK pageProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     switch (msg) {
+        case WM_GETOBJECT: noteA11yClient(lp); break;
         case WM_COMMAND: onCommand(LOWORD(wp), HIWORD(wp), reinterpret_cast<HWND>(lp)); return 0;
         case WM_NOTIFY: return onNotify(reinterpret_cast<NMHDR*>(lp));
         case WM_DRAWITEM:
@@ -2032,43 +2289,76 @@ LRESULT CALLBACK pageProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             scrollTo(pos);
             return 0;
         }
-        case WM_LBUTTONUP: {
-            POINT pt = {static_cast<short>(LOWORD(lp)), static_cast<short>(HIWORD(lp)) + g_scroll};
-            for (const LinkHit& l : g_links)
-                if (PtInRect(&l.rc, pt)) ShellExecuteW(nullptr, L"open", l.url, nullptr, nullptr, SW_SHOWNORMAL);
-            return 0;
-        }
-        case WM_SETCURSOR: {
-            POINT pt;
-            GetCursorPos(&pt);
-            ScreenToClient(h, &pt);
-            pt.y += g_scroll;
-            for (const LinkHit& l : g_links)
-                if (PtInRect(&l.rc, pt)) {
-                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
-                    return TRUE;
-                }
-            break;
-        }
         default: break;
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
 
-int navHit(LPARAM lp) {
-    const int x = static_cast<short>(LOWORD(lp)), y = static_cast<short>(HIWORD(lp));
-    if (x < px(8) || x > px(kNavW - 8)) return -1;
-    const int i = (y - px(84)) / px(40);
-    if (y < px(84) || i < 0 || i >= kPageCount || (y - px(84)) % px(40) > px(36)) return -1;
-    return i;
-}
-
 void selectTab(int i) {
     if (i < 0 || i >= kPageCount) return;
     g_tab = i;
-    RECT nav = {0, 0, px(kNavW), 10000};
-    InvalidateRect(g_wnd, &nav, FALSE);
+    for (int n = 0; n < kPageCount; ++n) {
+        if (!g_nav[n]) continue;
+        // One Tab stop for the whole list (the selected page); arrows move inside it.
+        const LONG_PTR st = GetWindowLongPtrW(g_nav[n], GWL_STYLE);
+        SetWindowLongPtrW(g_nav[n], GWL_STYLE, n == g_tab ? (st | WS_TABSTOP) : (st & ~static_cast<LONG_PTR>(WS_TABSTOP)));
+        InvalidateRect(g_nav[n], nullptr, FALSE);
+    }
     buildPage();
+}
+
+// The navigation column: one owner-drawn button per page, before the page in Tab order.
+void buildNav() {
+    for (HWND& b : g_nav) {
+        if (b) DestroyWindow(b);
+        b = nullptr;
+    }
+    g_a11yNav.clear();
+    g_hoverNav = -1;
+    for (int i = 0; i < kPageCount; ++i) {
+        HWND b = CreateWindowExW(0, L"BUTTON", tr(kPageTitles[i]),
+                                 WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | (i == g_tab ? WS_TABSTOP : 0), px(8),
+                                 px(84) + i * px(40), px(kNavW - 16), px(36), g_wnd,
+                                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(IdNav + i)), g_inst, nullptr);
+        if (!b) continue;
+        SetWindowLongPtrW(b, GWLP_USERDATA, kBtnNav);
+        SetWindowSubclass(b, buttonSubclass, 1, 0);
+        g_nav[i] = b;
+        describeCtl(b, Element::NavItem, tr(kPageTitles[i]), L"", L"", i + 1, kPageCount);
+    }
+    // Z-order = Tab order: the list first (in page order), then the page.
+    for (int i = kPageCount - 1; i >= 0; --i)
+        if (g_nav[i]) SetWindowPos(g_nav[i], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+}
+
+// The window's outer size for a 920×660-DIP client at `dpi`.
+SIZE outerSize(UINT dpi) {
+    RECT r = {0, 0, MulDiv(kWinW, static_cast<int>(dpi), 96), MulDiv(kWinH, static_cast<int>(dpi), 96)};
+    AdjustWindowRectExForDpi(&r, kWndStyle, FALSE, WS_EX_CONTROLPARENT, dpi);
+    return {r.right - r.left, r.bottom - r.top};
+}
+
+// Put the window at (x, y) with its full size for `dpi`, then move / shrink it into the
+// work area of the nearest monitor (settings_look.h fitToWorkArea): never under the
+// taskbar, never larger than the screen (the page scrolls), never on a monitor that is gone.
+void fitWindow(HWND h, int x, int y, UINT dpi, bool centre) {
+    const SIZE sz = outerSize(dpi);
+    RECT want = {x, y, x + sz.cx, y + sz.cy};
+    MONITORINFO mi = {};
+    mi.cbSize = sizeof mi;
+    if (!GetMonitorInfoW(MonitorFromRect(&want, MONITOR_DEFAULTTONEAREST), &mi)) return;
+    const PlaceRect work = {mi.rcWork.left, mi.rcWork.top, mi.rcWork.right, mi.rcWork.bottom};
+    const PlaceRect f = centre ? centredIn(sz.cx, sz.cy, work)
+                               : fitToWorkArea({want.left, want.top, want.right, want.bottom}, work);
+    SetWindowPos(h, nullptr, f.left, f.top, f.width(), f.height(), SWP_NOZORDER | SWP_NOACTIVATE);
+}
+
+// Theme / colour changes arrive in bursts (a contrast theme sends several): one rebuild.
+bool g_rebuildPending = false;
+void scheduleRebuild() {
+    if (g_rebuildPending || !g_wnd) return;
+    g_rebuildPending = true;
+    PostMessageW(g_wnd, WM_APP + 1, 0, 0);
 }
 
 void applyWindowTheme() {
@@ -2101,6 +2391,7 @@ void rebuildAll() {
     RECT rc;
     GetClientRect(g_wnd, &rc);
     MoveWindow(g_page, px(kNavW), 0, rc.right - px(kNavW), rc.bottom, FALSE);
+    buildNav();
     buildPage();
     InvalidateRect(g_wnd, nullptr, TRUE);
 }
@@ -2116,57 +2407,66 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             return 0;
         case WM_ERASEBKGND: return 1;
         case WM_PAINT: paintBuffered(h, paintNav); return 0;
-        case WM_MOUSEMOVE: {
-            int i = navHit(lp);
-            if (i != g_hoverNav) {
-                g_hoverNav = i;
-                TRACKMOUSEEVENT t = {sizeof t, TME_LEAVE, h, 0};
-                TrackMouseEvent(&t);
-                RECT nav = {0, 0, px(kNavW), 10000};
-                InvalidateRect(h, &nav, FALSE);
+        case WM_GETOBJECT: noteA11yClient(lp); break;
+        case WM_DRAWITEM:
+            if (reinterpret_cast<DRAWITEMSTRUCT*>(lp)->CtlType == ODT_BUTTON) {
+                drawButton(reinterpret_cast<DRAWITEMSTRUCT*>(lp));
+                return TRUE;
             }
+            break;
+        case WM_COMMAND:  // a navigation button (click, Space, Enter, a screen reader's "select")
+            if (LOWORD(wp) >= IdNav && LOWORD(wp) < IdNav + kPageCount && HIWORD(wp) == BN_CLICKED) {
+                if (LOWORD(wp) - IdNav != g_tab) selectTab(LOWORD(wp) - IdNav);
+                return 0;
+            }
+            break;
+        case WM_SIZE:  // fitted into the work area (fitWindow): the page takes what is left
+            if (g_page && wp != SIZE_MINIMIZED)
+                MoveWindow(g_page, px(kNavW), 0, LOWORD(lp) - px(kNavW), HIWORD(lp), TRUE);
             return 0;
-        }
-        case WM_MOUSELEAVE:
-            g_hoverNav = -1;
-            InvalidateRect(h, nullptr, FALSE);
-            return 0;
-        case WM_LBUTTONUP: selectTab(navHit(lp)); return 0;
         case WM_MOUSEWHEEL:
             // The wheel goes to the FOCUS window when "scroll inactive windows when hovering"
             // is off — this window itself after a click on an empty area, where it did
             // nothing (DefWindowProc passes it to the parent: none). The page scrolls.
             if (g_page) SendMessageW(g_page, WM_MOUSEWHEEL, wp, lp);
             return 0;
-        case WM_SETCURSOR:
-            if (LOWORD(lp) == HTCLIENT) {
-                POINT pt;
-                GetCursorPos(&pt);
-                ScreenToClient(h, &pt);
-                if (navHit(MAKELPARAM(pt.x, pt.y)) >= 0) {
-                    SetCursor(LoadCursorW(nullptr, IDC_HAND));
-                    return TRUE;
-                }
-            }
-            break;
         case WM_KEYDOWN:
             if (wp == VK_TAB && GetKeyState(VK_CONTROL) < 0) {  // Ctrl+(Shift+)Tab switches pages
                 selectTab((g_tab + (GetKeyState(VK_SHIFT) < 0 ? kPageCount - 1 : 1)) % kPageCount);
+                // The page's controls are new: the focus goes to the page's entry in the list.
+                if (g_nav[g_tab]) SetFocus(g_nav[g_tab]);
                 return 0;
             }
             break;
         case WM_DPICHANGED: {
+            // Windows suggests the old size scaled; the window takes its full size for the
+            // new DPI again, fitted to the new monitor's work area.
             auto* r = reinterpret_cast<RECT*>(lp);
-            SetWindowPos(h, nullptr, r->left, r->top, r->right - r->left, r->bottom - r->top,
-                         SWP_NOZORDER | SWP_NOACTIVATE);
+            fitWindow(h, r->left, r->top, HIWORD(wp), false);
             rebuildAll();
             return 0;
         }
-        case WM_SETTINGCHANGE:
-            if (lp && lstrcmpW(reinterpret_cast<LPCWSTR>(lp), L"ImmersiveColorSet") == 0) rebuildAll();
+        case WM_DISPLAYCHANGE: {  // resolution / monitor layout changed: stay on a screen
+            RECT r;
+            if (GetWindowRect(h, &r) && !IsIconic(h)) fitWindow(h, r.left, r.top, GetDpiForWindow(h), false);
             break;
-        case WM_DWMCOLORIZATIONCOLORCHANGED: rebuildAll(); break;
-        case WM_APP + 1: rebuildAll(); return 0;
+        }
+        case WM_SETTINGCHANGE:
+            if (lp && lstrcmpW(reinterpret_cast<LPCWSTR>(lp), L"ImmersiveColorSet") == 0) scheduleRebuild();
+            if (wp == SPI_SETHIGHCONTRAST) scheduleRebuild();
+            if (wp == SPI_SETWORKAREA && !IsIconic(h)) {  // taskbar moved / resized
+                RECT r;
+                if (GetWindowRect(h, &r)) fitWindow(h, r.left, r.top, GetDpiForWindow(h), false);
+            }
+            break;
+        // A contrast theme was turned on / off / changed: repaint with the new system colours.
+        case WM_SYSCOLORCHANGE:
+        case WM_THEMECHANGED: scheduleRebuild(); break;
+        case WM_DWMCOLORIZATIONCOLORCHANGED: scheduleRebuild(); break;
+        case WM_APP + 1:
+            g_rebuildPending = false;
+            rebuildAll();
+            return 0;
         case WM_APP + 2: {  // rebuild this page, same scroll position and keyboard focus
             const int keep = g_scroll;
             HWND f = GetFocus();
@@ -2196,6 +2496,12 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CLOSE: DestroyWindow(h); return 0;
         case WM_DESTROY:
             g_wnd = g_page = nullptr;
+            g_titleText = nullptr;
+            g_rebuildPending = false;
+            for (HWND& b : g_nav) b = nullptr;
+            g_a11yPage.clear();
+            g_a11yNav.clear();
+            g_linkButtons.clear();
             g_items.clear();
             g_list = g_edit1 = g_edit2 = g_combo = nullptr;
             g_blockButtons.clear();
@@ -2204,6 +2510,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_NCDESTROY:  // every child is gone: nothing paints with GDI+ any more
             if (g_gdiplusToken) Gdiplus::GdiplusShutdown(g_gdiplusToken);
             g_gdiplusToken = 0;
+            uiaShutdown();
             requestIdleTrim();
             break;
         default: break;
@@ -2236,6 +2543,9 @@ void registerClasses() {
     wc.lpfnWndProc = toggleProc;
     wc.lpszClassName = kToggleClass;
     RegisterClassExW(&wc);
+    wc.lpfnWndProc = textProc;
+    wc.lpszClassName = kTextClass;
+    RegisterClassExW(&wc);
 }
 
 }  // namespace
@@ -2254,13 +2564,15 @@ void showSettings(Tab tab) {
     g_win11 = isWin11();
     std::wstring title = std::wstring(L"VietTelex — ") + tr(S::MenuSettings);
     if (!title.empty() && title.back() == L'…') title.pop_back();
-    const UINT dpi = GetDpiForSystem();
-    RECT r = {0, 0, MulDiv(kWinW, static_cast<int>(dpi), 96), MulDiv(kWinH, static_cast<int>(dpi), 96)};
-    const DWORD style = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZEBOX | WS_CLIPCHILDREN;
-    AdjustWindowRectExForDpi(&r, style, FALSE, WS_EX_CONTROLPARENT, dpi);
-    HWND w = CreateWindowExW(WS_EX_CONTROLPARENT, kWndClass, title.c_str(), style, CW_USEDEFAULT, CW_USEDEFAULT,
-                             r.right - r.left, r.bottom - r.top, nullptr, nullptr, g_inst, nullptr);
+    const SIZE sz = outerSize(GetDpiForSystem());
+    HWND w = CreateWindowExW(WS_EX_CONTROLPARENT, kWndClass, title.c_str(), kWndStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+                             sz.cx, sz.cy, nullptr, nullptr, g_inst, nullptr);
     if (!w) return;
+    // Where Windows put it (its cascade position, on the monitor it chose), at that
+    // monitor's DPI, inside that monitor's work area — a 1280×720 screen is shorter than
+    // the window.
+    RECT at;
+    if (GetWindowRect(w, &at)) fitWindow(w, at.left, at.top, GetDpiForWindow(w), false);
     ShowWindow(w, SW_SHOWNORMAL);
     SetForegroundWindow(w);
 }
@@ -2286,8 +2598,10 @@ HWND pageChildOf(HWND h) {
 }
 
 ScrollFocus scrollFocusOf(HWND focus) {
+    // A navigation button: arrows change the page (dialogMessage), they do not scroll.
+    if (focus && focus != g_page && GetParent(focus) == g_wnd) return ScrollFocus::Button;
     HWND ctl = pageChildOf(focus);
-    if (!ctl) return ScrollFocus::None;  // the page, the window (navigation), nothing
+    if (!ctl) return ScrollFocus::None;  // the page, the window, nothing
     if (focus != ctl) return ScrollFocus::Owner;  // inside a list view (header, label edit)
     wchar_t cls[32] = {};
     GetClassNameW(ctl, cls, 32);
@@ -2345,29 +2659,59 @@ void revealFocus() {
     scrollTo(revealScroll(r.top, r.bottom, g_scroll, static_cast<int>(view.bottom), g_contentH, px(8)));
 }
 
-// Ctrl+Tab, Enter on an expander / link, then the dialog manager (Tab, arrows, Space).
+// A switch or one of the owner-drawn buttons (page or navigation column).
+bool isPressable(HWND h) {
+    if (!h || (GetParent(h) != g_page && GetParent(h) != g_wnd) || h == g_page) return false;
+    wchar_t cls[32] = {};
+    GetClassNameW(h, cls, 32);
+    return lstrcmpiW(cls, L"Button") == 0 || lstrcmpiW(cls, kToggleClass) == 0;
+}
+
+// Ctrl+Tab, Enter and arrows on a switch / button, then the dialog manager (Tab, Space).
 bool dialogMessage(MSG* msg) {
     if (msg->message == WM_KEYDOWN && msg->wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0) {
         SendMessageW(g_wnd, WM_KEYDOWN, msg->wParam, msg->lParam);
         return true;
     }
-    // Enter opens/closes the focused expander (Space already does) or follows a link row.
-    if (msg->message == WM_KEYDOWN && msg->wParam == VK_RETURN && msg->hwnd && GetParent(msg->hwnd) == g_page) {
-        const LONG_PTR kind = GetWindowLongPtrW(msg->hwnd, GWLP_USERDATA);
-        wchar_t cls[16] = {};
-        GetClassNameW(msg->hwnd, cls, 16);
-        if (lstrcmpiW(cls, L"Button") == 0 && (kind == kBtnExpander || kind == kBtnLink)) {
-            SendMessageW(msg->hwnd, BM_CLICK, 0, 0);
+    if (msg->message == WM_KEYDOWN && isPressable(msg->hwnd) && GetKeyState(VK_CONTROL) >= 0 &&
+        GetKeyState(VK_MENU) >= 0 && GetKeyState(VK_SHIFT) >= 0) {
+        // Enter presses what Space presses: every switch and button (the dialog manager
+        // would send it to a default button the window does not have). Not on auto-repeat.
+        if (msg->wParam == VK_RETURN) {
+            if (!(msg->lParam & (1 << 30))) SendMessageW(msg->hwnd, kMsgA11yPress, 0, 0);
+            return true;
+        }
+        const bool back = msg->wParam == VK_UP || msg->wParam == VK_LEFT;
+        if (back || msg->wParam == VK_DOWN || msg->wParam == VK_RIGHT) {
+            if (GetParent(msg->hwnd) == g_wnd) {
+                // Navigation column: arrows choose the previous / next page, focus follows.
+                const int i = g_tab + (back ? -1 : 1);
+                if (i >= 0 && i < kPageCount) {
+                    selectTab(i);
+                    if (g_nav[i]) SetFocus(g_nav[i]);
+                }
+            } else if (HWND next = GetNextDlgTabItem(g_wnd, msg->hwnd, back ? TRUE : FALSE)) {
+                // On the page: to the previous / next control (a row of tiles, a column of
+                // profile rows, switch to switch). Nothing is chosen by moving.
+                SetFocus(next);
+            }
             return true;
         }
     }
     return IsDialogMessageW(g_wnd, msg);
+}    return IsDialogMessageW(g_wnd, msg);
 }
 
 }  // namespace
 
 bool settingsDialogMessage(MSG* msg) {
     if (!g_wnd) return false;
+    // The keyboard is in use in this window: focus rings show from now on (they stay hidden
+    // while only the mouse is used — WM_UPDATEUISTATE reaches every control).
+    if (msg->message == WM_KEYDOWN && (msg->hwnd == g_wnd || IsChild(g_wnd, msg->hwnd)) &&
+        (msg->wParam == VK_TAB || (msg->wParam >= VK_LEFT && msg->wParam <= VK_DOWN)) &&
+        (SendMessageW(g_wnd, WM_QUERYUISTATE, 0, 0) & UISF_HIDEFOCUS))
+        SendMessageW(g_wnd, WM_CHANGEUISTATE, MAKEWPARAM(UIS_CLEAR, UISF_HIDEFOCUS), 0);
     if (keyScrollsPage(msg)) return true;
     // Whatever moves the focus inside the window (Tab, arrows, Alt+letter): bring the newly
     // focused control into view once the dialog manager is done.
