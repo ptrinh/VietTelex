@@ -61,6 +61,16 @@ void xmlEscape(std::wstring& out, const std::wstring& s) {
 }
 }  // namespace
 
+std::wstring plainExePath(const std::wstring& runningExe) {
+    const size_t slash = runningExe.find_last_of(L"\\/");
+    const size_t at = slash == std::wstring::npos ? 0 : slash + 1;
+    const std::wstring variant = kUiAccessExeName;
+    if (runningExe.size() - at != variant.size()) return runningExe;
+    for (size_t i = 0; i < variant.size(); ++i)
+        if (towlower(runningExe[at + i]) != towlower(variant[i])) return runningExe;
+    return runningExe.substr(0, at) + L"VietTelex.exe";
+}
+
 bool inSecureLocation(const std::wstring& dir, const std::wstring& programFiles, const std::wstring& programFilesX86,
                       const std::wstring& winDir) {
     const std::wstring d = folded(dir);

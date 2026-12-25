@@ -2050,14 +2050,14 @@ void uninstallVietTelex() {
 // Keyboard-profile icon (HKLM) — changed by the elevated helper; one UAC prompt. The
 // taskbar indicator / tray icon change immediately without it.
 void applyProfileIcon(const std::string& name) {
-    wchar_t exe[MAX_PATH];
-    if (!GetModuleFileNameW(nullptr, exe, MAX_PATH)) return;
+    const std::wstring exe = selfExePath();
+    if (exe.empty()) return;
     const std::wstring params = L"--set-profile-icon " + widen(name);
     SHELLEXECUTEINFOW sei = {};
     sei.cbSize = sizeof sei;
     sei.hwnd = g_wnd;
     sei.lpVerb = L"runas";
-    sei.lpFile = exe;
+    sei.lpFile = exe.c_str();
     sei.lpParameters = params.c_str();
     sei.nShow = SW_HIDE;
     ShellExecuteExW(&sei);  // declined UAC = only the profile icon stays as it was

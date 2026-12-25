@@ -266,7 +266,9 @@ Ràng buộc chung: **tắt = không tốn gì** (lúc khởi động chỉ đ�
 phụ, không việc gì thêm trên mỗi phím; token chỉ được đọc khi một công tắc bật). Bản đã nâng
 quyền mở liên kết / trang Cài đặt Windows qua `explorer.exe` để trình duyệt không thừa hưởng
 quyền; cho phép `WM_CLOSE` từ tiến trình quyền thấp hơn để bộ cài vẫn đóng được nó. Thông báo
-“ứng dụng này chạy quyền quản trị” chỉ tới hai công tắc này. Nâng cấp qua mọi kênh (MSI trực
+“ứng dụng này chạy quyền quản trị” chỉ tới hai công tắc này. Mọi thứ bên ngoài trỏ vào chương
+trình — mục khởi động cùng Windows, tác vụ, helper UAC, bản sao theo dõi cập nhật — luôn là
+`VietTelex.exe`, kể cả khi bản uiAccess đang chạy (`plainExePath`). Nâng cấp qua mọi kênh (MSI trực
 tiếp, winget, Chocolatey, Microsoft Store — đều chạy cùng MSI) giữ nguyên lựa chọn: đường dẫn
 không đổi nên tác vụ vẫn đúng, `VietTelexUia.exe` nằm cùng component với `VietTelex.exe`.
 Phát hành: `VietTelexUia.exe` phải được ký như mọi file `.exe` (release.sh ký mọi file trong

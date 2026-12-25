@@ -117,6 +117,16 @@ TEST(raise_secure_location) {
     CHECK(!inSecureLocation(L"", pf, pf86, win));
 }
 
+TEST(raise_outside_pointers_name_the_plain_program) {
+    CHECK(plainExePath(L"C:\\Program Files\\VietTelex\\VietTelexUia.exe") == L"C:\\Program Files\\VietTelex\\VietTelex.exe");
+    CHECK(plainExePath(L"C:/PF/VietTelex/viettelexuia.EXE") == L"C:/PF/VietTelex/VietTelex.exe");
+    CHECK(plainExePath(L"VietTelexUia.exe") == L"VietTelex.exe");
+    CHECK(plainExePath(L"C:\\PF\\VietTelex\\VietTelex.exe") == L"C:\\PF\\VietTelex\\VietTelex.exe");
+    CHECK(plainExePath(L"C:\\VietTelexUia.exe\\Other.exe") == L"C:\\VietTelexUia.exe\\Other.exe");
+    CHECK(plainExePath(L"C:\\PF\\MyVietTelexUia.exe") == L"C:\\PF\\MyVietTelexUia.exe");
+    CHECK(plainExePath(L"").empty());
+}
+
 TEST(raise_admin_availability) {
     CHECK(adminAvailability(3, false) == AdminBlock::None);              // administrator, unelevated
     CHECK(adminAvailability(2, true) == AdminBlock::None);               // elevated now

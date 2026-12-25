@@ -72,6 +72,11 @@ UiAccessBlock uiAccessAvailability(bool portable, bool variantExists, bool secur
 bool inSecureLocation(const std::wstring& dir, const std::wstring& programFiles, const std::wstring& programFilesX86,
                       const std::wstring& winDir);
 constexpr const wchar_t* kUiAccessExeName = L"VietTelexUia.exe";
+// The program everything outside this process is pointed at — startup entry, scheduled task,
+// UAC helper, update watcher copy: always VietTelex.exe, also while the uiAccess variant
+// runs. (The variant in a startup entry would keep its right with the switch off; a copy of
+// it outside the secure folder does not start at all.)
+std::wstring plainExePath(const std::wstring& runningExe);
 
 // ---- admin: can the switch work for this user? --------------------------------------
 // TOKEN_ELEVATION_TYPE: 1 = default (standard user, or UAC off), 2 = full, 3 = limited (an
