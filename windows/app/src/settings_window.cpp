@@ -708,6 +708,14 @@ std::vector<Item> pageItems(int tab) {
                 Item t = toggleItem(idx);
                 // Portable: no reading back, so a word is fixed by ⌫ into it (hook_reopen.h).
                 if (ctx.portable && r.field == &Settings::reEditWord) t.desc = S::ReEditWordPortableDesc;
+                // #225: on, yet THIS instance runs normally — say so under the switch (the
+                // caption is also its accessible help text). The token is read only when on.
+                if (r.field == &Settings::adminAtStartup && g_settings.adminAtStartup && !processElevated()) {
+                    const RaiseGap gap = raiseGap(true, false, appInOtherSession());
+                    t.descText = std::wstring(tr(S::AdminOnNotRaised)) + L" " +
+                                 tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::AdminOnNotRaisedFix) +
+                                 L"\n" + tr(S::AdminAtStartupDesc);
+                }
                 v.push_back(t);
                 break;
             }
@@ -2065,6 +2073,12 @@ void applyProfileIcon(const std::string& name) {
 // #225 (core/raise.h): "Chạy với quyền Administrator khi khởi động" was clicked.
 // Returns false when it cannot be turned on here (the reason was shown): the switch stays off.
 bool onAdminSwitch(bool on) {
+    // The knob already moved: the "Bật"/"Tắt" label next to it follows before any dialog
+    // opens (2.0.1: "Bật" beside a switch that was off while the notice was up).
+    if (g_page) {
+        InvalidateRect(g_page, nullptr, FALSE);
+        UpdateWindow(g_page);
+    }
     if (on) {
         if (adminBlockNow() != AdminBlock::None) {
             MessageBoxW(g_wnd, tr(S::RaiseAdminNotAdmin), tr(S::AdminAtStartup), MB_OK | MB_ICONINFORMATION);
@@ -2082,14 +2096,23 @@ bool onAdminSwitch(bool on) {
     if (!on && !adminTaskRemove()) runSelfElevated(g_wnd, L"--admin-task-remove");
     changed();
     if (!on) {
-        if (processElevated())
-            MessageBoxW(g_wnd, tr(S::RaiseOffNextStart), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
+        // Always confirmed, in the words that fit this instance (2.0.1 said nothing from a
+        // normal one, while the other session's instance kept its rights).
+        const bool elevated = processElevated();
+        S text = S::RaiseOffNextStart;
+        switch (raiseOffNote(elevated, !elevated && appInOtherSession())) {
+            case RaiseOffNote::NextStart: break;
+            case RaiseOffNote::Plain: text = S::RaiseOffPlain; break;
+            case RaiseOffNote::PlainOtherSession: text = S::RaiseOffOtherSession; break;
+        }
+        MessageBoxW(g_wnd, tr(text), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION);
         return true;
     }
     // On: run the task now and let the elevated instance take over (it waits for this one to leave).
     if (!raiseRunsTask(raiseStateNow(true, false, false, false))) return true;  // already elevated
     DWORD err = 0;
     HANDLE signal = raisedSignalCreate();
+    raisedFromSettingsMark();  // the elevated instance re-opens Settings on this section
     bool ok = adminTaskRun(err);
     // This instance leaves only when the elevated one is up in this session; else it stays.
     if (ok) {
@@ -2102,7 +2125,9 @@ bool onAdminSwitch(bool on) {
     if (ok) {
         if (g_mainWnd) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
     } else {
-        MessageBoxW(g_wnd, tr(S::RaiseAdminFailed), tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
+        const RaiseGap gap = raiseGap(true, false, appInOtherSession());
+        MessageBoxW(g_wnd, tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::RaiseAdminFailed),
+                    tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING);
     }
     return true;
 }
@@ -2646,6 +2671,22 @@ void showSettings(Tab tab) {
     ShowWindow(w, SW_SHOWNORMAL);
     SetForegroundWindow(w);
 }
+
+void showSettingsElevatedApps() {
+    g_expanded[static_cast<int>(Expander::ElevatedApps)] = true;
+    const bool open = g_wnd != nullptr;
+    showSettings(Tab::Apps);
+    if (!g_wnd) return;
+    if (open) buildPage();  // already on that page: the expander may still be closed
+    for (const Item& it : g_items)
+        if (it.kind == ItemKind::Expander && it.title == S::SecElevatedApps) {
+            scrollTo(it.rc.top - px(16));
+            if (it.hwnd) SetFocus(it.hwnd);
+            break;
+        }
+}
+
+HWND settingsWindow() { return g_wnd; }
 
 void refreshSettingsWindow() {
     sync();

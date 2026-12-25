@@ -2,6 +2,7 @@
 
 #include <sddl.h>
 #include <shellapi.h>
+#include <wtsapi32.h>
 
 #include <vector>
 
@@ -165,6 +166,50 @@ void raisedSignalSet() {
         SetEvent(ev);
         CloseHandle(ev);
     }
+}
+
+bool appInOtherSession() {
+    HANDLE tok = nullptr;
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
+    BYTE buf[256];
+    DWORD len = 0;
+    const bool haveSid = GetTokenInformation(tok, TokenUser, buf, sizeof buf, &len) != 0;
+    CloseHandle(tok);
+    DWORD mine = 0;
+    if (!haveSid || !ProcessIdToSessionId(GetCurrentProcessId(), &mine)) return false;
+    PSID me = reinterpret_cast<TOKEN_USER*>(buf)->User.Sid;
+    const std::wstring path = selfExePath();
+    const size_t slash = path.find_last_of(L"\\/");
+    const std::wstring exe = slash == std::wstring::npos ? path : path.substr(slash + 1);
+    WTS_PROCESS_INFOW* list = nullptr;
+    DWORD count = 0;
+    if (!WTSEnumerateProcessesW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &list, &count) || !list) return false;
+    std::vector<SessionProc> procs;
+    for (DWORD i = 0; i < count; ++i) {
+        if (!list[i].pProcessName || list[i].SessionId == mine) continue;  // only other sessions matter
+        SessionProc p;
+        p.exe = list[i].pProcessName;
+        p.session = list[i].SessionId;
+        p.sameUser = list[i].pUserSid && EqualSid(list[i].pUserSid, me) != 0;
+        procs.push_back(p);
+    }
+    WTSFreeMemory(list);
+    return runsInOtherSession(procs, exe, mine);
+}
+
+namespace {
+const wchar_t kRaisedFromSettings[] = L"Local\\VietTelex.RaisedFromSettings";
+}
+
+void raisedFromSettingsMark() {
+    CreateEventW(nullptr, TRUE, FALSE, kRaisedFromSettings);  // held until this process exits
+}
+
+bool raisedFromSettingsMarked() {
+    HANDLE ev = OpenEventW(SYNCHRONIZE, FALSE, kRaisedFromSettings);
+    if (!ev) return false;
+    CloseHandle(ev);
+    return true;
 }
 
 std::wstring systemErrorText(DWORD err) {

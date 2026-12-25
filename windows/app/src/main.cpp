@@ -270,17 +270,21 @@ void showTrayMenu() {
     }
 }
 
-// Non-modal notice (notification-area balloon) that hook mode cannot type into an
-// elevated app — shown once per app; uses a temporary icon when the tray icon is off.
-void showBalloon(const std::wstring& msg) {
+// Non-modal notice (notification-area balloon; Windows 10/11 show it as a toast banner) about
+// an elevated app — once per app; uses a temporary icon when the tray icon is off. Every
+// notice is about "Chạy với quyền Administrator khi khởi động": a click on it opens that
+// section of Settings (NIN_BALLOONUSERCLICK, mainProc). Title and text are held to the
+// banner's size (core/raise.h kBalloon*Budget): the 2.0.1 text was cut mid-sentence.
+void showBalloon(S title, const std::wstring& msg) {
     NOTIFYICONDATAW nid = {};
     nid.cbSize = sizeof nid;
     nid.hWnd = g_mainWnd;
     nid.uID = g_trayShown ? kTrayId : kTrayId + 1;
-    nid.uFlags = NIF_INFO | NIF_ICON | NIF_TIP;
+    nid.uFlags = NIF_INFO | NIF_ICON | NIF_TIP | NIF_MESSAGE;
+    nid.uCallbackMessage = kTrayMsg;
     nid.hIcon = trayIcon();
     lstrcpynW(nid.szTip, tr(S::TrayTip), ARRAYSIZE(nid.szTip));
-    lstrcpynW(nid.szInfoTitle, tr(S::AppName), ARRAYSIZE(nid.szInfoTitle));
+    lstrcpynW(nid.szInfoTitle, tr(title), ARRAYSIZE(nid.szInfoTitle));
     lstrcpynW(nid.szInfo, msg.c_str(), ARRAYSIZE(nid.szInfo));
     nid.dwInfoFlags = NIIF_WARNING;
     Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid);
@@ -289,13 +293,18 @@ void showBalloon(const std::wstring& msg) {
 }
 
 void showElevationNotice(const std::wstring& exe, bool composes) {
-    showBalloon(std::wstring(tr(composes ? S::ElevatedComposeNotice : S::ElevatedHookNotice)) + L" (" + exe + L")");
+    // The switch is on and this instance still runs normally (the same account's other
+    // sign-in session holds the elevated one): "turn it on" would be wrong.
+    const bool notRaised = g_settings.adminAtStartup && !vtx::app::processElevated();
+    showBalloon(composes ? S::ElevatedComposeTitle : S::ElevatedHookTitle,
+                vtx::app::balloonText(tr(notRaised ? S::ElevatedNoticeNotRaised : S::ElevatedNoticeTurnOn), exe));
 }
 
 // ---- #225: typing into apps that run as administrator (core/raise.h) -------------------
 bool g_raisedArg = false;      // --raised: started by the scheduled task
 bool g_raiseTried = false;     // this process ran the task and no elevated instance came up
 bool g_raiseNotElevated = false;  // started by the task, yet not elevated
+bool g_raiseFromSettings = false; // started by the task from the Settings switch: re-open Settings
 
 DWORD WINAPI renewAdminTask(void*) {
     vtx::app::adminTaskInstall();  // pushes the task's self-removal date forward
@@ -315,9 +324,14 @@ void reportRaiseAtStart() {
     if (g_settings.adminAtStartup && elevated && g_raisedArg)
         if (HANDLE t = CreateThread(nullptr, 0, renewAdminTask, nullptr, 0, nullptr)) CloseHandle(t);
     if (!g_raiseTried && !g_raiseNotElevated) return;
-    const std::wstring msg = tr(S::RaiseAdminFailed);
-    appLog("app", "raise failed, running normally: " + narrow(msg));
-    showBalloon(msg);
+    // Why: the same account's elevated VietTelex in another sign-in session (the task is
+    // already running there), or unknown.
+    const RaiseGap gap = raiseGap(true, false, appInOtherSession());
+    const std::wstring msg = tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::RaiseAdminFailed);
+    appLog("app", std::string("raise failed, running normally") +
+                      (gap == RaiseGap::OtherSession ? " (this user's VietTelex runs in another session)" : "") + ": " +
+                      narrow(msg));
+    showBalloon(S::RaiseFailedTitle, msg);
 }
 
 void setTrayStateEx(vtx::TrayState s) {
@@ -579,7 +593,7 @@ void onUpdateChecked(UpdateInfo* info) {
             writeString(L"lastNotifiedUpdateVersion", info->version);
             wchar_t msg[256];
             wsprintfW(msg, tr(S::PortableUpdateAvailable), info->version);
-            if (MessageBoxW(nullptr, msg, tr(S::AppName), ask) == IDYES)
+            if (MessageBoxW(settingsWindow(), msg, tr(S::AppName), ask) == IDYES)
                 shellOpenForUser(nullptr, vtx::portable::kDownloadPageUrl);
             updateFlow().promptDone(false);
         }
@@ -591,14 +605,15 @@ void onUpdateChecked(UpdateInfo* info) {
         if (show && updateFlow().beginPrompt()) {
             writeString(L"lastNotifiedUpdateVersion", info->version);
             bool downloading = false;
-            if (MessageBoxW(nullptr, msg, tr(S::AppName), ask) == IDYES) {
+            // Owned by Settings when it is open: 2.0.0 showed this box BEHIND that window.
+            if (MessageBoxW(settingsWindow(), msg, tr(S::AppName), ask) == IDYES) {
                 lstrcpynW(g_pendingVersion, info->version, 32);
                 downloading = startDownload(g_mainWnd, info->url);
             }
             updateFlow().promptDone(downloading);
         }
     } else if (interactive) {
-        MessageBoxW(nullptr, info->ok ? tr(S::UpToDate) : tr(S::UpdateFailed), tr(S::AppName),
+        MessageBoxW(settingsWindow(), info->ok ? tr(S::UpToDate) : tr(S::UpdateFailed), tr(S::AppName),
                     MB_OK | (info->ok ? MB_ICONINFORMATION : MB_ICONWARNING) | MB_SETFOREGROUND);
     }
     delete info;
@@ -689,6 +704,7 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     if (g_trayV4) trayLeftClick();
                     break;
                 case WM_LBUTTONDBLCLK: showSettings(Tab::Typing); break;
+                case NIN_BALLOONUSERCLICK: showSettingsElevatedApps(); break;  // every notice is about it
                 case WM_CONTEXTMENU:
                 case WM_RBUTTONUP: showTrayMenu(); break;
                 default: break;
@@ -1046,7 +1062,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         }
         g_raiseNotElevated = raiseNotElevated(rs);
     }
-    if (g_raisedArg) raisedSignalSet();  // whoever started us may leave now
+    if (g_raisedArg) {
+        g_raiseFromSettings = raiseReopensSettings(true, raisedFromSettingsMarked());  // before it leaves
+        raisedSignalSet();  // whoever started us may leave now
+    }
     HANDLE mutex = CreateMutexW(nullptr, TRUE, mutexName);
     DWORD mutexErr = GetLastError();
     // An elevated instance's mutex cannot even be opened from here: it exists all the same.
@@ -1161,6 +1180,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         if (cmd && cmd != static_cast<unsigned>(vtx::AppCommand::OpenSettings)) runCommand(cmd);
     } else if (cmd) {
         runCommand(cmd);
+    } else if (g_raiseFromSettings) {
+        showSettingsElevatedApps();  // the window the switch was turned on in left with that instance
     } else if (vtx::opensSettingsAtStart(background, g_settingsArg, g_settings.startHidden)) {
         showSettings(Tab::Typing);
     }

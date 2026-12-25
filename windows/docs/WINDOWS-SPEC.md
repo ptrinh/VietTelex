@@ -259,6 +259,32 @@ này chạy quyền quản trị” chỉ tới công tắc này. Nâng cấp qu
 Chocolatey, Microsoft Store — đều chạy cùng MSI) giữ nguyên lựa chọn: đường dẫn không đổi nên
 tác vụ vẫn đúng.
 
+Trạng thái thật (sau 2.0.1). Mỗi người dùng một tác vụ, `MultipleInstancesPolicy=IgnoreNew`:
+khi cùng một tài khoản đăng nhập hai phiên (console + Remote Desktop) và bản elevated đang chạy
+ở phiên kia thì phiên này **chạy quyền thường** — không cố nâng quyền từng phiên (`schtasks /run`
+không chọn được phiên; muốn chọn phải gọi `IRegisteredTask::RunEx` với `TASK_RUN_USE_SESSION_ID`
+và cho tác vụ chạy song song — chưa làm). Thay vào đó nói thật (`raise.h` `raiseGap`,
+`raiseOffNote`, `runsInOtherSession`; danh sách tiến trình chỉ được đọc khi công tắc bật mà tiến
+trình này chưa elevated, hoặc lúc tắt công tắc):
+- Cài đặt: công tắc bật nhưng tiến trình này chạy quyền thường thì dòng mô tả dưới công tắc (cũng
+  là help text cho trình đọc màn hình) mở đầu bằng “Đang bật, nhưng VietTelex trong phiên này
+  đang chạy quyền thường.” kèm lý do / cách xử lý.
+- Tắt công tắc luôn có hộp xác nhận, lời theo đúng trường hợp (bản elevated giữ quyền tới khi
+  thoát; bản thường; bản thường khi phiên kia còn bản elevated). Nhãn “Bật/Tắt” cạnh công tắc
+  được vẽ lại trước khi hộp thoại mở.
+- Bật công tắc từ Cài đặt: bản elevated vừa lên mở lại Cài đặt đúng mục này (dấu
+  `Local\VietTelex.RaisedFromSettings` do bản cũ giữ tới khi thoát; `raiseReopensSettings`).
+
+Thông báo (bong bóng khay, Windows 10/11 hiện thành banner): API nhận tối đa 63 ký tự tiêu đề /
+255 ký tự nội dung, nhưng banner Windows 11 chỉ hiện **một dòng tiêu đề + bốn dòng nội dung**
+(đo trên 26200, 100 %: bản 2.0.1 bị cắt sau 163 ký tự, giữa tên công tắc). Quy ước: tiêu đề nói
+chuyện gì (≤ 44 ký tự), nội dung mở đầu bằng việc cần làm (≤ 120 ký tự kể cả tên ứng dụng, tên
+dài cắt còn 24 ký tự) — `raise.h` `kBalloon*Budget`, `balloonText`; test
+`balloon_notices_fit_the_windows_banner` giữ mọi chuỗi thông báo trong giới hạn ở cả hai ngôn
+ngữ. Bấm vào thông báo mở Cài đặt → Ứng dụng đúng mục này (`NIN_BALLOONUSERCLICK`). Thông báo
+không lưu lại trong trung tâm thông báo (bong bóng `Shell_NotifyIcon` — muốn lưu phải chuyển
+sang toast có AppUserModelID; chưa làm).
+
 Đã cân nhắc và không đưa vào: quyền uiAccess của Windows (gửi phím tới cửa sổ quyền cao mà
 không chạy quyền Administrator). Lý do: chỉ giữ một công tắc; uiAccess cần file đã ký số cài
 trong Program Files nên bản portable không dùng được.

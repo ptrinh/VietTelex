@@ -103,7 +103,7 @@ if(WIN32)
   else()
     message(STATUS "VTX_EXPECTED_PUBLISHER not set: this build's self-updater will refuse all MSIs")
   endif()
-  target_link_libraries(VietTelex PRIVATE vtx_app_core comctl32 comdlg32 shell32 advapi32 user32 gdi32
+  target_link_libraries(VietTelex PRIVATE vtx_app_core comctl32 comdlg32 shell32 advapi32 user32 gdi32 wtsapi32
                         dwmapi uxtheme winhttp wintrust crypt32 ole32 oleaut32 uuid gdiplus msi winmm)
   # MSI-only helper (Binary table): quit the app before files are replaced, move in-use
   # TIP DLLs aside. Tiny, windowless, no settings/engine code.
