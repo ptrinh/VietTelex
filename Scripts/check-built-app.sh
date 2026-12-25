@@ -60,8 +60,19 @@ echo "check-built-app: lớp $CLASS có mặt"
 
 # ── 3. Chạy thử chế độ process con ───────────────────────────────────────────────
 # Chỉ kiến trúc của máy đang dựng (lát kia cần Rosetta, không phải máy nào cũng có).
+# Khi bật ký mã (build ở máy người bảo trì), Xcode bảo linker KHÔNG ký ad-hoc vì bước
+# CodeSign chạy sau các build phase ⇒ lúc này file thực thi chưa có chữ ký, và Apple
+# Silicon giết ngay mọi file arm64 chưa ký (thoát 137). Bản 2.0.0 vì thế đỏ ở đúng bước
+# này trên máy phát hành (CI dựng không ký nên linker tự ký ad-hoc và qua). Chưa ký thì
+# chạy thử trên một bản sao đã ký ad-hoc; bản trong thư mục build không bị đụng tới.
+RUN_BIN="$BIN"
+if ! codesign -v "$BIN" 2>/dev/null; then
+    cp -R "$APP" "$TMP/probe.app"
+    codesign --force --sign - "$TMP/probe.app" >/dev/null 2>&1 || true
+    RUN_BIN="$TMP/probe.app/Contents/MacOS/$EXE_NAME"
+fi
 IN="toi di hoc tieng viet"
-OUT=$(printf '%s' "$IN" | env -i "$BIN" --add-tones 2>/dev/null || true)
+OUT=$(printf '%s' "$IN" | env -i "$RUN_BIN" --add-tones 2>/dev/null || true)
 if [ -z "$OUT" ] || [ "$OUT" = "$IN" ]; then
     echo "error: check-built-app: '$EXE_NAME --add-tones' không thêm được dấu (ra: '${OUT}') — bản dựng không chạy được hoặc thiếu dữ liệu trong bundle" >&2
     exit 1

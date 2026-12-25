@@ -55,13 +55,26 @@ set -o pipefail   # xcodebuild's failure must reach `set -e`, not vanish into `|
 xcodebuild -project VietTelex.xcodeproj -scheme VietTelex \
            -configuration Release -destination 'platform=macOS' \
            -derivedDataPath "$DERIVED" \
-           build | { grep -E "BUILD" || true; }
+           build | { grep -E "BUILD|error:" || true; }
+BUILD_RC=${pipestatus[1]}
 set +o pipefail   # scoped to the build: later pipes (spctl | head …) keep their old semantics
+# pipefail + `set -e` KHÔNG dừng script ở đây (zsh: nhóm lệnh cuối đường ống thành công thì
+# cả đường ống được coi là thành công). Bản 2.0.0 dựng ĐỎ ở build phase kiểm tra mà script
+# vẫn ký và phát hành sản phẩm dở: bước Strip của Xcode chưa chạy ⇒ file thực thi to gấp
+# đôi (10 MB thay vì 4,9 MB). Xét mã thoát của xcodebuild một cách tường minh.
+[ "$BUILD_RC" -eq 0 ] || { echo "xcodebuild failed (exit $BUILD_RC) — refusing to sign a partial build"; exit 1; }
 [ -d "$APP" ] || { echo "build product not found: $APP"; exit 1; }
 SRC_VER=$(plutil -extract CFBundleShortVersionString raw App/Resources/Info.plist)
 APP_VER=$(plutil -extract CFBundleShortVersionString raw "$APP/Contents/Info.plist")
 [ "$SRC_VER" = "$APP_VER" ] || {
   echo "built app is $APP_VER but App/Resources/Info.plist says $SRC_VER — refusing"; exit 1; }
+
+# Bước Strip của Xcode phải đã chạy (STRIP_STYLE=all): còn bảng ký hiệu đầy đủ nghĩa là
+# build dừng giữa chừng. Bản đã strip có ~1.400 ký hiệu mỗi kiến trúc, chưa strip ~20.000.
+for arch in $(lipo -archs "$APP/Contents/MacOS/VietTelex"); do
+  NSYM=$(nm -arch "$arch" "$APP/Contents/MacOS/VietTelex" 2>/dev/null | wc -l | tr -d ' ')
+  [ "$NSYM" -lt 5000 ] || { echo "binary ($arch) is not stripped: $NSYM symbols — refusing"; exit 1; }
+done
 
 echo "→ cleaning stray legacy code seal + Developer ID sign + hardened runtime"
 # xcodebuild leaves a legacy top-level Contents/CodeResources that no valid app
