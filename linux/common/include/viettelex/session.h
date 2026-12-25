@@ -93,6 +93,61 @@ public:
 // reported, never negative.
 int clampDeleteToReport(int requested, long reportedBefore);
 
+// #227 — exact accounting behind "⌫ re-opens the word after a stray word was typed and
+// deleted again" in Direct mode ("thaay" ␣ s ⌫ ⌫ s → "thấy" in a terminal, where nothing
+// can be read back). Mirrors macOS ReopenAfterJunk: after the ONE printable boundary that
+// committed word W (the #163 keystream-trust rule), the user typed a stray word through
+// the engine and deleted every CHARACTER of it again (counted from what each key emitted:
+// "aa" is two keys and one "â"; cross-checked against the engine being empty exactly when
+// the count is 0); the next ⌫ deletes the boundary and the screen is "W|" by construction.
+// Anything else in between — any other key (chord, navigation, Enter / Tab / Esc, a second
+// boundary, a dead key, the toggle), a click / caret move / focus change (finish, focusIn),
+// a letter after a ⌫, more than kMaxKeys keys, an auto-capitalised key, a ⌫ the engine did
+// not apply — leaves it idle, and the ⌫ is the plain ⌫ it was before. Pure.
+struct JunkCount {
+    static constexpr int kMaxKeys = 8;
+    enum Phase : uint8_t { Idle, Boundary, Typing, Deleting, Ready };
+    uint8_t phase = Idle;
+    uint8_t keys = 0;      // stray keys fed
+    uint8_t onScreen = 0;  // stray characters on screen now
+
+    bool armed() const { return phase != Idle; }
+    // The ⌫ being handled (engine empty) deletes the boundary after W.
+    bool expectsBoundaryDelete() const { return phase == Ready; }
+    static JunkCount afterBoundary() {
+        JunkCount j;
+        j.phase = Boundary;
+        return j;
+    }
+    // A letter went through the engine: it deleted `deleted` characters before the caret and
+    // inserted `inserted` (applied = the engine answered passthrough or replace).
+    JunkCount afterLetter(bool engineWasEmpty, bool applied, int deleted, int inserted, bool engineEmpty,
+                          bool autoCapitalized) const {
+        JunkCount j = *this;
+        if ((phase != Boundary && phase != Typing) || engineWasEmpty != (phase == Boundary) || !applied ||
+            autoCapitalized || keys >= kMaxKeys || deleted < 0 || inserted < 0 || deleted > onScreen)
+            return JunkCount();
+        const int now = onScreen - deleted + inserted;
+        if (now < 1 || now > kMaxKeys || engineEmpty) return JunkCount();
+        j.phase = Typing;
+        j.keys = uint8_t(keys + 1);
+        j.onScreen = uint8_t(now);
+        return j;
+    }
+    // ⌫ on the stray word, applied by the engine as a replace.
+    JunkCount afterBackspace(bool applied, int deleted, int inserted, bool engineEmpty) const {
+        JunkCount j = *this;
+        if ((phase != Typing && phase != Deleting) || !applied || deleted < 0 || inserted < 0 ||
+            deleted > onScreen)
+            return JunkCount();
+        const int now = onScreen - deleted + inserted;
+        if (now > kMaxKeys || (now == 0) != engineEmpty) return JunkCount();
+        j.onScreen = uint8_t(now);
+        j.phase = now == 0 ? Ready : Deleting;
+        return j;
+    }
+};
+
 class Session {
 public:
     Session();
@@ -347,6 +402,11 @@ private:
     bool caretMoved_ = true;           // caret may sit after an existing word (re-edit)
     bool lastWasBoundaryChar_ = false; // previous key typed one boundary char (reopen)
     char lastBoundary_ = 0;            // …that char (printable ASCII)
+    // #227 (Direct): the keystream trust of ⌫ re-open carried across a stray word typed
+    // after that boundary and deleted again — see JunkCount. `junk_` is copied to
+    // `junkKey_` and cleared at the top of every key press; only a letter fed to the engine
+    // and a ⌫ the engine applied write it back.
+    JunkCount junk_, junkKey_;
     uint32_t hotkeySym_ = 0, hotkeyMods_ = 0;
     bool hotkeyValid_ = false;
     uint32_t addTonesSym_ = 0, addTonesMods_ = 0;

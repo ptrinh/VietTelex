@@ -1246,6 +1246,7 @@ void Session::focusIn() {
     declinedPrediction_.clear();
     caretMoved_ = true;
     lastWasBoundaryChar_ = false;
+    junk_ = junkKey_ = JunkCount();  // #227: a focus change ends the count
     held_.clear();  // finish() on focus-out already committed it (or the framework did)
     directRun_.clear();
     tokenClean_ = tokenCleanBlind_ = true;
@@ -1290,6 +1291,7 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
     gluedToDigit_ = false;
     caretMoved_ = true;
     lastWasBoundaryChar_ = false;
+    junk_ = junkKey_ = JunkCount();  // #227: click / caret move / focus left ends the count
     applyPendingMode();
 }
 
@@ -1782,6 +1784,11 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
     ctrlTapArmed_ = ctrlCommitsWord_ && (ev.keysym == ks::Control_L || ev.keysym == ks::Control_R) &&
                     (ev.mods & ~uint32_t(VT_MOD_CTRL)) == 0;
     if (ks::isModifierOnly(ev.keysym)) return false;
+    // #227: the stray-key count belongs to THIS key. Every path below that is not a letter
+    // fed to the engine or a ⌫ the engine applied (handleLetter / handleBackspace, Direct)
+    // leaves it idle: dead keys, hints, the toggle, chords, boundaries, navigation, …
+    junkKey_ = junk_;
+    junk_ = JunkCount();
     // Dead keys / Compose key (#161): the framework's keyboard engine that would compose them
     // does not run while we are the input method — compose here, in every mode (English and
     // passthrough too), exactly one output per sequence. Ordinary keys: one range check.
@@ -1983,6 +1990,9 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
         lastWasBoundaryChar_ = true;
         lastBoundary_ = char(ch);
         caretMoved_ = false;
+        // #227: the same boundary the Direct keystream trust re-opens on ⌫ (#163) also starts
+        // the count of a stray word typed after it.
+        if (mode_ == DisplayMode::Direct && reEdit_ && vt_can_reopen(e_)) junk_ = JunkCount::afterBoundary();
     } else {
         // Keys that do not leave exactly one character after the word (Enter, Tab,
         // arrows, Delete, non-ASCII) must not let ⌫ re-open it (issue #40).
@@ -2130,8 +2140,17 @@ bool Session::handleLetter(uint32_t ch, InputContext &ic) {
     // verify-before-delete. O(word), like showPreedit's per-key composed() in Preedit.
     std::string shown;
     if (mode_ == DisplayMode::Surrounding && !vt_is_empty(e_)) shown = composed();
+    const bool junkWasEmpty = vt_is_empty(e_);
     vt_action a;
     vt_feed(e_, ch, &a);
+    // #227 (Direct): a key of the stray word after the boundary — count what it put on screen.
+    if (junkKey_.armed() && mode_ == DisplayMode::Direct && !vt_is_overflowed(e_)) {
+        const bool replaced = a.kind == VT_ACTION_REPLACE;
+        junk_ = junkKey_.afterLetter(
+            junkWasEmpty, replaced || a.kind == VT_ACTION_PASSTHROUGH, replaced ? a.backspaces : 0,
+            replaced ? int(utf8Chars(std::string(a.insert, size_t(a.insert_len > 0 ? a.insert_len : 0)))) : 1,
+            vt_is_empty(e_), autoCappedWord_);
+    }
     if (a.kind == VT_ACTION_PASSTHROUGH && vt_is_overflowed(e_)) {
         if (hintsOn_) tailReset();
         // Word longer than the engine's 32 keys: never lose text. Preedit: finalise what
@@ -2195,6 +2214,27 @@ bool Session::handleBackspace(InputContext &ic) {
         // typed. Stale (our commit / the boundary not applied yet) → plain ⌫, no reopen;
         // anything else → plain ⌫ and the surrounding text is distrusted for this focus.
         const bool candidate = vt_can_reopen(e_) && lastWasBoundaryChar_ && lastBoundary_;
+        // #227 (Direct): a stray word was typed after that boundary and every character of it
+        // deleted again (JunkCount — exact count, nothing else in between), so this ⌫ deletes
+        // the boundary just as if it had been the very next key: the same keystream trust, the
+        // same accepted risk, and the word goes back into the engine from the snapshot its
+        // first stray key parked. The next tone key then edits the word ("thaay" ␣ s ⌫ ⌫ s →
+        // "thấy"). Anything the count cannot vouch for left it idle: plain ⌫, as before.
+        if (junkKey_.expectsBoundaryDelete() && mode_ == DisplayMode::Direct && reEdit_ &&
+            vt_can_reopen_parked(e_)) {
+            char buf[256];
+            long n = vt_reopen_parked(e_, buf, sizeof buf);
+            if (n > 0 && size_t(n) < sizeof buf) {
+                reachBackNote_ = "⌫ re-open: word back in the engine (Direct, keystream count after stray keys deleted)";
+                if (hintsOn_) tailPop(1 + utf8Chars(std::string(buf, size_t(n))));
+                gluedToDigit_ = false;
+            } else {
+                reachBackNote_ = "⌫ re-open: skipped (replay mismatch)";
+                vt_reset(e_);
+                if (hintsOn_) tailPop(1);
+            }
+            return false;  // the app's own ⌫ deletes the boundary
+        }
         // Issue #163 RC2 (macOS ReopenKeystreamTrust): Direct mode (terminals) can read
         // nothing back, but its OWN keystream proves the screen — the word was typed through
         // the ordered forwarded-key channel, then ONE printable ASCII boundary passed, and this
@@ -2269,6 +2309,12 @@ bool Session::handleBackspace(InputContext &ic) {
     if (mode_ == DisplayMode::Surrounding) shown = composed();
     vt_action a;
     vt_backspace(e_, &a);
+    // #227 (Direct): ⌫ on the stray word typed after the boundary — keep the count. Only a
+    // replace is counted (a pure one-character delete is the app's own ⌫ below).
+    if (junkKey_.armed() && mode_ == DisplayMode::Direct)
+        junk_ = junkKey_.afterBackspace(
+            a.kind == VT_ACTION_REPLACE, a.backspaces,
+            int(utf8Chars(std::string(a.insert, size_t(a.insert_len > 0 ? a.insert_len : 0)))), vt_is_empty(e_));
     // ⌫ took away exactly the auto capital: the user declined it — the next first letter stays.
     if (autoCappedWord_ && vt_is_empty(e_)) {
         suppressAutoCap_ = true;

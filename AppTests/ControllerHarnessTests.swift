@@ -307,21 +307,21 @@ final class ControllerHarnessTests: XCTestCase {
         let saved = AppState.shared.reEditWord
         AppState.shared.reEditWord = true
         defer { AppState.shared.reEditWord = saved }
-        let h = ControllerHarness(bundleID: "com.apple.TextEdit")
+        let h = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
         h.type("thaay s")
-        XCTAssertEqual(h.client.string, "thây s", dump(h))
+        XCTAssertEqual(h.client.string, "a thây s", dump(h))
         h.key(code: 51, chars: "\u{7f}", gap: 0.12)
         h.key(code: 51, chars: "\u{7f}", gap: 0.12)
-        XCTAssertEqual(h.client.string, "thây", dump(h))
+        XCTAssertEqual(h.client.string, "a thây", dump(h))
         h.key("s", gap: 0.089)                            // 89ms after the last ⌫, as reported
-        XCTAssertEqual(h.client.string, "thấy", dump(h))
+        XCTAssertEqual(h.client.string, "a thấy", dump(h))
         // Three stray keys, four ⌫, then the tone.
-        let g = ControllerHarness(bundleID: "com.apple.TextEdit")
+        let g = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
         g.type("toan abc")
         for _ in 0..<4 { g.key(code: 51, chars: "\u{7f}", gap: 0.12) }
-        XCTAssertEqual(g.client.string, "toan", dump(g))
+        XCTAssertEqual(g.client.string, "a toan", dump(g))
         g.key("s", gap: 0.089)
-        XCTAssertEqual(g.client.string, "toán", dump(g))
+        XCTAssertEqual(g.client.string, "a toán", dump(g))
     }
 
     // MARK: Eager English restore (18/10/2026)

@@ -3308,6 +3308,123 @@ void testIssue163DirectKeystreamReopen() {
     }
 }
 
+// #227 ("thaay" ␣ s ⌫ ⌫ s → "thâys"): Space a key too early, the tone key after it, both
+// taken back, the tone key again. Where the text can be read back the #186 re-edit already
+// fixes the word; blind Direct now counts the stray characters (JunkCount) and re-opens the
+// word at the ⌫ that deletes the boundary — nothing else changes.
+void testIssue227StrayKeysThenBackspaces() {
+    // The accounting itself.
+    {
+        JunkCount j = JunkCount::afterBoundary();
+        CHECK(j.armed() && !j.expectsBoundaryDelete());
+        j = j.afterLetter(true, true, 0, 1, false, false);  // "s"
+        CHECK(j.phase == JunkCount::Typing && j.keys == 1 && j.onScreen == 1);
+        j = j.afterBackspace(true, 1, 0, true);
+        CHECK(j.expectsBoundaryDelete());
+        // Characters, not keys: "aa" → "â" is two keys, one character, one ⌫.
+        JunkCount a = JunkCount::afterBoundary().afterLetter(true, true, 0, 1, false, false);
+        a = a.afterLetter(false, true, 1, 1, false, false);
+        CHECK(a.keys == 2 && a.onScreen == 1);
+        CHECK(a.afterBackspace(true, 1, 0, true).expectsBoundaryDelete());
+        // Three characters need three ⌫.
+        JunkCount t = JunkCount::afterBoundary();
+        for (int i = 0; i < 3; ++i) t = t.afterLetter(i == 0, true, 0, 1, false, false);
+        t = t.afterBackspace(true, 1, 0, false);
+        CHECK(t.phase == JunkCount::Deleting && !t.expectsBoundaryDelete());
+        t = t.afterBackspace(true, 1, 0, false);
+        CHECK(t.afterBackspace(true, 1, 0, true).expectsBoundaryDelete());
+        // Every refusal leaves it idle.
+        const JunkCount b = JunkCount::afterBoundary();
+        const JunkCount one = b.afterLetter(true, true, 0, 1, false, false);
+        CHECK(!JunkCount().afterLetter(true, true, 0, 1, false, false).armed());   // never armed
+        CHECK(!b.afterLetter(false, true, 0, 1, false, false).armed());  // engine held a word already
+        CHECK(!one.afterLetter(true, true, 0, 1, false, false).armed()); // engine was reset in between
+        CHECK(!b.afterLetter(true, false, 0, 1, false, false).armed());  // key put nothing on screen
+        CHECK(!b.afterLetter(true, true, 0, 1, false, true).armed());    // auto-capitalised
+        CHECK(!b.afterLetter(true, true, 0, 1, true, false).armed());    // engine empty after a letter
+        CHECK(!one.afterLetter(false, true, 2, 1, false, false).armed()); // deletes into the boundary
+        CHECK(!one.afterLetter(false, true, 1, 0, false, false).armed()); // nothing left on screen
+        JunkCount cap = b;
+        for (int i = 0; i < JunkCount::kMaxKeys; ++i) cap = cap.afterLetter(i == 0, true, 0, 1, false, false);
+        CHECK(cap.armed() && cap.keys == JunkCount::kMaxKeys);
+        CHECK(!cap.afterLetter(false, true, 0, 1, false, false).armed());  // the 9th key
+        CHECK(!b.afterBackspace(true, 1, 0, true).armed());                // ⌫ right after the boundary: #163 path
+        CHECK(!one.afterBackspace(false, 1, 0, true).armed());             // ⌫ the engine did not apply
+        CHECK(!one.afterBackspace(true, 2, 0, true).armed());              // deletes more than is there
+        CHECK(!one.afterBackspace(true, 1, 0, false).armed());             // count 0, engine not empty
+        const JunkCount two = one.afterLetter(false, true, 0, 1, false, false);
+        CHECK(!two.afterBackspace(true, 1, 0, true).armed());              // count 1, engine empty
+        const JunkCount del = two.afterBackspace(true, 1, 0, false);
+        CHECK(!del.afterLetter(false, true, 0, 1, false, false).armed());  // a letter after a ⌫
+        const JunkCount ready = del.afterBackspace(true, 1, 0, true);
+        CHECK(!ready.afterLetter(true, true, 0, 1, false, false).armed());
+        CHECK(!ready.afterBackspace(true, 1, 0, true).armed());
+    }
+    // The report, in a blind terminal.
+    BlindTerminal t;
+    CHECK_EQ(runDirect("thaay s<<s", &t), std::string("thấy"));
+    CHECK_EQ(t.deletes, 0);  // never delete-surrounding
+    CHECK_EQ(t.commits, 0);
+    CHECK_EQ(runDirect("toan s<<s "), std::string("toán "));
+    CHECK_EQ(runDirect("toan,s<<s"), std::string("toán"));     // punctuation boundary
+    CHECK_EQ(runDirect("toan aa<<s"), std::string("toán"));    // two keys, one character, one ⌫
+    CHECK_EQ(runDirect("toan abc<<<<s"), std::string("toán")); // three stray characters
+    CHECK_EQ(runDirect("thaay s<<<ys"), std::string("thấy"));  // one more ⌫ edits the re-opened word
+    CHECK_EQ(runDirect("thasy x<<a"), std::string("thấy"));    // …and any key goes on with the word
+    // Same result as where the screen is read back (#186 re-edit in Surrounding).
+    for (const char *keys : {"thaay s<<s", "toan s<<s ", "toan aa<<s", "toan abc<<<<s", "mowis b<<x ", "to b<<o "})
+        CHECK_EQ(runDirect(keys), run(keys, DisplayMode::Surrounding));
+    // Outside the exact count: unchanged, key for key.
+    CHECK_EQ(runDirect("thaay s<s"), std::string("thây s"));        // one ⌫ only: still after the space
+    CHECK_EQ(runDirect("thaay s"), std::string("thây s"));          // tone key right after the space: a new word
+    CHECK_EQ(runDirect("thays x<a"), std::string("tháy a"));
+    CHECK_EQ(runDirect("toan ab<c<<<s"), std::string("toans"));     // a letter after a ⌫
+    CHECK_EQ(runDirect("toan x <<<s"), std::string("toans"));       // a second boundary among the stray keys
+    CHECK_EQ(runDirect("toan .<<s"), std::string("toans"));         // the stray key is a boundary itself
+    CHECK_EQ(runDirect("toan s>< <s"), std::string("toan s"));      // navigation in between
+    CHECK_EQ(runDirect("toan bcdghklmn<<<<<<<<<<s"), std::string("toans"));  // more than 8 stray keys
+    CHECK_EQ(runDirect("google s<<s"), std::string("googles"));     // a restored word leaves nothing to re-open
+    // A chord, a click / caret move (the frontend's reset) or a focus change at any point.
+    for (int at = 0; at < 3; ++at) {
+        for (int what = 0; what < 3; ++what) {
+            Session s;
+            BlindTerminal u;
+            enterDirect(s, u);
+            auto interrupt = [&] {
+                if (what == 0) pressT(s, u, 'c', 'c', VT_MOD_CTRL);
+                else if (what == 1) s.finish(u);
+                else s.focusIn();
+            };
+            typeT(s, u, "toan ");
+            if (at == 0) interrupt();
+            typeT(s, u, "s");
+            if (at == 1) interrupt();
+            typeT(s, u, "<");
+            if (at == 2) interrupt();
+            typeT(s, u, "<s");
+            CHECK_EQ(u.doc, std::string("toans"));
+        }
+    }
+    // "Sửa dấu từ đã gõ" off: plain ⌫.
+    {
+        Settings st;
+        st.reEditWord = false;
+        Session s;
+        BlindTerminal u;
+        enterDirect(s, u, st);
+        typeT(s, u, "thaay s<<s");
+        CHECK_EQ(u.doc, std::string("thâys"));
+    }
+    // The decision is named for the debug log (no text, no counts of what was typed).
+    {
+        Session s;
+        BlindTerminal u;
+        enterDirect(s, u);
+        typeT(s, u, "thaay s<");
+        CHECK(has(noteOf(s, u, ks::BackSpace, 0), "keystream count after stray keys deleted"));
+    }
+}
+
 // RC1: every refused re-edit / ⌫ re-open candidate names its reason; other keys none.
 void testIssue163ReachBackNotes() {
     // Forced-preedit app / unproven surrounding (resolveAppPolicy → no surrounding edits).
@@ -4916,6 +5033,7 @@ int main() {
     testDirectBackspaceMidWord();
     testDirectResets();
     testIssue163DirectKeystreamReopen();
+    testIssue227StrayKeysThenBackspaces();
     testIssue163ReachBackNotes();
     testDirectPolicyTable();
     testUnderlineAndDirectSettings();

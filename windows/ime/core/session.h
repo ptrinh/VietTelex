@@ -412,6 +412,28 @@ private:
     std::u16string shown_;     // what the current word looks like on screen
     bool overflow_ = false;    // engine overflowed: rest of the word passes through raw
     bool reopenArmed_ = false; // last event was a printable boundary after a commit
+    // #227 (async stores only — a sync store's re-edit reads the field itself and needs none
+    // of this): "thaay" ␣ s ⌫ ⌫ s in a Chromium field gave "thâys", because the tone key came
+    // within kAsyncSettleMs of the ⌫ and re-edit is off for a key with others in flight. The
+    // session's own keystream can vouch for where the caret is: after the ONE printable
+    // boundary that committed word W, a stray word was typed through the session and deleted
+    // again character by character (the ⌫ that removed its last character left no word), and
+    // the next ⌫ — the app's own — deleted the boundary. The key after that may then re-edit
+    // even unsettled, but ONLY when the word the store shows before the caret is exactly W
+    // (tryReEdit): a view that lags (still shows the boundary or a stray letter) or a page
+    // that changed W fails that and the key is the plain letter it was before.
+    //   `stray_` is taken and cleared at the top of every key the session hears (handleKey /
+    // noteKeyPassedBy, modifiers aside) and by reset(); only the continuing steps write it
+    // back, so a chord, navigation, Enter / Tab / Esc, a second boundary, a dropped word, a
+    // focus change (resetContext) or a mode change all end it. At most kMaxStrayKeys keys.
+    enum class Stray : uint8_t { Idle, Boundary, Typing, Deleting, Ready, AtWord };
+    static constexpr int kMaxStrayKeys = 8;
+    Stray stray_ = Stray::Idle;
+    uint8_t strayKeys_ = 0;
+    std::u16string strayWord_;   // W, as left on screen by the commit
+    bool strayVouches_ = false;  // this key: the keystream says the caret is right after W
+    bool reEdited_ = false;      // this key re-edited a word (tryReEdit succeeded)
+    uint32_t resets_ = 0;        // reset() calls: a word dropped inside a key ends the count
     // Enter / Tab / Esc commit: vtx_forget_last_commit waits until finishRetro has taken the
     // commit's retro edit (a flip-back is applied before the key goes through).
     bool forgetAfterRetro_ = false;

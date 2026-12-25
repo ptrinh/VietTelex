@@ -294,6 +294,17 @@ public func vt_reopen(_ h: OpaquePointer, _ buf: UnsafeMutablePointer<CChar>?, _
     return copyOut(w, buf, cap)
 }
 
+/// #227: reopenParkedCommit() — the snapshot a new word's first key parked. The caller
+/// vouches that every character typed after the boundary is deleted again.
+@_cdecl("vt_reopen_parked")
+public func vt_reopen_parked(_ h: OpaquePointer, _ buf: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int {
+    guard let w = box(h).e.reopenParkedCommit() else { return -1 }
+    return copyOut(w, buf, cap)
+}
+
+@_cdecl("vt_can_reopen_parked")
+public func vt_can_reopen_parked(_ h: OpaquePointer) -> Bool { box(h).e.canReopenParkedCommit }
+
 // MARK: - State
 
 @_cdecl("vt_is_empty")
