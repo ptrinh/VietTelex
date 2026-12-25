@@ -203,6 +203,7 @@ final class TouchContextTests: XCTestCase {
                 XCTAssertGreaterThan(with, without, "mùa x… ⇒ nghiêng về u (xuân)")
                 end()
                 XCTAssertNil(rig.vc.debugTouchContext, name)
+                rig.vc.debugHandle(.space)   // "x.muaf" dính liền = mã/địa chỉ (engine giữ nguyên văn)
             }
         }
     }
