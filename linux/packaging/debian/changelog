@@ -1,3 +1,11 @@
+viettelex (2.0.1) UNRELEASED; urgency=medium
+
+  * Terminal: gõ từ, lỡ bấm dấu cách rồi bấm phím dấu, xoá lùi đúng các phím
+    thừa rồi bấm lại phím dấu thì dấu được thêm vào từ đó (trước đây ra
+    "thâys" thay cho "thấy").
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Fri, 25 Dec 2026 22:00:00 +0700
+
 viettelex (2.0.0) UNRELEASED; urgency=medium
 
   * Gõ không gạch chân trên X11 (thử nghiệm): phím bạn gõ không còn vượt lên
