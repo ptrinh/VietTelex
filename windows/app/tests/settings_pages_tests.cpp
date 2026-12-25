@@ -663,6 +663,14 @@ TEST(a11y_every_element_has_a_role_and_every_control_can_be_operated) {
     CHECK_EQ(uiaControlType(traitsOf(Element::IconTile).role), uia::kRadioButton);
     CHECK(traitsOf(Element::IconTile).select);
     CHECK_EQ(uiaControlType(traitsOf(Element::Combo).role), uia::kComboBox);
+    // The numbers Windows defines (UIAutomationClient.h), checked against a live tree: a wrong
+    // one is silently ignored there (headings were plain text with 50001).
+    CHECK_EQ(uia::kHeadingLevelNone + 1, 80051);
+    CHECK_EQ(uia::kButton, 50000);
+    CHECK_EQ(uia::kTabItem, 50019);
+    CHECK_EQ(uia::kRadioButton, 50013);
+    CHECK_EQ(uia::kHyperlink, 50005);
+    CHECK_EQ(uia::kText, 50020);
     CHECK_EQ(uiaControlType(traitsOf(Element::Table).role), uia::kList);
     CHECK_EQ(uiaControlType(traitsOf(Element::TextField).role), uia::kEdit);
     CHECK_EQ(uiaControlType(traitsOf(Element::Caption).role), uia::kText);

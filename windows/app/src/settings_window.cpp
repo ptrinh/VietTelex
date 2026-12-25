@@ -433,6 +433,7 @@ struct A11yInfo {
 };
 std::vector<A11yInfo> g_a11yPage, g_a11yNav;
 bool g_a11yClient = false;  // an assistive-technology client has asked about the window
+HWND g_lastFocus = nullptr;  // the control that had the keyboard when the window was left
 
 void describeCtl(HWND h, Element el, const std::wstring& title, const std::wstring& label = L"",
                  const std::wstring& help = L"", int position = 0, int setSize = 0) {
@@ -1448,8 +1449,8 @@ void createControls() {
                                          current ? kBtnPrimary : kBtnSecondary);
                 }
                 else it.hwnd = makeButton(tr(it.ctlId == IdCheckNow ? S::CheckButton : it.title), it.ctlId);
-                if (it.el == Element::ProfileRow)  // one of the rows is the one in use
-                    describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help, it.ctlId - IdProfileRow + 1,
+                if (it.el == Element::ProfileRow)  // named by the profile; "selected" says which is in use
+                    describeCtl(it.hwnd, it.el, title, L"", help, it.ctlId - IdProfileRow + 1,
                                 g_shownPickerRow < 0 ? 4 : 3);
                 else
                     describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help);
@@ -1742,7 +1743,11 @@ void buildPage() {
         if (traitsOf(i.el).native) uiaClearAnnotation(i.h);
     g_a11yPage.clear();
     g_titleText = nullptr;
-    SetWindowTextW(g_page, tr(kPageTitles[g_tab]));  // the pane's name for a screen reader
+    {  // the pane's name for a screen reader, which reads one "&" in window text as a mnemonic mark
+        std::wstring name;
+        for (const wchar_t* c = tr(kPageTitles[g_tab]); *c; ++c) name.append(*c == L'&' ? 2 : 1, *c);
+        SetWindowTextW(g_page, name.c_str());
+    }
     HWND child = GetWindow(g_page, GW_CHILD);
     while (child) {
         HWND next = GetWindow(child, GW_HWNDNEXT);
@@ -2484,7 +2489,17 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 }
             return 0;
+        case WM_SETFOCUS:  // back in this window: the keyboard continues where it was (as a dialog does)
+            if (g_lastFocus && !IsIconic(h) && IsChild(h, g_lastFocus) && IsWindowEnabled(g_lastFocus)) {
+                SetFocus(g_lastFocus);
+                return 0;
+            }
+            break;
         case WM_ACTIVATE:
+            if (LOWORD(wp) == WA_INACTIVE) {
+                HWND f = GetFocus();
+                g_lastFocus = f && IsChild(h, f) ? f : nullptr;
+            }
             // Back from Windows Settings: refresh the "Gợi ý chữ khi gõ" state if it changed.
             if (LOWORD(wp) != WA_INACTIVE && g_tab == 1 && readSystemTextPrediction() != g_shownTextPrediction) {
                 const int keep = g_scroll;
@@ -2496,6 +2511,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_DESTROY:
             g_wnd = g_page = nullptr;
             g_titleText = nullptr;
+            g_lastFocus = nullptr;
             g_rebuildPending = false;
             for (HWND& b : g_nav) b = nullptr;
             g_a11yPage.clear();

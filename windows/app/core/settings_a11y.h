@@ -163,7 +163,7 @@ inline A11yNode makeA11yNode(Element e, const std::wstring& title, const std::ws
 namespace uia {
 constexpr int kButton = 50000, kComboBox = 50003, kEdit = 50004, kHyperlink = 50005, kList = 50008,
               kRadioButton = 50013, kTabItem = 50019, kText = 50020;
-constexpr int kHeadingLevelNone = 50000;  // + level (HeadingLevel1 = 50001 …)
+constexpr int kHeadingLevelNone = 80050;  // + level (HeadingLevel1 = 80051 …)
 }  // namespace uia
 
 constexpr int uiaControlType(A11yRole r) {
