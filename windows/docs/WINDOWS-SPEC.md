@@ -282,7 +282,7 @@ một phiên, đăng xuất phiên kia là hết:
 Thông báo (bong bóng khay, Windows 10/11 hiện thành banner): API nhận tối đa 63 ký tự tiêu đề /
 255 ký tự nội dung, nhưng banner Windows 11 chỉ hiện **một dòng tiêu đề + bốn dòng nội dung**
 (đo trên 26200, 100 %: bản 2.0.1 bị cắt sau 163 ký tự, giữa tên công tắc). Quy ước: tiêu đề nói
-chuyện gì (≤ 44 ký tự), nội dung mở đầu bằng việc cần làm (≤ 120 ký tự kể cả tên ứng dụng, tên
+chuyện gì (≤ 34 ký tự; dài hơn thì xuống dòng thứ hai), nội dung mở đầu bằng việc cần làm (≤ 120 ký tự kể cả tên ứng dụng, tên
 dài cắt còn 24 ký tự) — `raise.h` `kBalloon*Budget`, `balloonText`; test
 `balloon_notices_fit_the_windows_banner` giữ mọi chuỗi thông báo trong giới hạn ở cả hai ngôn
 ngữ. Bấm vào thông báo mở Cài đặt → Ứng dụng đúng mục này (`NIN_BALLOONUSERCLICK`). Thông báo

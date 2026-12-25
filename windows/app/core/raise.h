@@ -70,13 +70,14 @@ bool raiseReopensSettings(bool raisedArg, bool markedBySettings);
 
 // ---- notification balloons (Shell_NotifyIcon NIF_INFO) --------------------------------
 // The API copies at most 63 title / 255 text characters (NOTIFYICONDATAW szInfoTitle[64],
-// szInfo[256]). Windows 10/11 show the balloon as a toast banner: one title line and at
-// most FOUR text lines — measured on Windows 11 26200 at 100 %: the 2.0.1 notice was cut
-// after 163 characters, mid-way through the name of the switch. The budgets below keep
-// every notice inside three lines of that banner (wider letters, larger text sizes), the
-// name of the app included; a unit test holds every notice string to them.
+// szInfo[256]). Windows 10/11 show the balloon as a toast banner: a title and at most FOUR
+// text lines — measured on Windows 11 26200 at 100 %: the 2.0.1 notice was cut after 163
+// characters, mid-way through the name of the switch. A line holds some 36 characters and a
+// longer title takes a second one (seen: "Chưa gõ được vào ứng dụng quyền quản | trị"). The
+// budgets below keep the title on one line and the text, the name of the app included,
+// within the four; a unit test holds every notice string to them.
 constexpr size_t kBalloonTitleApiMax = 63, kBalloonTextApiMax = 255;
-constexpr size_t kBalloonTitleBudget = 44, kBalloonTextBudget = 120;
+constexpr size_t kBalloonTitleBudget = 34, kBalloonTextBudget = 120;
 constexpr size_t kBalloonExeChars = 24;
 // `text` + " (app.exe)"; a longer name is cut to kBalloonExeChars ending in "…". Empty exe: text.
 std::wstring balloonText(const std::wstring& text, const std::wstring& exe);
