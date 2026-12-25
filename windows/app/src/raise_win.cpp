@@ -212,6 +212,30 @@ bool runSelfElevated(HWND owner, const wchar_t* params) {
     return code == 0;
 }
 
+namespace {
+const wchar_t kRaisedSignal[] = L"Local\\VietTelex.Raised";
+}
+
+HANDLE raisedSignalCreate() {
+    HANDLE ev = CreateEventW(nullptr, TRUE, FALSE, kRaisedSignal);
+    if (ev) ResetEvent(ev);  // an older one somebody still holds: start unsignalled
+    return ev;
+}
+
+bool raisedSignalWait(HANDLE signal, DWORD ms) {
+    if (!signal) return false;
+    const bool up = WaitForSingleObject(signal, ms) == WAIT_OBJECT_0;
+    CloseHandle(signal);
+    return up;
+}
+
+void raisedSignalSet() {
+    if (HANDLE ev = OpenEventW(EVENT_MODIFY_STATE, FALSE, kRaisedSignal)) {
+        SetEvent(ev);
+        CloseHandle(ev);
+    }
+}
+
 std::wstring systemErrorText(DWORD err) {
     wchar_t* msg = nullptr;
     const DWORD n = FormatMessageW(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |

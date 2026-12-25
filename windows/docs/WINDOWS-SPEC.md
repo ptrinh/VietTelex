@@ -251,9 +251,11 @@ Logic thuần ở `app/core/raise.{h,cpp}` (test `app/tests/raise_tests.cpp`), W
 2. **Chạy với quyền Administrator khi khởi động.** Một tác vụ Task Scheduler cho từng người
    dùng, tên `VietTelex elevated start (<SID>)`, `RunLevel=HighestAvailable`, không có trigger
    tự chạy; tạo một lần (một hộp UAC) bằng `VietTelex.exe --admin-task-install`. Mỗi lần khởi
-   động, `VietTelex.exe` thường gọi `schtasks /run` (không hộp UAC) rồi thoát khi thấy bản
-   elevated đã lên; không lên trong 8 giây (file bị dời, tác vụ bị xoá) thì chạy bình thường và
-   báo. Tác vụ bị xoá khi: tắt công tắc, bật uiAccess thay thế, `--cleanup-user` (gỡ sạch), gỡ
+   động, `VietTelex.exe` thường gọi `schtasks /run` (không hộp UAC) rồi thoát khi bản
+   elevated báo đã lên **trong đúng phiên đăng nhập này** (event `Local\VietTelex.Raised`);
+   không có tín hiệu trong 6 giây (file bị dời, tác vụ bị xoá, hoặc cùng một người dùng đăng
+   nhập hai phiên — console và Remote Desktop — và tác vụ chạy ở phiên kia) thì chạy bình
+   thường và báo. Cửa sổ Cài đặt cũng chỉ nhường chỗ khi nhận được tín hiệu đó. Tác vụ bị xoá khi: tắt công tắc, bật uiAccess thay thế, `--cleanup-user` (gỡ sạch), gỡ
    MSI (helper chạy quyền SYSTEM xoá tác vụ của **mọi** người dùng); ngoài ra nó tự hết hạn và
    tự xoá sau 90 ngày không được gia hạn (bản elevated gia hạn mỗi lần khởi động) — thư mục
    portable bị xoá tay cũng không để lại tác vụ mồ côi mãi. Cạnh công tắc ghi rõ: rủi ro bảo mật

@@ -32,6 +32,15 @@ void adminTaskRemoveAllUsers();  // uninstall, elevated / SYSTEM
 // This exe again with the "runas" verb (one UAC consent), waited for. False = declined or failed.
 bool runSelfElevated(HWND owner, const wchar_t* params);
 
+// "The raised instance is up, in THIS session": a per-session event the starting instance
+// creates and waits on, and the instance started with --raised sets first thing. A task can
+// report success and start nothing here (program moved; the same user signed in twice — a
+// remote session next to the console — and the task ran in the other session).
+HANDLE raisedSignalCreate();
+bool raisedSignalWait(HANDLE signal, DWORD ms);  // closes the handle
+void raisedSignalSet();
+constexpr DWORD kRaisedSignalWaitMs = 6000;
+
 std::wstring systemErrorText(DWORD err);
 // "open" for a URL / settings URI / folder. From a raised process the target is handed to
 // the shell (explorer.exe) so the browser does not inherit this process's level.

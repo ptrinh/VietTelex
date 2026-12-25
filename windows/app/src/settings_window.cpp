@@ -2106,8 +2106,18 @@ bool onRaiseSwitch(bool Settings::*field, bool on) {
     const RaiseStart plan = planRaiseStart(rs);
     if (plan == RaiseStart::Stay) return true;  // already raised enough
     DWORD err = 0;
-    const bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(L"--raised --settings", err)
-                                                         : adminTaskRun(err);
+    HANDLE signal = raisedSignalCreate();
+    bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(L"--raised --settings", err)
+                                                   : adminTaskRun(err);
+    // This instance leaves only when the raised one is up in this session; else it stays.
+    if (ok) {
+        const HCURSOR old = SetCursor(LoadCursorW(nullptr, IDC_WAIT));
+        ok = raisedSignalWait(signal, kRaisedSignalWaitMs);
+        SetCursor(old);
+        if (!ok) err = ERROR_TIMEOUT;
+    } else if (signal) {
+        CloseHandle(signal);
+    }
     if (ok) {
         if (g_mainWnd) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
     } else {

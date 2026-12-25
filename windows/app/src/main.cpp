@@ -1043,28 +1043,28 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
             if (background) args += L" --background";
             if (g_settingsArg) args += L" --settings";
             if (cmd) args += L" --command " + std::to_wstring(cmd);
+            // Leave only once the raised instance says it is up IN THIS SESSION
+            // (raisedSignal*): a task can be "started" and start nothing here.
+            HANDLE signal = raisedSignalCreate();
             const bool ok = plan == RaiseStart::RelaunchUiAccess ? startUiAccessVariant(args, g_raiseErr)
                                                                  : adminTaskRun(g_raiseErr);
-            // The task can be "started" and still start nothing (its program was moved or
-            // deleted — a portable folder renamed): leave only once the raised instance is
-            // really there. The uiAccess variant is next to this file: it starts or fails.
-            bool up = ok && plan == RaiseStart::RelaunchUiAccess;
-            for (int i = 0; ok && !up && i < 80; ++i) {
-                Sleep(100);
-                up = FindWindowW(appWindowClass(), nullptr) != nullptr;
-            }
+            const bool up = ok ? raisedSignalWait(signal, kRaisedSignalWaitMs) : (signal && CloseHandle(signal), false);
             if (up) {
                 // The task always starts in the background: pass on what this launch asked for.
-                if (plan == RaiseStart::RunAdminTask && (cmd || !background))
-                    if (HWND h = FindWindowW(appWindowClass(), nullptr))
+                if (plan == RaiseStart::RunAdminTask && (cmd || !background)) {
+                    HWND h = nullptr;
+                    for (int i = 0; i < 50 && !(h = FindWindowW(appWindowClass(), nullptr)); ++i) Sleep(100);
+                    if (h)
                         PostMessageW(h, kAppCommandMsg,
                                      cmd ? cmd : static_cast<unsigned>(vtx::AppCommand::OpenSettings), 0);
+                }
                 return 0;
             }
             g_raiseTried = plan;  // stay, run normally, say why once the window exists
         }
         g_raiseOutcome = raiseOutcome(rs);
     }
+    if (g_raisedArg) raisedSignalSet();  // whoever started us may leave now
     HANDLE mutex = CreateMutexW(nullptr, TRUE, mutexName);
     DWORD mutexErr = GetLastError();
     // An elevated instance's mutex cannot even be opened from here: it exists all the same.
