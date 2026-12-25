@@ -1024,3 +1024,50 @@ TEST(word_dropping_decisions_are_logged_without_text) {
     CHECK(asyncDrop);
     CHECK(syncDrop);
 }
+
+TEST(chromium_store_issue227_composing_field_fresh_page_trace) {
+    // 2.0.1 live check, Edge, a page just opened (this app's web fields compose from the first
+    // letter: "web store lagged in an earlier run"), keys ~50 ms apart: the first try gave
+    // "thâys", five more gave "thấy". Debug log of the miss:
+    //   re-edit: a tone key right after a word, reaching back is off here (async store) -> new word
+    //   re-edit: skipped (no word right before the caret) -> new word
+    // The model gives exactly those two lines when the store's view is two renderer reports
+    // behind the page: the stray "s" still sees "thây" with no Space (line 1, a note only), the
+    // final "s" still sees the Space (line 2) — the keystream vouches for the caret, the view
+    // does not show the word yet, so the key is the plain letter (never an edit on a stale
+    // view). With the view in step the same keys give "thấy".
+    for (int lag : {0, 2}) {
+        std::vector<std::string> lines;
+        g_lines = &lines;
+        ChromeRig r(0);
+        SessionOptions o;
+        o.engineFlags = r.settings.engineFlags();
+        o.autoRestore = r.settings.autoRestore;
+        o.reEditWord = r.settings.reEditWord;
+        o.log = captureLog;
+        o.verboseLog = true;
+        r.s.configure(o);
+        r.s.restoreAsyncLag();
+        r.type("ddepj quas. ");
+        r.doc.lag = lag;
+        r.type("thaay s");
+        backspace(r);
+        backspace(r);
+        r.key('s');
+        g_lines = nullptr;
+        std::vector<std::string> reEdit;
+        for (const std::string& l : lines)
+            if (l.compare(0, 8, "re-edit:") == 0) reEdit.push_back(l);
+        if (lag == 0) {
+            CHECK_EQ(page(r), std::string("\xc4\x91\xe1\xba\xb9p qu\xc3\xa1. th\xe1\xba\xa5y"));  // "đẹp quá. thấy"
+        } else {
+            CHECK_EQ(page(r), std::string("\xc4\x91\xe1\xba\xb9p qu\xc3\xa1. th\xc3\xa2ys"));  // "đẹp quá. thâys"
+            CHECK_EQ(reEdit.size(), static_cast<size_t>(2));
+            if (reEdit.size() == 2) {
+                CHECK_EQ(reEdit[0], std::string("re-edit: a tone key right after a word, reaching back is off here "
+                                                "(async store) -> new word"));
+                CHECK_EQ(reEdit[1], std::string("re-edit: skipped (no word right before the caret) -> new word"));
+            }
+        }
+    }
+}
