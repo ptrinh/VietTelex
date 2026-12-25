@@ -333,6 +333,7 @@
 		84AD98AB1FBA988A228232FA /* SwipeTrailStyles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8ACB739F614F962C3F8A7B62 /* SwipeTrailStyles.swift */; };
 		8545461F0FAA960335A47976 /* FoundationModels.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 90AAF669A1BAE408DF8F236B /* FoundationModels.framework */; settings = {ATTRIBUTES = (Weak, ); }; };
 		8553C2ED0194F888AAD6CAE7 /* OnboardingProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = DDB9F0ADEE3855891E61D1DC /* OnboardingProfile.swift */; };
+		8581E264128F06A194490781 /* TouchContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE0D02F7CC84FD5D70FDBC58 /* TouchContextTests.swift */; };
 		86F0427F07FF1F06CA5ABDF9 /* ThemeAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF4C6DB15FA5F4E400E8FC58 /* ThemeAssets.swift */; };
 		86FFD0F2F1C505CCB71BBCB3 /* TouchGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 359BC071F163E8255C943DA7 /* TouchGeometry.swift */; };
 		876CA615D351027075313D49 /* enlexicon.bin in Resources */ = {isa = PBXBuildFile; fileRef = 7EA567D02615989E6D0A4A64 /* enlexicon.bin */; };
@@ -414,6 +415,7 @@
 		A4C4C8C0CC9E0A3C11DBCC47 /* Zodiac.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625D4BBB065084DF9D051CE0 /* Zodiac.swift */; };
 		A502757FCDB7FBD09FE8CD1D /* ClipboardPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B42E3B1AEEBA29C8D4693932 /* ClipboardPanel.swift */; };
 		A51F09DA9710A86FCFF7673B /* space-gap.txt in Resources */ = {isa = PBXBuildFile; fileRef = F812947DBB6780E1B5CC53F1 /* space-gap.txt */; };
+		A59572A2E9452B22A6578AD5 /* touch-context.txt in Resources */ = {isa = PBXBuildFile; fileRef = AD0340130EC79B8C857CC9C3 /* touch-context.txt */; };
 		A5D63AF8B31BCC530FDD52B0 /* SuggestTrigramTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D61FEE31733E89BE49DAF48E /* SuggestTrigramTests.swift */; };
 		A612DF363A05FED5AFB1C7B4 /* PlusConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E0F66BB47D978962BA91434 /* PlusConfig.swift */; };
 		A66D598A28C65DC830CE36D7 /* KeyEffectPreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CD4E9F6CE4AEFCD787BC3BF /* KeyEffectPreview.swift */; };
@@ -965,6 +967,7 @@
 		AC3A07A6FB497AE36F5C1916 /* NightClub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightClub.swift; sourceTree = "<group>"; };
 		ACB2F6FA594ADB2FD293B9FA /* SwipeSoundPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwipeSoundPickerView.swift; sourceTree = "<group>"; };
 		ACF0C397A9C6E378B4465FAE /* DomainPopupTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DomainPopupTests.swift; sourceTree = "<group>"; };
+		AD0340130EC79B8C857CC9C3 /* touch-context.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "touch-context.txt"; sourceTree = "<group>"; };
 		ADEE2E97D8CBDA3CAE8C94C1 /* Translate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Translate.swift; sourceTree = "<group>"; };
 		B131CAD7D99573DFCAB4D70E /* BuddyPickerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BuddyPickerView.swift; sourceTree = "<group>"; };
 		B1C67EF4DD8066AD3C798959 /* SuggestionCount.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionCount.swift; sourceTree = "<group>"; };
@@ -988,6 +991,7 @@
 		BBFA99F205FC938D73E00858 /* NightClubTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NightClubTests.swift; sourceTree = "<group>"; };
 		BCEDB8DB46233031AA0E58FB /* quicksand.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = quicksand.ttf; sourceTree = "<group>"; };
 		BDBDF5E631CCFAEF1C938796 /* backup-future-v2.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "backup-future-v2.json"; sourceTree = "<group>"; };
+		BE0D02F7CC84FD5D70FDBC58 /* TouchContextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchContextTests.swift; sourceTree = "<group>"; };
 		BE53C9206C42DC93F0BA92B1 /* IntelligenceEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IntelligenceEngine.swift; sourceTree = "<group>"; };
 		BF44D3DF90FF0D44BFF1C899 /* ThemeAssetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeAssetTests.swift; sourceTree = "<group>"; };
 		BF6388E96DDD2233A554472A /* SuggestBigramTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestBigramTests.swift; sourceTree = "<group>"; };
@@ -1230,6 +1234,7 @@
 				8CCBF78039DA75E228D4CDC2 /* text-tools.txt */,
 				1694350BF74AC5F613846DD6 /* theme-json-cases.txt */,
 				037514BDA1AB2DB4CB67E97F /* theme-palettes.tsv */,
+				AD0340130EC79B8C857CC9C3 /* touch-context.txt */,
 				208D0B979D689BDA140031CD /* userlm-legacy-android-v1.bin */,
 				B588D27FC630D28D8CAA5CB1 /* userlm-legacy-ios.plist */,
 				F19DD98199410F2E9E9DAE24 /* userlm-vtl2-case.bin */,
@@ -1505,6 +1510,7 @@
 				BF44D3DF90FF0D44BFF1C899 /* ThemeAssetTests.swift */,
 				D25A7509549E2D73C9ECCB39 /* ThemeFxTests.swift */,
 				19D3E94A29FB7A57CAC324FC /* ThemeJSONTests.swift */,
+				BE0D02F7CC84FD5D70FDBC58 /* TouchContextTests.swift */,
 				AC1F9B1B400043914EA63DAD /* TouchFillTintTests.swift */,
 				51063A0F650745F8BD1C658F /* TouchLogFormatTests.swift */,
 				6C928B7D91A4C54D1642E70F /* TouchTargetTests.swift */,
@@ -1983,6 +1989,7 @@
 				03B12CE64D361D1987537103 /* text-tools.txt in Resources */,
 				3ADA98F967283A5E9D998695 /* theme-json-cases.txt in Resources */,
 				4589D85E320CAA7B02565FC4 /* theme-palettes.tsv in Resources */,
+				A59572A2E9452B22A6578AD5 /* touch-context.txt in Resources */,
 				E0A2DD33986C1D3ED43EA245 /* userlm-legacy-android-v1.bin in Resources */,
 				F3CD769E5BE2D6A260542902 /* userlm-legacy-ios.plist in Resources */,
 				82AF205821C99C760466EB34 /* userlm-vtl2-case.bin in Resources */,
@@ -2543,6 +2550,7 @@
 				BEE47459DDB7195093EED91A /* ThemeFxTests.swift in Sources */,
 				C06C5CECDA39AC0698E3B1B6 /* ThemeJSONTests.swift in Sources */,
 				962AD5E7A7B29DDBDD0C54B6 /* ThemeSpec.swift in Sources */,
+				8581E264128F06A194490781 /* TouchContextTests.swift in Sources */,
 				19A223391D79E7699B721F55 /* TouchFillTintTests.swift in Sources */,
 				886F6649C089D64E44E1C2FC /* TouchGeometry.swift in Sources */,
 				59184856DB1424FEC29F3781 /* TouchLog.swift in Sources */,

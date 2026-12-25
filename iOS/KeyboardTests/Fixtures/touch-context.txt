@@ -1,0 +1,332 @@
+# Ngữ cảnh câu cho chọn phím (TouchContext) — vector chung iOS TouchContextTests / Android TouchContextTests. "-" = trống / không có.
+# n<TAB>từ trước nữa<TAB>từ trước<TAB>số chuỗi phím trong bộ đệm (0 = không biết từ trước)
+# p<TAB>từ trước nữa<TAB>từ trước<TAB>phím đang gõ<TAB>phím<TAB>P(phím) — "-" = chuỗi ngoài trie
+# pick<TAB>…<TAB>phím đang gõ<TAB>phím gần nhất<TAB>phím kề<TAB>vị trí (0 = tâm phím gần nhất, 1 = tâm phím kề)<TAB>không ngữ cảnh<TAB>có ngữ cảnh
+n	-	mùa	84
+p	-	mùa	-	x	0.0184515
+p	-	mùa	-	u	0.00243312
+p	-	mùa	-	s	0.0316009
+p	-	mùa	-	t	0.149467
+p	-	mùa	-	n	0.0859521
+p	-	mùa	x	x	0
+p	-	mùa	x	u	0.734544
+p	-	mùa	x	s	0
+p	-	mùa	x	t	0
+p	-	mùa	x	n	0
+p	-	mùa	h	u	0.0160039
+p	-	mùa	h	n	0
+p	-	mùa	ti	u	0.000168713
+p	-	mùa	ti	n	0.272033
+p	-	mùa	Ng	u	0.492389
+p	-	mùa	Ng	n	0
+p	-	mùa	zq	u	-
+p	-	mùa	zq	n	-
+n	-	học	88
+p	-	học	-	x	0.0076828
+p	-	học	-	u	0.00250492
+p	-	học	-	s	0.0502963
+p	-	học	-	t	0.164329
+p	-	học	-	n	0.0875373
+p	-	học	x	x	0
+p	-	học	x	u	0.188256
+p	-	học	x	s	0
+p	-	học	x	t	0
+p	-	học	x	n	0
+p	-	học	h	u	0.03639
+p	-	học	h	n	0
+p	-	học	ti	u	9.24243e-05
+p	-	học	ti	n	0.149025
+p	-	học	Ng	u	0.587246
+p	-	học	Ng	n	0
+p	-	học	zq	u	-
+p	-	học	zq	n	-
+n	-	cảm	91
+p	-	cảm	-	x	0.0307575
+p	-	cảm	-	u	0.00415027
+p	-	cảm	-	s	0.0197468
+p	-	cảm	-	t	0.22539
+p	-	cảm	-	n	0.069659
+p	-	cảm	x	x	0
+p	-	cảm	x	u	0.897562
+p	-	cảm	x	s	0
+p	-	cảm	x	t	0
+p	-	cảm	x	n	0
+p	-	cảm	h	u	0.352145
+p	-	cảm	h	n	0
+p	-	cảm	ti	u	0.000101239
+p	-	cảm	ti	n	0.403199
+p	-	cảm	Ng	u	0.449816
+p	-	cảm	Ng	n	0
+p	-	cảm	zq	u	-
+p	-	cảm	zq	n	-
+n	chúc	mừng	78
+p	chúc	mừng	-	x	0.00538548
+p	chúc	mừng	-	u	0.00207896
+p	chúc	mừng	-	s	0.105351
+p	chúc	mừng	-	t	0.11045
+p	chúc	mừng	-	n	0.0977286
+p	chúc	mừng	x	x	0
+p	chúc	mừng	x	u	0.222892
+p	chúc	mừng	x	s	0
+p	chúc	mừng	x	t	0
+p	chúc	mừng	x	n	0
+p	chúc	mừng	h	u	0.0400531
+p	chúc	mừng	h	n	0
+p	chúc	mừng	ti	u	0.000168713
+p	chúc	mừng	ti	n	0.272033
+p	chúc	mừng	Ng	u	0.367951
+p	chúc	mừng	Ng	n	0
+p	chúc	mừng	zq	u	-
+p	chúc	mừng	zq	n	-
+n	tôi	không	87
+p	tôi	không	-	x	0.00405443
+p	tôi	không	-	u	0.00222083
+p	tôi	không	-	s	0.0236357
+p	tôi	không	-	t	0.209332
+p	tôi	không	-	n	0.102584
+p	tôi	không	x	x	0
+p	tôi	không	x	u	0.222892
+p	tôi	không	x	s	0
+p	tôi	không	x	t	0
+p	tôi	không	x	n	0
+p	tôi	không	h	u	0.0249361
+p	tôi	không	h	n	0
+p	tôi	không	ti	u	6.34207e-05
+p	tôi	không	ti	n	0.611801
+p	tôi	không	Ng	u	0.147915
+p	tôi	không	Ng	n	0
+p	tôi	không	zq	u	-
+p	tôi	không	zq	n	-
+n	-	của	86
+p	-	của	-	x	0.00513707
+p	-	của	-	u	0.00198306
+p	-	của	-	s	0.0263552
+p	-	của	-	t	0.170248
+p	-	của	-	n	0.1013
+p	-	của	x	x	0
+p	-	của	x	u	0.222892
+p	-	của	x	s	0
+p	-	của	x	t	0
+p	-	của	x	n	0
+p	-	của	h	u	0.028261
+p	-	của	h	n	0
+p	-	của	ti	u	0.00014644
+p	-	của	ti	n	0.31533
+p	-	của	Ng	u	0.736606
+p	-	của	Ng	n	0
+p	-	của	zq	u	-
+p	-	của	zq	n	-
+n	thành	phố	86
+p	thành	phố	-	x	0.00641439
+p	thành	phố	-	u	0.00247615
+p	thành	phố	-	s	0.0326317
+p	thành	phố	-	t	0.147161
+p	thành	phố	-	n	0.111815
+p	thành	phố	x	x	0
+p	thành	phố	x	u	0.222892
+p	thành	phố	x	s	0
+p	thành	phố	x	t	0
+p	thành	phố	x	n	0
+p	thành	phố	h	u	0.0265482
+p	thành	phố	h	n	0
+p	thành	phố	ti	u	0.000168713
+p	thành	phố	ti	n	0.272033
+p	thành	phố	Ng	u	0.492389
+p	thành	phố	Ng	n	0
+p	thành	phố	zq	u	-
+p	thành	phố	zq	n	-
+n	-	Việt	84
+p	-	Việt	-	x	0.00701582
+p	-	Việt	-	u	0.00270832
+p	-	Việt	-	s	0.0373445
+p	-	Việt	-	t	0.143767
+p	-	Việt	-	n	0.176423
+p	-	Việt	x	x	0
+p	-	Việt	x	u	0.222892
+p	-	Việt	x	s	0
+p	-	Việt	x	t	0
+p	-	Việt	x	n	0
+p	-	Việt	h	u	0.0446853
+p	-	Việt	h	n	0
+p	-	Việt	ti	u	0.000168713
+p	-	Việt	ti	n	0.272033
+p	-	Việt	Ng	u	0.498677
+p	-	Việt	Ng	n	0
+p	-	Việt	zq	u	-
+p	-	Việt	zq	n	-
+n	-	hoà	94
+p	-	hoà	-	x	0.0190069
+p	-	hoà	-	u	0.00505314
+p	-	hoà	-	s	0.0340979
+p	-	hoà	-	t	0.148968
+p	-	hoà	-	n	0.0991265
+p	-	hoà	x	x	0
+p	-	hoà	x	u	0.0789955
+p	-	hoà	x	s	0
+p	-	hoà	x	t	0
+p	-	hoà	x	n	0
+p	-	hoà	h	u	0.0371584
+p	-	hoà	h	n	0
+p	-	hoà	ti	u	0.000168713
+p	-	hoà	ti	n	0.272033
+p	-	hoà	Ng	u	0.492389
+p	-	hoà	Ng	n	0
+p	-	hoà	zq	u	-
+p	-	hoà	zq	n	-
+n	-	check	0
+p	-	check	-	x	0.00810886
+p	-	check	-	u	0.00313026
+p	-	check	-	s	0.03829
+p	-	check	-	t	0.160524
+p	-	check	-	n	0.0948087
+p	-	check	x	x	0
+p	-	check	x	u	0.222892
+p	-	check	x	s	0
+p	-	check	x	t	0
+p	-	check	x	n	0
+p	-	check	h	u	0.0455625
+p	-	check	h	n	0
+p	-	check	ti	u	0.000168713
+p	-	check	ti	n	0.272033
+p	-	check	Ng	u	0.492389
+p	-	check	Ng	n	0
+p	-	check	zq	u	-
+p	-	check	zq	n	-
+n	xin	zzz	0
+p	xin	zzz	-	x	0.00810886
+p	xin	zzz	-	u	0.00313026
+p	xin	zzz	-	s	0.03829
+p	xin	zzz	-	t	0.160524
+p	xin	zzz	-	n	0.0948087
+p	xin	zzz	x	x	0
+p	xin	zzz	x	u	0.222892
+p	xin	zzz	x	s	0
+p	xin	zzz	x	t	0
+p	xin	zzz	x	n	0
+p	xin	zzz	h	u	0.0455625
+p	xin	zzz	h	n	0
+p	xin	zzz	ti	u	0.000168713
+p	xin	zzz	ti	n	0.272033
+p	xin	zzz	Ng	u	0.492389
+p	xin	zzz	Ng	n	0
+p	xin	zzz	zq	u	-
+p	xin	zzz	zq	n	-
+pick	-	mùa	-	u	i	0.1	u	u
+pick	-	mùa	x	i	u	0.3	i	i
+pick	-	mùa	x	i	u	0.46	i	u
+pick	-	mùa	h	i	u	0.1	i	i
+pick	-	mùa	h	z	x	0.46	z	z
+pick	-	mùa	s	a	s	0.1	a	a
+pick	-	mùa	ti	t	r	0.3	t	t
+pick	-	mùa	tr	t	r	0.1	t	t
+pick	-	mùa	tr	h	j	0.38	h	h
+pick	-	mùa	tr	i	o	0.46	i	o
+pick	-	học	-	h	j	0.1	h	h
+pick	-	học	-	s	d	0.3	s	s
+pick	-	học	x	a	s	0.38	a	a
+pick	-	học	h	i	u	0.1	i	i
+pick	-	học	h	i	o	0.46	i	i
+pick	-	học	s	a	s	0.1	a	a
+pick	-	học	tr	u	i	0.3	u	u
+pick	-	học	tr	t	r	0.1	t	t
+pick	-	học	tr	i	o	0.46	i	o
+pick	-	học	ng	i	u	0.3	i	u
+pick	-	học	ng	s	x	0.1	s	s
+pick	-	cảm	-	s	x	0.3	s	s
+pick	-	cảm	-	i	o	0.46	i	o
+pick	-	cảm	x	i	u	0.38	i	u
+pick	-	cảm	x	i	u	0.46	i	u
+pick	-	cảm	x	t	r	0.3	t	t
+pick	-	cảm	h	z	x	0.1	z	z
+pick	-	cảm	h	h	j	0.38	h	h
+pick	-	cảm	s	n	m	0.46	n	n
+pick	-	cảm	s	i	o	0.1	i	i
+pick	-	cảm	ti	a	s	0.46	a	s
+pick	-	cảm	tr	a	s	0.38	a	a
+pick	-	cảm	tr	i	o	0.46	i	o
+pick	-	cảm	ng	e	r	0.1	e	e
+pick	chúc	mừng	-	t	y	0.1	t	t
+pick	chúc	mừng	-	t	y	0.3	t	t
+pick	chúc	mừng	h	u	i	0.38	u	u
+pick	chúc	mừng	h	o	p	0.1	o	o
+pick	chúc	mừng	s	u	i	0.46	u	i
+pick	chúc	mừng	ti	s	x	0.3	s	s
+pick	chúc	mừng	ti	s	d	0.1	s	s
+pick	chúc	mừng	tr	e	r	0.38	e	e
+pick	chúc	mừng	tr	i	o	0.46	i	o
+pick	chúc	mừng	ng	a	s	0.1	a	a
+pick	tôi	không	-	n	m	0.3	n	n
+pick	tôi	không	x	t	r	0.1	t	t
+pick	tôi	không	x	o	p	0.38	o	o
+pick	tôi	không	h	u	i	0.46	u	i
+pick	tôi	không	s	h	j	0.1	h	h
+pick	tôi	không	s	i	o	0.3	i	i
+pick	tôi	không	ti	n	b	0.38	n	n
+pick	tôi	không	tr	i	u	0.1	i	i
+pick	tôi	không	tr	t	y	0.46	t	t
+pick	tôi	không	ng	i	u	0.38	u	i
+pick	-	của	-	i	u	0.3	i	i
+pick	-	của	-	z	x	0.1	z	z
+pick	-	của	x	z	x	0.38	z	z
+pick	-	của	x	i	o	0.1	i	i
+pick	-	của	h	s	x	0.46	s	s
+pick	-	của	h	i	o	0.46	i	o
+pick	-	của	s	t	r	0.3	t	t
+pick	-	của	s	n	b	0.1	n	n
+pick	-	của	ti	t	r	0.46	t	r
+pick	-	của	ti	h	j	0.46	h	h
+pick	-	của	tr	t	y	0.1	t	t
+pick	-	của	ng	i	u	0.3	i	u
+pick	-	của	ng	t	r	0.1	t	t
+pick	-	của	ng	s	d	0.38	s	s
+pick	thành	phố	-	a	s	0.46	a	a
+pick	thành	phố	x	u	i	0.1	u	u
+pick	thành	phố	h	s	d	0.1	s	s
+pick	thành	phố	h	i	o	0.46	i	o
+pick	thành	phố	h	t	y	0.38	t	t
+pick	thành	phố	s	i	u	0.1	i	i
+pick	thành	phố	ti	u	i	0.46	u	u
+pick	thành	phố	ti	a	s	0.1	a	a
+pick	thành	phố	tr	i	u	0.46	i	u
+pick	thành	phố	tr	z	x	0.1	z	z
+pick	thành	phố	tr	z	x	0.3	z	z
+pick	thành	phố	tr	i	o	0.46	i	o
+pick	thành	phố	ng	s	x	0.46	s	s
+pick	-	Việt	-	s	x	0.1	s	s
+pick	-	Việt	x	h	j	0.3	h	h
+pick	-	Việt	x	n	b	0.1	n	n
+pick	-	Việt	h	n	m	0.38	n	n
+pick	-	Việt	s	n	m	0.1	n	n
+pick	-	Việt	s	o	p	0.46	o	o
+pick	-	Việt	tr	z	x	0.1	z	z
+pick	-	Việt	tr	i	o	0.3	i	i
+pick	-	Việt	ng	i	o	0.1	i	i
+pick	-	Việt	ng	n	b	0.38	n	n
+pick	-	hoà	-	t	y	0.46	t	t
+pick	-	hoà	x	h	j	0.1	h	h
+pick	-	hoà	s	i	u	0.1	i	i
+pick	-	hoà	s	z	x	0.3	z	z
+pick	-	hoà	ti	s	x	0.38	s	s
+pick	-	hoà	ti	a	s	0.1	a	a
+pick	-	hoà	tr	e	r	0.46	e	e
+pick	-	hoà	tr	i	o	0.46	i	o
+pick	-	hoà	ng	h	j	0.3	h	h
+pick	-	hoà	ng	i	o	0.1	i	i
+pick	-	check	-	n	m	0.38	n	n
+pick	-	check	x	h	j	0.1	h	h
+pick	-	check	x	o	p	0.46	o	o
+pick	-	check	s	i	u	0.1	i	i
+pick	-	check	s	i	o	0.3	i	i
+pick	-	check	ti	a	s	0.1	a	a
+pick	-	check	ti	n	b	0.38	n	n
+pick	-	check	tr	t	y	0.46	t	t
+pick	-	check	ng	t	r	0.1	t	t
+pick	xin	zzz	x	u	i	0.1	u	u
+pick	xin	zzz	x	z	x	0.3	z	z
+pick	xin	zzz	h	s	x	0.38	s	s
+pick	xin	zzz	h	s	d	0.1	s	s
+pick	xin	zzz	s	e	r	0.46	e	e
+pick	xin	zzz	ti	e	r	0.1	e	e
+pick	xin	zzz	tr	n	m	0.3	n	n
+pick	xin	zzz	tr	t	y	0.1	t	t
+pick	xin	zzz	ng	o	p	0.38	o	o

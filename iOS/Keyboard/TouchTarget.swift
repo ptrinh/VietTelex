@@ -430,6 +430,163 @@ enum SpaceGap {
     }
 }
 
+/// NGỮ CẢNH CÂU cho chọn phím (26/12/2026): 1–2 từ trước ⇒ từ nào hay đứng kế ("mùa" → xuân, hè, thu…).
+/// Dữ liệu = mô hình âm tiết vnlm.bin thanh gợi ý / gõ vuốt ĐÃ nạp, không tệp mới.
+///
+/// Trộn hai phân bố TỪ: P(từ) = (1 − share·m)·P_trie(từ) + share·P(từ | từ trước), chỉ `maxWords` từ kế
+/// nặng nhất, m = tổng xác suất của chúng (ngữ cảnh ít chắc ⇒ m nhỏ ⇒ kéo yếu). P(phím | chuỗi đang gõ)
+/// suy ra từ phân bố trộn: gõ tới chỗ không từ dự đoán nào khớp ⇒ phần ngữ cảnh = 0 ⇒ ĐÚNG prior trong từ
+/// như cũ. Lõi phím, reach, margin, floor của TouchTarget giữ nguyên ⇒ ngữ cảnh chỉ nghiêng vùng biên.
+///
+/// Soạn một lần mỗi từ (ngoài main — `SentenceContext`) vào bộ đệm cố định; lúc chạm chỉ so số nguyên,
+/// không cấp phát, không đọc tệp. Song sinh Kotlin TouchContext, vector chung Fixtures/touch-context.txt.
+final class TouchContext {
+    /// Tỉ trọng của ngữ cảnh so với prior trong từ (chọn trên tập dev, docs/DATA-SOURCES.md).
+    static let share: Float = 0.5
+    static let maxWords = 64
+    /// Tối đa 4 cách gõ mỗi từ (TelexSpell.variants).
+    static let maxKeys = maxWords * 4
+
+    /// Chuỗi phím gói: phím i ở bit 5i (≤ 12 phím), độ dài ở bit 60–63; trọng số cùng thang với trie.
+    private var keys = [UInt64](repeating: 0, count: maxKeys)
+    private var weights = [Float](repeating: 0, count: maxKeys)
+    private(set) var count = 0
+    // Chỗ xếp hạng (dùng lại, không cấp phát mỗi từ).
+    private var topId = [Int32](repeating: 0, count: maxWords)
+    private var topScore = [Float](repeating: 0, count: maxWords)
+
+    /// Soạn cho từ kế sau (`prev2`, `prev`). false = không biết gì (từ lạ, tiếng Anh…) ⇒ như chưa có ngữ cảnh.
+    @discardableResult
+    func prepare(prev: String, prev2: String?, lm: SyllableLM, trie: KeyTrie) -> Bool {
+        count = 0
+        guard let id1 = VNSuggest.lexiconId(of: prev),
+              let ctx = lm.context(prev2: prev2.flatMap { VNSuggest.lexiconId(of: $0) } ?? -1, prev1: id1) else { return false }
+        var n = 0
+        ctx.forEachNext { id, pmi in
+            let s = pmi + TelexKeyPrior.lambda * Float(VNSuggest.freq(id: id) - 255)
+            if n == Self.maxWords, s <= topScore[n - 1] { return }
+            var j = n < Self.maxWords ? n : n - 1
+            if n < Self.maxWords { n += 1 }
+            while j > 0, topScore[j - 1] < s { topScore[j] = topScore[j - 1]; topId[j] = topId[j - 1]; j -= 1 }
+            topScore[j] = s; topId[j] = Int32(id)
+        }
+        let total = trie.weight(0)
+        guard n > 0, total > 0 else { return false }
+        var sum: Float = 0
+        for i in 0..<n { topScore[i] = expf(topScore[i]); sum += topScore[i] }
+        let mass = sum / total, m = min(1, mass)
+        let scale = Self.share * (m / mass) / (1 - Self.share * m)
+        for i in 0..<n {
+            let w = topScore[i] * scale
+            Self.spell(Int(topId[i])) { packed, share in
+                guard count < Self.maxKeys else { return }
+                keys[count] = packed; weights[count] = w * share; count += 1
+            }
+        }
+        return count > 0
+    }
+
+    /// Tổng trọng số các chuỗi bắt đầu bằng `len` phím `prefix` (gói như trên, chưa có độ dài).
+    func weight(_ prefix: UInt64, _ len: Int) -> Float {
+        guard len <= TelexKeyPrior.maxRaw else { return 0 }
+        let mask: UInt64 = 1 << UInt64(5 * len) - 1
+        var sum: Float = 0
+        for i in 0..<count {
+            let k = keys[i]
+            if k & mask == prefix, Int(k >> 60) >= len { sum += weights[i] }
+        }
+        return sum
+    }
+
+    /// Các cách gõ của âm tiết `id`, = TelexSpell.variants(display(id)) nhưng đọc thẳng từ lexicon, không
+    /// dựng chuỗi (test chốt trùng nhau trên cả lexicon). `body(chuỗi gói kèm độ dài, tỉ trọng)`.
+    static func spell(_ id: Int, _ body: (UInt64, Float) -> Void) {
+        let lo = Int(VNLexicon2Data.offsets[id]), hi = Int(VNLexicon2Data.offsets[id + 1])
+        var tone = -1, lastVowel = -1, horned = -1
+        for i in lo..<hi {
+            let c = folded(i), a = VNLexicon2Data.attr(i)
+            if a & 7 != 0 { tone = [18, 5, 17, 23, 9][Int(a & 7) - 1] }     // s f r x j
+            if isVowel(c) { lastVowel = i }
+            if horned < 0, i + 1 < hi, c == 20, a >> 3 == 2, folded(i + 1) == 14,
+               VNLexicon2Data.attr(i + 1) >> 3 == 2 { horned = i }           // ươ: "uwow" hoặc "uow"
+        }
+        let hasCoda = lastVowel >= 0 && lastVowel < hi - 1
+        let cores: Float = horned >= 0 ? 0.5 : 1
+        for core in 0..<(horned >= 0 ? 2 : 1) {
+            for place in 0..<(tone >= 0 && hasCoda ? 2 : 1) {                // dấu cuối từ / ngay sau nguyên âm
+                var v: UInt64 = 0, n = 0
+                func put(_ k: Int) { if n < TelexKeyPrior.maxRaw { v |= UInt64(k) << UInt64(5 * n) }; n += 1 }
+                for i in lo..<hi {
+                    let c = folded(i), q = VNLexicon2Data.attr(i) >> 3
+                    put(c)
+                    if q == 1 || q == 3 { put(c) } else if q == 2, !(core == 1 && i == horned) { put(22) }
+                    if place == 1, i == lastVowel { put(tone) }
+                }
+                if place == 0, tone >= 0 { put(tone) }
+                guard n <= TelexKeyPrior.maxRaw else { continue }
+                body(v | UInt64(n) << 60, tone >= 0 && hasCoda ? cores * (place == 0 ? 0.6 : 0.4) : cores)
+            }
+        }
+    }
+
+    /// Chữ gốc (0…25) ở vị trí `i` của bảng folded.
+    private static func folded(_ i: Int) -> Int { Int(VNLexicon2Data.blob[VNLexicon2Data.sections.folded + i]) - 0x61 }
+    private static func isVowel(_ c: Int) -> Bool { c == 0 || c == 4 || c == 8 || c == 14 || c == 20 || c == 24 }
+}
+
+/// Giữ `TouchContext` khớp với (từ trước, từ trước nữa) của bàn phím. Gọi trên MAIN; chỉ `prepare` chạy ở hàng
+/// đợi nền và chỉ khi đó bộ đệm thuộc về nền. Từ trước đổi vì BẤT KỲ lý do gì (ô mới, dời con trỏ, hết câu,
+/// ⌫…) ⇒ `current` so lại hai từ, lệch là nil ⇒ router như cũ — không nơi nào phải nhớ "xoá ngữ cảnh".
+/// Song sinh Kotlin SentenceContext.
+final class SentenceContext {
+    typealias Run = (@escaping () -> Void) -> Void
+    private let buffer = TouchContext()
+    private let background: Run, main: Run
+    private let model: () -> (SyllableLM, KeyTrie)?
+    private var words: (String, String?)?          // bộ đệm đang ứng với
+    private var wanted: (String, String?)?         // chờ soạn (từ mới tới khi nền đang bận)
+    private var busy = false
+    private var dropped = false                    // lượt đang chạy ở nền không còn cần
+
+    /// `model` gọi ở nền; nil = dữ liệu chưa có ⇒ không làm gì.
+    init(background: @escaping Run, main: @escaping Run, model: @escaping () -> (SyllableLM, KeyTrie)?) {
+        self.background = background; self.main = main; self.model = model
+    }
+
+    /// Vừa sang từ mới sau (`prev2`, `prev`): soạn ở nền. prev nil ⇒ quên.
+    func update(prev: String?, prev2: String?) {
+        guard let prev else { reset(); return }
+        if let w = words, w == (prev, prev2) { return }
+        words = nil
+        wanted = (prev, prev2)
+        if !busy { start() }
+    }
+
+    private func start() {
+        guard let w = wanted else { return }
+        wanted = nil; busy = true
+        background { [buffer, model, main, weak self] in
+            var ok = false
+            if let (lm, trie) = model() { ok = buffer.prepare(prev: w.0, prev2: w.1, lm: lm, trie: trie) }
+            main {
+                guard let self else { return }
+                self.busy = false
+                if self.wanted != nil { self.start() } else if ok, !self.dropped { self.words = w }
+                self.dropped = false
+            }
+        }
+    }
+
+    /// Bỏ mọi thứ đang giữ (ô mới, ẩn bàn phím).
+    func reset() { words = nil; wanted = nil; dropped = busy }
+
+    /// Ngữ cảnh dùng được NGAY cho từ sau (`prev2`, `prev`), nil = chưa xong / lệch / không biết.
+    func current(prev: String?, prev2: String?) -> TouchContext? {
+        guard !busy, let prev, let w = words, w.0 == prev, w.1 == prev2 else { return nil }
+        return buffer
+    }
+}
+
 /// P(phím kế | chuỗi phím Telex đã gõ trong từ) từ trie tần suất.
 final class TelexKeyPrior: @unchecked Sendable {
     let trie: KeyTrie
@@ -443,18 +600,34 @@ final class TelexKeyPrior: @unchecked Sendable {
 
     /// Prior theo kiểu gõ: trie dựng theo chuỗi phím TELEX (ee/aw/dd, s f r x j) — VNI
     /// (số là phím dấu) không khớp ⇒ nil, router gần-nhất như cũ. Android: forTyping.
-    func forTyping(_ raw: String, vniMode: Bool) -> ((Character) -> Float?)? {
-        vniMode ? nil : forRaw(raw)
+    /// `context` = ngữ cảnh câu (TouchContext), nil ⇒ chỉ chuỗi phím trong từ.
+    func forTyping(_ raw: String, vniMode: Bool, context: TouchContext? = nil) -> ((Character) -> Float?)? {
+        vniMode ? nil : forRaw(raw, context: context)
     }
 
     /// Hàm prior cho router: nil nếu `raw` ngoài trie (không biết ⇒ không đổi phím).
-    func forRaw(_ raw: String) -> ((Character) -> Float?)? {
+    func forRaw(_ raw: String, context: TouchContext? = nil) -> ((Character) -> Float?)? {
         guard raw.unicodeScalars.count <= Self.maxRaw else { return nil }
         let n = trie.node(raw)
         guard n >= 0 else { return nil }
         let total = trie.weight(n)
         guard total > 0 else { return nil }
         let trie = self.trie
+        if let context, context.count > 0 {
+            var prefix: UInt64 = 0, len = 0
+            for b in raw.utf8 { prefix |= UInt64((b | 0x20) - 0x61) << UInt64(5 * len); len += 1 }   // trie.node ≥ 0 ⇒ toàn a–z
+            let added = context.weight(prefix, len)
+            if added > 0 {
+                let sum = total + added, n1 = len, p1 = prefix
+                return { ch in
+                    guard let a = ch.asciiValue, Self.isLetter(a) else { return nil }
+                    let k = Int(a | 0x20) - 0x61
+                    let c = trie.child(n, k)
+                    let next = n1 < Self.maxRaw ? context.weight(p1 | UInt64(k) << UInt64(5 * n1), n1 + 1) : 0
+                    return ((c < 0 ? 0 : trie.weight(c)) + next) / sum
+                }
+            }
+        }
         return { ch in
             guard let a = ch.lowercased().unicodeScalars.first, ch.unicodeScalars.count == 1 else { return nil }
             let k = Int(a.value) - 0x61
@@ -463,6 +636,8 @@ final class TelexKeyPrior: @unchecked Sendable {
             return c < 0 ? 0 : trie.weight(c) / total
         }
     }
+
+    @inline(__always) private static func isLetter(_ a: UInt8) -> Bool { (a | 0x20) >= 0x61 && (a | 0x20) <= 0x7A }
 
     static func build(syllables: [(String, Int)], english: [(String, Int)] = [], chat: [(String, Int)] = [],
                       lambda: Float = lambda, englishShare: Float = englishShare) -> TelexKeyPrior {

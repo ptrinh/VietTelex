@@ -585,7 +585,10 @@ class SyllableLM private constructor(@PublishedApi internal val buf: ByteBuffer,
          * Mô hình dùng chung (gõ vuốt + thanh gợi ý + Thêm dấu — một lần map) — map lần đầu cần,
          * nên chạm lần đầu ở luồng nền (hash vnlexicon ~150KB). null nếu asset thiếu/hỏng/lệch.
          */
-        val shared: SyllableLM? by lazy {
+        val shared: SyllableLM? get() = sharedLazy.value
+        /** [shared] nếu ĐÃ có nơi nạp, không tự nạp (ngữ cảnh chọn phím: không nạp dữ liệu chỉ vì nó). */
+        val sharedIfLoaded: SyllableLM? get() = if (sharedLazy.isInitialized()) sharedLazy.value else null
+        private val sharedLazy: Lazy<SyllableLM?> = lazy {
             try {
                 load(KeyboardData.buffer(Keys.ASSET_LM),
                     fnv1a(KeyboardData.buffer(Keys.ASSET_LEXICON)), VNLexicon2Data.count)

@@ -199,13 +199,15 @@ object TouchSim {
         sentences: List<List<String>>, g: Geo, pr: Profile, seed: Long,
         method: (KPoint, String) -> Int, learner: OffsetLearner? = null,
         english: Boolean = false, free: Boolean = false, suggester: Suggester? = null,
+        onWord: ((prev: String?, prev2: String?) -> Unit)? = null,
     ): Stats {
         val st = Stats()
         val rng = Random(seed)
         val base = baseline(g)
         for (sent in sentences) {
-            var prev: String? = null
+            var prev: String? = null; var prev2: String? = null
             for (syl in sent) {
+                onWord?.invoke(prev, prev2)
                 val intended = (if (english) syl else if (free) pickFreeVariant(syl, rng) else pickVariant(syl, rng)) ?: continue
                 val typed = StringBuilder()
                 val pts = ArrayList<Pair<KPoint, Int>>(); val rawPts = ArrayList<KPoint>()
@@ -240,7 +242,7 @@ object TouchSim {
                     }
                 }
                 if (ok && learner != null) for ((i, pm) in pts.withIndex()) learner.learn(rawPts[i], pm.second, g.rowOf[pm.second], g)
-                prev = got
+                prev2 = prev; prev = got
             }
         }
         return st
@@ -343,11 +345,12 @@ object TouchSim {
         KeyRouter.nearestLetter(TouchGeometry.keySelectionPoint(p), g.rects, rowsTop = 0f) ?: -1
     }
 
-    fun bayes(g: Geo, prior: TelexKeyPrior, params: TouchTargetParams): (KPoint, String) -> Int = { p, typed ->
+    /** [context]: ngữ cảnh câu của từ đang gõ ([TouchContext], null = không có). */
+    fun bayes(g: Geo, prior: TelexKeyPrior, params: TouchTargetParams, context: () -> TouchContext? = { null }): (KPoint, String) -> Int = { p, typed ->
         val q = TouchGeometry.keySelectionPoint(p)
         val n = KeyRouter.nearestLetter(q, g.rects, rowsTop = 0f) ?: -1
         if (n < 0) -1 else {
-            val f = prior.forRaw(typed)
+            val f = prior.forRaw(typed, context())
             if (f == null) n else TouchTarget.choose(q, g.rects, g.keys, n, f, params)
         }
     }
