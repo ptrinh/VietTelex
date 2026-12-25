@@ -13,14 +13,21 @@ RaiseGap raiseGap(bool on, bool elevated, bool otherSession) {
     return otherSession ? RaiseGap::OtherSession : RaiseGap::Unknown;
 }
 
-bool runsInOtherSession(const std::vector<SessionProc>& procs, const std::wstring& exe, unsigned long mine) {
+bool procNamed(const std::wstring& a, const std::wstring& b) {
     auto lower = [](wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c + 32) : c; };
-    for (const SessionProc& p : procs) {
-        if (!p.sameUser || p.session == mine || p.exe.size() != exe.size()) continue;
-        bool same = true;
-        for (size_t i = 0; same && i < exe.size(); ++i) same = lower(p.exe[i]) == lower(exe[i]);
-        if (same) return true;
-    }
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (lower(a[i]) != lower(b[i])) return false;
+    return true;
+}
+
+bool procOfSameUser(bool sidKnown, bool sidEqual, bool sessionAccountIsMine) {
+    return sidKnown ? sidEqual : sessionAccountIsMine;
+}
+
+bool runsInOtherSession(const std::vector<SessionProc>& procs, const std::wstring& exe, unsigned long mine) {
+    for (const SessionProc& p : procs)
+        if (p.sameUser && p.session != mine && procNamed(p.exe, exe)) return true;
     return false;
 }
 

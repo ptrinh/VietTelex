@@ -168,6 +168,25 @@ void raisedSignalSet() {
     }
 }
 
+namespace {
+// "DOMAIN\\user" signed in to a session; empty when it cannot be read or nobody is.
+std::wstring sessionAccount(DWORD session) {
+    std::wstring out;
+    for (WTS_INFO_CLASS what : {WTSDomainName, WTSUserName}) {
+        wchar_t* text = nullptr;
+        DWORD bytes = 0;
+        if (!WTSQuerySessionInformationW(WTS_CURRENT_SERVER_HANDLE, session, what, &text, &bytes) || !text) return {};
+        const std::wstring part = text;
+        WTSFreeMemory(text);
+        if (what == WTSUserName && part.empty()) return {};
+        out += part;
+        if (what == WTSDomainName) out += L'\\';
+    }
+    CharLowerBuffW(out.data(), static_cast<DWORD>(out.size()));
+    return out;
+}
+}  // namespace
+
 bool appInOtherSession() {
     HANDLE tok = nullptr;
     if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &tok)) return false;
@@ -185,12 +204,21 @@ bool appInOtherSession() {
     DWORD count = 0;
     if (!WTSEnumerateProcessesW(WTS_CURRENT_SERVER_HANDLE, 0, 1, &list, &count) || !list) return false;
     std::vector<SessionProc> procs;
+    std::wstring myAccount;  // read once, and only when an unreadable VietTelex is listed
     for (DWORD i = 0; i < count; ++i) {
         if (!list[i].pProcessName || list[i].SessionId == mine) continue;  // only other sessions matter
         SessionProc p;
         p.exe = list[i].pProcessName;
         p.session = list[i].SessionId;
-        p.sameUser = list[i].pUserSid && EqualSid(list[i].pUserSid, me) != 0;
+        const bool sidKnown = list[i].pUserSid != nullptr;
+        bool sessionMine = false;
+        if (!sidKnown && procNamed(p.exe, exe)) {
+            // An ELEVATED instance's owner is not readable from a normal process (seen live:
+            // exactly the case this is for went undetected). Its session's account is.
+            if (myAccount.empty()) myAccount = sessionAccount(mine);
+            sessionMine = !myAccount.empty() && sessionAccount(p.session) == myAccount;
+        }
+        p.sameUser = procOfSameUser(sidKnown, sidKnown && EqualSid(list[i].pUserSid, me) != 0, sessionMine);
         procs.push_back(p);
     }
     WTSFreeMemory(list);

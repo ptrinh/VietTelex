@@ -130,6 +130,20 @@ TEST(raise_other_session_instance) {
     CHECK(!runsInOtherSession({}, L"VietTelex.exe", 1));
 }
 
+// Seen live: the other session's instance was the ELEVATED one, a normal process got no owner
+// for it, and the reason shown was "unknown". The session's account decides then.
+TEST(raise_other_session_instance_owner_unreadable) {
+    CHECK(procOfSameUser(true, true, false));    // owner readable: it decides alone
+    CHECK(!procOfSameUser(true, false, true));   // another user's process in a session listed as mine
+    CHECK(procOfSameUser(false, false, true));   // elevated instance, same account's session
+    CHECK(!procOfSameUser(false, false, false)); // elevated instance of another account
+    CHECK(procNamed(L"VietTelex.exe", L"viettelex.EXE"));
+    CHECK(!procNamed(L"VietTelex.exe", L"VietTelex"));
+    const std::vector<SessionProc> procs = {{L"VietTelex.exe", 1, procOfSameUser(false, false, true)}};
+    CHECK(runsInOtherSession(procs, L"VietTelex.exe", 2));
+    CHECK(raiseGap(true, false, runsInOtherSession(procs, L"VietTelex.exe", 2)) == RaiseGap::OtherSession);
+}
+
 TEST(raise_off_confirmation_fits_the_instance) {
     CHECK(raiseOffNote(true, false) == RaiseOffNote::NextStart);
     CHECK(raiseOffNote(true, true) == RaiseOffNote::NextStart);  // this one is elevated: it keeps its rights

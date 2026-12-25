@@ -52,6 +52,11 @@ struct SessionProc {
     unsigned long session = 0;  // sign-in session id
     bool sameUser = false;      // its user SID is this process's
 };
+// Image names compare without case.
+bool procNamed(const std::wstring& a, const std::wstring& b);
+// Whose process it is. A normal process cannot read the owner of an ELEVATED one (no SID
+// in the list): then the account signed in to that process's session decides.
+bool procOfSameUser(bool sidKnown, bool sidEqual, bool sessionAccountIsMine);
 // Another instance of `exe` (case-insensitive) of the SAME user in a session other than `mine`.
 bool runsInOtherSession(const std::vector<SessionProc>& procs, const std::wstring& exe, unsigned long mine);
 // The confirmation after the switch is turned OFF: an elevated instance keeps its rights
