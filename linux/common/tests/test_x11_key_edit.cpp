@@ -406,6 +406,531 @@ static void testRandomOrders() {
     }
 }
 
+// MARK: - keys and commits (docs/NO-UNDERLINE-SPIKE.md §5.5)
+
+static void testOwnKey() {
+    const Key b = press('b', 56), B = press('B', 56), space = press(' ', 65);
+    // the Session typed exactly what the key types: the key itself goes to the app
+    CHECK(ownKey(b, 'b', false, "b", false, false));
+    CHECK(ownKey(B, 'B', false, "B", false, false));  // Shift / Caps Lock: the keysym already says so
+    CHECK(ownKey(press('1', 10), '1', false, "1", false, false));
+    CHECK(ownKey(press(0xe9, 38), 0xe9, false, "é", false, false));      // a layout with é on a key
+    CHECK(ownKey(press(0x1001ea1, 38), 0x1ea1, false, "ạ", false, false));
+    CHECK(ownKey(press(0x1000000 | 0x1f600, 38), 0x1f600, false, "\xf0\x9f\x98\x80", false, false));
+    // anything else it typed is a commit: another letter, more than one, nothing
+    CHECK(!ownKey(b, 'b', false, "B", false, false));   // capitalised by the Session
+    CHECK(!ownKey(press('w', 25), 'w', false, "ư", false, false));
+    CHECK(!ownKey(b, 'b', false, "bb", false, false));
+    CHECK(!ownKey(b, 'b', false, "", false, false));
+    CHECK(!ownKey(space, ' ', false, "“", false, false));
+    // never while something of ours is on its way: the key would overtake it
+    CHECK(!ownKey(b, 'b', false, "b", true, false));
+    CHECK(!ownKey(b, 'b', false, "b", false, true));
+    // never a shortcut, a release, a key that types nothing
+    CHECK(!ownKey(b, 'b', true, "b", false, false));
+    CHECK(!ownKey(release('b', 56), 'b', false, "b", false, false));
+    CHECK(!ownKey(press(0xff0d, 36), 0x0d, false, "\r", false, false));
+    CHECK(!ownKey(press(0xff09, 23), 0x09, false, "\t", false, false));
+    CHECK(!ownKey(press(0xffff, 119), 0x7f, false, "\x7f", false, false));
+    CHECK(!ownKey(press(0xffe1, 50), 0, false, "", false, false));
+    CHECK(!ownKey(b, 0, false, "b", false, false));
+    CHECK(!ownKey(b, 0xd800, false, "b", false, false));
+    CHECK(!ownKey(b, 0x110000, false, "b", false, false));
+}
+
+static void testTextBehindCommit() {
+    const Key space = press(' ', 65), comma = press(',', 59), one = press('1', 10);
+    // a character is committed, with or without Shift
+    CHECK(textBehindCommit(space, ' ', false));
+    CHECK(textBehindCommit(comma, ',', false));
+    CHECK(textBehindCommit(one, '1', false));
+    CHECK(textBehindCommit(one, '!', false));
+    CHECK(textBehindCommit(press(0xff80, 65), ' ', false));  // KP_Space
+    CHECK(textBehindCommit(press(0x1001ea1, 38), 0x1ea1, false));
+    // Enter, Tab, ⌫, Delete, Escape, arrows, F-keys stay keys — always
+    CHECK(!textBehindCommit(press(0xff0d, 36), 0x0d, false));
+    CHECK(!textBehindCommit(press(0xff8d, 104), 0x0d, false));  // KP_Enter
+    CHECK(!textBehindCommit(press(0xff09, 23), 0x09, false));
+    CHECK(!textBehindCommit(bs(), 0x08, false));
+    CHECK(!textBehindCommit(press(0xffff, 119), 0x7f, false));
+    CHECK(!textBehindCommit(press(0xff1b, 9), 0x1b, false));
+    CHECK(!textBehindCommit(press(0xff51, 113), 0, false));
+    CHECK(!textBehindCommit(press(0xffc2, 71), 0, false));
+    // shortcuts are never turned into text
+    CHECK(!textBehindCommit(press('v', 55), 'v', true));
+    CHECK(!textBehindCommit(space, ' ', true));
+    // modifier keys, releases
+    for (uint32_t sym : {0xffe1u, 0xffe2u, 0xffe3u, 0xffe4u, 0xffe5u, 0xffe9u, 0xffeau, 0xffebu, 0xffecu, 0xfe03u,
+                         0xfe11u, 0xff7eu, 0xff7fu})
+        CHECK(isModifierSym(sym) && !textBehindCommit(press(sym, 50), 0, false));
+    for (uint32_t sym : {uint32_t(' '), uint32_t('a'), 0xff0du, 0xff08u, 0xff09u, 0xff1bu, 0xff51u, 0xffffu, 0xffc2u, 0u})
+        CHECK(!isModifierSym(sym));
+    CHECK(!textBehindCommit(release(' ', 65), ' ', false));
+}
+
+static void testCommitInFlight() {
+    Queue q;
+    auto event = [&q] {  // a key event in which nothing is committed
+        q.keyEvent();
+        const bool f = q.commitInFlight();
+        q.keyEventDone();
+        return f;
+    };
+    CHECK(!q.commitInFlight() && !q.inKeyEvent());
+    CHECK(!event());
+    // sent while handling event n, ahead of its reply …
+    q.keyEvent();
+    CHECK(q.inKeyEvent() && !q.commitInFlight());
+    q.committed();
+    CHECK(q.commitInFlight());  // … a key passed on in that same event would be ahead of it
+    q.committed();              // (a second one in the same event changes nothing)
+    q.keyEventDone();
+    CHECK(q.commitInFlight());
+    CHECK(event());   // n + 1: the one X event the client handles before the text
+    CHECK(!event());  // n + 2: applied
+    CHECK(!event());
+    // sent outside a key event (a picked suggestion, a text tool): the client may read it as
+    // late as the reply to the next key event K — K and K + 1
+    q.committed();
+    CHECK(q.commitInFlight());
+    CHECK(event());   // K
+    CHECK(event());   // K + 1
+    CHECK(!event());  // K + 2
+    // every commit starts the count again
+    q.keyEvent();
+    q.committed();
+    q.keyEventDone();
+    q.keyEvent();
+    CHECK(q.commitInFlight());
+    q.committed();
+    q.keyEventDone();
+    CHECK(event());
+    CHECK(!event());
+    // outside, then one more in the next event
+    q.committed();
+    q.keyEvent();
+    q.committed();
+    q.keyEventDone();
+    CHECK(event());
+    CHECK(!event());
+    // an edit or its abandon does not touch it
+    q.committed();
+    q.begin(1, "á");
+    Orphans o;
+    q.abandon(o);
+    CHECK(q.commitInFlight());
+}
+
+// Text alone at a marker: an edit without BackSpaces.
+static void testTextAtMarker() {
+    Queue q;
+    q.begin(0, "W");
+    CHECK(q.busy() && q.backspacesDone() == false);
+    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == V::Hold);  // typed before our markers reached the server
+    CHECK(q.onKey(bs(), kSentinel) == V::Hold);               // the user's: we sent none
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(release(0, kSentinel), kSentinel) == V::Swallow);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Commit);
+    CHECK(q.takeText() == "W");
+    Key k;
+    CHECK(q.nextHeld(k) && k.code == 36);
+    CHECK(q.nextHeld(k) && k.sym == kBackSpace);
+    CHECK(q.onKey(release(0, kSentinel), kSentinel) == V::Swallow);
+    // focus moves before the markers are back: nothing was deleted, so the text is still due
+    // (an edit WITH BackSpaces is dropped unless all of them are through — testAbandon)
+    Queue q2;
+    Orphans o;
+    q2.begin(0, "ư");
+    CHECK(q2.onKey(press('x', 53), kSentinel) == V::Hold);
+    CHECK(q2.abandon(o) == "ư");
+    CHECK(!q2.busy() && q2.heldCount() == 0);
+    CHECK(o.take(sentinel(), kSentinel) && o.take(release(0, kSentinel), kSentinel));
+    CHECK(o.take(sentinel(), kSentinel) && o.take(release(0, kSentinel), kSentinel));
+    CHECK(o.empty());
+    Queue q3;
+    Orphans o3;
+    q3.begin(0, "ơ");
+    CHECK(q3.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q3.abandon(o3) == "ơ");
+    CHECK(o3.take(sentinel(), kSentinel));
+    CHECK(!o3.take(bs(), kSentinel));  // no BackSpace of ours is out
+}
+
+// The client as measured (Chrome 159 + fcitx5-gtk 5.1.1 in sync mode, Fcitx5 5.1.7, §5.5): each
+// turn of its main loop hands ONE X event to the IM — a key the IM lets pass is applied at once
+// — and then applies the commits that are queued in the loop by then, in the order sent.
+//   - A commit sent during a key event AHEAD of its reply is queued before that turn ends: it
+//     is applied in the next turn, behind that turn's X event.
+//   - The way Fcitx5 sends it by itself — behind the reply — the client's main thread and the
+//     thread that reads the signal race: `lag` more turns go by (0 on an idle machine; 1 and
+//     more were measured on a busy one).
+//   - A commit sent outside a key event is read some time before the reply to the next key
+//     event K: applied at once, behind K, or behind K + 1 (`outsideLag` 0, 1, 2).
+// And a one-character commit takes the last filtered key press with it as its keydown: a
+// filtered ⌫ then deletes after all and the character is lost (measured).
+// The IM below is the frontend's keyEvent(): a–e are typed unchanged, 'w' types "W" (the
+// Session changed the letter, nothing to delete), 'z' is an edit (⌫ + "Z"), every other key is
+// left to the app. kOutside is not a key: text committed outside a key event (a suggestion).
+constexpr uint32_t kOutside = 1;
+struct Client {
+    bool ordered = true;  // false = up to 1.0.46: letters committed, other keys passed at once
+    int lag = 0;          // !ordered: turns a commit loses to the reply it is sent behind
+    int outsideLag = 2;   // 0 … 2, see above
+    Queue q;
+    std::deque<Key> wire;  // X events that reached the client, in X order
+    struct Sent {
+        std::string text;
+        long ready;  // applied at the end of the first turn ≥ this
+    };
+    std::deque<Sent> queued;  // commits (D-Bus signals) not applied yet
+    long turnNo = 0;
+    bool inEvent = false;
+    std::string screen;
+    bool filteredPress = false;  // the last key press was filtered …
+    Key lastFiltered;            // … and this is it
+    int rawLetters = 0, markers = 0, texts = 0;
+
+    static bool letter(const Key &k) { return k.sym >= 'a' && k.sym <= 'e'; }
+    static void applyKey(std::string &s, const Key &k) {
+        if (k.release || isModifierSym(k.sym) || k.code == kSentinel) return;
+        if (k.sym == kBackSpace) {
+            if (!s.empty()) s.pop_back();
+        } else if (k.sym == 0xff0d) {
+            s.push_back('\n');
+        } else if (k.sym >= 0x20 && k.sym < 0x7f) {
+            s.push_back(char(k.sym));
+        }
+    }
+    void commit(const std::string &t) {
+        queued.push_back({t, inEvent ? turnNo + 1 + (ordered ? 0 : lag) : turnNo + outsideLag});
+        q.committed();
+    }
+    void applyReady() {
+        while (!queued.empty() && queued.front().ready <= turnNo) {
+            const std::string t = queued.front().text;
+            queued.pop_front();
+            if (filteredPress && lastFiltered.sym == kBackSpace && t.size() == 1) {
+                applyKey(screen, lastFiltered);  // the filtered ⌫ as the commit's keydown; the char is lost
+            } else {
+                screen += t;
+            }
+            filteredPress = false;
+        }
+    }
+    void inject(const std::vector<Key> &payload) {  // behind everything already on the wire
+        wire.push_back(sentinel());
+        wire.push_back(release(0, kSentinel));
+        for (const Key &k : payload) {
+            wire.push_back(k);
+            wire.push_back(release(k.sym, k.code));
+        }
+        wire.push_back(sentinel());
+        wire.push_back(release(0, kSentinel));
+    }
+    // The Session's answer to a key press it takes: BackSpaces + text (FcitxClient::x11Edit).
+    void typed(const Key &k, int backspaces, const std::string &text, bool live, bool &ownKeyOut) {
+        ownKeyOut = false;
+        if (backspaces > 0) {
+            q.begin(backspaces, text);
+            inject(std::vector<Key>(size_t(backspaces), bs()));
+        } else if (!ordered || !live) {
+            commit(text);  // 1.0.46, and held keys handed on at a marker
+        } else if (ownKey(k, k.sym, false, text, q.busy(), q.commitInFlight())) {
+            ownKeyOut = true;
+            ++rawLetters;
+        } else {
+            q.begin(0, text);
+            inject({});
+            ++markers;
+        }
+    }
+    bool session(const Key &k, bool live, bool &ownKeyOut) {  // true = the Session took the key
+        ownKeyOut = false;
+        if (letter(k)) typed(k, 0, std::string(1, char(k.sym)), live, ownKeyOut);
+        else if (k.sym == 'w') typed(k, 0, "W", live, ownKeyOut);
+        else if (k.sym == 'z') typed(k, 1, "Z", live, ownKeyOut);
+        else return false;
+        return true;
+    }
+    void drain() {
+        Key h;
+        bool own = false;
+        while (q.nextHeld(h)) {
+            if (!h.raw && session(h, false, own)) continue;
+            if (h.sym >= 0x20 && h.sym < 0x7f) {
+                commit(std::string(1, char(h.sym)));
+            } else {
+                q.replayInjected(h.code);
+                inject({h});
+            }
+        }
+    }
+    // True = the key goes on to the app as a key.
+    bool im(const Key &k) {
+        q.keyEvent();
+        inEvent = true;
+        const bool passed = handle(k);
+        inEvent = false;
+        q.keyEventDone();
+        return passed;
+    }
+    bool handle(const Key &k) {
+        switch (q.onKey(k, kSentinel)) {
+        case V::NotMine: break;
+        case V::Pass: return true;
+        case V::Commit:
+            commit(q.takeText());
+            drain();
+            return false;
+        case V::Done:
+            drain();
+            return false;
+        default: return false;
+        }
+        if (k.release) return true;
+        bool own = false;
+        if (session(k, true, own)) return own;
+        if (ordered && q.commitInFlight() && textBehindCommit(k, k.sym >= 0x20 && k.sym < 0x7f ? k.sym : 0, false)) {
+            q.begin(0, std::string(1, char(k.sym)));  // its character, at a marker like any other text
+            inject({});
+            ++texts;
+            return false;
+        }
+        return true;
+    }
+    void turn() {
+        if (!wire.empty() && wire.front().sym == kOutside) {  // between two turns
+            wire.pop_front();
+            commit("#");
+            applyReady();
+            return;
+        }
+        ++turnNo;
+        if (!wire.empty()) {
+            const Key k = wire.front();
+            wire.pop_front();
+            const bool passed = im(k);
+            if (passed) applyKey(screen, k);
+            if (!k.release) {
+                filteredPress = !passed;
+                lastFiltered = k;
+            }
+        }
+        applyReady();
+    }
+    // Keys that are all on the wire already (typed faster than the client reads).
+    std::string type(const std::vector<Key> &keys) {
+        feed(keys);
+        return settle();
+    }
+    // Keys that reach the X server only now: after everything before them was handled, but not
+    // waiting for commits still on their way.
+    void feed(const std::vector<Key> &keys) {
+        wire.insert(wire.end(), keys.begin(), keys.end());
+        for (int n = 0; n < 10000 && !wire.empty(); ++n) turn();
+    }
+    std::string settle() {
+        for (int n = 0; n < 10000 && (!wire.empty() || !queued.empty()); ++n) turn();
+        return screen;
+    }
+};
+
+static int codeOf(uint32_t sym) { return sym == kBackSpace ? 22 : sym == 0xff0d ? 36 : sym == 0xffe1 ? 50 : int(sym); }
+static Key down(uint32_t sym) { return press(sym, codeOf(sym)); }
+static Key up(uint32_t sym) { return release(sym, codeOf(sym)); }
+
+// The measured failures, key for key (rolled-over keys: the next one is down before the last is
+// up), and the same keys with the release in between, which were never wrong.
+static void testKeyOvertakesCommit() {
+    auto run = [](bool ordered, std::vector<Key> keys) {
+        Client c;
+        c.ordered = ordered;
+        return c.type(keys);
+    };
+    const uint32_t enter = 0xff0d, shift = 0xffe1, out = kOutside;
+    // up to 1.0.46: "sinh mềm" → "sin hmềm", Enter ahead of the last letter, ⌫ deleting the
+    // wrong character, and exactly one key getting ahead (measured "b123" → "1b23")
+    CHECK(run(false, {down('b'), down(' '), up('b'), up(' ')}) == " b");
+    CHECK(run(false, {down('b'), down('1'), down('2'), down('3')}) == "1b23");
+    CHECK(run(false, {down('b'), down(enter), up('b'), up(enter)}) == "\nb");
+    CHECK(run(false, {down('a'), up('a'), down('b'), down(kBackSpace), up('b'), up(kBackSpace)}) == "b");
+    CHECK(run(false, {down('d'), up('d'), down('e'), up('e'), down('c'), up('c'), down('a'), down(' '), up('a'),
+                      up(' '), down('b')}) == "dec ab");
+    // the same keys now
+    CHECK(run(true, {down('b'), down(' '), up('b'), up(' ')}) == "b ");
+    CHECK(run(true, {down('b'), down('1'), down('2'), down('3')}) == "b123");
+    CHECK(run(true, {down('b'), down(enter), up('b'), up(enter)}) == "b\n");
+    CHECK(run(true, {down('a'), up('a'), down('b'), down(kBackSpace), up('b'), up(kBackSpace)}) == "a");
+    CHECK(run(true, {down('d'), up('d'), down('e'), up('e'), down('c'), up('c'), down('a'), down(' '), up('a'),
+                     up(' '), down('b')}) == "deca b");
+    // a letter the Session changed (no BackSpace), rolled over into Enter / ⌫ / space
+    CHECK(run(false, {down('w'), down(enter)}) == "\nW");
+    CHECK(run(true, {down('w'), down(enter)}) == "W\n");
+    CHECK(run(true, {down('a'), down('w'), down(kBackSpace), down('b')}) == "ab");
+    CHECK(run(true, {down('w'), down(' '), down('w')}) == "W W");
+    // an edit rolled over into Enter, and the letter behind it
+    CHECK(run(true, {down('a'), down('z'), down(enter), down('b')}) == "Z\nb");
+    // a release or a modifier press in between is the one event a commit needs: right before too
+    for (bool ordered : {false, true}) {
+        CHECK(run(ordered, {down('b'), up('b'), down(' '), up(' ')}) == "b ");
+        CHECK(run(ordered, {down('b'), up('b'), down(enter), up(enter)}) == "b\n");
+        CHECK(run(ordered, {down('b'), down(shift), down('1'), up('b')}) == "b1");
+        CHECK(run(ordered, {down(' '), down(','), down(enter), down('1')}) == " ,\n1");  // no commit at all
+    }
+    // text committed outside a key event, then keys at once: characters wait their turn — also
+    // the second one (the client may read the signal as late as the first one's reply)
+    CHECK(run(false, {down(out), down(' ')}) == " #");
+    CHECK(run(false, {down(out), down(shift), down(' ')}) == " #");
+    CHECK(run(true, {down(out), down(' ')}) == "# ");
+    CHECK(run(true, {down(out), down(shift), down(' ')}) == "# ");
+    CHECK(run(true, {down(out), up('x'), down('a'), down(enter)}) == "#a\n");
+    CHECK(run(true, {down(out), down('a'), down(enter)}) == "#a\n");
+    for (int outsideLag : {0, 1, 2}) {
+        Client c;
+        c.outsideLag = outsideLag;
+        CHECK(c.type({down(out), down('a'), down(' '), down('w'), down(enter)}) == "#a W\n");
+    }
+    // The machine is busy (measured with 3 busy loops on 4 cores): a commit that Fcitx5 sends
+    // behind the key's reply loses one more turn. The edit is complete — both markers are back —
+    // when the next key arrives, and that key still lands in front of the text: "às " came out
+    // " às" up to 1.0.46, and with letters as keys but the commit still behind the reply "án"
+    // came out "ná". Ahead of the reply the marker's own release is all that can get in front.
+    for (int lag : {0, 1, 2}) {
+        Client old;
+        old.ordered = false;
+        old.lag = lag;
+        old.feed({down('a'), up('a'), down('z'), up('z')});
+        old.feed({down(' '), up(' ')});
+        CHECK(old.settle() == (lag == 0 ? "Z " : " Z"));
+        Client now;
+        now.feed({down('a'), up('a'), down('z'), up('z')});
+        now.feed({down('b'), up('b'), down(enter)});
+        CHECK(now.settle() == "Zb\n");
+        CHECK(now.rawLetters == 2);  // a and b went as keys
+    }
+    // what travels how
+    {
+        Client c;  // plain letters: keys, no commit, nothing injected
+        CHECK(c.type({down('a'), down('b'), down(' '), down('c'), down(enter)}) == "ab c\n");
+        CHECK(c.rawLetters == 3 && c.markers == 0 && c.texts == 0);
+    }
+    {
+        Client c;  // a changed letter: text at a marker; the keys behind it are held, then handed on
+        CHECK(c.type({down('w'), down('a'), down(' ')}) == "Wa ");
+        CHECK(c.rawLetters == 0 && c.markers == 1 && c.texts == 0);
+    }
+    {
+        Client c;  // behind a commit from outside: a letter and a character go to a marker
+        CHECK(c.type({down(out), down('a')}) == "#a");
+        CHECK(c.rawLetters == 0 && c.markers == 1);
+        Client d;
+        CHECK(d.type({down(out), down(','), down('1'), up(','), down(',')}) == "#,1,");
+        CHECK(d.texts == 1 && d.markers == 0);  // the comma; what follows waits for its marker
+        Client e;  // and a key that types nothing right behind that character is in order too,
+        e.outsideLag = 1;  // once the client has read the commit (not covered before that)
+        CHECK(e.type({down(out), down(' '), down(kBackSpace), down('a')}) == "#a");
+    }
+    {
+        Client c;  // the old way never passes a letter as a key
+        c.ordered = false;
+        CHECK(c.type({down('a'), up('a'), down('b'), up('b')}) == "ab" && c.rawLetters == 0 && c.markers == 0);
+    }
+}
+
+// Random typing against that client: letters, changed letters, edits, keys left to the app,
+// releases, modifier presses and commits from outside (at a moment when nothing of ours is on
+// its way), arriving in any rhythm. The text must be the keys applied in the order typed. What
+// is not covered by construction is left out: Enter / ⌫ as one of the two key events right
+// behind a commit from outside a key event, or between a marker's press and its release. With the old
+// way the same model shows the bug (so the test can fail).
+static void testKeysAndCommitsRandom() {
+    std::mt19937 rng(1975);
+    int wrongBefore = 0;
+    for (int round = 0; round < 20000; ++round) {
+        std::vector<Key> user;
+        std::string expect;
+        std::vector<uint32_t> downKeys;
+        long outsideAt = -10;  // index in `user` of the first event behind a commit from outside
+        const int n = 1 + int(rng() % 12);
+        for (int i = 0; i < n; ++i) {
+            const unsigned r = rng() % 24;
+            uint32_t sym = r < 9    ? 'a' + uint32_t(rng() % 5)
+                           : r < 11 ? 'z'
+                           : r < 13 ? 'w'
+                           : r < 16 ? ' '
+                           : r < 17 ? ','
+                           : r < 18 ? '1'
+                           : r < 19 ? 0xff0d
+                           : r < 21 ? kBackSpace
+                           : r < 22 ? 0xffe1
+                                    : kOutside;
+            if (sym == kOutside) {
+                user.push_back(down(sym));
+                expect.push_back('#');
+                outsideAt = long(user.size());
+                continue;
+            }
+            if (rng() % 2)  // release what is down first; else the keys roll over
+                while (!downKeys.empty()) {
+                    user.push_back(up(downKeys.back()));
+                    downKeys.pop_back();
+                }
+            if (long(user.size()) - outsideAt < 2 && (sym == 0xff0d || sym == kBackSpace)) sym = ' ';
+            user.push_back(down(sym));
+            downKeys.push_back(sym);
+            if (sym == 'z') {
+                if (!expect.empty()) expect.pop_back();
+                expect.push_back('Z');
+            } else if (sym == 'w') {
+                expect.push_back('W');
+            } else {
+                Client::applyKey(expect, down(sym));
+            }
+        }
+        for (bool ordered : {true, false}) {
+            Client c;
+            c.ordered = ordered;
+            std::deque<Key> future(user.begin(), user.end());
+            std::mt19937 arrive{uint32_t(round)};
+            c.outsideLag = int(arrive() % 3);
+            c.lag = int(arrive() % 2);
+            for (int t = 0; t < 10000 && (!future.empty() || !c.wire.empty() || !c.queued.empty()); ++t) {
+                while (!future.empty() && (arrive() % 3 || (c.wire.empty() && c.queued.empty()))) {
+                    // text from outside comes at a quiet moment: not while keys of ours travel
+                    // (where it lands among keys still held is not defined)
+                    const Key f = future.front();
+                    if (f.sym == kOutside && !c.wire.empty()) break;
+                    // now and then the X server takes a user key between a marker's press and its
+                    // release (two fake events of one request buffer); ⌫ and Enter there are the
+                    // part that is not covered
+                    const size_t w = c.wire.size();
+                    if (ordered && w >= 2 && c.wire[w - 1].code == kSentinel && c.wire[w - 1].release &&
+                        c.wire[w - 2].code == kSentinel && !c.wire[w - 2].release && f.sym != kOutside &&
+                        f.sym != 0xff0d && f.sym != kBackSpace && arrive() % 6 == 0)
+                        c.wire.insert(c.wire.end() - 1, f);
+                    else
+                        c.wire.push_back(f);
+                    future.pop_front();
+                }
+                c.turn();
+            }
+            if (ordered) {
+                CHECK(c.screen == expect);
+                CHECK(!c.q.busy() && c.q.heldCount() == 0);
+                if (c.screen != expect) {
+                    std::fprintf(stderr, "round %d: want [%s] got [%s]\n", round, expect.c_str(), c.screen.c_str());
+                    for (const Key &k : user) std::fprintf(stderr, " %s%x", k.release ? "-" : "+", k.sym);
+                    std::fprintf(stderr, "\n");
+                    return;
+                }
+            } else if (c.screen != expect) {
+                ++wrongBefore;
+            }
+        }
+    }
+    CHECK(wrongBefore > 1000);
+}
+
 // MARK: - editWire: what is injected for an edit ([experimental] x11_edit, #197)
 constexpr int kBs = 22, kSentinel2 = 247;
 static std::string wireText(const std::vector<Fake> &w) {
@@ -809,6 +1334,12 @@ int main() {
     testPassAfter();
     testAbandon();
     testRandomOrders();
+    testOwnKey();
+    testTextBehindCommit();
+    testCommitInFlight();
+    testTextAtMarker();
+    testKeyOvertakesCommit();
+    testKeysAndCommitsRandom();
     testEditWire();
     testShortWireRoundTrip();
     testShortWireUserKeys();

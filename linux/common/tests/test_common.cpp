@@ -4139,6 +4139,22 @@ void testForwardKeysConfig() {
     s.x11EditShort = true;
     CHECK(parseConfig(serializeConfig(s)).x11EditShort);
     CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
+    // [experimental] x11_key_after_commit = "raw" — the escape hatch of the key-behind-a-commit
+    // fix (NO-UNDERLINE-SPIKE §5.5): the fix is on by default, the default file text unchanged
+    CHECK(!Settings().x11KeyAfterCommitRaw);
+    CHECK(serializeConfig(Settings()).find("x11_key_after_commit") == std::string::npos);
+    CHECK(parseConfig("[experimental]\nx11_key_after_commit = \"raw\"\n").x11KeyAfterCommitRaw);
+    CHECK(parseConfig("[experimental]\nx11_key_after_commit = \" RAW \"\n").x11KeyAfterCommitRaw);
+    CHECK(!parseConfig("[experimental]\nx11_key_after_commit = \"ordered\"\n").x11KeyAfterCommitRaw);
+    CHECK(!parseConfig("[experimental]\nx11_key_after_commit = \"weird\"\n").x11KeyAfterCommitRaw);
+    CHECK(!parseConfig("[experimental]\nx11_key_after_commit = false\n").x11KeyAfterCommitRaw);
+    CHECK(!parseConfig("[general]\nx11_key_after_commit = \"raw\"\n").x11KeyAfterCommitRaw);
+    CHECK(!parseConfig("[experimental]\nx11_key_after_commit = \"raw\"\n").x11EditShort);
+    CHECK(!parseConfig("[experimental]\nx11_edit = \"short\"\n").x11KeyAfterCommitRaw);
+    s.x11KeyAfterCommitRaw = true;
+    CHECK(parseConfig(serializeConfig(s)).x11KeyAfterCommitRaw);
+    CHECK(parseConfig(serializeConfig(s)).x11EditShort);
+    CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
 }
 
 // no_underline on X11 (x11_key_edit.h): Chromium / Electron over the ordered dbus frontend whose

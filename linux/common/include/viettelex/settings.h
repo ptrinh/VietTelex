@@ -101,6 +101,12 @@ struct Settings {
     // X11 key edit is injected (x11_key_edit.h, x11edit::Wire). Only read where no_underline
     // already uses X11 key edits.
     bool x11EditShort = false;
+    // x11_key_after_commit = "ordered" (default; anything else too) | "raw": on the same X11
+    // key-edit path, keys and commits are kept in the order typed (x11_key_edit.h "Keys and
+    // commits": a letter typed unchanged goes as the key itself, other text is committed at a
+    // marker key, every commit ahead of the key's reply). "raw" = the behaviour up to 1.0.46:
+    // every letter a commit, sent behind the reply; keys the Session leaves pass at once.
+    bool x11KeyAfterCommitRaw = false;
     // shortcuts.yml (never null after load)
     std::shared_ptr<const ShortcutTable> shortcuts = std::make_shared<ShortcutTable>();
 };

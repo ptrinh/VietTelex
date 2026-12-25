@@ -214,6 +214,8 @@ Settings parseConfig(const std::string &toml) {
                                                                : NoUnderline::Off;
             }
             if (key == "x11_edit") s.x11EditShort = v.kind == Value::Str && lower(trim(v.s)) == "short";
+            if (key == "x11_key_after_commit")
+                s.x11KeyAfterCommitRaw = v.kind == Value::Str && lower(trim(v.s)) == "raw";
         } else if (section == "app_modes") {
             if (v.kind == Value::Str && !key.empty()) {
                 std::string m = lower(v.s);
@@ -277,6 +279,7 @@ std::string serializeConfig(const Settings &s) {
                                                              : "\"off\"")
       << "\n"
       << (s.x11EditShort ? "x11_edit = \"short\"\n" : "")  // only when set: the default file is unchanged
+      << (s.x11KeyAfterCommitRaw ? "x11_key_after_commit = \"raw\"\n" : "")  // likewise
       << "\n[app_modes]\n";
     for (auto &kv : s.appModes) o << quote(kv.first) << " = " << quote(kv.second) << "\n";
     return o.str();

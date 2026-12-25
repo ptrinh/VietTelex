@@ -351,6 +351,19 @@ key khác); áp dụng ngay (inotify). Đánh giá đầy đủ + kế hoạch k
   thứ 3 thay vì thứ 5 khi n = 1. Cần hai keycode trống trong bảng phím (thiếu ⇒ như mặc định).
   Không có tác dụng khi `no_underline` không dùng cách sửa X11. `serializeConfig` chỉ ghi dòng này
   khi nó được bật; app cài đặt không có nút và giữ nguyên dòng đó khi bật/tắt `no_underline`.
+- `x11_key_after_commit = "raw"` (cùng mục, chỉ đặt trong file; mặc định / giá trị khác =
+  `"ordered"`; NO-UNDERLINE-SPIKE §5.5): lối thoát về cách cũ của đường sửa X11. Chữ commit và
+  phím đi thẳng tới app là hai kênh mà app không xếp thứ tự với nhau; tới 1.0.46 phím gõ ngay sau
+  một chữ có thể tới trước chữ đó ("sinh " ra "sin h", Enter gửi dòng thiếu chữ cuối, ⌫ xoá nhầm
+  chữ — khi phím sau xuống trước lúc phím trước lên, hoặc khi máy bận). Mặc định (`"ordered"`):
+  (1) chữ Session gõ ra đúng như phím thì để chính phím đó tới app, không commit; (2) chữ khác
+  của một lần bấm phím (vd. `w` → "ư", chữ tự viết hoa, ngoặc cong) được commit ở một phím mốc
+  bơm qua X server, như một lần sửa không có ⌫; (3) mọi commit trên đường này được gửi **trước**
+  câu trả lời của phím (bình thường Fcitx5 gửi sau), nên app đã xếp nó vào hàng trước khi nhận
+  phím kế; (4) ký tự gõ ngay sau một commit từ ngoài phím (gợi ý, công cụ) cũng đi qua phím mốc.
+  `"raw"` = như tới 1.0.46: mọi chữ là commit gửi sau câu trả lời, phím Session không nhận đi
+  thẳng ngay. Không có tác dụng khi `no_underline` không dùng cách sửa X11; `serializeConfig`
+  chỉ ghi dòng này khi nó được đặt, app cài đặt không có nút và giữ nguyên dòng đó.
 - Ở chế độ này không re-edit, ⌫ không mở lại từ (chỉ sửa trong từ đang gõ, gõ tắt, tự khôi
   phục); vùng chọn ở con trỏ thì không gửi BackSpace.
 - Mỗi lần sửa được **xác nhận** từ chữ app báo trước con trỏ ở các phím sau. Chữ khác điều

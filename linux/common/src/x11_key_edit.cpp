@@ -118,6 +118,40 @@ std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sen
     return w;
 }
 
+bool isModifierSym(uint32_t sym) {
+    return (sym >= 0xffe1 && sym <= 0xffee) ||  // Shift_L … Hyper_R (Caps_Lock, Shift_Lock too)
+           (sym >= 0xfe01 && sym <= 0xfe13) ||  // ISO_Lock, ISO_Level2..5 shift / latch / lock, group keys
+           sym == 0xff7e || sym == 0xff7f;      // Mode_switch, Num_Lock
+}
+
+bool ownKey(const Key &k, uint32_t unicode, bool ctrlAltSuper, const std::string &text, bool busy,
+            bool commitInFlight) {
+    if (k.release || busy || commitInFlight || ctrlAltSuper || isModifierSym(k.sym)) return false;
+    if (unicode < 0x20 || unicode == 0x7f || unicode > 0x10ffff || (unicode >= 0xd800 && unicode < 0xe000)) return false;
+    std::string own;  // UTF-8 of the character the key types
+    if (unicode < 0x80) {
+        own.push_back(char(unicode));
+    } else if (unicode < 0x800) {
+        own.push_back(char(0xc0 | (unicode >> 6)));
+        own.push_back(char(0x80 | (unicode & 0x3f)));
+    } else if (unicode < 0x10000) {
+        own.push_back(char(0xe0 | (unicode >> 12)));
+        own.push_back(char(0x80 | ((unicode >> 6) & 0x3f)));
+        own.push_back(char(0x80 | (unicode & 0x3f)));
+    } else {
+        own.push_back(char(0xf0 | (unicode >> 18)));
+        own.push_back(char(0x80 | ((unicode >> 12) & 0x3f)));
+        own.push_back(char(0x80 | ((unicode >> 6) & 0x3f)));
+        own.push_back(char(0x80 | (unicode & 0x3f)));
+    }
+    return text == own;
+}
+
+bool textBehindCommit(const Key &k, uint32_t unicode, bool ctrlAltSuper) {
+    if (k.release || isModifierSym(k.sym) || ctrlAltSuper) return false;
+    return unicode >= 0x20 && unicode != 0x7f;
+}
+
 void Queue::begin(int backspaces, std::string text) {
     active_ = true;
     inside_ = false;
@@ -185,7 +219,9 @@ bool Queue::nextHeld(Key &out) {
 std::string Queue::abandon(Orphans &orphans) {
     std::string commit;
     if (active_) {
-        if (edit_ && inside_ && bsLeft_ == 0) commit = takeText();
+        // bsLeft_ only counts down between the markers: 0 = every BackSpace is through, or
+        // there was none (text only: nothing was deleted, the text is still due)
+        if (edit_ && bsLeft_ == 0) commit = takeText();
         orphans.add(edit_ ? bsLeft_ : 0, inside_ ? 1 : 2, edit_ ? 0 : replayCode_);
     }
     active_ = inside_ = edit_ = false;

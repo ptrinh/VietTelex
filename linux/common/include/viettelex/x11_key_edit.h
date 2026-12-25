@@ -21,6 +21,38 @@
 // bracket with the PRESS of a second marker key right behind the last BackSpace press. The
 // Queue is the same for both: it only looks at marker presses, and both markers look alike to
 // it (markerCode()).
+//
+// Keys and commits (docs/NO-UNDERLINE-SPIKE.md §5.5). The client takes text from us on two
+// channels that are not ordered with each other. A key the IM does not take is applied inside
+// fcitx5-gtk's blocking call, at once. A commit is a D-Bus signal: the client applies it on a
+// later turn of its main loop. Two things decide how much later (both measured, Chrome 159 +
+// fcitx5-gtk 5.1.1 + Fcitx5 5.1.7):
+//   - Fcitx5 holds back what an engine sends during ProcessKeyEvent until the reply to that
+//     call is out (InputContextEventBlocker, for clients with KeyEventOrderFix). The client's
+//     main thread then wakes on the reply while another thread of it is still reading the
+//     signal: any number of X events can be handled before the text (idle machine: one; busy
+//     machine: two and more — "às " came out " às", and with letters as keys "án" came out
+//     "ná"). So a commit from a key event is sent AHEAD of the reply (the frontend lifts the
+//     block around it). The client reads its D-Bus socket in order: the signal is queued in its
+//     main loop before the blocking call returns.
+//   - The main loop then runs the X source (ONE event per turn in Chromium) and the queued
+//     signal in the same turn, X first. So exactly one X event can still get in front of the
+//     text ("b" committed, then 1 2 3 rolled over → "1b23").
+// If that event is a key press, it lands BEFORE the committed text: "sinh " → "sin h", Enter
+// sends the line without its last letter, ⌫ deletes the wrong character. And filtering that
+// key instead does not help for a key that types nothing: Chromium hands the last filtered key
+// press to the page as the keydown of a one-character commit that arrives later (measured: a
+// filtered ⌫ deleted anyway and the letter was lost). So the order is kept by never having a
+// commit in flight when a user key can arrive:
+//   1. a letter the Session types unchanged goes to the app as the key itself (ownKey): no
+//      commit at all, the common case;
+//   2. any other text of a key event is committed at a marker press, like an edit with no
+//      BackSpace (Queue::begin(0, …)): the X event right behind that press is the marker's own
+//      release, and user keys that arrive before the marker are held and handed on after it;
+//   3. what is left (text committed outside a key event; a user key the X server slipped
+//      between two of our fake events): Queue::commitInFlight() — a character typed then is
+//      text for a marker too (textBehindCommit), never a key in front of the text on its way.
+//      Not covered: a key that types nothing while commitInFlight().
 #pragma once
 
 #include "viettelex/app.h"
@@ -137,6 +169,23 @@ inline int markerCode(int code, int sentinel, int sentinel2) {
     return sentinel2 > 0 && code == sentinel2 ? sentinel : code;
 }
 
+// Shift, Control, Alt, Super, the locks and level / group shifts: a press changes no text.
+bool isModifierSym(uint32_t sym);
+
+// Rule 1: the Session answered a key PRESS with exactly `text` and nothing else. True = let
+// the key itself reach the app instead of committing: `text` is the one character that key
+// types (`unicode`, 0 = none), no Ctrl / Alt / Super is held, and nothing of ours is on its way
+// (`busy`: injected keys; `commitInFlight`: a commit — the key would overtake it).
+bool ownKey(const Key &k, uint32_t unicode, bool ctrlAltSuper, const std::string &text, bool busy,
+            bool commitInFlight);
+
+// Rule 3: a key PRESS the Session leaves to the app while a commit may not be applied yet.
+// True = its character is committed at a marker instead (ordered behind that text, and what
+// follows it is held until the marker is back). False = it stays a key: modifier keys, anything
+// with Ctrl / Alt / Super, and keys that type nothing (Enter, Tab, ⌫, arrows … — those cannot
+// be made safe at that point, see above; rules 1 and 2 keep a commit from being in flight).
+bool textBehindCommit(const Key &k, uint32_t unicode, bool ctrlAltSuper);
+
 class Orphans;
 
 class Queue {
@@ -151,6 +200,7 @@ public:
     };
 
     // An edit was injected: S, `backspaces` × BackSpace, S. `text` is committed at the second S.
+    // `backspaces` 0: only text, committed at a marker press (rule 2 at the top of this file).
     void begin(int backspaces, std::string text);
     // A held key the Session did not take was injected again: S, the key, S.
     void replayInjected(int code);
@@ -167,15 +217,44 @@ public:
     bool nextHeld(Key &out);
     // Focus moved / reset while busy: what is still on its way is no longer ours to apply. The
     // caller gets the text to commit (only if every BackSpace already reached the app: the old
-    // characters are gone, the new ones must not be), held keys are dropped, and our keys still
-    // travelling go to `orphans`.
+    // characters are gone, the new ones must not be — so always for an edit without BackSpaces),
+    // held keys are dropped, and our keys still travelling go to `orphans`.
     std::string abandon(Orphans &orphans);
     size_t heldCount() const { return held_.size(); }
     // An edit is on its way and every BackSpace press of it has passed to the app: from here to
     // the commit the old characters are gone and the new ones not there yet (debug log, #197).
     bool backspacesDone() const { return active_ && edit_ && inside_ && bsLeft_ == 0; }
 
+    // ---- commits on their way (rule 3 at the top of this file) ----
+    // A key event of this client arrived: call first, before anything else is done with it …
+    void keyEvent() {
+        appliedSeq_ = eventSeq_;
+        eventSeq_ = commitSeq_;
+        if (outside_) ++commitSeq_;  // counts as sent during this event, see commitInFlight()
+        outside_ = false;
+        inEvent_ = true;
+    }
+    // … and this when the frontend is done with it.
+    void keyEventDone() { inEvent_ = false; }
+    bool inKeyEvent() const { return inEvent_; }
+    // Text was sent to the client as an IM commit.
+    void committed() {
+        if (inEvent_) ++commitSeq_;
+        else outside_ = true;
+    }
+    // The client may not have applied a commit yet when it handles the key now in our hands.
+    // Sent during key event n, ahead of its reply: queued in the client before n returns, applied
+    // behind the X event of the next turn — so n (the rest of it) and n + 1. Sent outside a key
+    // event: the client may read it as late as the reply to the next key event K, so K and K + 1.
+    bool commitInFlight() const { return outside_ || commitSeq_ != appliedSeq_; }
+
 private:
+    uint64_t commitSeq_ = 0;   // commits sent so far (all of one key event count as one)
+    uint64_t eventSeq_ = 0;    // … when the current key event arrived
+    uint64_t appliedSeq_ = 0;  // … when the previous one arrived: those are applied by now
+    bool inEvent_ = false;     // between keyEvent() and keyEventDone()
+    bool outside_ = false;     // a commit was sent since the last key event ended
+
     bool active_ = false;
     bool inside_ = false;  // first sentinel seen
     bool edit_ = false;    // edit (BackSpaces + text) or replay (one key)

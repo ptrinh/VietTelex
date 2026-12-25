@@ -63,6 +63,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <stdexcept>
 #include <string>
 #include <type_traits>
 
@@ -106,6 +107,10 @@ VietTelexEngine *g_engine = nullptr;  // the one engine instance (X11 key-edit l
 bool g_preeditUnderline = false;
 // Settings::x11EditShort ([experimental] x11_edit = "short", #197), refreshed the same way.
 bool g_x11EditShort = false;
+// Settings::x11KeyAfterCommitRaw ([experimental] x11_key_after_commit = "raw"): the escape hatch
+// back to 1.0.46 — every letter a commit, every key the Session does not take passed as a key
+// at once, commit in flight or not (x11_key_edit.h "Keys and commits").
+bool g_x11KeyAfterCommitRaw = false;
 
 // ---- X11 key edits: [experimental] no_underline = "forward-keys" on X11 (x11_key_edit.h) ----
 // libX11 + libXtst through dlopen (no build dependency; missing = the feature stays off). One
@@ -129,9 +134,10 @@ public:
     int sentinel2() const { return secondSent_ ? int(sentinel2_) : 0; }
     // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
     // Wire::Short (x11_edit = "short"): x11edit::editWire, closed by the second marker's press.
+    // `backspaces` 0: the two markers alone (text committed at a marker press).
     bool edit(int backspaces, vt::x11edit::Wire wire = vt::x11edit::Wire::Bracket) {
         if (!ok()) return false;
-        liftIfDown(bs_);
+        if (backspaces > 0) liftIfDown(bs_);
         if (wire != vt::x11edit::Wire::Bracket) {
             for (const vt::x11edit::Fake &f :
                  vt::x11edit::editWire(wire, backspaces, int(bs_), int(sentinel_), int(sentinel2_))) {
@@ -376,6 +382,27 @@ public:
     }
 };
 
+// A commit on the X11 key-edit path (x11_key_edit.h "Keys and commits"). During ProcessKeyEvent
+// Fcitx5 holds an engine's commits back until the reply is out (InputContextEventBlocker, for
+// clients with KeyEventOrderFix — the only ones on this path); the client's main thread then
+// runs on while the signal is still being read, and any number of keys can get in front of the
+// text. Lifted around the commit, the signal is on the wire ahead of the reply: the client has
+// it queued before its blocking call returns. Whatever was held back before goes out first, in
+// order. Not during a key event there is no block (setBlockEventToClient throws on no change).
+static void x11Commit(fcitx::InputContext *ic, vt::x11edit::Queue &q, const std::string &s) {
+    bool lifted = false;
+    if (q.inKeyEvent() && !g_x11KeyAfterCommitRaw) {
+        try {
+            ic->setBlockEventToClient(false);
+            lifted = true;
+        } catch (const std::invalid_argument &) {
+        }
+    }
+    ic->commitString(s);
+    if (lifted) ic->setBlockEventToClient(true);
+    q.committed();
+}
+
 // CapabilityFlag::Multiline (bit 35, Fcitx5 ≥ 5.1; older versions never set it).
 constexpr uint64_t kCapMultiline = 1ull << 35;
 
@@ -387,10 +414,12 @@ public:
     using CachedPrimary = std::function<bool(std::string &)>;
     explicit FcitxClient(fcitx::InputContext *ic, CachedPrimary cachedPrimary = {}, bool *anchorSeen = nullptr)
         : ic_(ic), cachedPrimary_(std::move(cachedPrimary)), anchorSeen_(anchorSeen), x11_(g_x11Queue(ic)) {}
+    ~FcitxClient() override { x11Flush(); }  // never lose text (x11Finish was not reached)
 
     void setPreedit(const std::string &s, bool misspelled) override {
         fcitx::Text text;
         if (!s.empty()) {
+            x11Flush();
             // NoFlag = no underline: fcitx5-gtk (GTK2/3/4) and fcitx5-qt draw exactly these
             // formats; Wayland text-input-v3 clients (fcitx5 wayland_v2 frontend) draw their own.
             // Misspelled (opt-in): Fcitx5 text formats carry no colour or error style, so the
@@ -412,10 +441,16 @@ public:
         ic_->updatePreedit();
         ic_->updateUserInterface(fcitx::UserInterfaceComponent::InputPanel);
     }
-    void commit(const std::string &s) override { ic_->commitString(s); }
+    void commit(const std::string &s) override {
+        x11Flush();
+        x11Sent_ = true;
+        if (x11_) x11Commit(ic_, *x11_, s);
+        else ic_->commitString(s);
+    }
     // Never more than the client last reported (GNOME Wayland: mutter g_assert()s it, see
     // vt::InputContext::reportedCharsBeforeCursor); nothing at all when 0 is allowed.
     void deleteBeforeCursor(int n) override {
+        x11Flush();
         n = vt::clampDeleteToReport(n, reportedCharsBeforeCursor());
         if (n > 0) ic_->deleteSurroundingText(-n, unsigned(n));
     }
@@ -436,6 +471,7 @@ public:
     // ahead of the queued BackSpaces. Forwarded keys never pass through engines again.
     void directReplace(int backspaces, const std::string &s) override {
         if (x11_ && x11Edit(backspaces, s)) return;
+        x11Sent_ = true;
         const fcitx::Key bs(FcitxKey_BackSpace);
         for (int i = 0; i < backspaces; ++i) {
             ic_->forwardKey(bs, false);
@@ -452,18 +488,62 @@ public:
             ic_->forwardKey(key, true);
         }
     }
-    // no_underline = "forward-keys" on X11 (AppPolicy::x11KeyEdit): text is committed; a change
-    // before the caret is injected BackSpaces + sentinel, the commit waits for the sentinel.
+    // no_underline = "forward-keys" on X11 (AppPolicy::x11KeyEdit): a change before the caret is
+    // injected BackSpaces + sentinel, the commit waits for the sentinel. Text alone: while a
+    // user's key press is being handled (x11Live) it is kept until the Session is done with the
+    // key — x11Finish then lets the key itself type it or commits it at a marker, so that no
+    // commit is in flight when the next key arrives (x11_key_edit.h "Keys and commits").
+    // Elsewhere (held keys handed on at a marker, suggestions, tools) it is committed at once.
     bool x11Edit(int backspaces, const std::string &s) {
         if (backspaces <= 0) {
-            ic_->commitString(s);
+            if (x11Live_ && !x11Kept_ && !x11Sent_) {
+                x11Kept_ = true;
+                x11Text_ = s;
+                return true;
+            }
+            x11Flush();
+            x11Commit(ic_, *x11_, s);
+            x11Sent_ = true;
             return true;
         }
+        x11Flush();  // earlier text of this key first; the BackSpaces are at least one event behind
+        x11Sent_ = true;
         X11Keys *keys = X11Keys::forDisplay(ic_->display());
         const auto wire = g_x11EditShort ? vt::x11edit::Wire::Short : vt::x11edit::Wire::Bracket;
         if (!keys || !keys->edit(backspaces, wire)) return false;  // cannot inject: Direct's own path
         x11_->begin(backspaces, s);
         return true;
+    }
+    // The key press now handed to the Session is the user's own, live (not a held key handed on
+    // later): text the Session types for it is kept for x11Finish.
+    void x11Live() { x11Live_ = x11_ != nullptr; }
+    // The Session is done with that key (`handled`: it took the key). True = the text it typed
+    // is exactly what the key types by itself and nothing of ours is on its way: the key must
+    // NOT be filtered, the app types it (x11edit::ownKey). Otherwise kept text is committed at a
+    // marker press (two markers through the X server, like an edit without BackSpaces), or at
+    // once when nothing can be injected.
+    enum class X11Sent { Nothing, OwnKey, Marker, Commit };
+    X11Sent x11Finish(bool handled, const vt::x11edit::Key &k, uint32_t unicode, bool ctrlAltSuper) {
+        x11Live_ = false;
+        if (!x11Kept_) return X11Sent::Nothing;
+        x11Kept_ = false;
+        if (handled && !x11Sent_ &&
+            vt::x11edit::ownKey(k, unicode, ctrlAltSuper, x11Text_, x11_->busy(), x11_->commitInFlight()))
+            return X11Sent::OwnKey;
+        x11Sent_ = true;
+        X11Keys *keys = X11Keys::forDisplay(ic_->display());
+        if (!x11_->busy() && keys && keys->edit(0)) {
+            x11_->begin(0, x11Text_);
+            return X11Sent::Marker;
+        }
+        x11Commit(ic_, *x11_, x11Text_);
+        return X11Sent::Commit;
+    }
+    void x11Flush() {
+        if (!x11Kept_) return;
+        x11Kept_ = false;
+        x11Commit(ic_, *x11_, x11Text_);
+        x11Sent_ = true;
     }
     // [experimental] no_underline = "forward-keys" (Chromium/Electron on KWin Wayland, the
     // "wayland" frontend, or on GNOME Wayland through the "ibus" frontend serving gnome-shell
@@ -477,6 +557,7 @@ public:
         const fcitx::Key bs(FcitxKey_BackSpace, fcitx::KeyStates(), 22);
         const std::string frontend = ic_->frontend() ? ic_->frontend() : "";
         const bool autoRelease = frontend == "wayland" || frontend == "wayland_v2";
+        x11Flush();
         for (int i = 0; i < n; ++i) {
             ic_->forwardKey(bs, false);
             if (!autoRelease) ic_->forwardKey(bs, true);
@@ -571,6 +652,10 @@ private:
     CachedPrimary cachedPrimary_;
     bool *anchorSeen_;
     vt::x11edit::Queue *x11_;  // non-null while this field uses X11 key edits
+    bool x11Live_ = false;     // a user's key press is being handled (x11Live … x11Finish)
+    bool x11Kept_ = false;     // x11Text_ is the text of that key, not sent yet
+    bool x11Sent_ = false;     // something else already went out through this client
+    std::string x11Text_;
 };
 
 class VietTelexState final : public fcitx::InputContextProperty {
@@ -798,7 +883,7 @@ public:
         case V::Commit:
             event.filterAndAccept();
             x11NoteEnd(st, "back");
-            st->ic->commitString(st->x11.takeText());
+            x11Commit(st->ic, st->x11, st->x11.takeText());
             x11Drain(st);
             x11NoteStart(st, false);
             return true;
@@ -838,7 +923,7 @@ public:
             }
             // Not taken: the app must still get it, behind everything before it.
             if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
-                st->ic->commitString(fcitx::utf8::UCS4ToUTF8(ev.unicode));
+                x11Commit(st->ic, st->x11, fcitx::utf8::UCS4ToUTF8(ev.unicode));
             } else if (X11Keys *keys = X11Keys::forDisplay(st->ic->display()); keys && keys->replay(k.code)) {
                 st->x11.replayInjected(k.code);  // the rest waits until it is back
             }
@@ -874,7 +959,7 @@ public:
         if (!st->x11.busy()) return;
         x11NoteEnd(st, "abandoned");
         std::string text = st->x11.abandon(g_x11Orphans);
-        if (!text.empty()) st->ic->commitString(text);
+        if (!text.empty()) x11Commit(st->ic, st->x11, text);
     }
 
     // Keycode of the X11 edit marker for the debug log (0 = no injector).
@@ -909,6 +994,11 @@ public:
             ensureAppState(st);
             FcitxClient client(ic, primaryCache(ic), &state(ic)->anchorSeen);
             refreshFieldFlags(st, client);
+            st->x11.keyEvent();
+            struct X11EventDone {
+                vt::x11edit::Queue &q;
+                ~X11EventDone() { q.keyEventDone(); }
+            } x11EventDone{st->x11};
             if (x11Intercept(st, event)) return;
             const bool x11WasBusy = st->x11.busy();
             vt::KeyEvent ev = toVt(event);
@@ -918,12 +1008,36 @@ public:
                 event.filterAndAccept();
                 return;
             }
-            if (st->session.processKey(ev, client)) {
+            // X11 key edits: keys and commits are two channels the client does not order with
+            // each other — x11_key_edit.h "Keys and commits" (off: x11_key_after_commit = "raw").
+            const bool x11Order = st->x11On && !g_x11KeyAfterCommitRaw && !event.isRelease();
+            const vt::x11edit::Key xk = x11Key(event);
+            const bool ctrlAltSuper = ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER);
+            const char *x11How = "";  // debug log
+            if (x11Order) client.x11Live();
+            const bool handled = st->session.processKey(ev, client);
+            auto x11Sent = FcitxClient::X11Sent::Nothing;
+            // The character the client's own fallback types for this key: from the raw keysym.
+            if (x11Order) x11Sent = client.x11Finish(handled, xk, fcitx::Key::keySymToUnicode(event.rawKey().sym()), ctrlAltSuper);
+            if (x11Sent == FcitxClient::X11Sent::OwnKey) {
+                x11How = " x11=key";  // rule 1: not filtered, the key types its own letter
+            } else if (handled) {
                 event.filterAndAccept();
+                if (x11Sent == FcitxClient::X11Sent::Marker) x11How = " x11=marker";  // rule 2
             } else if (!x11WasBusy && st->x11.busy() && !event.isRelease()) {
                 // an X11 key edit started for a key the Session leaves to the app: after it
-                st->x11.passAfter(x11Key(event));
+                st->x11.passAfter(xk);
                 event.filterAndAccept();
+            } else if (x11Order && st->x11.commitInFlight() && vt::x11edit::textBehindCommit(xk, ev.unicode, ctrlAltSuper)) {
+                // rule 3: as a key it could land in front of text still on its way
+                event.filterAndAccept();
+                X11Keys *keys = X11Keys::forDisplay(ic->display());
+                if (keys && keys->edit(0)) {
+                    st->x11.begin(0, fcitx::utf8::UCS4ToUTF8(ev.unicode));
+                } else {
+                    x11Commit(ic, st->x11, fcitx::utf8::UCS4ToUTF8(ev.unicode));
+                }
+                x11How = " x11=text";
             }
             x11NoteStart(st, x11WasBusy);
             if (vt::debuglog::enabled()) {
@@ -933,7 +1047,7 @@ public:
                 debugLog().line("key " + vt::debuglog::keyLabel(ev.keysym) + " mode=" +
                                 std::to_string(int(st->session.displayMode())) +
                                 " dist=" + std::to_string(int(st->session.surroundingDistrusted())) +
-                                " before=" + (ok ? std::to_string(before.size()) : std::string("?")));
+                                " before=" + (ok ? std::to_string(before.size()) : std::string("?")) + x11How);
                 // #163: why a re-edit / ⌫ re-open candidate did (not) reach back (no text).
                 if (const char *note = st->session.reachBackNote()) debugLog().line(note);
             }
@@ -1187,7 +1301,8 @@ private:
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
                             " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
                             " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)) +
-                            " sentinel=" + std::to_string(x11Sentinel(st)) + (g_x11EditShort ? " x11Edit=short" : ""));
+                            " sentinel=" + std::to_string(x11Sentinel(st)) + (g_x11EditShort ? " x11Edit=short" : "") +
+                            (g_x11KeyAfterCommitRaw ? " x11KeyAfterCommit=raw" : ""));
         }
     }
 
@@ -1307,7 +1422,8 @@ private:
         FcitxClient client(st->ic);
         st->session.finish(client, true);
         // Typing over the selection replaces it (GTK, Qt, Chromium, LibreOffice…).
-        st->ic->commitString(result);
+        if (st->x11On) x11Commit(st->ic, st->x11, result);
+        else st->ic->commitString(result);
         st->session.focusIn();  // the text around the caret changed: forget the old word context
     }
 
@@ -1325,6 +1441,7 @@ private:
         config_.preeditUnderline.setValue(s.preeditUnderline);
         g_preeditUnderline = s.preeditUnderline;
         g_x11EditShort = s.x11EditShort;
+        g_x11KeyAfterCommitRaw = s.x11KeyAfterCommitRaw;
         config_.spellCheck.setValue(s.spellCheck);
         config_.autoRestore.setValue(s.autoRestore);
         config_.freeMarking.setValue(s.freeMarking);

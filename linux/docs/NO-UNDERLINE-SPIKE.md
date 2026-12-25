@@ -264,12 +264,20 @@ SurroundingText ⇒ host `FcitxOrdered`, không đọc được chữ trước c
 | preedit | 0 (chữ); 14–22 % khi trộn dấu phẩy/⌫ | 0 | 0 |
 | ⌫ forward qua Fcitx5 rồi commit | ~90 % | ~56 % | — |
 | `deleteSurroundingText` + commit | ~84 % (Chrome X11 bỏ qua hoàn toàn) | ~84 % | ~84 % |
-| **XTest: [mốc, n×⌫, mốc], commit ở mốc thứ hai (chọn)** | **0** | **0** | **0** |
+| **XTest: [mốc, n×⌫, mốc], commit ở mốc thứ hai (chọn)** | **0** † | **0** † | **0** † |
 
 Bản cuối (sau hai sửa ở dưới), module đồng bộ: gõ chữ 3 × 200 từ mỗi ô ở 0 và 12 ms — 0 từ sai;
 gõ trộn (⌫ ngay sau phím dấu, dấu phẩy, chấm, Enter, ⌫ sau từ; 3 seed × ~150 từ mỗi ô) ở 0 / 4 /
 12 / 40 ms — **khớp từng ký tự** với preedit gõ ở 40 ms (24/24 lượt). Không sự kiện composition
 nào (không gạch chân). Chrome không có biến đồng bộ, hoặc `no_underline = "off"`: vẫn preedit.
+
+**† Đính chính 25/12/2026.** Các số "0 từ sai" của đường XTest ở mục này (dòng in đậm của bảng
+trên, đoạn ngay trên, hai dòng đầu bảng "Đo vòng 2") chỉ đúng với cách đo khi đó: `xdotool` bấm
+rồi nhả từng phím (phím sau không bao giờ xuống khi phím trước còn giữ), trên máy rảnh. Chúng
+**không** có nghĩa là đường này không sai chữ: khi hai phím gối nhau (người gõ nhanh luôn gõ như
+vậy) hoặc khi máy bận, phím đi thẳng tới app có thể vượt chữ commit ngay trước nó — §5.4 đã gặp
+5 / 60 lượt, §5.5 đo lại có hệ thống, tìm ra cơ chế và sửa. Câu "thứ tự trên dây X = thứ tự app
+thấy" ở dưới chỉ đúng giữa các **phím** với nhau; chữ commit đi kênh khác.
 
 XIM (`GTK_IM_MODULE=xim`) tệ hơn cả: preedit đã sai 24–42 % ở 12 ms, 99 % ở 0 ms; mọi cơ chế
 forward 32–100 %.
@@ -319,8 +327,8 @@ một lần ngay sau phím gây sửa: dấu, ê/ơ/đ), so với preedit gõ ch
 
 | Trường hợp | Kết quả |
 |---|---|
-| Chrome có biến đồng bộ, `forward-keys-x11-sync`, Xvfb không WM (3 × 200 từ × 2 ô × 0/12/40 ms) | 0/3 600 từ sai, 0 composition |
-| như trên dưới **GNOME Shell 46.0 X11** (mutter 46.2 làm WM + compositor trên Xvfb) | 0/2 800 từ sai, 0 composition |
+| Chrome có biến đồng bộ, `forward-keys-x11-sync`, Xvfb không WM (3 × 200 từ × 2 ô × 0/12/40 ms) | 0/3 600 từ sai †, 0 composition |
+| như trên dưới **GNOME Shell 46.0 X11** (mutter 46.2 làm WM + compositor trên Xvfb) | 0/2 800 từ sai †, 0 composition |
 | Chrome **không** có biến, `forward-keys-x11-sync` — Xvfb / GNOME | 32–38 % / 39–47 % từ sai ("hòa" → "hoò", "quyển" → "quyêể": commit tới trước ⌫) |
 | Đổi focus giữa hai ô (click), 12 ms/phím, nghỉ 0 hoặc 300 ms — Xvfb / GNOME | 0/40, 0/40 / 0/40, 1/40 |
 | như trên, 4 ms/phím (Xvfb) | nghỉ 0: 1/40, nghỉ 300: 0/40 |
@@ -511,7 +519,7 @@ máy chậm thì gặp ở tốc độ thấp hơn. Dạng ngắn không sinh th
 nhất lần nào (sau commit còn ba lần nhả trước khi phím người dùng kế tiếp tới app, dạng mặc định
 chỉ có một) — nhưng 0 / 60 so với 4 / 60 chưa đủ để nói là hết.
 
-**Hướng sửa đã thử, chưa đưa vào mã.** Bản thử chỉ có trên máy đo: khi đường sửa X11 đang bật,
+**Hướng sửa đã thử, chưa đưa vào mã** (bản sửa thật, khác hướng này: §5.5)**.** Bản thử chỉ có trên máy đo: khi đường sửa X11 đang bật,
 phím in được mà Session không nhận (dấu cách, dấu câu) cũng được gửi bằng commit thay vì để đi
 tiếp như phím — đúng điều `x11Drain` vẫn làm với phím bị giữ. Cùng các ô 0 và 4 ms/phím (Chrome +
 Electron, dạng ngắn): 47 / 47 lượt đúng từng ký tự (9 400 từ; một lượt thứ 48 bị loại vì IM chưa
@@ -523,7 +531,187 @@ commit; cần quyết định riêng.
 **Chưa kiểm / còn mở:** x86_64; đường RDP thật có độ trễ mạng (ở đây loopback); GNOME X11 (lần này
 Xvfb không WM); app chat mà người báo dùng (ở đây một app Electron khác mở trang thử); ô GTK / Qt
 không dùng đường này (chỉ app họ Chromium) nên không có gì để đo; Wayland không liên quan. Lỗi dấu
-cách vượt chữ commit ở trên cần sửa riêng cho cả hai dạng.
+cách vượt chữ commit ở trên cần sửa riêng cho cả hai dạng — đã sửa, §5.5.
+
+### 5.5 X11: thứ tự giữa phím và chữ commit — 25/12/2026
+
+**Lỗi.** Trên đường sửa X11 (§5.3, cả hai dạng bơm của §5.4) chữ đi bằng commit của IM, còn phím
+Session không nhận (dấu cách, dấu câu, số, Enter, Tab, ⌫, mũi tên, phím tắt) đi tiếp tới app như
+phím. Phím gõ ngay sau một chữ có thể tới app **trước** chữ đó: "sinh mềm" → "sin hmềm"; Enter gửi
+dòng thiếu chữ cuối; ⌫ xoá nhầm chữ đứng trước. Lỗi có trong bản đang phát hành (1.0.45–1.0.46,
+chỉ khi người dùng tự bật `no_underline` và mở app ở chế độ đồng bộ).
+
+**Tái hiện** (máy đo §5.3: ARM64 Ubuntu 24.04, 4 nhân, Xvfb không WM, Fcitx5 5.1.7, fcitx5-gtk
+5.1.1, Chrome 159 và một app Electron (Electron 45, Chromium 156) mở trang thử; phím bơm bằng XTest từ một
+chương trình C, trang đọc lại qua CDP, so khớp từng ký tự):
+
+- Chắc chắn, không cần máy bận — hai phím gối nhau (phím sau xuống khi phím trước chưa lên):
+  `b↓ 1↓ b↑ 1↑` → "1b"; `b↓ Enter↓` → xuống dòng rồi mới "b"; `b↓ ,↓` → ",b"; `a b↓ ⌫↓` → "b"
+  (đúng là "a"); `b↓ 1↓ 2↓ 3↓` → "1b23" (đúng **một** phím vượt). `b↓ b↑ 1↓` hoặc `b↓ Shift↓ 1↓`
+  thì đúng: một sự kiện phím bất kỳ chen giữa là đủ. Gõ 100 từ mà chữ cuối mỗi từ gối lên dấu
+  cách: từ nào kết thúc bằng một chữ thường cũng sai ("sinh em" → "sin he m"), từ kết thúc bằng
+  phím dấu (có lần sửa) thì đúng.
+- Khi máy bận (3 vòng lặp chiếm CPU trên 4 nhân), cả phím **không** gối nhau cũng vượt, kể cả
+  vượt chữ của một lần sửa đã xong: `a s` rồi `n` sau 5–8 ms → "ná" (3 / 354 lần ở bản thử chỉ
+  có quy tắc 1–2 bên dưới; bản 1.0.46 cùng kiểu: "à à" → " àà").
+- Preedit (cùng Chrome đồng bộ, `no_underline = "off"`) không bị: `b↓ 1↓` → "b1", 100 từ gối
+  phím đúng hết. Lỗi là của riêng đường Direct trên X11.
+
+**Cơ chế.** Đã chứng minh (nhật ký D-Bus, một thư viện chèn vào Chrome ghi lại lúc gọi/trả
+`ProcessKeyEvent`, lúc luồng D-Bus nhận từng tin và lúc chữ được áp dụng; mã nguồn các bên):
+
+1. fcitx5-gtk (GTK3) ở chế độ đồng bộ gọi `ProcessKeyEvent` chặn luồng chính của app, từng phím
+   một (module tắt hẳn kiểu gọi gộp). Phím IM không nhận được áp dụng **ngay trong lời gọi đó**
+   (ngữ cảnh GTK dự phòng gõ ký tự của phím).
+2. Chữ commit là **tín hiệu** D-Bus `CommitString`. Luồng D-Bus của app nhận nó và xếp một việc
+   vào vòng lặp chính; việc đó chỉ chạy ở một vòng sau.
+3. Chromium xử lý **một** sự kiện X mỗi vòng (`XSourceDispatch` → `Connection::Dispatch()`),
+   nguồn X và việc của tín hiệu cùng độ ưu tiên, nguồn X đứng trước. Vậy tín hiệu đã xếp hàng
+   được áp dụng sau **đúng một** sự kiện X nữa nếu có sự kiện đang chờ ("1b23").
+4. Với client có `KeyEventOrderFix` (mọi client của đường này), Fcitx5 **giữ lại** mọi thứ
+   engine gửi trong lúc xử lý `ProcessKeyEvent` và chỉ gửi sau khi câu trả lời đã đi
+   (`InputContextEventBlocker` trong frontend `dbus`; nhật ký D-Bus: trả lời số 10197, tín hiệu số
+   10198). Luồng chính của app thức dậy vì câu trả lời trong khi luồng D-Bus còn đang đọc tín
+   hiệu: hai luồng đua nhau. Máy rảnh thì tín hiệu kịp xếp hàng trước vòng kế (mục 3: một sự
+   kiện); máy bận thì trễ thêm một, hai vòng — đo được trường hợp `mốc↓` trả lời xong, `mốc↑` và
+   `n↓` đều được xử lý rồi chữ của lần sửa mới tới. Đây là lý do thiết kế §5.3 ("commit ở mốc↓,
+   mốc↑ che phía sau") vẫn sai lác đác ở §5.4.
+5. Lọc phím đứng sau chữ commit không cứu được phím không gõ ra chữ: Chromium giữ lần bấm phím
+   bị lọc gần nhất và phát nó làm `keydown` cho commit một ký tự tới sau
+   (`ime_filtered_key_event_`, `NeedInsertChar`) — đo được: ⌫ bị lọc vẫn xoá, còn chữ thì mất.
+
+Suy luận, chưa đo trực tiếp: thứ tự hai nguồn trong cùng một vòng của GLib (theo mã GLib và số đo
+"đúng một phím"); Chromium 156 của Electron có cùng các đoạn mã đó (kết quả đo giống Chrome 159).
+
+**Sửa** (`x11_key_edit.h` mục "Keys and commits"; `viettelex.cpp`: `x11Commit`, `x11Live`,
+`x11Finish`, `keyEvent`). Nguyên tắc: không bao giờ để một chữ commit còn trên đường khi một
+phím của người dùng có thể tới app.
+
+1. **Chữ Session gõ ra đúng như phím thì để chính phím đó tới app** (`x11edit::ownKey`): phím
+   không bị lọc, không có commit nào. Đây là phần lớn các phím (mọi chữ cái thường / hoa không
+   đổi). Điều kiện: lần bấm đang được xử lý trực tiếp (không phải phím bị giữ được trả lại sau),
+   Session nhận phím và chỉ gõ đúng một ký tự bằng ký tự của phím, không Ctrl / Alt / Super,
+   không có gì của mình còn trên đường.
+2. **Chữ khác của một lần bấm phím** (`w` → "ư", chữ tự viết hoa, ngoặc cong, gõ tắt không xoá
+   gì…) **được commit ở một phím mốc**, như một lần sửa không có ⌫ (`Queue::begin(0, chữ)`): bơm
+   `mốc↓ mốc↑ mốc↓ mốc↑`, commit khi `mốc↓` thứ hai về. Phím người dùng tới trước đó bị giữ và
+   trả lại theo thứ tự như ở mọi lần sửa.
+3. **Mọi commit trên đường này đi trước câu trả lời của phím** (`x11Commit`): gỡ cái chặn của
+   Fcitx5 quanh đúng lần commit đó (`setBlockEventToClient(false)` … `(true)`; thứ gì bị giữ từ
+   trước được gửi trước, đúng thứ tự). Tín hiệu nằm trên dây trước câu trả lời.
+4. **Phần còn lại** (`Queue::commitInFlight`): commit từ ngoài một sự kiện phím (chọn gợi ý, công
+   cụ văn bản, `abandon`) hoặc một phím thật bị X server xếp chen giữa `mốc↓` và `mốc↑`. Khi đó
+   chữ cái không đi bằng phím (quy tắc 1 từ chối) mà qua phím mốc, và ký tự của phím Session
+   không nhận (dấu cách, dấu câu, số) cũng được commit qua phím mốc (`textBehindCommit`).
+
+**Vì sao đúng thứ tự** (theo cấu trúc, không theo thời gian):
+
+- Phím với phím: cùng một kênh, app xử lý theo thứ tự X (§5.3). Quy tắc 1 đưa chữ thường vào
+  chính kênh đó.
+- Commit gửi trong sự kiện phím *n*, trước câu trả lời: luồng D-Bus của app đọc socket theo thứ
+  tự nên xếp tín hiệu vào vòng lặp chính **trước khi** đưa câu trả lời cho luồng chính; lời gọi
+  chặn chỉ trở về sau đó. Vòng kế tiếp chạy nguồn X (một sự kiện, *n* + 1) rồi tín hiệu. Vậy chỉ
+  sự kiện *n* + 1 có thể đứng trước chữ.
+- Trên đường này commit trong sự kiện phím chỉ xảy ra ở `mốc↓` đóng (lần sửa, quy tắc 2, 4) — sự
+  kiện *n* + 1 là `mốc↑` của chính nó (dạng ngắn: `⌫↑`), không đổi chữ. Mọi phím người dùng tới
+  IM trước `mốc↓` đóng đều đang bị giữ; chúng được trả lại ngay trong sự kiện đó: chữ thành
+  commit **cùng kênh, sau** chữ của lần sửa; phím không gõ ra chữ được bơm lại qua X server nên
+  tới sau `mốc↑`.
+- `commitInFlight` đếm đúng điều trên: commit gửi trong sự kiện *n* ⇒ *n* (phần còn lại) và
+  *n* + 1 là "còn trên đường"; commit gửi ngoài sự kiện phím ⇒ app có thể đọc nó muộn tới lúc
+  nhận câu trả lời của sự kiện phím kế *K* ⇒ *K* và *K* + 1.
+
+**Không phủ được** (vẫn có thể sai, đã ghi trong test): một phím **không gõ ra chữ** (Enter, ⌫,
+Tab, mũi tên, phím tắt) là một trong hai sự kiện phím ngay sau một commit từ ngoài sự kiện phím,
+hoặc bị X server xếp đúng vào giữa `mốc↓` và `mốc↑` (hai sự kiện giả của cùng một lần flush; với
+bàn phím thật cửa sổ này cỡ micro giây). Phím đó đi tiếp như phím và có thể đứng trước chữ. Lọc
+nó thì gặp mục 5 của cơ chế. Bàn phím có phím chết / Compose: chữ thường nay đi qua ngữ cảnh GTK
+dự phòng của app nên ghép với phím chết đứng trước như khi không có bộ gõ — chưa đo.
+
+**App và trang web thấy gì khác** (đo bằng trang ghi `keydown` / `keypress` / `beforeinput` /
+`input` / `keyup`, Chrome 159):
+
+| Phím | 1.0.46 | Nay |
+|---|---|---|
+| chữ thường (`a`) | `keypress` → `beforeinput` → `input` (không có `keydown`; `keyup` của phím tới **trước** chữ) | `keydown` (key "a", keyCode 65) → `keypress` → `beforeinput` → `input` → `keyup`: y như gõ không có bộ gõ |
+| chữ Session đổi, không xoá gì (`w` → "ư") | `keypress` "ư" → `beforeinput` → `input`, ngay | như cũ nhưng muộn hơn một vòng phím mốc (đo 1,7 ms trên máy rảnh), trước đó trang thấy thêm một `keyup` của phím mốc (key rỗng, keyCode 0) — lần sửa có ⌫ vốn đã vậy |
+| lần sửa (`a` `s` → "á") | `keydown` ⌫ → xoá → chữ mới | không đổi |
+| dấu cách, dấu câu, số, Enter… | phím thật | không đổi |
+
+- Trang chặn `keydown` của chữ cái (ô chỉ nhận số, phím tắt một chữ) nay chặn được chữ thường —
+  như khi gõ không có bộ gõ; trước đây chữ vẫn vào vì là commit. Session không biết phím bị
+  chặn: phím dấu gõ tiếp sau đó sẽ gửi ⌫ cho một chữ không có trên màn hình. (Trang chặn
+  `beforeinput` thì trước đây cũng vậy.)
+- Enter, Tab, ⌫, Delete, Escape, mũi tên, F1–F12, mọi tổ hợp có Ctrl / Alt / Super: **vẫn là
+  phím thật**, không bao giờ thành chữ. Dấu cách, dấu câu, số: vẫn là phím thật, trừ trường hợp
+  hiếm ở quy tắc 4.
+- Giữ phím (lặp): mỗi lần lặp của chữ thường là một phím thật; lặp `w` → mỗi "ư" một vòng phím
+  mốc, các lần lặp tới trong lúc đó bị giữ rồi commit theo thứ tự.
+- Ô mật khẩu, URL, terminal, app không thuộc họ Chromium, Wayland, chế độ bất đồng bộ, IBus:
+  không dùng đường này ⇒ không đổi gì. (Frontend IBus không có đường sửa X11.)
+
+**Phạm vi và lối thoát.** Chỉ nơi đường sửa X11 đang chạy (`no_underline = "forward-keys"` /
+`"forward-keys-x11-sync"`, phiên X11, frontend `dbus` + KeyEventOrderFix, app họ Chromium ở chế độ
+đồng bộ — điều kiện cứng của §5.3). Ở đó cách mới là **mặc định**. Lối thoát chỉ đặt trong file:
+`[experimental] x11_key_after_commit = "raw"` ⇒ đúng hành vi 1.0.46 (mọi chữ là commit, gửi sau
+câu trả lời; phím Session không nhận đi thẳng ngay). Dòng nhật ký `key …` có thêm `x11=key` /
+`x11=marker` / `x11=text` cho quy tắc 1 / 2 / 4.
+
+**Kết quả đo** (cùng máy; "cũ" = addon dựng từ `main` 949cf228, "mới" = nhánh này; hai bản chạy
+**cùng lúc** trên hai Xvfb riêng, thêm hai phiên Electron cùng lúc ⇒ máy luôn bận, tải 5–10 trên
+4 nhân — khắc nghiệt hơn máy người dùng; mỗi lượt gõ 200 từ ngẫu nhiên (lượt trộn: 150 từ + dấu
+phẩy, chấm, số, Enter, ⌫), so khớp từng ký tự; số = lượt sai / lượt chạy):
+
+| Lượt (loại, dạng bơm `x11_edit`, nhịp, kiểu gõ) | Chrome cũ | Chrome mới | Electron cũ | Electron mới |
+|---|---|---|---|---|
+| chữ + trộn, cả hai dạng, 0,5 ms (dồn dập: gần như mọi phím bị giữ rồi commit), cả ba kiểu gõ | 0 / 84 | 0 / 84 | 0 / 60 | 0 / 60 |
+| chữ, mặc định, 2 ms, bấm–nhả từng phím | 0 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, mặc định, 2 ms, phím gối nhau | 0 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, mặc định, 2 ms, chữ cuối từ gối lên dấu cách | 3 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, mặc định, 4 ms, bấm–nhả từng phím | 4 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, mặc định, 4 ms, phím gối nhau | 4 / 8 | 0 / 8 | 1 / 4 | 0 / 4 |
+| chữ, mặc định, 4 ms, chữ cuối từ gối lên dấu cách | 7 / 8 | 0 / 8 | 4 / 4 | 0 / 4 |
+| chữ, mặc định, 12 ms, bấm–nhả từng phím | 3 / 4 | 0 / 4 | 1 / 4 | 0 / 4 |
+| chữ, mặc định, 12 ms, phím gối nhau | 1 / 4 | 0 / 4 | 1 / 4 | 0 / 4 |
+| chữ, mặc định, 12 ms, chữ cuối từ gối lên dấu cách | 4 / 4 | 0 / 4 | 4 / 4 | 0 / 4 |
+| chữ, ngắn, 2 ms, bấm–nhả từng phím | 1 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, ngắn, 2 ms, phím gối nhau | 0 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, ngắn, 2 ms, chữ cuối từ gối lên dấu cách | 3 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, ngắn, 4 ms, bấm–nhả từng phím | 0 / 8 | 0 / 8 | 1 / 4 | 0 / 4 |
+| chữ, ngắn, 4 ms, phím gối nhau | 0 / 8 | 0 / 8 | 0 / 4 | 0 / 4 |
+| chữ, ngắn, 4 ms, chữ cuối từ gối lên dấu cách | 7 / 8 | 0 / 8 | 4 / 4 | 0 / 4 |
+| chữ, ngắn, 12 ms, bấm–nhả từng phím | 0 / 4 | 0 / 4 | 0 / 4 | 0 / 4 |
+| chữ, ngắn, 12 ms, phím gối nhau | 0 / 4 | 0 / 4 | 1 / 4 | 0 / 4 |
+| chữ, ngắn, 12 ms, chữ cuối từ gối lên dấu cách | 4 / 4 | 0 / 4 | 4 / 4 | 0 / 4 |
+| trộn, mặc định, 4 ms, bấm–nhả từng phím | 2 / 6 | 0 / 6 | 1 / 6 | 0 / 6 |
+| trộn, mặc định, 4 ms, phím gối nhau | 4 / 6 | 0 / 6 | 1 / 6 | 0 / 6 |
+| trộn, mặc định, 4 ms, chữ cuối từ gối lên dấu cách | 6 / 6 | 0 / 6 | 5 / 6 | 0 / 6 |
+| trộn, ngắn, 4 ms, bấm–nhả từng phím | 0 / 6 | 0 / 6 | 0 / 6 | 0 / 6 |
+| trộn, ngắn, 4 ms, phím gối nhau | 1 / 6 | 0 / 6 | 1 / 6 | 0 / 6 |
+| trộn, ngắn, 4 ms, chữ cuối từ gối lên dấu cách | 5 / 6 | 0 / 6 | 5 / 6 | 0 / 6 |
+| **Tổng** | **59 / 240** | **0 / 240** | **34 / 168** | **0 / 168** |
+
+Mỗi ô gồm cả `<textarea>` và `contenteditable` (nửa số lượt mỗi loại). "Cũ" sai cả ở 12 ms / phím
+bấm–nhả từng phím vì máy bận (mục 4 của cơ chế); trên máy rảnh kiểu đó đúng, còn kiểu gối phím
+thì sai ở mọi tốc độ. Riêng cuộc đua của mục 4, đo tách (`a s`, rồi `n` sau 3–10 ms, 3 vòng lặp
+chiếm CPU): 3 / 354 lần sai khi commit còn đi sau câu trả lời, 0 / 232 khi đi trước. Lối thoát
+`"raw"` trên addon mới: `b↓ 1↓` lại ra "1b" như cũ. Các chuỗi ở phần "Tái hiện" trên addon mới:
+"b1", "b" rồi xuống dòng, "b,", "a", "b123"; thêm `w↓ Enter↓` → "ư" rồi xuống dòng, `a b ←  c` →
+"acb" (cũ: "ca"), Ctrl+A rồi `x` → "x", Shift+`a` `b` → "Ab".
+
+**Test.** `linux/common/tests/test_x11_key_edit.cpp`: `testOwnKey`, `testTextBehindCommit`,
+`testCommitInFlight`, `testTextAtMarker`; `testKeyOvertakesCommit` dựng lại client như đã đo (một
+sự kiện X mỗi vòng, commit trước / sau câu trả lời, độ trễ khi máy bận, phím bị lọc sống lại) và
+chạy đúng các chuỗi phím đã sai ở trên — cách cũ ra đúng chữ sai đã đo, cách mới ra chữ đúng;
+`testKeysAndCommitsRandom`: 20 000 chuỗi ngẫu nhiên (chữ, chữ đổi, lần sửa, phím thường, nhả phím,
+commit từ ngoài, phím chen giữa hai mốc) — cách mới luôn đúng, cách cũ sai hơn 1 000 chuỗi.
+Cấu hình: `test_common.cpp` (đọc / ghi `x11_key_after_commit`), `test_launchers.py` (app cài đặt
+giữ nguyên dòng đó).
+
+**Chưa kiểm:** x86_64; phiên từ xa thật (xrdp) của người báo #197; phiên GNOME X11 (ở đây Xvfb
+không WM); bàn phím thật (ở đây XTest); IBus (không có đường này, không đo); các bản Fcitx5 /
+fcitx5-gtk khác 5.1.7 / 5.1.1 (cái chặn `KeyEventOrderFix` và việc gỡ nó dựa vào mã của 5.1.7);
+app chat mà người báo dùng.
 
 ## 6. Prototype (commit này)
 

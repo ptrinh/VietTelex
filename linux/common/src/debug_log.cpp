@@ -122,6 +122,7 @@ std::string settingsLine(const Settings &s) {
                             : s.noUnderline == NoUnderline::ForwardKeysX11Sync ? "forward-keys-x11-sync"
                                                                                : "off");
     if (s.x11EditShort) o += " x11Edit=short";
+    if (s.x11KeyAfterCommitRaw) o += " x11KeyAfterCommit=raw";
     o += std::string(" | auto: dblSpace=") + b(s.doubleSpacePeriod) + " caps=" + b(s.autoCapitalize) +
          " smartPunct=" + b(s.smartPunctuation) + " predict=" + b(s.wordPrediction) +
          " | hints: math=" + b(s.mathResults) + " number=" + b(s.numberChips) + " typo=" + b(s.typoHints) +

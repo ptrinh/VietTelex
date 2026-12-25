@@ -518,6 +518,20 @@ class ConfigToggleTests(unittest.TestCase):
             with open(p) as f:
                 self.assertEqual(f.read(), '[experimental]\nno_underline = "forward-keys"\nx11_edit = "short"\n')
 
+    def test_x11_key_after_commit_file_only_key_survives_toggle(self):
+        # [experimental] x11_key_after_commit (SETTINGS.md §9, NO-UNDERLINE-SPIKE §5.5) cũng chỉ
+        # đặt trong file: bật/tắt no_underline không được làm mất dòng đó.
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "config.toml")
+            with open(p, "w") as f:
+                f.write('[experimental]\nno_underline = "forward-keys"\nx11_key_after_commit = "raw"\n')
+            c = config.Config(p)
+            c.set("experimental", "no_underline", "off")
+            c.set("experimental", "no_underline", "forward-keys")
+            with open(p) as f:
+                self.assertEqual(f.read(), '[experimental]\nno_underline = "forward-keys"\n'
+                                           'x11_key_after_commit = "raw"\n')
+
 
 if __name__ == "__main__":
     unittest.main()
