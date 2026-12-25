@@ -221,6 +221,15 @@ TEST(session_reopen_after_noop_restore) {
     bothModes("tien \bs", "tién");
 }
 
+// #227 (macOS report, cross-checked here): "thaay" ␣ s ⌫ ⌫ s -> "thấy". A sync store needs no
+// keystream count: the tone key re-edits the word it reads before the caret, at any speed.
+TEST(session_issue227_stray_tone_key_after_space_sync_store) {
+    bothModes("thaay s\b\bs", "thấy");
+    bothModes("toan abc\b\b\b\bs", "toán");
+    bothModes("toan aa\b\bs", "toán");
+    bothModes("thaay s\bs", "thây s");  // one ⌫ only: still after the space
+}
+
 TEST(session_reopen_needs_fresh_boundary) {
     // Typing another char after the space disarms the re-open: the two ⌫ are the
     // app's own, and no word is left open in the engine.

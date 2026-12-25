@@ -192,6 +192,253 @@ enum ReopenKeystreamTrust {
     }
 }
 
+// MARK: - ⌫ re-open after a stray word typed and deleted again (#227)
+
+/// Field report #227 (25/12/2026, macOS 2.0.0, Chrome page content): "thaay" ␣ `s`
+/// ⌫ ⌫ `s` — Space pressed a key too early, the tone key landed after it, two ⌫ took
+/// both back, the tone key again 89–374ms later → "thâys". The first ⌫ emptied the
+/// stray word, the second found no snapshot (the stray key's `feed` had erased it),
+/// and the tone key fell to the AX seed inside its 500ms ⌫ cooldown (#62, kept on
+/// purpose: AX lags after ⌫).
+///
+/// This is `ReopenKeystreamTrust` widened by EXACT ACCOUNTING, nothing else: after
+/// the one plain boundary that committed word W, the user typed a stray word through
+/// the normal engine path and deleted every character of it again; the next ⌫ then
+/// deletes the boundary and the screen is "W|" by construction — W goes back into the
+/// engine at that ⌫ (`TelexEngine.reopenParkedCommit`), so the tone key that follows
+/// is an ordinary mid-word edit: no AX seed, no cooldown.
+///
+/// What is counted is CHARACTERS ON SCREEN, from what each key actually emitted
+/// (`bs` / inserted counts of the engine's action — "aa" is two keys and one "â"),
+/// cross-checked against the engine being empty exactly when the count is 0.
+///
+/// The tap copies this value and clears the stored one at the top of EVERY physical
+/// keyDown and on every click; only the two paths below write it back. So anything
+/// that is not "a word key fed to the engine" or "⌫ applied by the engine" disarms
+/// with no code of its own: click, ⌘/⌃/⌥ chord (paste, undo, app switch), ←↑→↓ /
+/// Home / End / PageUp / PageDown / forward-delete / F-keys, Return / Tab / Esc, a
+/// second boundary (space, digit, punctuation, smart quote, double-space period,
+/// "--" dash, shortcut expansion, auto-restore and retro rewrites all live on the
+/// boundary path), a key taken by a caret hint, secure fields, machine typing, the
+/// stall breaker, an overlay launcher, IME off. The rules that need a test of their
+/// own are the `Disarm` cases.
+///
+/// Screen evidence at the final ⌫ (`screen(...)`, `verdict(...)`):
+///  • AX caret readable (Chrome / Electron page content — the report): the text
+///    before the caret must still END with W + the boundary, allowing up to `peak`
+///    trailing letters for an AX tree that has not applied the previous ⌫ yet (the
+///    #62 lag). AX is corroboration that W and its boundary are there unchanged — the
+///    caret position comes from the keystream, and every tap edit targets the live
+///    caret. An app that autocorrected W or swallowed the boundary fails this.
+///  • No AX caret, not a browser (Codex composer, plain terminals): keystream trust,
+///    the #163 RC2 rule and its accepted risk, unchanged in kind.
+///  • No AX caret in an axDetect browser: refused, as before — "no caret" there means
+///    an unreliable read (canvas editors), not a blind editor.
+struct ReopenAfterJunk: Equatable {
+    /// Stray keys / characters this follows. Past it the word is simply the next word.
+    static let maxKeys = 8
+
+    enum Phase: UInt8 {
+        case idle
+        /// The plain boundary that committed W was the previous key (nothing typed yet).
+        case boundary
+        /// ≥ 1 stray key fed, its characters are on screen.
+        case typing
+        /// ≥ 1 ⌫ applied by the engine, stray characters remain.
+        case deleting
+        /// Every stray character is deleted: the next ⌫ deletes the boundary.
+        case ready
+    }
+
+    enum Disarm: Equatable {
+        case emitMode, focusChanged, keyRepeat, autoCapitalized, deadKey
+        /// A word key after a ⌫ ("W␣ab⌫c"): not "K keys then K+1 ⌫".
+        case wordKeyAfterDelete
+        case tooManyKeys
+        /// The key put nothing on screen / the ⌫ was not applied by the engine.
+        case notApplied
+        /// Emitted counts and the engine disagree about what is on screen.
+        case countMismatch
+        /// The engine was not in the state the phase implies (a re-edit seed ran, …).
+        case engineState
+        case featureOff, noSnapshot
+        case browserWithoutCaret, screenUnreadable, screenDisagrees
+
+        var reason: String {
+            switch self {
+            case .emitMode: return "emitMode not backspace"
+            case .focusChanged: return "focus changed"
+            case .keyRepeat: return "key repeat"
+            case .autoCapitalized: return "auto-capitalised key"
+            case .deadKey: return "dead key"
+            case .wordKeyAfterDelete: return "letter typed after ⌫"
+            case .tooManyKeys: return "more than \(ReopenAfterJunk.maxKeys) keys after the boundary"
+            case .notApplied: return "a key did not apply as one edit"
+            case .countMismatch: return "character count mismatch"
+            case .engineState: return "engine state"
+            case .featureOff: return "re-edit off"
+            case .noSnapshot: return "no word to re-open"
+            case .browserWithoutCaret: return "no AX caret; browser, keystream not trusted"
+            case .screenUnreadable: return "AX text unreadable"
+            case .screenDisagrees: return "screen disagrees"
+            }
+        }
+    }
+
+    /// What one key put on screen: characters deleted before the caret, then inserted.
+    struct Emit: Equatable {
+        let deleted: Int
+        let inserted: Int
+        /// A key the app (or our 0-backspace emit) typed as itself.
+        static let oneCharacter = Emit(deleted: 0, inserted: 1)
+    }
+
+    /// Facts every key of the sequence must satisfy.
+    struct Key: Equatable {
+        var emitMode: TapEmit = .backspace
+        /// No activateServer / app activation since the previous physical key.
+        var focusStable = true
+        var isRepeat = false
+    }
+
+    private(set) var phase: Phase = .idle
+    /// Boundary character after W (ASCII, printable — `ReopenKeystreamTrust.arms`).
+    private(set) var boundary: UInt8 = 0
+    private(set) var keys: UInt8 = 0
+    /// Stray characters on screen right now.
+    private(set) var onScreen: UInt8 = 0
+    /// Most stray characters that were on screen at once (AX lag allowance).
+    private(set) var peak: UInt8 = 0
+
+    static let idle = ReopenAfterJunk()
+
+    @inline(__always) var isArmed: Bool { phase != .idle }
+    /// The ⌫ being handled (engine empty) deletes the boundary after W.
+    @inline(__always) var expectsBoundaryDelete: Bool { phase == .ready }
+
+    /// After the boundary key: `armed` is `ReopenKeystreamTrust.arms(...)` for it.
+    static func afterBoundary(armed: Bool, boundary: Character) -> ReopenAfterJunk {
+        guard armed, let a = boundary.asciiValue else { return .idle }
+        var j = ReopenAfterJunk()
+        j.phase = .boundary
+        j.boundary = a
+        return j
+    }
+
+    private func common(_ k: Key) -> Disarm? {
+        if k.emitMode != .backspace { return .emitMode }
+        if !k.focusStable { return .focusChanged }
+        if k.isRepeat { return .keyRepeat }
+        return nil
+    }
+
+    @discardableResult
+    private mutating func drop(_ why: Disarm) -> Disarm { self = .idle; return why }
+
+    /// A word key went through `engine.feed`. `emit` nil = the engine answered `.none`
+    /// (nothing reached the screen). Returns the reason when this disarms (self → idle).
+    @discardableResult
+    mutating func noteWordKey(_ k: Key, engineWasEmpty: Bool, emit: Emit?, engineIsEmpty: Bool,
+                              autoCapitalized: Bool = false, deadKey: Bool = false) -> Disarm? {
+        guard isArmed else { return nil }
+        if let why = common(k) { return drop(why) }
+        if autoCapitalized { return drop(.autoCapitalized) }
+        if deadKey { return drop(.deadKey) }
+        guard phase == .boundary || phase == .typing else { return drop(.wordKeyAfterDelete) }
+        // First stray key: the engine must be empty (no re-edit seed put a word there);
+        // later keys: it must hold the stray word.
+        guard engineWasEmpty == (phase == .boundary) else { return drop(.engineState) }
+        guard Int(keys) < Self.maxKeys else { return drop(.tooManyKeys) }
+        guard let emit else { return drop(.notApplied) }
+        guard emit.deleted >= 0, emit.inserted >= 0, emit.deleted <= Int(onScreen) else {
+            return drop(.countMismatch)
+        }
+        let now = Int(onScreen) - emit.deleted + emit.inserted
+        guard now >= 1, now <= Self.maxKeys, !engineIsEmpty else { return drop(.countMismatch) }
+        phase = .typing
+        keys += 1
+        onScreen = UInt8(now)
+        if onScreen > peak { peak = onScreen }
+        return nil
+    }
+
+    /// ⌫ on the stray word, applied by `engine.backspace()`. `emit` nil = the engine
+    /// did not answer with a replace (overflowed word, nothing to delete).
+    @discardableResult
+    mutating func noteBackspace(_ k: Key, emit: Emit?, engineIsEmpty: Bool) -> Disarm? {
+        guard isArmed else { return nil }
+        if let why = common(k) { return drop(why) }
+        guard phase == .typing || phase == .deleting else { return drop(.engineState) }
+        guard let emit else { return drop(.notApplied) }
+        guard emit.deleted >= 0, emit.inserted >= 0, emit.deleted <= Int(onScreen) else {
+            return drop(.countMismatch)
+        }
+        let now = Int(onScreen) - emit.deleted + emit.inserted
+        guard now <= Self.maxKeys, (now == 0) == engineIsEmpty else { return drop(.countMismatch) }
+        onScreen = UInt8(now)
+        if onScreen > peak { peak = onScreen }
+        phase = now == 0 ? .ready : .deleting
+        return nil
+    }
+
+    /// The final ⌫, before any AX read: nil = go on and look at the screen.
+    func refusalBeforeScreen(_ k: Key, reEditEnabled: Bool, canReopenParked: Bool) -> Disarm? {
+        guard phase == .ready, onScreen == 0 else { return .engineState }
+        if let why = common(k) { return why }
+        if !reEditEnabled { return .featureOff }
+        if !canReopenParked { return .noSnapshot }
+        return nil
+    }
+
+    enum Screen: Equatable {
+        /// The focused element exposes no AX caret.
+        case noCaret
+        case unreadable
+        case agrees
+        case disagrees
+    }
+
+    enum Verdict: Equatable {
+        /// `screenChecked`: AX agreed; false = keystream trust alone (AX-blind editor).
+        case reopen(screenChecked: Bool)
+        case refuse(Disarm)
+    }
+
+    static func verdict(screen: Screen, axDetectApp: Bool) -> Verdict {
+        switch screen {
+        case .agrees: return .reopen(screenChecked: true)
+        case .disagrees: return .refuse(.screenDisagrees)
+        case .unreadable: return .refuse(.screenUnreadable)
+        case .noCaret: return axDetectApp ? .refuse(.browserWithoutCaret) : .reopen(screenChecked: false)
+        }
+    }
+
+    /// UTF-16 units to read before the caret for `screenAgrees`.
+    func screenWindow(wordLength: Int) -> Int { wordLength + 1 + Int(peak) }
+
+    /// Does the text before the caret still end with W + its boundary? Exact UTF-16
+    /// compare (never `==`: canonical equivalence would let an NFD field through).
+    /// Up to `peak` LETTERS may follow — a lagging AX tree still showing stray
+    /// characters whose ⌫ it has not applied; anything else after the boundary, a
+    /// different word, a missing boundary: no.
+    func screenAgrees(textBeforeCaret: String, word: String) -> Bool {
+        let t = Array(textBeforeCaret.utf16), w = Array(word.utf16)
+        guard !w.isEmpty, boundary != 0 else { return false }
+        for stale in 0...Int(peak) {
+            let need = w.count + 1 + stale
+            guard t.count >= need else { return false }
+            let start = t.count - need
+            guard t[start + w.count] == UInt16(boundary),
+                  t[start..<(start + w.count)].elementsEqual(w) else { continue }
+            let tail = t[(start + w.count + 1)...]
+            if tail.allSatisfy({ u in
+                Unicode.Scalar(u).map { CharacterSet.letters.contains($0) } ?? false
+            }) { return true }
+        }
+        return false
+    }
+}
+
 // MARK: - IMKit re-edit acceptance (#163 RC4)
 
 enum ReEditIMKAcceptance {

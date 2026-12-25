@@ -299,6 +299,31 @@ final class ControllerHarnessTests: XCTestCase {
         XCTAssertEqual(h.client.string, "a việt ", dump(h))
     }
 
+    /// #227 on the IMKit in-place path: "thaay" ␣ `s` ⌫ ⌫ `s` → "thấy". No keystream
+    /// accounting is needed here — the tone key on the empty engine re-edits the word
+    /// from the client's own text (tryReEditWord), which has no ⌫ cooldown because the
+    /// read is the document itself, not a lagging AX tree. Pinned so it stays that way.
+    func testIssue227StrayToneKeyAfterSpaceThenTwoBackspaces() {
+        let saved = AppState.shared.reEditWord
+        AppState.shared.reEditWord = true
+        defer { AppState.shared.reEditWord = saved }
+        let h = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
+        h.type("thaay s")
+        XCTAssertEqual(h.client.string, "a thây s", dump(h))
+        h.key(code: 51, chars: "\u{7f}", gap: 0.12)
+        h.key(code: 51, chars: "\u{7f}", gap: 0.12)
+        XCTAssertEqual(h.client.string, "a thây", dump(h))
+        h.key("s", gap: 0.089)                            // 89ms after the last ⌫, as reported
+        XCTAssertEqual(h.client.string, "a thấy", dump(h))
+        // Three stray keys, four ⌫, then the tone.
+        let g = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
+        g.type("toan abc")
+        for _ in 0..<4 { g.key(code: 51, chars: "\u{7f}", gap: 0.12) }
+        XCTAssertEqual(g.client.string, "a toan", dump(g))
+        g.key("s", gap: 0.089)
+        XCTAssertEqual(g.client.string, "a toán", dump(g))
+    }
+
     // MARK: Eager English restore (18/10/2026)
 
     /// "goog" thay vì "gôg" giữa từ: phím g thứ hai là MỘT lần ghi đè giữa từ (⌫1 + "oog")

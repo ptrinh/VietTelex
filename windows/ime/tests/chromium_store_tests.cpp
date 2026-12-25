@@ -383,6 +383,185 @@ TEST(chromium_store_issue207_tone_key_after_a_pause_edits_a_word_in_the_same_foc
     CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("học sinhf "));
 }
 
+// #227 (macOS report, cross-checked here): "thaay" ␣ s ⌫ ⌫ s typed at speed in a Chromium field.
+// The tone key comes within kAsyncSettleMs of the ⌫, so it is not "settled" and re-edit was
+// off: "thâys". The session's own count of the stray word (typed after the one boundary,
+// deleted again character by character, then the app's ⌫ on the boundary) now lets that key
+// re-edit — only when the store shows exactly the word just typed before the caret.
+namespace {
+// ⌫ as the TIP offers it: the session's if it wants it, else the app's own (noteKeyPassedBy).
+void backspace(ChromeRig& r) {
+    KeyInput k;
+    k.kind = KeyKind::Backspace;
+    bool eaten = false;
+    if (r.s.wantsKey(k)) eaten = r.s.handleKey(k, r.doc);
+    else r.s.noteKeyPassedBy(k);
+    if (!eaten) r.doc.appBackspace();
+    r.report();
+}
+// Any other key the session does not claim (arrow, Enter…): it only hears of it.
+void passBy(ChromeRig& r, KeyKind kind) {
+    KeyInput k;
+    k.kind = kind;
+    if (!(r.s.wantsKey(k) && r.s.handleKey(k, r.doc))) r.s.noteKeyPassedBy(k);
+}
+std::string page(ChromeRig& r) { return utf16ToUtf8(r.doc.page.text); }
+}  // namespace
+
+TEST(chromium_store_issue227_stray_tone_key_after_space) {
+    // The report: every key right after the previous one (never "after a pause").
+    {
+        ChromeRig r(0);
+        r.type("thaay s");
+        CHECK_EQ(page(r), std::string("thây s"));
+        backspace(r);
+        backspace(r);
+        CHECK_EQ(page(r), std::string("thây"));
+        r.key('s');
+        CHECK_EQ(page(r), std::string("thấy"));
+        CHECK(r.s.wordActive());  // the word is open again: it goes on like any word
+        CHECK(!r.s.prefersComposition());
+        CHECK(!r.s.asyncStoreLagged());
+        r.type(" nha");
+        CHECK_EQ(page(r), std::string("thấy nha"));
+    }
+    // Several stray keys; two keys that made one character ("aa" -> "â"): one ⌫ each on screen.
+    {
+        ChromeRig r(0);
+        r.type("toan abc");
+        for (int i = 0; i < 4; ++i) backspace(r);
+        r.key('s');
+        CHECK_EQ(page(r), std::string("toán"));
+        ChromeRig a(0);
+        a.type("toan aa");
+        CHECK_EQ(page(a), std::string("toan â"));
+        backspace(a);
+        backspace(a);
+        a.key('s');
+        CHECK_EQ(page(a), std::string("toán"));
+        ChromeRig p(0);
+        p.type("toan,s");  // punctuation boundary
+        backspace(p);
+        backspace(p);
+        p.key('s');
+        CHECK_EQ(page(p), std::string("toán"));
+    }
+    // Outside the exact count: as before, key for key.
+    {
+        ChromeRig one(0);  // one ⌫ only: the caret is still after the space
+        one.type("thaay s");
+        backspace(one);
+        one.key('s');
+        CHECK_EQ(page(one), std::string("thây s"));
+        ChromeRig three(0);  // one ⌫ too many, with no stray key: nothing vouches for the word left
+        three.type("thaay s");
+        for (int i = 0; i < 3; ++i) backspace(three);
+        three.key('s');
+        CHECK_EQ(page(three), std::string("thâs"));
+        ChromeRig mid(0);  // a letter after a ⌫
+        mid.type("toan ab");
+        backspace(mid);
+        mid.key('c');
+        for (int i = 0; i < 3; ++i) backspace(mid);
+        mid.key('s');
+        CHECK_EQ(page(mid), std::string("toans"));
+        ChromeRig two(0);  // a second boundary among the stray keys
+        two.type("toan x ");
+        for (int i = 0; i < 3; ++i) backspace(two);
+        two.key('s');
+        CHECK(page(two) != std::string("toán"));
+        ChromeRig many(0);  // more than kMaxStrayKeys stray keys
+        many.type("toan bcdghklmn");
+        for (int i = 0; i < 10; ++i) backspace(many);
+        many.key('s');
+        CHECK_EQ(page(many), std::string("toans"));
+        ChromeRig restored(0);  // a word the boundary restored leaves nothing to vouch for
+        restored.type("google s");
+        backspace(restored);
+        backspace(restored);
+        restored.key('s');
+        CHECK_EQ(page(restored), std::string("googles"));
+    }
+    // Any other key in between (arrow, Enter, chord), at any point of the sequence.
+    for (KeyKind kind : {KeyKind::Navigation, KeyKind::Boundary, KeyKind::Chord}) {
+        for (int at = 0; at < 4; ++at) {
+            ChromeRig r(0);
+            r.type("toan ");
+            if (at == 0) passBy(r, kind);
+            r.key('s');
+            if (at == 1) passBy(r, kind);
+            backspace(r);
+            if (at == 2) passBy(r, kind);
+            backspace(r);
+            if (at == 3) passBy(r, kind);
+            r.key('s');
+            CHECK(page(r) != std::string("toán"));
+        }
+    }
+    // A focus change (resetContext) or a dropped word (reset) ends the count.
+    for (int what = 0; what < 2; ++what) {
+        ChromeRig r(0);
+        r.type("toan s");
+        backspace(r);
+        if (what == 0) {
+            r.s.resetContext();
+            r.s.setAsyncStore(true);
+        } else {
+            r.s.reset();
+        }
+        backspace(r);
+        r.key('s');
+        CHECK_EQ(page(r), std::string("toans"));
+    }
+    // "Sửa dấu từ đã gõ" off.
+    {
+        ChromeRig r(0);
+        SessionOptions o;
+        o.engineFlags = r.settings.engineFlags();
+        o.autoRestore = r.settings.autoRestore;
+        o.reEditWord = false;
+        o.shortcuts = &r.settings.shortcuts;
+        r.s.configure(o);
+        r.type("thaay s");
+        backspace(r);
+        backspace(r);
+        r.key('s');
+        CHECK_EQ(page(r), std::string("thâys"));
+    }
+}
+
+// The count only opens the gate; the store must still SHOW the word. A view behind the page
+// (the ⌫ not reported yet: it still ends with the boundary or the stray letter) or a page
+// that changed the word: the key is the plain letter it was before — never an edit computed
+// from a view that does not show the word.
+TEST(chromium_store_issue227_view_must_show_the_word) {
+    for (int lag = 1; lag <= 3; ++lag) {
+        ChromeRig r(0);
+        r.type("thaay s");
+        r.doc.lag = lag;  // from here on the cache is `lag` renderer reports behind
+        backspace(r);
+        backspace(r);
+        r.key('s');
+        const std::string got = page(r);
+        // Either the view had caught up (edited) or the key went as typed — nothing else.
+        CHECK(got == "thấy" || got == "thâys");
+        if (got != "thấy" && got != "thâys") std::fprintf(stderr, "  lag %d: [%s]\n", lag, got.c_str());
+    }
+    // The page rewrote the word after the space (autocorrect): the view shows another word.
+    {
+        ChromeRig r(0);
+        r.type("thaay ");
+        r.doc.page.text = u"Thầy ";
+        r.doc.pageOp();
+        r.doc.catchUp();
+        r.key('s');
+        backspace(r);
+        backspace(r);
+        r.key('s');
+        CHECK_EQ(page(r), std::string("Thầys"));
+    }
+}
+
 // #207 on 1.3.48 (Vivaldi): "go tieng viet", Left x5 to "tieng|", then "e" "s" -> expected
 // "tiếng". The session reaches back with a vowel key (#169) when the key is settled ...
 namespace {
