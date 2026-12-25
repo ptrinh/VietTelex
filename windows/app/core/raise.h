@@ -38,6 +38,11 @@ bool raiseNotElevated(const RaiseState& s);
 // elevated VietTelex runs in ANOTHER sign-in session (console + Remote Desktop), a start
 // asked from this session starts nothing here — this session's VietTelex runs normally.
 // Settings then says so next to the switch, and the notices name the reason.
+// The words never claim that the other session's VietTelex IS elevated: when the switch is
+// turned on from the second session, Windows starts the task in the first one, where the
+// started instance finds the normal one already running and leaves — nothing is elevated
+// anywhere (seen live). What is always true: the account is signed in twice, the elevated
+// start works in one session only, signing the other session out fixes it.
 enum class RaiseGap { None, Unknown, OtherSession };
 // `on` = the switch, `elevated` = this process, `otherSession` = runsInOtherSession().
 RaiseGap raiseGap(bool on, bool elevated, bool otherSession);

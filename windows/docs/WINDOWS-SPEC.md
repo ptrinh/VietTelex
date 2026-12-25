@@ -265,7 +265,11 @@ khi cùng một tài khoản đăng nhập hai phiên (console + Remote Desktop)
 không chọn được phiên; muốn chọn phải gọi `IRegisteredTask::RunEx` với `TASK_RUN_USE_SESSION_ID`
 và cho tác vụ chạy song song — chưa làm). Thay vào đó nói thật (`raise.h` `raiseGap`,
 `raiseOffNote`, `runsInOtherSession`; danh sách tiến trình chỉ được đọc khi công tắc bật mà tiến
-trình này chưa elevated, hoặc lúc tắt công tắc):
+trình này chưa elevated, hoặc lúc tắt công tắc). Lời báo không khẳng định bản ở phiên kia đang
+elevated: bật công tắc từ phiên thứ hai thì Windows chạy tác vụ ở phiên thứ nhất, bản vừa lên
+gặp bản thường đang chạy ở đó và tự thoát — không phiên nào elevated (đã thấy khi thử sống).
+Điều luôn đúng và được nói ra: tài khoản đăng nhập hai phiên, quyền Administrator chỉ chạy ở
+một phiên, đăng xuất phiên kia là hết:
 - Cài đặt: công tắc bật nhưng tiến trình này chạy quyền thường thì dòng mô tả dưới công tắc (cũng
   là help text cho trình đọc màn hình) mở đầu bằng “Đang bật, nhưng VietTelex trong phiên này
   đang chạy quyền thường.” kèm lý do / cách xử lý.
