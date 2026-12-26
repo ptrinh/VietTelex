@@ -76,8 +76,8 @@
     "notes": "Terminal: gõ từ, lỡ bấm dấu cách rồi bấm phím dấu, xoá lùi đúng các phím thừa rồi bấm lại phím dấu thì dấu được thêm vào từ đó (trước đây ra \"thâys\" thay cho \"thấy\")."
   },
   "android": {
-    "version": "2.0.0",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.0/VietTelex-android-2.0.0.apk",
+    "version": "2.0.1",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.1/VietTelex-android-2.0.1.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
