@@ -142,6 +142,18 @@ bool TypingSession::isWordKey(char32_t c) const {
 
 void TypingSession::reset() {
     if (engine_) vtx_reset(engine_);
+    clearWord();
+}
+
+void TypingSession::caretMoved() {
+    reset();
+    // The word before the caret is not the one we committed last: "he" there must not keep
+    // "is" English here.
+    if (engine_) vtx_reset_context(engine_);
+    contextWord_.clear();
+}
+
+void TypingSession::clearWord() {
     shown_.clear();
     droppedSig_.clear();
     undoneSig_.clear();
@@ -298,6 +310,31 @@ void TypingSession::resetContext() {
     passingWord_ = false;
     focusSettled_ = false;  // the TIP re-arms it after a focus change (setSettledAfterFocus)
     if (engine_) vtx_reset_context(engine_);
+    contextWord_.clear();
+}
+
+// An English run is open, but the caret may have been moved by a click the session never hears
+// of (no word in progress = nothing to drop): the last committed word must still be the one
+// right before the caret. Read only then — a Vietnamese sentence costs nothing — and, in a store
+// that trails the page, only when nothing is in flight.
+void TypingSession::checkContextWord(TextSink& sink) {
+    if (contextWord_.empty() || !vtx_previous_word_english(engine_)) return;
+    if (sink.blind() || compositionOnly_ || dropsPassedKeys_ || (asyncStore_ && !settledKey_) || !sink.canReadContext())
+        return;
+    constexpr size_t kMaxGap = 8;  // spaces and punctuation after the word
+    const std::u16string before = sink.textBeforeCaret(static_cast<int>(contextWord_.size() + kMaxGap));
+    size_t end = before.size();
+    while (end > 0 && !isWordCharForReEdit(before[end - 1])) --end;
+    if (end == 0 && before.size() >= contextWord_.size() + kMaxGap) return;  // a long gap: cannot tell
+    // Editors capitalize a sentence's first word themselves: letter case does not count.
+    auto lower = [](char16_t c) { return c >= u'A' && c <= u'Z' ? static_cast<char16_t>(c + 32) : c; };
+    bool same = end >= contextWord_.size();
+    for (size_t i = 0; same && i < contextWord_.size(); ++i)
+        same = lower(before[end - contextWord_.size() + i]) == lower(contextWord_[i]);
+    contextWord_.clear();
+    if (same) return;
+    vtx_reset_context(engine_);
+    note("context: another word stands before the caret now -> English context dropped");
 }
 
 void TypingSession::swapEngine(vtx_engine* e) {
@@ -491,6 +528,9 @@ void TypingSession::noteKeyPassedBy(const KeyInput& k) {
         case KeyKind::Navigation:
         case KeyKind::Chord:
             vtx_note_boundary(engine_, U'\n');  // ends the phrase (the text may change)
+            // A new line, a caret move, or committed text being deleted: no known word stands
+            // before the next one (macOS resetContext at the same keys).
+            vtx_reset_context(engine_);
             runBreak();
             break;
         case KeyKind::Modifier:
@@ -668,6 +708,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
     droppedSig_.clear();
     if (vtx_is_empty(engine_)) {
         undoneSig_.clear();
+        checkContextWord(sink);
         wordMode_ = effectiveMode();
         // What stands before the caret as this word starts — only where a letter let
         // through may be lost (an IMM host not yet proven, see "the first letter never
@@ -882,6 +923,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
                                       : "⌫ re-open: skipped (IMM host: text not readable)");
         }
         reopenArmed_ = false;
+        vtx_reset_context(engine_);  // see noteKeyPassedBy: the app deletes committed text
         return false;
     }
     reopenArmed_ = false;
@@ -902,7 +944,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
         }
         if (now.empty()) {
             sink.endComposition(std::u16string());
-            reset();
+            clearWord();  // the engine emptied itself; it still knows what stands before the word
             return true;
         }
         if (!sink.setComposition(now, 0, misspelled(engine_))) {
@@ -930,7 +972,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
     }
     noteReplace(shown_, expect, insert);
     shown_ = now;
-    if (shown_.empty()) reset();
+    if (shown_.empty()) clearWord();
     return true;
 }
 
@@ -940,6 +982,7 @@ bool TypingSession::tryReopen(TextSink& sink) {
     auto refuse = [&](vtx_engine* t, const char* why) {
         if (t) vtx_destroy(t);
         vtx_forget_last_commit(engine_);
+        vtx_reset_context(engine_);  // the ⌫ goes on to the app: see noteKeyPassedBy
         note(why);
         return false;
     };
@@ -970,6 +1013,7 @@ bool TypingSession::tryReopen(TextSink& sink) {
     }
     swapEngine(t);
     shown_ = word;
+    contextWord_.clear();  // the context is the word before this one again
     if (opt_.verboseLog)
         note(("⌫ re-open: " + std::to_string(n) + " chars back in the engine").c_str());
     return true;
@@ -1084,6 +1128,7 @@ void TypingSession::finishRetro(TextSink& sink, KeyKind kind, char32_t ch) {
             lastRetroWords_ = c.words;
             if (printable) retroUndo_ = retro::makeUndo(expected, insert, static_cast<char16_t>(ch));
             reopenArmed_ = false;  // ⌫ next reverts the rewrite, never re-opens a word
+            contextWord_.clear();  // its spelling on screen changed
             vtx_forget_last_commit(engine_);
         } else {
             // The engine already recorded those words as English: its history no longer
@@ -1132,6 +1177,7 @@ bool TypingSession::commitWord(TextSink& sink, KeyKind kind, char32_t ch) {
         vtx_forget_last_commit(engine_);
     }
     armRestoreUndo(printable ? static_cast<char16_t>(ch) : 0);
+    if (kind != KeyKind::Char) vtx_reset_context(engine_);  // see noteKeyPassedBy
     // #227: the boundary a stray word may follow (async stores) — W is on screen as committed
     // (the engine kept its re-open record: no restore, no expansion, no retro rewrite, no
     // overflow — finishRetro above disarms reopenArmed_ when it rewrote), then this ONE
@@ -1344,6 +1390,7 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
     if (printable && committed) {
         lastRaw_ = raw;
         lastText_ = finalText;
+        contextWord_ = finalText;
     }
     if (committed) runAppendText(finalText);
     else runBreak();

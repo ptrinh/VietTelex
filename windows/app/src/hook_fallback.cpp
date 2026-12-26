@@ -233,7 +233,7 @@ void hookLog(const std::string& msg) { appLogDeferred("hook", msg); }
 
 // The caret may have moved / the text is unknown: forget the word and the ⌫ trail.
 void dropWord() {
-    h->session.reset();
+    h->session.caretMoved();
     h->trail.invalidate();
     h->adoption.drop();
 }

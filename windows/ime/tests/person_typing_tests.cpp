@@ -195,22 +195,18 @@ struct Known {
     int seen;
 };
 Known known[] = {
-    {"default", "khách muốn đổi scope dự ans{enter}", "lỗi: ⌫ vào chữ đã chốt không quên ngữ cảnh Anh", 0},
-    {"retro", "they caught{enter}sight of a cơ{enter}", "lỗi: Enter không quên ngữ cảnh Anh", 0},
     {"freq", "we hasd a really gôd time{enter}", "chủ đích: con trỏ giữa từ (ha|d) thì phiên C++ không sửa từ", 0},
     // "fo" + r = "for": phím không đổi chữ nào ⇒ phiên C++ coi "r" là từ mới (tryReEdit), macOS nhận
     // lại cả từ "for"; "those" ngay sau vì thế không có từ Anh đứng trước.
     {"retro", "what did you pay for thóe shoes{enter}", "chủ đích: phím không đổi dấu thì không nhận lại từ", 0},
 };
 
-// Lỗi ĐÃ BIẾT: còn lỗi thì in ra, hết lỗi thì fail để đổi nó thành CHECK_EQ thường.
-void knownBug(const char* keys, const char* want, const char* config = "default") {
+void same(const char* keys, const char* want, const char* config = "default") {
     for (OutputMode m : {OutputMode::Composition, OutputMode::InPlace}) {
         Person p(m, config, false);
         p.type(utf8ToUtf16(keys));
         CHECK_EQ(p.broken, std::string());
-        if (p.text() == want) std::printf("  \"%s\" đã ra đúng: đổi knownBug thành CHECK_EQ\n", keys);
-        CHECK(p.text() != want);
+        CHECK_EQ(p.text(), std::string(want));
     }
 }
 
@@ -252,18 +248,45 @@ TEST(session_person_typing_scripts) {
     }
 }
 
-// Riêng phiên C++ (controller macOS gọi resetContext ở cả hai chỗ): từ Anh đứng trước vẫn quyết từ sau dù
-// đã sang dòng mới, hoặc ⌫ đã xoá vào chữ đã chốt.
-TEST(session_known_bug_english_context_survives_backspace_and_enter) {
-    knownBug("tooi an d{bs}{bs}s ", "tôi án ");
-    knownBug("he{enter}is ", "he{enter}í ");
+// Dòng mới, hoặc ⌫ đã xoá vào chữ đã chốt: từ Anh đứng trước không còn quyết từ sau (như macOS).
+TEST(session_english_context_ends_at_backspace_and_enter) {
+    same("tooi an d{bs}{bs}s ", "tôi án ");
+    same("he{enter}is ", "he{enter}í ");
+    same("he {enter}is ", "he {enter}í ");
+    same("he is ", "he is ");
+    same("he, is ", "he, is ");
+    same("he i{bs}is ", "he is ");  // ⌫ trong từ đang gõ thì từ đứng trước vẫn thế
 }
 
-// Chung với engine Swift (PersonTypingTests.testKnownBug…).
-TEST(session_known_bugs_shared_with_the_swift_engine) {
-    knownBug("my_va {bs}r ", "my_var ");
-    knownBug("my_v{bs}car ", "my_car ");
-    knownBug("100e{bs}W ", "100W ");
-    knownBug("Thi {bs}s ", "This ", "freq");
-    knownBug("tooi he {click 3}is ", "tôi í he ");
+// Chung với engine Swift (PersonTypingTests).
+TEST(session_backspace_keeps_what_the_word_is_glued_to) {
+    same("my_va {bs}r ", "my_var ");
+    same("my_v{bs}car ", "my_car ");
+    same("100e{bs}W ", "100W ");
+    same("va {bs}r ", "vả ");
+    same("my v{bs}car ", "my cả ");
+    same("_{bs}vaf ", "và ");
+    same("a _v{bs}{bs}vaf ", "a và ");
+    same("5{bs}tw ", "tư ");
+    same("Thi {bs}s ", "This ", "freq");
+}
+
+TEST(session_english_context_does_not_follow_the_caret) {
+    same("tooi he {click 3}is ", "tôi í he ");
+    same("tooi he {left 3}is ", "tôi í he ");
+    // The TIP hears nothing of a click made with no word in progress: the text before the caret
+    // tells (checkContextWord).
+    for (OutputMode m : {OutputMode::Composition, OutputMode::InPlace}) {
+        Person p(m, "default", false);
+        p.type(u"tooi he ");
+        p.doc.caret = p.doc.anchor = 4;
+        p.type(u"is ");
+        CHECK_EQ(p.text(), std::string("tôi í he "));
+        // The editor capitalized the word itself: still the same word, still English.
+        Person q(m, "default", false);
+        q.type(u"he ");
+        q.doc.text[0] = u'H';
+        q.type(u"is ");
+        CHECK_EQ(q.text(), std::string("He is "));
+    }
 }

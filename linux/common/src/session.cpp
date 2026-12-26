@@ -1288,6 +1288,7 @@ void Session::finish(InputContext &ic, bool commitPreedit) {
         preedit_.clear();
         if (held) ic.setPreedit("", false);
     }
+    vt_reset_context(e_);  // the word before the caret is not the one committed last
     gluedToDigit_ = false;
     caretMoved_ = true;
     lastWasBoundaryChar_ = false;
@@ -1889,6 +1890,7 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
         if (retroOn_) finishRetro(ic, 0);  // a chord may change the text: never rewrite, end the phrase
         ackDrop();  // Ctrl+V / Ctrl+Z / Ctrl+left: the text before the caret is unknown
         vt_forget_last_commit(e_);
+        vt_reset_context(e_);
         if (hintsOn_) tailReset();  // Ctrl+V / Ctrl+Z / Ctrl+←: the text before the caret is unknown
         gluedToDigit_ = false;
         caretMoved_ = true;
@@ -1901,7 +1903,8 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
             lastWasBoundaryChar_ = false;
             return true;
         }
-        if (vt_is_empty(e_)) learn_.discard();  // ⌫ into the committed word: maybe being edited
+        const bool wasEmpty = vt_is_empty(e_);
+        if (wasEmpty) learn_.discard();  // ⌫ into the committed word: maybe being edited
         bool r = handleBackspace(ic);
         if (!r) ackPop();  // the app's own BackSpace removes one character
         lastWasBoundaryChar_ = false;
@@ -1909,6 +1912,8 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
         // ("mới" ␣ b ⌫ ⌫, then x → "mỗi"): the next tone / a / e / o key may re-edit it, as after
         // an arrow key. A word ⌫ re-opened is already back in the engine (not empty).
         if (vt_is_empty(e_)) caretMoved_ = true;
+        // ⌫ into committed text: which word stands before the caret is unknown (macOS).
+        if (wasEmpty && vt_is_empty(e_)) vt_reset_context(e_);
         return r;
     }
 
@@ -1950,7 +1955,8 @@ bool Session::processKeyCore(const KeyEvent &ev, InputContext &ic) {
                                    ev.keysym == ks::Escape));
     else vt_note_boundary(e_, printable ? ch : '\n');
     armRestoreUndo(printable ? ch : 0);
-    if (newline) vt_reset_context(e_);   // a new line has no preceding word
+    // A new line has no preceding word; after an arrow / Home / Delete it is an unknown one.
+    if (newline || ch == 0) vt_reset_context(e_);
     // Smart quotes: “ ” ‘ ’ instead of the key (inserted, nothing replaced).
     std::string quoted;
     if (printable && (ch == '"' || ch == '\'') && smart_ && autoTextHere() && smartQuoteFor(ch, ic, quoted))
@@ -2322,7 +2328,7 @@ bool Session::handleBackspace(InputContext &ic) {
     }
     if (mode_ == DisplayMode::Preedit) {
         if (vt_is_empty(e_)) {
-            vt_reset(e_);
+            // No vt_reset: the engine still knows what stands before the word ("my_v" ⌫ car).
             hidePreedit(ic);
         } else {
             showPreedit(ic);

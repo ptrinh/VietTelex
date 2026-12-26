@@ -209,6 +209,8 @@ class TelexEngine {
     private var reopenPrevEnglish = false
     private var reopenCandidate = false
     private var reopenGateBits = 0
+    private var reopenGlue = 0                 // see Swift: "my_va" ␣ ⌫ r → "my_var"
+    private var reopenPrevVietnamese = false
 
     // ⌫-undo of a boundary restore (Swift `restoreUndo`).
     private var restoreUndo: RestoreUndo? = null
@@ -287,6 +289,7 @@ class TelexEngine {
         e.reopenRawCount = reopenRawCount; e.reopenOutCount = reopenOutCount
         e.reopenPrevEnglish = reopenPrevEnglish
         e.reopenCandidate = reopenCandidate; e.reopenGateBits = reopenGateBits
+        e.reopenGlue = reopenGlue; e.reopenPrevVietnamese = reopenPrevVietnamese
         e.restoreUndo = restoreUndo; e.lastWordKind = lastWordKind; e.noteSinceWord = noteSinceWord
         e.pendingGlue = pendingGlue; e.wordGlue = wordGlue
     }
@@ -453,6 +456,8 @@ class TelexEngine {
             }
             rawCount = w
         }
+        // The word is gone, what it was glued to is still on screen ("my_v" ⌫ car → "my_car").
+        if (rawCount == 0) pendingGlue = wordGlue
 
         recomputeFreeze()
         rebuildFrozenAware()
@@ -515,6 +520,8 @@ class TelexEngine {
         reopenPrevEnglish = previousWordEnglish
         reopenCandidate = englishCandidate
         reopenGateBits = previousGateBits
+        reopenGlue = wordGlue
+        reopenPrevVietnamese = previousWordVietnamese
     }
 
     /** Discard the re-open snapshot. */
@@ -539,6 +546,8 @@ class TelexEngine {
         val prevGateBits = reopenGateBits
         // reset() clears the snapshot counts but not the buffers — replay from them.
         reset()
+        pendingGlue = reopenGlue                   // the first replayed key takes it
+        previousWordVietnamese = reopenPrevVietnamese
         previousWordEnglish = prevEnglish
         englishCandidate = prevCandidate
         previousGateBits = prevGateBits
@@ -1119,6 +1128,7 @@ class TelexEngine {
     fun resetContext() {
         clearEnglishContext()
         previousWordVietnamese = false
+        clearGlue()          // "_" ⌫ vaf: the separator is gone too → "và"
         if (retroHistory.isNotEmpty() || retroPending != null) retroClear()
     }
 

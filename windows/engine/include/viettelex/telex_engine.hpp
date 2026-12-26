@@ -264,6 +264,8 @@ private:
     bool reopenPrevEnglish_ = false;
     bool reopenCandidate_ = false;
     uint8_t reopenGateBits_ = 0;
+    uint8_t reopenGlue_ = 0;             // see Swift: "my_va" ␣ ⌫ r -> "my_var"
+    bool reopenPrevVietnamese_ = false;
 
     // ⌫-undo of a boundary restore (Swift restoreUndo).
     bool hasRestoreUndo_ = false;

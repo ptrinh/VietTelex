@@ -404,4 +404,23 @@ final class ReEditWordTests: XCTestCase {
         XCTAssertNil(CompositionSync.leadingWord("il.com"))
         XCTAssertNil(CompositionSync.leadingWord(String(repeating: "a", count: 13)))
     }
+
+    // MARK: Ngữ cảnh tiếng Anh hết ở ⌫ vào chữ đã chốt và ở dòng mới (như macOS, Windows)
+
+    func testEnglishContextEndsAtBackspaceAndNewline() {
+        XCTAssertEqual(type("he is "), "he is ")
+        XCTAssertEqual(type("he i⌫is "), "he is ")            // ⌫ trong từ đang gõ: ngữ cảnh còn nguyên
+        XCTAssertEqual(type("tooi an d⌫⌫s "), "tôi án ")
+        let q = MockProxy(); let c = EngineBridge(settings: KeyboardSettings())
+        c.boundary("_", proxy: q)                             // "_" gõ nhầm rồi xoá: không còn dính vào đâu
+        run("⌫vaf ", on: q, bridge: c)
+        XCTAssertEqual(q.text, "và ")
+        for before in ["he", "he "] {
+            let p = MockProxy(); let b = EngineBridge(settings: KeyboardSettings())
+            run(before, on: p, bridge: b)
+            b.boundary("\n", proxy: p)
+            run("is ", on: p, bridge: b)
+            XCTAssertEqual(p.text, before + "\ní ")
+        }
+    }
 }

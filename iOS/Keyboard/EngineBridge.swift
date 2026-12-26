@@ -849,6 +849,8 @@ final class EngineBridge {
         let wasSwipe = swipeOpen != nil
         swipeOpen = nil
         guard !proxy.isSecure, !passthrough else { if !text.isEmpty { proxy.insertText(text) }; return "" }
+        // Dòng mới không có từ đứng trước: "he⏎is" → "í" như macOS. Sau khi từ này đã chốt.
+        defer { if text.contains("\n") { engine.resetContext() } }
         if let literal, engine.isEmpty {
             // từ tiếng Anh nguyên văn: chốt như đã gõ, ngữ cảnh Anh cho từ gõ tiếp
             engine.noteExternalWord(literal, english: true)   // chức năng mở mạch, nội dung thì chờ từ Anh thứ hai
@@ -1040,8 +1042,13 @@ final class EngineBridge {
         }
         guard !engine.isEmpty else {
             if emailActive { email.deletedOne() }
-            if engine.canReopenLastCommit { return reopenLastCommit(proxy: proxy) }
-            proxy.deleteBackward()
+            if engine.canReopenLastCommit {
+                if reopenLastCommit(proxy: proxy) { return true }
+            } else {
+                proxy.deleteBackward()
+            }
+            // ⌫ vào chữ đã chốt: không còn biết từ nào đứng trước ⇒ hết ngữ cảnh tiếng Anh (như macOS).
+            engine.resetContext()
             return false
         }
         let before = engine.composed

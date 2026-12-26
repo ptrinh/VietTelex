@@ -561,4 +561,27 @@ class ReEditTests {
         }
         assertTrue(KeyboardSettings().reEditWords)   // mặc định BẬT
     }
+
+    /** ⌫ vào chữ đã chốt / dòng mới: từ Anh đứng trước không còn quyết từ sau (như macOS, Windows). */
+    @Test fun englishContextEndsAtBackspaceAndEnter() {
+        fun typed(keys: String): String {
+            val s = session(); val p = MockProxy()
+            s.typeKeys(p, keys)
+            return p.text
+        }
+        assertEquals("he is ", typed("he is "))
+        assertEquals("he is ", typed("he i<is "))           // ⌫ trong từ đang gõ: ngữ cảnh còn nguyên
+        assertEquals("tôi án ", typed("tooi an d<<s "))
+        run {   // "_" gõ nhầm rồi xoá: từ sau không còn dính vào đâu
+            val s = session(); val p = MockProxy()
+            s.handle(Key.Text("_"), p); s.typeKeys(p, "<vaf ")
+            assertEquals("và ", p.text)
+        }
+        assertEquals("he\ní ", typed("he\nis "))
+        assertEquals("he \ní ", typed("he \nis "))
+        val s = session(); val p = MockProxy()
+        s.typeKeys(p, "he "); s.commitComposing(p); p.sb.append("\n")   // Enter đi thẳng tới app
+        s.typeKeys(p, "is ")
+        assertEquals("he \ní ", p.text)
+    }
 }

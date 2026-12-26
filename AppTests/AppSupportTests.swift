@@ -1293,6 +1293,15 @@ final class ReopenBoundaryKeyTests: XCTestCase {
         }
     }
 
+    /// Phím dời con trỏ xoá ngữ cảnh tiếng Anh; chữ ngoài ASCII và chuỗi rỗng (phím chết) thì không.
+    func testKeysThatMoveTheCaret() {
+        for scalar: UInt32 in [0xF700, 0xF701, 0xF702, 0xF703, 0xF729, 0xF72B, 0x1C, 0x1F] {
+            XCTAssertTrue(TelexInputController.movesCaret(String(UnicodeScalar(scalar)!)))
+        }
+        for s in [" ", ".", "5", "é", "–", "ab", ""] { XCTAssertFalse(TelexInputController.movesCaret(s)) }
+        XCTAssertFalse(TelexInputController.movesCaret(nil))
+    }
+
     func testKeysThatInsertNothingOrSomethingElse() {
         // Arrow / function keys arrive as U+F700… — they move the caret, insert nothing.
         for scalar: UInt32 in [0xF700, 0xF701, 0xF702, 0xF703, 0xF729, 0xF72B] {

@@ -182,6 +182,33 @@ void testBasicTyping() {
     bothModes("toans<", "tóa");                      // tone re-placed after ⌫
 }
 
+// Found by the person-typing simulator (docs/REGRESSION.md), shared with the other platforms.
+void testBackspaceAndCaretMovesKeepTheRightContext() {
+    // The word keeps what it is glued to through ⌫.
+    bothModes("my_va <r ", "my_var ");
+    bothModes("my_v<car ", "my_car ");
+    bothModes("100e<W ", "100W ");
+    bothModes("va <r ", "vả ");
+    bothModes("_<vaf ", "và ");
+    bothModes("a _v<<vaf ", "a và ");
+    // An English word decides the next one only while it stands right before it.
+    bothModes("he is ", "he is ");
+    bothModes("he i<is ", "he is ");
+    bothModes("tooi an d<<s ", "tôi án ");
+    bothModes("he\nis ", "he\ní ");
+    bothModes("he >is ", "he í ");  // an arrow key: the caret is somewhere else
+    for (auto mode : {DisplayMode::Preedit, DisplayMode::Surrounding}) {
+        Session s;
+        Mock m;
+        s.applySettings(defaults());
+        s.setDisplayMode(mode, m);
+        type(s, m, "he ");
+        s.finish(m);  // a click: the frontend reports the caret move
+        type(s, m, "is ");
+        CHECK_EQ(m.screen(), std::string("he í "));
+    }
+}
+
 void testPreeditIsUnderlinedComposition() {
     Session s;
     Mock m;
@@ -4974,6 +5001,7 @@ int main() {
     testFrequencyFlipBackNeedsVerifiedText();
     testRetroOfferDisplay();
     testBasicTyping();
+    testBackspaceAndCaretMovesKeepTheRightContext();
     testPreeditIsUnderlinedComposition();
     testSurroundingHasNoPreedit();
     testShortcuts();

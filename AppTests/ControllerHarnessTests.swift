@@ -324,6 +324,30 @@ final class ControllerHarnessTests: XCTestCase {
         XCTAssertEqual(g.client.string, "a toán", dump(g))
     }
 
+    // MARK: Ngữ cảnh tiếng Anh không theo con trỏ (26/12/2026)
+
+    /// "he" quyết "is" chỉ khi đứng ngay trước nó: mũi tên / click đưa con trỏ đi chỗ khác thì thôi.
+    func testEnglishContextDoesNotFollowTheCaret() {
+        let saved = (AppState.shared.autoRestore, AppState.shared.contextualEnglish)
+        defer { (AppState.shared.autoRestore, AppState.shared.contextualEnglish) = saved }
+        AppState.shared.autoRestore = true
+        AppState.shared.contextualEnglish = true
+
+        let same = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
+        same.type("he is ")
+        XCTAssertEqual(same.client.string, "a he is ", dump(same))
+
+        let arrow = ControllerHarness(bundleID: "com.apple.TextEdit", text: "a ")
+        arrow.type("he ")
+        XCTAssertFalse(arrow.controller.handle(NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 2000, windowNumber: 0, context: nil,
+            characters: "\u{F702}", charactersIgnoringModifiers: "\u{F702}", isARepeat: false, keyCode: 123)!,
+            client: arrow.client))
+        arrow.client.caret = 2
+        arrow.type("is ")
+        XCTAssertEqual(arrow.client.string, "a í he ", dump(arrow))
+    }
+
     // MARK: Eager English restore (18/10/2026)
 
     /// "goog" thay vì "gôg" giữa từ: phím g thứ hai là MỘT lần ghi đè giữa từ (⌫1 + "oog")

@@ -140,6 +140,8 @@ public:
     // Caret/selection moved by something other than us, or the app terminated the
     // composition: forget the word, touch nothing.
     void reset();
+    // The same, and the word before the caret is unknown too (a click seen by the hook).
+    void caretMoved();
     // New field / app: also forget the cross-word English context.
     void resetContext();
 
@@ -365,6 +367,8 @@ private:
     bool tryReEdit(char32_t c, TextSink& sink);
     bool tryReopen(TextSink& sink);
     void swapEngine(vtx_engine* e);
+    void clearWord();                     // reset() without the engine
+    void checkContextWord(TextSink& sink);
     std::u16string composed() const;
     // Red-underline decision for the word in `e` (the live engine or a re-edit clone).
     bool misspelled(const vtx_engine* e) const;
@@ -452,6 +456,7 @@ private:
     bool forgetAfterRetro_ = false;
     std::u16string lastRaw_, lastText_;  // see lastCommitRaw()
     std::u16string lastWord_;            // see lastCommitWord()
+    std::u16string contextWord_;         // last committed word, as on screen: see checkContextWord()
     retro::Undo retroUndo_;              // armed for exactly one key after a rewrite
     int lastRetroWords_ = 0;
     int restoreUndos_ = 0;               // see restoreUndoCount()
