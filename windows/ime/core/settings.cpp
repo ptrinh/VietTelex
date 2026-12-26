@@ -46,6 +46,7 @@ const BoolKey kBoolKeys[] = {
     {"autoCircumflex", &Settings::autoCircumflex},
     {"consonantShorthand", &Settings::consonantShorthand},
     {"adminAtStartup", &Settings::adminAtStartup},  // #225
+    {"outputTcvn3", &Settings::outputTcvn3},        // Bảng mã: TCVN3 (ABC)
 };
 constexpr size_t kBoolCount = sizeof(kBoolKeys) / sizeof(kBoolKeys[0]);
 constexpr uint32_t kMagic = 0x53585456;  // "VTXS"

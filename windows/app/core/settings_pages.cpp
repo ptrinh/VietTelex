@@ -103,6 +103,9 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.toggle(&Settings::autoCircumflex);
             b.toggle(&Settings::reEditWord);
             b.toggle(&Settings::underlineMisspelled);
+            // Bảng mã (Unicode / TCVN3): last, for the few who need old .Vn fonts. Portable too
+            // (the hook types it).
+            b.control(PageControl::Encoding);
             b.endExpander();
             // Bạn thường gõ thế nào? (ONBOARDING-SPEC §4): the profile rows, English detection
             // in the expander. The two experiments sit under "Quyết định theo ngữ cảnh".

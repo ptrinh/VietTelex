@@ -1477,6 +1477,7 @@ int TelexEngine::teencodeOnset() const {
     switch (renderLetters_[0].base) {
     case 'w': return 1;
     case 'z': return 2;
+    case 'f': return vniMode ? 4 : 0;   // VNI only: in Telex "fair" would become "fải"
     case 'd':
         if (pCount_ >= 3 && renderLetters_[1].base == 'z' && renderLetters_[1].mark == Mark::None) return 3;
         return 0;
@@ -1488,6 +1489,7 @@ namespace {
 inline int onsetSkip(int code) { return code == 3 ? 2 : 1; }
 inline int writeCanon(int code, uint8_t* buf) {
     if (code == 1) { buf[0] = 'q' - 'a'; buf[1] = 'u' - 'a'; return 2; }
+    if (code == 4) { buf[0] = 'p' - 'a'; buf[1] = 'h' - 'a'; return 2; }
     buf[0] = 'd' - 'a';
     return 1;
 }
@@ -1809,6 +1811,9 @@ bool TelexEngine::prefixIsValid(int n) {
         switch (letters_[0].base) {
         case 'w': basesScratch_[0] = 'q'; basesScratch_[1] = 'u'; o = 2; start = 1; break;
         case 'z': basesScratch_[0] = 'd'; o = 1; start = 1; break;
+        case 'f':
+            if (vniMode) { basesScratch_[0] = 'p'; basesScratch_[1] = 'h'; o = 2; start = 1; }
+            break;
         case 'd':
             if (n >= 2 && letters_[1].base == 'z' && letters_[1].mark == Mark::None) {
                 basesScratch_[0] = 'd'; o = 1; start = 2;

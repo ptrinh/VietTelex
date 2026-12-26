@@ -49,7 +49,8 @@ bool WordAdoption::adopt(TypingSession& s) {
     }
     // The whole record must be ONE word in progress the session now shows (a Telex digit ends
     // the word, an overflow types the rest raw): else nothing is adopted.
-    if (!s.wordActive() || m.text != s.shown()) {
+    // (The model holds what the session SENT: TCVN3 codes while that encoding is on.)
+    if (!s.wordActive() || m.text != s.shownOnScreen()) {
         s.reset();
         raw_.clear();
         return false;

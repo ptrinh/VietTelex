@@ -73,6 +73,7 @@ enum class PageControl : int {
     Links,
     MixedVniNote,        // VNI: the one line shown instead of the "Gõ lẫn tiếng Anh" group
     PortableHintsNote,   // portable: the one line shown instead of the "Gợi ý cạnh con trỏ" group
+    Encoding,            // Bảng mã: Unicode / TCVN3 (ABC) (ime/core/tcvn3.h) — Settings::outputTcvn3
 };
 
 enum class RowKind { Section, Expander, Toggle, Control };

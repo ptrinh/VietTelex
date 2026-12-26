@@ -1143,6 +1143,25 @@ class TeencodePortedTest {
         assertEquals("vânggggg", commitWith("va6nggggg") { vniMode = true; freeMarking = true; liveSpellCheck = true })
     }
 
+    @Test fun testVniTeencodeFOnset() {
+        assertEquals("fá", commitWith("fa1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fải", commitWith("fai3") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fát", commitWith("fa1t") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fố", commitWith("fo61") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fướng", commitWith("fu7o71ng") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fím", commitWith("fim1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("Fá", commitWith("Fa1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("FÁ", commitWith("FA1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("f1", commitWith("f1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fb88", commitWith("fb88") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fax1", commitWith("fax1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fie1", commitWith("fie1") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fan", commitWith("fan") { vniMode = true; freeMarking = true; liveSpellCheck = true })
+        assertEquals("fas", commitWith("fas") { freeMarking = true; liveSpellCheck = true; teencode = true })
+        assertEquals("fair", commitWith("fair") { freeMarking = true; liveSpellCheck = true; teencode = true })
+        assertEquals("for", commitWith("for") { freeMarking = true; liveSpellCheck = true; teencode = true })
+    }
+
     @Test fun testStandaloneOyTakesTonesLikeOi() {
         assertEquals("òy", commitWith("oyf") { freeMarking = true; liveSpellCheck = true })
         assertEquals("óy", commitWith("oys") { freeMarking = true; liveSpellCheck = true })

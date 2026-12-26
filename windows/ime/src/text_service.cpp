@@ -9,6 +9,7 @@
 #include <viettelex/vtx_engine.h>
 #include "ipc.h"
 #include "screen_view.h"
+#include "tcvn3.h"
 #include "text_tool_ipc.h"
 #include "version.h"
 #include "display_attribute.h"
@@ -142,6 +143,20 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     if (config::logging())
         config::log(std::string("activated in ") + config::exeName() + (consoleHost_ ? " (console)" : "") +
                     " rule " + std::to_string(static_cast<int>(config::appMode())));
+    // This same object, activated again (Win+Space away and back): the handover it asked for
+    // before is void (app_policy.h handoverAskStands) — no focus change told it so meanwhile.
+    ++activation_;
+    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_)) {
+        directActive_ = false;
+        directWanted_ = false;
+        directFocus_ = nullptr;
+        directInWpf_ = false;
+        directAdopt_ = false;
+        directInlineAc_ = false;
+        keysPassAsTyped_ = false;
+        contextLogged_ = false;
+        config::log("activated again: the handover asked before is void -> asked afresh at the next word");
+    }
 
     if (!initThreadMgrSink() || !initKeySink()) {
         Deactivate();
@@ -326,6 +341,13 @@ void TextService::applyConfig(bool force) {
         // viewers / games (retro_english.h); the session also skips any field it cannot read.
         if (config::secureMode() || !retro::allowedForApp(config::exeName()))
             o.engineFlags &= ~static_cast<uint32_t>(VTX_RETRO_ENGLISH);
+        // "Bảng mã: TCVN3 (ABC)" (core/tcvn3.h): the session encodes what it types and decodes
+        // what it reads. Never on the secure desktop (sign-in names are Unicode). What reads
+        // the text around the caret by itself is off meanwhile (tcvn3::Features).
+        tcvn3_ = tcvn3::appliesTo(s.outputTcvn3, tcvn3::isOwnExe(config::exeName())) && !config::secureMode();
+        const tcvn3::Features legacy = tcvn3::featuresFor(tcvn3_);
+        o.tcvn3 = tcvn3_;
+        if (!legacy.retroEnglish) o.engineFlags &= ~static_cast<uint32_t>(VTX_RETRO_ENGLISH);
         // Switch off (contextualEnglish on): offer the correction as a caret hint instead.
         o.retroOffer = retro::modeFor(s.contextualEnglish, s.retroactiveEnglish) == retro::Mode::Offer;
         retroOfferOn_ = o.retroOffer && (o.engineFlags & VTX_RETRO_ENGLISH) != 0;
@@ -342,9 +364,9 @@ void TextService::applyConfig(bool force) {
         hintsOn_.typo = s.typoHints;
         hintsOn_.tones = s.toneHints;
         hintsOn_.date = s.dateHints;
-        hintsAny_ = hintsOn_.any() && !config::secureMode();
+        hintsAny_ = hintsOn_.any() && !config::secureMode() && legacy.caretHints;
         // Gợi ý từ: Windows' own setting, mirrored by VietTelex.exe into the snapshot.
-        predictOn_ = s.systemTextPrediction && !config::secureMode();
+        predictOn_ = s.systemTextPrediction && !config::secureMode() && legacy.wordPrediction;
         predictApp_ = hints::predictionAllowedForApp(config::exeName());
         learnOn_ = predictOn_ && predictApp_ && s.learnWords;
         if (!learnOn_) learn_.discard();
@@ -538,6 +560,7 @@ bool TextService::requestDirect(const char* why, bool adoptTyped, bool inlineAut
         directAdopt_ = adoptTyped;
         directInlineAc_ = inlineAutocomplete;
         directAskTick_ = GetTickCount64();
+        directAskActivation_ = activation_;
         PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectMode),
                      kDirectOn | (adoptTyped ? kDirectAdoptTyped : 0) |
                          (inlineAutocomplete ? kDirectInlineAutocomplete : 0));
@@ -944,6 +967,16 @@ void TextService::evaluateHost(ITfContext* ctx) {
     // A Chromium address bar handed to the hook (#173): keys pass as typed (recorded for the
     // hook to adopt) until the ack, and the record stays current after it (as for WPF).
     keysPassAsTyped_ = wpfList || session_.passingWord() || addressBarHandover_ || javaHandover_;
+    // TCVN3 in an ANSI window (old apps / games with .Vn fonts): the TIP types nothing there
+    // (host Literal, as ever) but the hook can — it sends each letter as the character the
+    // window's code page turns into the TCVN3 byte (app_policy.h ansiWindowGoesToHook). Keys
+    // pass as typed, recorded for the hook to adopt, as in a WPF list.
+    if (ansiWindowGoesToHook(tcvn3_, c)) {
+        keysPassAsTyped_ = true;
+        publishTypedWord();
+        requestDirect("ANSI window, TCVN3 -> direct (hook)", true);
+        return;
+    }
     if (wpfList) {
         if (!session_.notTextField()) {
             session_.markNotTextField();

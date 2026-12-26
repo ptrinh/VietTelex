@@ -100,7 +100,8 @@ constexpr Element elementOf(RowKind kind, int id) {
                 case PageControl::AddTonesHotkey:
                 case PageControl::GameHotkey:
                 case PageControl::UiLanguage:
-                case PageControl::TrayStyle: return Element::Combo;
+                case PageControl::TrayStyle:
+                case PageControl::Encoding: return Element::Combo;
                 case PageControl::PerAppWin:
                 case PageControl::StartWithWindows: return Element::Toggle;
                 case PageControl::InputMethod: return Element::Segment;

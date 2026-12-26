@@ -512,6 +512,7 @@ TEST(settings_captions_are_short) {
         S::TypingAdvancedSummary, S::MixedAdvancedSummary, S::SwitchAdvancedSummary, S::GamesSummary,
         S::IconStylesSummary, S::MixedVniNote, S::PortableHintsNote, S::ReEditWordPortableDesc,
         S::ModeComposition, S::ModeInPlace, S::ModeHook, S::ModeOff, S::ModeDirect,
+        S::EncodingUnicodeDesc, S::EncodingTcvn3Desc,
     };
     for (int en = 0; en < 2; ++en) {
         setEnglish(en != 0);
@@ -654,6 +655,7 @@ TEST(a11y_every_row_of_every_page_has_an_element) {
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::IconPicker)) == Element::IconTile);
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::ShortcutTable)) == Element::Table);
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::TextPredictionLink)) == Element::LinkButton);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::Encoding)) == Element::Combo);
     // An id the plan does not know: no mapping (the check above would catch it in a page).
     CHECK(elementOf(RowKind::Control, 9999) == Element::Count);
 }
@@ -1044,6 +1046,61 @@ TEST(settings_every_row_has_words) {
     CHECK_EQ(kToggleCount, static_cast<int>(sizeof(kAllToggles) / sizeof(kAllToggles[0])));
 }
 
+// Bảng mã (Unicode / TCVN3): one row, the last of "Kiểu gõ → Tuỳ chọn thêm" on the typing page
+// — next to the typing-method options, out of the way of everyone who never needs it. In the
+// portable build too (the hook types it). Its caption says what the choice in use means.
+TEST(settings_encoding_row) {
+    auto isEncoding = [](const PageRow& r) {
+        return r.kind == RowKind::Control && r.id == static_cast<int>(PageControl::Encoding);
+    };
+    for (bool portable : {false, true}) {
+        PageContext open = allOpen();
+        open.portable = portable;
+        int n = 0;
+        for (const PageRow& r : allRows(allParentsOn(), open))
+            if (isEncoding(r)) ++n;
+        CHECK_EQ(n, 1);
+        const std::vector<PageRow> typing = settingsPageRows(SettingsPage::Typing, allParentsOn(), open);
+        size_t at = typing.size();
+        for (size_t i = 0; i < typing.size(); ++i)
+            if (isEncoding(typing[i])) at = i;
+        CHECK(at < typing.size());
+        if (at >= typing.size()) continue;
+        CHECK_EQ(typing[at].expander, ex(Expander::TypingAdvanced));
+        CHECK_EQ(typing[at].indent, 1);
+        // The last row of the expander: the next one is the "Bạn thường gõ thế nào?" header.
+        CHECK(at + 1 < typing.size() && typing[at + 1].kind == RowKind::Section);
+        CHECK(at > 0 && typing[at - 1].expander == ex(Expander::TypingAdvanced));
+        // Collapsed (as the window opens): not on the page.
+        PageContext closed;
+        closed.portable = portable;
+        CHECK(!hasControl(settingsPageRows(SettingsPage::Typing, allParentsOn(), closed), PageControl::Encoding));
+    }
+    // VNI keeps it: the encoding is not a Telex option.
+    Settings vni = allParentsOn();
+    vni.vniMode = true;
+    CHECK(hasControl(settingsPageRows(SettingsPage::Typing, vni, allOpen()), PageControl::Encoding));
+    // Words.
+    const PageRow row = {RowKind::Control, static_cast<int>(PageControl::Encoding), nullptr, 1, false,
+                         ex(Expander::TypingAdvanced)};
+    CHECK(rowText(row).title == S::Encoding);
+    CHECK(rowText(row).desc == S::EncodingUnicodeDesc);
+    CHECK(encodingCaption(false) == S::EncodingUnicodeDesc);
+    CHECK(encodingCaption(true) == S::EncodingTcvn3Desc);
+    setEnglish(false);
+    CHECK(std::wstring(tr(S::Encoding)) == L"Bảng mã");
+    CHECK(std::wstring(tr(S::EncodingUnicode)) == L"Unicode");
+    CHECK(std::wstring(tr(S::EncodingTcvn3)) == L"TCVN3 (ABC)");
+    CHECK(std::wstring(tr(S::EncodingTcvn3Desc)).find(L".VnTimeH") != std::wstring::npos);
+    setEnglish(true);
+    CHECK(std::wstring(tr(S::Encoding)) == L"Encoding");
+    CHECK(std::wstring(tr(S::EncodingTcvn3)) == L"TCVN3 (ABC)");
+    CHECK(std::wstring(tr(S::EncodingUnicodeDesc)).find(L".VnTime") != std::wstring::npos);
+    setEnglish(false);
+    // Unicode is the default: nobody gets TCVN3 without choosing it.
+    CHECK(!Settings().outputTcvn3);
+}
+
 // ---------------------------------------------------------------- Tìm cài đặt
 TEST(settings_search_folds_tones_case_and_punctuation) {
     CHECK(foldForSearch(L"Khởi động cùng Windows") == L"khoi dong cung windows");
@@ -1074,6 +1131,11 @@ TEST(settings_search_finds_settings_in_both_languages) {
         CHECK(isControl(first(L"ngôn ngữ"), PageControl::UiLanguage));
         CHECK(isControl(first(L"language"), PageControl::UiLanguage));
         CHECK(isControl(first(L"gõ tắt macro"), PageControl::ShortcutTable));
+        for (const wchar_t* q : {L"tcvn3", L"TCVN", L"abc", L"bảng mã", L"bang ma", L"vntime", L".VnTime", L"encoding",
+                                 L"charset"}) {
+            CHECK(isControl(first(q), PageControl::Encoding));
+            CHECK(isControl(first(q, true), PageControl::Encoding));  // portable too
+        }
         CHECK(isControl(first(L"cập nhật", false), PageControl::About));
         CHECK(searchSettings(L"xyzzy", PageContext()).empty());
         CHECK(searchSettings(L"", PageContext()).empty());

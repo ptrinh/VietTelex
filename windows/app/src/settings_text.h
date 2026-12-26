@@ -30,6 +30,8 @@ struct RowText {
     S desc = S::Count;
 };
 RowText rowText(const PageRow& r);
+// "Bảng mã": the caption says what the choice in use means.
+S encodingCaption(bool tcvn3);
 // Extra words people type for a row (admin, uac, autostart…), both languages; "" = none.
 const wchar_t* searchKeywords(const PageRow& r);
 

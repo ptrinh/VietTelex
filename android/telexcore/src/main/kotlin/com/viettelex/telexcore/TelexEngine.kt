@@ -1362,12 +1362,16 @@ class TelexEngine {
         return false
     }
 
-    /** Teencode onset code: 0 none, 1 w→qu (skip 1), 2 z→d (skip 1), 3 dz→d (skip 2). */
+    /**
+     * Teencode onset code: 0 none, 1 w→qu (skip 1), 2 z→d (skip 1), 3 dz→d (skip 2),
+     * 4 f→ph (skip 1, VNI only: in Telex the English "fair" would become "fải").
+     */
     private fun teencodeOnset(): Int {
         if (!teencode || pCount < 2 || rMark[0] != Mark.NONE) return 0
         return when (rBase[0]) {
             'w'.code -> 1
             'z'.code -> 2
+            'f'.code -> if (vniMode) 4 else 0
             'd'.code -> if (pCount >= 3 && rBase[1] == 'z'.code && rMark[1] == Mark.NONE) 3 else 0
             else -> 0
         }
@@ -1379,6 +1383,8 @@ class TelexEngine {
     private fun writeCanon(code: Int, buf: IntArray): Int {
         return if (code == 1) {
             buf[0] = 'q' - 'a'; buf[1] = 'u' - 'a'; 2
+        } else if (code == 4) {
+            buf[0] = 'p' - 'a'; buf[1] = 'h' - 'a'; 2
         } else {
             buf[0] = 'd' - 'a'; 1
         }
@@ -1668,6 +1674,9 @@ class TelexEngine {
             when (lBase[0]) {
                 'w'.code -> { basesScratch[0] = 'q'.code; basesScratch[1] = 'u'.code; o = 2; start = 1 }
                 'z'.code -> { basesScratch[0] = 'd'.code; o = 1; start = 1 }
+                'f'.code -> if (vniMode) {
+                    basesScratch[0] = 'p'.code; basesScratch[1] = 'h'.code; o = 2; start = 1
+                }
                 'd'.code -> if (n >= 2 && lBase[1] == 'z'.code && lMark[1] == Mark.NONE) {
                     basesScratch[0] = 'd'.code; o = 1; start = 2
                 }

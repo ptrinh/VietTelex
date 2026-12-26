@@ -121,6 +121,12 @@ struct Settings {
     // read by VietTelex.exe at start only (no TIP reads it): start through a scheduled task
     // "run with highest privileges" (one UAC consent when turned on, none at logon).
     bool adminAtStartup = false;
+    // "Bảng mã": Unicode (false, default) or TCVN3 (ABC) (core/tcvn3.h; Windows only). On =
+    // every Vietnamese letter VietTelex types leaves as its TCVN3 code, for old apps and games
+    // that draw with .Vn fonts (.VnTime…). Read by the TIP and by VietTelex.exe's hook; caret
+    // hints, word prediction and "Tự sửa từ phía trước" are off while it is on.
+    // Snapshot bit 35 (extension word).
+    bool outputTcvn3 = false;
     // VietTelex.exe only, registry-only like addTonesHotkey (not in the snapshot, not
     // compared by operator==): the Chế độ game hotkey (game_logic.h kGameModeHotkeys,
     // default "off") and the floating V/E indicator ("auto" | "on" | "off").

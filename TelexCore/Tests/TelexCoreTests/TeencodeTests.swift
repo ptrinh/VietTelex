@@ -361,6 +361,59 @@ final class TeencodeTests: XCTestCase {
         XCTAssertEqual(commitVNI("ho6nggggg"), "hônggggg")
         XCTAssertEqual(commitVNI("va6nggggg"), "vânggggg")
     }
+
+    /// "f" for "ph" ("fá" = phá, "fải" = phải; issue #225). VNI ONLY: its tone keys are
+    /// digits, so no English word reaches a toned "f…" syllable. In Telex the tone keys
+    /// are letters and the common English "fair" would turn into "fải".
+    func testVniTeencodeFOnset() {
+        func commitVNI(_ keys: String) -> String {
+            var e = TelexEngine()
+            e.vniMode = true
+            e.freeMarking = true
+            e.liveSpellCheck = true
+            for ch in keys { _ = e.feed(ch) }
+            return e.commitText(autoRestore: true)
+        }
+        XCTAssertEqual(commitVNI("fa1"), "fá")
+        XCTAssertEqual(commitVNI("fai3"), "fải")
+        XCTAssertEqual(commitVNI("fa1t"), "fát")
+        XCTAssertEqual(commitVNI("fo61"), "fố")
+        XCTAssertEqual(commitVNI("fu7o71ng"), "fướng")
+        XCTAssertEqual(commitVNI("fim1"), "fím")
+        XCTAssertEqual(commitVNI("Fa1"), "Fá")
+        XCTAssertEqual(commitVNI("FA1"), "FÁ")
+        // Still raw: no vowel, not a syllable after the onset, or the teencode onset
+        // stacked on the teencode rime "ie".
+        XCTAssertEqual(commitVNI("f1"), "f1")
+        XCTAssertEqual(commitVNI("fb88"), "fb88")
+        XCTAssertEqual(commitVNI("fax1"), "fax1")
+        XCTAssertEqual(commitVNI("fie1"), "fie1")
+        XCTAssertEqual(commitVNI("fan"), "fan")
+        // Telex is unchanged.
+        XCTAssertEqual(commit("fas"), "fas")
+        XCTAssertEqual(commit("fair"), "fair")
+        XCTAssertEqual(commit("for"), "for")
+    }
+
+    /// The same keys with Teencode off stay raw, and with "check spelling" off the word no
+    /// longer snaps back to its keys at the boundary (the report: "fá" then space → "fa1").
+    func testVniTeencodeFOnsetSwitches() {
+        func commitVNI(_ keys: String, teencode: Bool, spell: Bool) -> String {
+            var e = TelexEngine()
+            e.vniMode = true
+            e.freeMarking = true
+            e.liveSpellCheck = spell
+            e.teencode = teencode
+            for ch in keys { _ = e.feed(ch) }
+            return e.commitText(autoRestore: true)
+        }
+        for spell in [true, false] {
+            XCTAssertEqual(commitVNI("fa1", teencode: false, spell: spell), "fa1", "spell \(spell)")
+            XCTAssertEqual(commitVNI("fai3", teencode: false, spell: spell), "fai3", "spell \(spell)")
+            XCTAssertEqual(commitVNI("fa1", teencode: true, spell: spell), "fá", "spell \(spell)")
+            XCTAssertEqual(commitVNI("fai3", teencode: true, spell: spell), "fải", "spell \(spell)")
+        }
+    }
 }
 
 // TEENCODE "òy" (maintainer 07/08/2026): vần mở "oy" ĐỨNG MỘT MÌNH là âm tiết

@@ -60,9 +60,11 @@ struct ListRig {
     int handledByHook = 0;    // keys the hook routed to its session
     WordAdoption::Start lastStart = WordAdoption::Start::Unknown;
 
-    explicit ListRig(bool vni = false) {
+    explicit ListRig(bool vni = false, bool tcvn3 = false) {
         st.vniMode = vni;
+        st.outputTcvn3 = tcvn3;
         SessionOptions o;  // hook_fallback.cpp configureSession
+        o.tcvn3 = st.outputTcvn3;
         o.engineFlags = st.engineFlags() & ~static_cast<uint32_t>(VTX_RETRO_ENGLISH);
         o.autoRestore = st.autoRestore;
         o.reEditWord = false;
@@ -171,6 +173,37 @@ TEST(word_adopt_doc_ack_after_two_letters) {
     CHECK_EQ(r.text(), std::string("dọc"));
     CHECK_EQ(r.handledByHook, 2);
     CHECK_EQ(r.passedByHook, 0);
+}
+
+// Bảng mã TCVN3 (ime/core/tcvn3.h): the adopted word is compared and fixed in the field's
+// encoding — "doj" raw on screen becomes d + the code of "ọ" (E4).
+TEST(word_adopt_tcvn3) {
+    ListRig r(false, true);
+    r.type("doj");
+    r.engage();
+    KeyInput c;
+    c.kind = KeyKind::Char;
+    c.ch = U'c';
+    CHECK(r.adoption.begin(r.tip.encoded(), c, r.s) == WordAdoption::Start::Adopted);
+    CHECK_EQ(r.adoption.believed(), std::u16string(u"d\u00E4"));
+    CHECK_EQ(r.s.shown(), std::u16string(u"dọ"));               // the session itself stays in Unicode
+    CHECK_EQ(r.s.shownOnScreen(), std::u16string(u"d\u00E4"));
+    const WordAdoption::Fix f = r.adoption.takeFix();
+    CHECK_EQ(f.expect, std::u16string(u"oj"));
+    CHECK_EQ(f.insert, std::u16string(u"\u00E4"));
+    // The whole flow, any ack point, capitals included ("Ờ" has no code: ờ = EA).
+    for (const char* before : {"", "d", "do", "doj"}) {
+        ListRig w(false, true);
+        w.type(before);
+        w.engage();
+        w.type(std::string("dojc").substr(std::string(before).size()).c_str());
+        CHECK_EQ(w.filter, std::u16string(u"d\u00E4c"));
+    }
+    ListRig caps(false, true);
+    caps.type("DDUW");
+    caps.engage();
+    caps.type("OWNGF");
+    CHECK_EQ(caps.filter, std::u16string(u"\u00A7\u00A6\u00EANG"));
 }
 
 TEST(word_adopt_doc_any_ack_point) {

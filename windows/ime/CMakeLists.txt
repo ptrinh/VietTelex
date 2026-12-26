@@ -15,6 +15,7 @@ add_library(vtx_ime_core STATIC
   core/session.cpp
   core/settings.cpp
   core/shortcuts.cpp
+  core/tcvn3.cpp
   core/utf.cpp)
 target_include_directories(vtx_ime_core PUBLIC core ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(vtx_ime_core PUBLIC viettelex_engine)
@@ -35,7 +36,8 @@ if(VTX_IME_TESTS)
     tests/core_tests.cpp
     tests/lag_memory_tests.cpp
     tests/person_typing_tests.cpp
-    tests/session_tests.cpp)
+    tests/session_tests.cpp
+    tests/tcvn3_tests.cpp)
   target_include_directories(vtx_ime_tests PRIVATE tests)
   target_compile_definitions(vtx_ime_tests PRIVATE
                              VTX_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../iOS/KeyboardTests/Fixtures"

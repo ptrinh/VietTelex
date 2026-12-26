@@ -177,6 +177,17 @@ enum class HostText : uint8_t {
 };
 HostText classifyContext(const ContextInfo& c);
 
+// "Bảng mã: TCVN3 (ABC)" (tcvn3.h) in a window that is not Unicode — the old apps and games
+// the setting is for. The TIP still types nothing there (Literal: what it inserts goes through
+// the window's ANSI code page). VietTelex.exe's hook can: it sends, for each TCVN3 byte, the
+// character that code page maps to it (tcvn3.h AnsiMap), so the window gets the byte itself.
+// True = hand this field to the hook (Direct), the keys passing as typed until it acks; with
+// Unicode output an ANSI window stays as it always was (English only). Never a disabled or
+// read-only context.
+inline bool ansiWindowGoesToHook(bool tcvn3, const ContextInfo& c) {
+    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly;
+}
+
 // Focus window is a classic Edit / RichEdit control or a superclass of one (WinForms
 // "WindowsForms10.EDIT…", "RichEdit20W", "RICHEDIT50W", Delphi "TEdit" / "TMemo"…):
 // `realClass` = RealGetWindowClassW (the system class a superclass derives from),
@@ -219,6 +230,17 @@ bool wpfDefaultStore(const ContextInfo& c, HostText host);
 // Window handles as integers; 0 = none.
 bool directSurvivesFocusChange(uintptr_t requestedFocus, bool requestedInWpf, uintptr_t newFocus,
                                bool newFocusInForeground);
+
+// (2026-12, TCVN3 in an ANSI Edit) Windows can activate the SAME text service object again:
+// the keyboard switched away and back (Win+Space). No focus change is reported to it while it
+// is deactivated, and the hook drops a handover at the window change in between ("a new
+// window: the TIP re-evaluates its field"). The object went on waiting for an ack that could
+// not come and asked nothing: raw keys in an ANSI window, where the TIP cannot compose
+// either. A handover asked in an earlier activation is void — the field is evaluated, and the
+// hook asked, afresh at the next word start.
+inline bool handoverAskStands(bool asked, uint32_t askedInActivation, uint32_t activation) {
+    return asked && askedInActivation == activation;
+}
 
 // One debug-log line describing a classified context (1.3.16, once per focus change):
 // "context: transitory 1 hasParent 1 parentTransitory 0 editControl 0 wpf 1 cuasEmulated 0
