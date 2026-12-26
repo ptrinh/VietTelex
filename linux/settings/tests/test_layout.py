@@ -364,6 +364,14 @@ class ModernUiTests(unittest.TestCase):
         self.assertLess(src.index("self.update_btn"), src.index("'ui_language'"))
         self.assertNotIn("update_row", read("app.py"))
 
+    def test_about_ends_with_copyright_of_the_current_year(self):
+        self.assertEqual(layout.copyright_line(2026), "© 2026 Phil Trinh")
+        self.assertEqual(layout.copyright_line(2031), "© 2031 Phil Trinh")
+        src = ast.unparse(method("_page_general"))
+        # Năm lấy lúc chạy, không ghi cứng; dòng này đứng sau dòng giấy phép.
+        self.assertIn("layout.copyright_line(datetime.date.today().year)", src)
+        self.assertLess(src.index("Mã nguồn mở (MIT)"), src.index("layout.copyright_line("))
+
     def test_newer_libadwaita_widgets_have_a_fallback(self):
         """Ubuntu 22.04 = libadwaita 1.1 / GTK 4.6: lớp mới hơn chỉ được dùng trong hàm có nhánh
         hasattr (tests/gtk_smoke.py chạy thật trên 22.04 ở CI)."""

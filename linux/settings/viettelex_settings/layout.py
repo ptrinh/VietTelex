@@ -14,6 +14,11 @@ PAGES = ("typing", "suggestions", "shortcuts", "apps", "general")
 PAGE_ALIASES = {"options": "suggestions", "modes": "apps", "compat": "apps", "about": "general"}
 
 
+def copyright_line(year):
+    """Dòng bản quyền cuối trang Chung, cùng dạng bản macOS; `year` = năm hiện tại."""
+    return "© %d Phil Trinh" % year
+
+
 def page_index(name):
     """Tên trang (--page) → chỉ số trang; lạ ⇒ None."""
     name = PAGE_ALIASES.get(name, name)
