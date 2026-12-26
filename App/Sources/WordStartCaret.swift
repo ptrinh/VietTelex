@@ -1,6 +1,6 @@
 import Foundation
 
-/// THỬ NGHIỆM (mặc định TẮT): bỏ lượt hỏi `selectedRange()` ở chữ đầu của từ kế tiếp khi
+/// THỬ NGHIỆM (mặc định BẬT): bỏ lượt hỏi `selectedRange()` ở chữ đầu của từ kế tiếp khi
 /// vị trí con trỏ đã biết từ chính ranh giới mình vừa xử lý.
 ///
 /// In-place mode hỏi client con trỏ MỘT lần mỗi từ (chữ đầu) — một lượt XPC đồng bộ. Khi

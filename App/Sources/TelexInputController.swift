@@ -84,7 +84,7 @@ final class TelexInputController: IMKInputController {
     private var tracking = false  // is anchor/onLen valid for the current word?
     private var selToClear = 0    // selection length to overwrite on the first insert
     private var anchorVerified = false  // one-shot re-anchor done for this word?
-    // THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định TẮT).
+    // THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định BẬT).
     // Công tắc tắt ⇒ caretMemo luôn nil và anchorPredicted luôn false: mọi chỗ dùng bên
     // dưới chỉ là một phép thử nil/bool, đường phím y như trước.
     /// Con trỏ đoán cho chữ đầu từ kế tiếp — đặt ở dấu cách vừa đi qua, bị TIÊU bởi phím

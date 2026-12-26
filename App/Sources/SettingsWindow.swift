@@ -226,7 +226,7 @@ final class SettingsModel: ObservableObject {
     }
     @Published var safeUnknownApps: Bool { didSet { AppState.shared.safeUnknownApps = safeUnknownApps } }
     @Published var debugLogging: Bool { didSet { AppState.shared.debugLogging = debugLogging } }
-    /// Thử nghiệm (mặc định tắt): bỏ lượt hỏi con trỏ ở chữ đầu từ — WordStartCaret.swift.
+    /// Thử nghiệm (mặc định bật): bỏ lượt hỏi con trỏ ở chữ đầu từ — WordStartCaret.swift.
     @Published var skipWordStartCaret: Bool { didSet { AppState.shared.skipWordStartCaret = skipWordStartCaret } }
     /// Tín hiệu "kết thúc từ" (#156): đổi là đăng ký / gỡ observer ngay.
     @Published var endWordSignal: Bool {
