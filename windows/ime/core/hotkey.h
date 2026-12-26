@@ -46,6 +46,43 @@ private:
     bool armed_ = false;
 };
 
+// Ctrl+Shift seen twice (#225). Chromium hosts (Edge 159, Electron) hand a text service only
+// the FIRST modifier's key-down and the LAST one's key-up, straight to OnKeyDown / OnKeyUp:
+// from in there Ctrl+Shift looks like a lone Ctrl or Shift, so the chord never toggled.
+// VietTelex.exe's watcher (app/core/chord_watch.h) sees every key and relays the chord to the
+// TIP of the window in front (kTipChordMsg). Elsewhere (Notepad, Word) the TIP sees the same
+// chord itself, and either report may come first (a posted message overtakes input):
+//   * a report toggles, and leaves the other source one "same chord" credit for kEchoMs;
+//   * a report that finds such a credit uses it up and does nothing.
+// So each press toggles once, also for quick presses in a row and where only one source sees it.
+enum class ChordSource : uint8_t { Tip, App };
+class ChordEcho {
+public:
+    static constexpr uint64_t kEchoMs = 1000;
+    // True = toggle now.
+    bool report(ChordSource from, uint64_t now) {
+        Credit& mine = credit_[static_cast<int>(from)];
+        if (mine.count > 0 && now - mine.at <= kEchoMs) {
+            --mine.count;
+            return false;
+        }
+        mine.count = 0;
+        Credit& other = credit_[from == ChordSource::Tip ? 1 : 0];
+        if (now - other.at > kEchoMs) other.count = 0;
+        ++other.count;
+        other.at = now;
+        return true;
+    }
+    void reset() { credit_[0] = credit_[1] = Credit{}; }
+
+private:
+    struct Credit {  // reports of this source that only repeat a chord already acted on
+        unsigned count = 0;
+        uint64_t at = 0;
+    };
+    Credit credit_[2];
+};
+
 // Alt+Z held down: the keyboard auto-repeats Z and TSF calls OnPreservedKey for every
 // repeat, which used to flip Viet/Anh several times a second. One toggle per press: the
 // first call latches, repeats are swallowed, and any other key event (Z or Alt released,

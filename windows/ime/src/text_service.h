@@ -141,6 +141,7 @@ private:
     bool retypeAsUs(ITfContext* ctx, WPARAM wp, bool inject);
     uint8_t heldModifiers(uint32_t vk, bool down) const;
     void onModifierEvent(uint32_t vk, bool down);
+    void onRelayedChord();  // kTipChordMsg
     void flushAsync(ITfContext* ctx);
     void endCompositionAsync();
     bool fieldPolicyAtWordStart(ITfContext* ctx, TfEditCookie ec);
@@ -291,6 +292,7 @@ private:
     bool ownKeyEdit_ = false;           // inside OnKeyDown's synchronous edit session
     SwitchHotkey hotkey_ = SwitchHotkey::CtrlShift;
     ModifierChord chord_;
+    ChordEcho chordEcho_;
     PressLatch altZLatch_;              // Alt+Z: one toggle per press, not per auto-repeat
 
     HWND toolWnd_ = nullptr;

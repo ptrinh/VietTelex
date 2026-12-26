@@ -32,7 +32,7 @@ uint8_t chordHeldAfter(uint8_t before, unsigned vk, bool down) {
 
 ForeignChord foreignChordAction(SwitchHotkey h, int tipProp, unsigned fgLangId, bool suspended) {
     if (!chordWatcherWanted(h) || suspended) return ForeignChord::Ignore;
-    if (tipProp != 0) return ForeignChord::Ignore;          // the TIP is active: it toggles itself
+    if (tipProp != 0) return ForeignChord::RelayToTip;      // the TIP is active: it toggles
     if (fgLangId == kLangViVN) return ForeignChord::Ignore; // Vietnamese already (VietTelex or a
                                                             // Microsoft Vietnamese keyboard: Windows'
                                                             // own Ctrl+Shift cycles those)

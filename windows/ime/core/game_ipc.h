@@ -24,6 +24,8 @@
 namespace vtx {
 
 constexpr unsigned kTipSuspendMsg = 0x8000u + 0x5Eu;  // WM_APP + 0x5E: wParam = reason bits
+// (#225) VietTelex.exe saw Ctrl+Shift while this TIP's window is in front (hotkey.h ChordEcho).
+constexpr unsigned kTipChordMsg = 0x8000u + 0x5Fu;  // WM_APP + 0x5F, no parameters
 // Value = VietTelex.exe's main window (app_policy.h propFromLiveApp): set = the window is an
 // exclusive fullscreen app (kSuspendFullscreen). A property a killed app left behind is ignored.
 constexpr const wchar_t* kSuspendProp = L"VietTelex.Suspend";
