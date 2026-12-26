@@ -3,7 +3,7 @@ package com.viettelex.android.ime
 /**
  * Đệm dưới hàng phím đáy cho nút hệ thống của IME (⌄ ẩn bàn phím / 🌐 đổi bàn phím)
  * và nav bar 3 nút — CHỈ Android 15+ (trước đó hệ thống tự chừa). Android 15+ vẽ IME edge-to-edge: các nút đó đè LÊN hàng phím đáy
- * nếu không chừa dải như Gboard. THUẦN — pinned by ImeInsetsTest.
+ * nếu không chừa dải như bàn phím Android gốc. THUẦN — pinned by ImeInsetsTest.
  */
 object ImeInsets {
     /**

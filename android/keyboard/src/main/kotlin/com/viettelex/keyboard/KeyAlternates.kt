@@ -3,15 +3,15 @@ package com.viettelex.keyboard
 import kotlin.math.hypot
 
 /**
- * Giữ phím chữ để ra ký tự phụ (issue #98, kiểu Gboard): hàng trên q…p → 1…0, hàng 2–3 →
+ * Giữ phím chữ để ra ký tự phụ (issue #98, kiểu bàn phím Android gốc): hàng trên q…p → 1…0, hàng 2–3 →
  * ký hiệu. Phần THUẦN, bản Swift song sinh iOS/Keyboard/KeyAlternates.swift — sửa ở đây thì
  * sửa y hệt bên kia (bảng khớp fixture chung iOS/KeyboardTests/Fixtures/key-alternates.txt).
  *
- * Bảng ký hiệu gốc Gboard tiếng Anh (a@ s# … m?), đổi 3 phím cho tiếng Việt: d → $, c → %,
+ * Bảng ký hiệu của bàn phím Android gốc tiếng Anh (a@ s# … m?), đổi 3 phím cho tiếng Việt: d → $, c → %,
  * b → / (tiếng Việt ít dùng ' và ;, hay dùng % và / — ngày tháng, link; ₫ nằm ở giữ "$" trên bàn 123).
  * Không trùng ký tự nào giữa các phím.
  *
- * Giữ phím "," hàng đáy (bàn chữ) ra "." như Gboard — bật khi có ÍT NHẤT một công tắc giữ phím
+ * Giữ phím "," hàng đáy (bàn chữ) ra "." như bàn phím Android gốc — bật khi có ÍT NHẤT một công tắc giữ phím
  * đang có hiệu lực (số khi hàng số tắt, hoặc ký hiệu), tức [map] không rỗng. "." chốt từ đang
  * gõ y như ",". Riêng Android: "," đã có giữ lâu = gõ giọng nói (khi có IME giọng nói) ⇒ giữ
  * nguyên hành động đó, không ra "." ([commaHold]).

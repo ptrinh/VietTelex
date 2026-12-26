@@ -14,7 +14,7 @@ import kotlin.math.sqrt
  * top-K; [SwipeDecoder.expand] bung thành âm tiết có dấu (việt, viết…) theo tần suất
  * lexicon (+ điểm ngữ cảnh caller cấp).
  *
- * Thuật toán kiểu SHARK2 (Kristensson & Zhai 2004) như FlorisBoard
+ * Thuật toán kiểu SHARK2 (Kristensson & Zhai 2004)
  * StatisticalGlideTypingClassifier: template = đường nối tâm phím (gộp chữ lặp) theo
  * LAYOUT THẬT; resample N điểm cách đều; shape channel (dời trọng tâm, chia cạnh lớn
  * bbox, sàn 1 phím) + location channel (đơn vị phím, α nặng 2 đầu, đường hầm 0.25 phím);

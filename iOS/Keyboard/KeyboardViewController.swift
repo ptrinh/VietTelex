@@ -2239,7 +2239,7 @@ final class KeyboardViewController: UIInputViewController {
     private var barShift: SuggestionCase.Shift = .off
     private var shiftRefreshQueued = false
 
-    /// Hoa/thường theo Shift + chữ đang gõ (SuggestionCase, như Gboard): Shift một-lần /
+    /// Hoa/thường theo Shift + chữ đang gõ (SuggestionCase, như bàn phím Android gốc): Shift một-lần /
     /// đầu câu ⇒ "Em, Anh, Tôi"; Caps Lock ⇒ "EM"; đang gõ "Bê" ⇒ "Bên".
     private func caseForContext(_ w: String, typed: String = "") -> String {
         let base = lowercaseSuggestions ? w.lowercased() : w
@@ -2301,7 +2301,7 @@ final class KeyboardViewController: UIInputViewController {
         return DisplayCase.resolve(w, after: prev, learned: { lm.learnedCase($0) })
     }
 
-    /// Shift/Caps đổi (KeyboardView.onShiftChange): vẽ lại bar NGAY như Gboard — gộp
+    /// Shift/Caps đổi (KeyboardView.onShiftChange): vẽ lại bar NGAY như bàn phím Android gốc — gộp
     /// về một lượt sau runloop; bỏ qua nếu bar đã vẽ với Shift này (phím chữ vừa nhả
     /// Shift thì lượt gợi ý của chính phím đó đã tính) hoặc đang gõ dở mà không dính
     /// Caps Lock (hoa/thường lúc đó theo chữ đã gõ).
@@ -2747,7 +2747,7 @@ final class KeyboardViewController: UIInputViewController {
         EnglishAssist.filtered(r, after: lastWord, prev2: lastWord2, enabled: filterSensitive)
     }
 
-    // MARK: Nút Dán (maintainer 25/09/2026, như bàn phím stock/Gboard)
+    // MARK: Nút Dán (maintainer 25/09/2026, như bàn phím stock)
     // Chỉ khi có Full Access (không có thì extension không đọc được clipboard), không
     // gõ dở từ, và clipboard có nội dung MỚI trong 3 phút chưa dán. hasStrings không
     // bật hỏi quyền; nội dung chỉ đọc khi user CHẠM nút. Cache 2s: hasStrings là XPC.
@@ -3814,7 +3814,7 @@ extension KeyboardViewController: UIInputViewAudioFeedback {
     var enableInputClicksWhenVisible: Bool { true }
 }
 
-// MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu Gboard) + ô "Khôi phục"
+// MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu bàn phím Android gốc) + ô "Khôi phục"
 // Tách riêng để không đụng luồng backspace/engine: KeyboardView báo chạm xuống
 // (chụp context TRƯỚC lần xoá của chạm), hỏi số từ tối đa khi bắt đầu vuốt, và
 // báo số từ khi nhấc tay. Kế hoạch xoá là hàm thuần WordDelete.plan.

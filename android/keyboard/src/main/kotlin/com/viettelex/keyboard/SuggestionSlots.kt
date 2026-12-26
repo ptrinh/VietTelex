@@ -51,7 +51,7 @@ object SuggestionSlots {
     fun maxEmojis(count: Int): Int = if (count <= 3) 3 else 2
 
     /**
-     * Thứ tự ô cho từ kế tiếp (hạng 0, 1, 2…). [bestInMiddle] (Android/Gboard): hạng 0 ở ô GIỮA
+     * Thứ tự ô cho từ kế tiếp (hạng 0, 1, 2…). [bestInMiddle] (Android): hạng 0 ở ô GIỮA
      * ((count−1)/2), rồi xen kẽ trái/phải ra ngoài — 3 ô: [1, 0, 2]; 5 ô: [2, 1, 3, 0, 4]. iOS: trái→phải.
      */
     fun nextOrder(count: Int, bestInMiddle: Boolean): List<Int> {
@@ -83,7 +83,7 @@ object SuggestionSlots {
      * @param undo ô hoàn tác do view giữ (iOS: restoreLabel); Android truyền null vì ô
      *   Khôi phục / Hoàn tác công cụ là pill riêng vẽ đè (vẫn là tầng 1).
      * @param undoAsPill Android true (pill), iOS false (slot đầu).
-     * @param bestInMiddle từ kế tiếp tốt nhất ở GIỮA (Android/Gboard) hay trái (iOS).
+     * @param bestInMiddle từ kế tiếp tốt nhất ở GIỮA (Android) hay trái (iOS).
      * @param pasteLabel nhãn ô "Dán" thêm sau chip clipboard.
      * @param count số ô ([SuggestionCount.fit], 1…5; mặc định 3 — hành vi cũ). Tổng quát hoá:
      *   đang gõ: ô 0 nguyên văn, ô 1 ứng viên chính, rồi word2, moreWords… theo thứ tự đọc; có

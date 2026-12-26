@@ -1,7 +1,7 @@
 import XCTest
 import UIKit
 
-/// Vuốt trái trên ⌫ = xoá theo từ (kiểu Gboard) + giữ ⌫ >3s: ranh giới từ, ngưỡng
+/// Vuốt trái trên ⌫ = xoá theo từ (kiểu bàn phím Android gốc) + giữ ⌫ >3s: ranh giới từ, ngưỡng
 /// kéo → số từ, kế hoạch xoá khi nhấc tay (không xoá dư sau lần xoá lúc chạm xuống),
 /// khôi phục chèn đúng chuỗi.
 final class WordDeleteTests: XCTestCase {

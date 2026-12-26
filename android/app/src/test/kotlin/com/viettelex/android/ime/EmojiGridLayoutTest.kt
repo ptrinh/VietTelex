@@ -35,11 +35,11 @@ class EmojiGridLayoutTest {
     }
 
     /**
-     * Đo emulator 28/09/2026 (Pixel 6 411 dp + chế độ tablet 800 dp): Gboard vẽ emoji
+     * Đo emulator 28/09/2026 (Pixel 6 411 dp + chế độ tablet 800 dp): bàn phím Android gốc vẽ emoji
      * cao ≈ 31 dp, bước 45.7 × 44.8 dp (9 cột). Mình ≈ 35 dp (điện thoại) / 34 dp
-     * (tablet) — KHÔNG được bé hơn Gboard: glyph phải chạm trần [MAX_GLYPH] ở mọi lưới thật.
+     * (tablet) — KHÔNG được bé hơn bàn phím Android gốc: glyph phải chạm trần [MAX_GLYPH] ở mọi lưới thật.
      */
-    @Test fun glyphNeverSmallerThanGboard() {
+    @Test fun glyphNeverSmallerThanStockKeyboard() {
         for ((w, h) in listOf(411f to 136f, 411f to 170f, 800f to 220f, 915f to 120f, 1280f to 260f)) {
             val m = EmojiGridLayout.metrics(w, h)
             assertEquals("w=$w h=$h", EmojiGridLayout.MAX_GLYPH, m.glyph, 0.001f)

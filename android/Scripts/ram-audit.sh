@@ -10,7 +10,7 @@
 #   ram-audit.sh prefs default|all|off  ghi prefs (force-stop app trước)
 #   ram-audit.sh type N                 chạm N phím chữ/cách thật trên bàn phím (qua `input tap`)
 #   ram-audit.sh settings OUT_DIR       mở app cài đặt (cùng process IME) rồi Back: PSS trước/sau
-#   ram-audit.sh switch OUT_DIR         đổi IME Gboard ↔ VietTelex 3 lần, heap dump (-g), đếm VietTelexIME sống
+#   ram-audit.sh switch OUT_DIR         đổi IME bàn phím Android gốc ↔ VietTelex 3 lần, heap dump (-g), đếm VietTelexIME sống
 #
 # Ma trận: shown / 200keys / emoji / (clipboard) / hidden / hidden-idle (ẩn IDLE_WAIT=50 s — hẹn
 # giờ nhả của IME) / trim-bg / trim-complete / after20show (hiện/ẩn thêm 20 lần).

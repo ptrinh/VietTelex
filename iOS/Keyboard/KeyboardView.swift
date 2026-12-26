@@ -286,7 +286,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Đã gõ ký tự ở plane 123/#+= → space kế tiếp quay về chữ (PlanePolicy).
     private var typedInSymbolPlane = false
     private var shift: ShiftState = .on {        // Apple: sentence start = shifted
-        // Thanh gợi ý theo Shift như Gboard (SuggestionCase) — báo controller khi đổi.
+        // Thanh gợi ý theo Shift như bàn phím Android gốc (SuggestionCase) — báo controller khi đổi.
         // Đang vuốt: shift đổi tạm (trả lại/nhả quanh cú vuốt) — swipeEnded tự vẽ lại bar.
         didSet {
             shiftByHand = false                  // mọi đổi khác phím ⇧ (shiftDown đặt lại sau)
@@ -1372,7 +1372,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private(set) var slotCount = SuggestionCount.autoSlots
         /// Số ô đổi (bề rộng / cài đặt) ⇒ view vẽ lại nội dung theo số ô mới.
         var onSlotCountChange: (() -> Void)?
-        /// Chip clipboard (1–3): CHIA ĐỀU bar như Android/Gboard; 0 = 3 ô cố định. Trước đây
+        /// Chip clipboard (1–3): CHIA ĐỀU bar như Android; 0 = 3 ô cố định. Trước đây
         /// [Dán SĐT…][Dán] nằm trong 2/3 ô, ô 3 trống ⇒ thanh gợi ý trông "ngắn 1 đoạn"
         /// (Hữu Đông 28/09/2026).
         private(set) var chipCount = 0
@@ -6274,7 +6274,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if let sec = Self.padSecondary[s] { addPadHint(sec, to: b) }
             b.padRole = .letter
         } else if let c = s.first, let alt = activeAlts[c] {
-            // Nhãn ký tự phụ nhỏ, mờ ở góc trên-phải như Gboard — dựng một lần theo layout.
+            // Nhãn ký tự phụ nhỏ, mờ ở góc trên-phải như bàn phím Android gốc — dựng một lần theo layout.
             let l = UILabel()
             l.text = alt
             l.font = .systemFont(ofSize: 10, weight: .medium)
@@ -6925,7 +6925,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
     }
 
-    // MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu Gboard)
+    // MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu bàn phím Android gốc)
     // Extension không tạo được vùng chọn trong app host → xem trước bằng nhãn nổi
     // trên phím ⌫ ("⌫ 2 từ"), NHẤC TAY mới xoá; kéo về dưới ngưỡng rồi nhấc = huỷ.
     // Chỉ kích hoạt khi chưa giữ-lặp và kéo ngang ≥ WordDelete.swipeActivation.
@@ -7146,7 +7146,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         walk(rowsContainer)
     }
 
-    // MARK: vuốt phím cách đổi Tiếng Việt ↔ Tiếng Anh (SpaceFlick, kiểu HeliBoard)
+    // MARK: vuốt phím cách đổi Tiếng Việt ↔ Tiếng Anh (SpaceFlick, kiểu bàn phím Android)
     // Kéo ngang: nhãn ngôn ngữ hiện tại trượt theo ngón + mờ dần, nhãn kia trượt vào từ
     // phía đối diện. Nhấc nhanh (trước ngưỡng trackpad 0,3 s) đủ ~1 phím ⇒ đổi: nhãn mới
     // vào giữa, sáng một nhịp rồi mờ đi, logo Vᴛ/E đổi theo. Không đủ ⇒ trượt về, mờ đi.
@@ -7310,7 +7310,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }
         guard animated else { restoreLogo(); return }
         if committed {
-            // nhãn mới vào giữa, sáng một nhịp (~0,5 s) rồi mờ — như HeliBoard
+            // nhãn mới vào giữa, sáng một nhịp (~0,5 s) rồi mờ
             UIView.animate(withDuration: 0.18, delay: 0, options: [.curveEaseOut, .beginFromCurrentState]) {
                 self.layoutFlickCarousel(c, q: direction == .left ? -1 : 1)
                 c.next.alpha = 1

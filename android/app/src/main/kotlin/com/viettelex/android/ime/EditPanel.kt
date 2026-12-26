@@ -214,7 +214,7 @@ object EditOps {
 
     /**
      * Vùng "Chọn từ" tương đối con trỏ: (start ≤ 0, end ≥ start). Con trỏ trong / sát
-     * một từ ⇒ cả từ đó; đứng giữa khoảng trắng ⇒ từ ngay TRƯỚC (như Gboard); không có
+     * một từ ⇒ cả từ đó; đứng giữa khoảng trắng ⇒ từ ngay TRƯỚC (như bàn phím Android gốc); không có
      * từ nào ⇒ null.
      */
     fun wordAround(before: String, after: String): Pair<Int, Int>? {

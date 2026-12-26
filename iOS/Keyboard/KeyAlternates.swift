@@ -1,13 +1,13 @@
-// KeyAlternates — giữ phím chữ để ra ký tự phụ (issue #98, kiểu Gboard): hàng trên
+// KeyAlternates — giữ phím chữ để ra ký tự phụ (issue #98, kiểu bàn phím Android gốc): hàng trên
 // q…p → 1…0, hàng 2–3 → ký hiệu. Phần THUẦN, bản Kotlin song sinh:
 // android/keyboard/src/main/kotlin/com/viettelex/keyboard/KeyAlternates.kt — sửa ở đây
 // thì sửa y hệt bên kia (bảng khớp fixture chung Fixtures/key-alternates.txt).
 //
-// Bảng ký hiệu gốc Gboard tiếng Anh (a@ s# … m?), đổi 3 phím cho tiếng Việt: d → $,
+// Bảng ký hiệu của bàn phím Android gốc tiếng Anh (a@ s# … m?), đổi 3 phím cho tiếng Việt: d → $,
 // c → %, b → / (tiếng Việt ít dùng ' và ;, hay dùng % và / — ngày tháng, link; ₫ vẫn ở
 // bàn ký hiệu). Không trùng ký tự nào giữa các phím.
 //
-// Giữ phím "," hàng đáy (iPhone, bàn chữ) ra "." như Gboard — bật khi có ÍT NHẤT một
+// Giữ phím "," hàng đáy (iPhone, bàn chữ) ra "." như bàn phím Android gốc — bật khi có ÍT NHẤT một
 // công tắc giữ phím đang có hiệu lực (số khi hàng số tắt, hoặc ký hiệu), tức `map` không
 // rỗng. "." chốt từ đang gõ y như ",". (Android: "," đã có giữ lâu = gõ giọng nói thì giữ
 // nguyên, không ra ".".)

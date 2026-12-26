@@ -135,14 +135,14 @@ object FieldMapping {
         val capCharacters = text && (flags and InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS) != 0
         // NO_SUGGESTIONS chỉ ẩn bar, KHÔNG tắt Telex (quyết định §12/§16.1).
         // Cờ mâu thuẫn (Google Keep: NO_SUGGESTIONS + AUTO_CORRECT/AUTO_COMPLETE) ⇒ app thật ra
-        // muốn gợi ý → bỏ qua NO_SUGGESTIONS (như AnySoftKeyboard IMEUtil).
+        // muốn gợi ý → bỏ qua NO_SUGGESTIONS.
         val wantsAssist = (flags and (InputType.TYPE_TEXT_FLAG_AUTO_CORRECT or InputType.TYPE_TEXT_FLAG_AUTO_COMPLETE)) != 0
         val noSuggest = text && !wantsAssist && ((flags and InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0
             || fakeVisiblePw)   // ô chat "VISIBLE_PASSWORD" muốn tắt gợi ý: tôn trọng như NO_SUGGESTIONS
         val suggestionsAllowed = !secure && !passthrough && !noSuggest && cls != InputType.TYPE_CLASS_NUMBER
             && cls != InputType.TYPE_CLASS_PHONE && cls != InputType.TYPE_CLASS_DATETIME
 
-        // Pixel Launcher (HeliBoard AppWorkarounds, issue #1989): gỡ MULTI_LINE/NO_ENTER_ACTION.
+        // Pixel Launcher (lỗi đã biết): gỡ MULTI_LINE/NO_ENTER_ACTION.
         val pixelLauncher = packageName == PIXEL_LAUNCHER
         val multiLine = multiLineFlag && !pixelLauncher
         val noEnterAction = (imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0 && !pixelLauncher
@@ -167,7 +167,7 @@ object FieldMapping {
         return FieldConfig(kind, secure, passthrough, capSentences, suggestionsAllowed,
             label, actionId, rawKeys,
             // Chrome gửi <input type=number> là DECIMAL không SIGNED nhưng web cho phép số âm
-            // → DECIMAL cũng hiện "−" (như Gboard).
+            // → DECIMAL cũng hiện "−" (như bàn phím Android gốc).
             numberSigned = isNumber && (flags and (InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL)) != 0,
             numberDecimal = isNumber && (flags and InputType.TYPE_NUMBER_FLAG_DECIMAL) != 0,
             capWords = capWords, capCharacters = capCharacters,
@@ -175,7 +175,7 @@ object FieldMapping {
             multiLine = multiLine,
             holdNewline = allowsHoldNewline(multiLine, secure, rawKeys),
             // Bàn số (điện thoại / số / ngày giờ, không mật khẩu số): thanh công cụ có Dán — tester
-            // 15/11/2026 "đưa Dán lên thanh trên như Gboard"; IME dán số đã lọc (NumericPaste).
+            // 15/11/2026 "đưa Dán lên thanh trên như bàn phím Android gốc"; IME dán số đã lọc (NumericPaste).
             stripTools = (text || numeric) && !secure,
             lowercaseSuggestions = isAddressOrSearch(inputType, imeOptions, multiLine, secure),
             appNoSuggestions = noSuggest && !secure && !passthrough,

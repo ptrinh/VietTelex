@@ -47,7 +47,7 @@ data class ThemePalette(
     val bg: Int,
     val bgBottom: Int? = null,
     val keyFill: Int,
-    /** Phím chức năng (Android: nền riêng như Gboard). */
+    /** Phím chức năng (Android: nền riêng như bàn phím Android gốc). */
     val specialFill: Int,
     val ink: Int,
     val trail: Int,
@@ -287,7 +287,7 @@ enum class KeyboardTheme(val id: String, val viTitle: String, val isPlus: Boolea
     GUITAR("guitar", "Ghi-ta", true), // l10n-key
     // Trò chơi khi gõ 10/2026: Đập chuột (bãi cỏ + phím hang đất; "game":"mole" — [MoleGame]). Id trùng iOS.
     MOLE("mole", "Đập chuột", true), // l10n-key
-    // Xám trung tính (issue #137, 30/10/2026): miễn phí, kiểu Gboard xám — cho người không thích tím Material You của
+    // Xám trung tính (issue #137, 30/10/2026): miễn phí, kiểu bàn phím Android gốc xám — cho người không thích tím Material You của
     // Hệ thống. Theo sáng/tối hệ thống. Id trùng iOS; THÊM CUỐI (id lưu, không đổi thứ tự).
     NEUTRAL("neutral", "Xám trung tính", false), // l10n-key
     // Bộ 11/2026 (Plus, THÊM CUỐI) — id trùng iOS: Pixel 8-bit (máy chơi game cầm tay, phím vuông, âm "chip"), Biển

@@ -5,7 +5,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Bàn phím thả nổi (#112, kiểu Gboard) — phần THUẦN (không Android API), pinned by
+ * Bàn phím thả nổi (#112, kiểu bàn phím Android gốc) — phần THUẦN (không Android API), pinned by
  * FloatingKeyboardTest.
  *
  * Cách làm: cửa sổ IME cao gần hết màn hình, nền TRONG SUỐT; khung bàn phím (thanh gợi ý +
@@ -28,7 +28,7 @@ object FloatingKeyboard {
     const val DEFAULT_FX = 0.5f
     const val DEFAULT_FY = 1f
 
-    /** Tỉ lệ bề ngang khung / màn hình: điện thoại dọc 0.82 (Gboard ≈ 0.8), ngang + tablet hẹp hơn. */
+    /** Tỉ lệ bề ngang khung / màn hình: điện thoại dọc 0.82 (bàn phím Android gốc ≈ 0.8), ngang + tablet hẹp hơn. */
     fun widthRatio(tablet: Boolean, landscape: Boolean): Float = when {
         tablet && landscape -> 0.45f
         tablet -> 0.6f

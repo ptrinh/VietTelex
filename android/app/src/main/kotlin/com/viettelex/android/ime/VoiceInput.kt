@@ -9,7 +9,7 @@ import android.view.inputmethod.InputMethodSubtype
 
 /**
  * Gõ giọng nói = chuyển sang IME giọng nói của hệ thống (vd Google voice typing) — như
- * Gboard: IME đó nghe xong tự trả về bàn phím trước. VietTelex không tự ghi âm (không
+ * Bàn phím Android gốc: IME đó nghe xong tự trả về bàn phím trước. VietTelex không tự ghi âm (không
  * quyền micro, không mạng cho việc này).
  */
 object VoicePicker {

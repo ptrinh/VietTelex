@@ -2,8 +2,8 @@
 
 Tài liệu thiết kế cho toàn bộ pipeline gợi ý trên `VietTelexKeyboard` (iOS
 keyboard extension). Viết 2026-07-24, sau hai vòng research (thiết kế datastore
-cá nhân hóa + thuật toán inline suggestion) — nguồn tham khảo chính: Gboard
-federated n-gram, SwiftKey dynamic model, Grammarly personal LM blog, KenLM,
+cá nhân hóa + thuật toán inline suggestion) — nguồn tham khảo chính: n-gram liên kết
+(federated), mô hình động theo người dùng, mô hình ngôn ngữ cá nhân, KenLM,
 kinh nghiệm pinyin IME.
 
 ## Tổng quan
@@ -71,7 +71,7 @@ QuickType). Tự tắt ở field từ chối gợi ý (`isSecureTextEntry`,
 - **Học**: mỗi từ commit (+1; suggestion được bấm nhận +2 — tín hiệu mạnh
   hơn). Trigram chỉ ghi khi nền bigram (p2,p1) đã đạt count ≥2 — chống noise.
   Chống học typo: chỉ chữ cái thuần ≤12 ký tự, loại chuỗi lặp ≥3 ("heeeyyy");
-  **learning-vs-suggesting** (pattern Grammarly): từ NGOÀI lexicon phải đạt
+  **learning-vs-suggesting** (tách học và gợi ý): từ NGOÀI lexicon phải đạt
   count ≥3 mới được *xuất hiện* trong gợi ý (vẫn *đếm* từ lần đầu).
 - **Ranking next-word**: linear interpolation với Bayesian shrinkage —
   `λ_tri = n/(n+2)`, `λ_bi = n/(n+4)`:
@@ -141,7 +141,7 @@ lúc HIỂN THỊ và chèn (`senprints → SenPrints`, `iphone → iPhone`,
 nhằng** — vũ/đỗ/ngô/trang/nội/quốc bị loại có chủ ý (thà hiện thường còn hơn
 hoa sai giữa câu). Học vẫn đếm dưới khóa thường.
 
-**Shift / Caps Lock (`SuggestionCase`, như Gboard — 10/2026)**: áp SAU DisplayCase,
+**Shift / Caps Lock (`SuggestionCase`, như bàn phím Android gốc — 10/2026)**: áp SAU DisplayCase,
 chỉ lên vài ứng viên đang hiện, cả iOS lẫn Android (`DisplayCase.swift` / `DisplayCase.kt`):
 
 | Trạng thái | Chưa gõ (gợi ý từ kế tiếp / mở đầu) | Đang gõ dở |
@@ -159,7 +159,7 @@ hiện, rồi nhả Shift một-lần như gõ một chữ; học vẫn dưới 
 
 ### 6. `SensitiveWords` — lọc từ nhạy cảm
 
-Chuẩn ngành (Gboard/SwiftKey): từ tục **vẫn nằm trong datastore và vẫn được
+Chuẩn ngành (các bàn phím lớn): từ tục **vẫn nằm trong datastore và vẫn được
 học**, nhưng toggle **Lọc từ nhạy cảm khỏi gợi ý** (mặc định BẬT — cân nhắc
 App Store review) giấu chúng khỏi thanh. Phân tầng: chỉ token thô (lồn, địt,
 đcm, vcl, tml, sml, fuck…) bị lọc; insult chuẩn mực (khốn nạn, ngu si) và từ
@@ -418,7 +418,7 @@ bảng ca kiểm `SuggestionSlotsTests` hai nền tảng. Từ cao xuống thấ
 | # | Loại | Chỗ hiện | Ghi chú |
 |---|---|---|---|
 | 0 | Xem trước vuốt ⌫ | pill giữa bar (Android) | tạm thời khi đang kéo, đè tất cả |
-| 1 | Hoàn tác một lượt: Khôi phục (vuốt ⌫) › Hoàn tác công cụ văn bản › Hoàn tác thêm dấu | iOS: slot đầu, gợi ý dời phải; Android: pill giữa bar (kiểu Gboard) | thắng clipboard/thẻ Dán |
+| 1 | Hoàn tác một lượt: Khôi phục (vuốt ⌫) › Hoàn tác công cụ văn bản › Hoàn tác thêm dấu | iOS: slot đầu, gợi ý dời phải; Android: pill giữa bar (kiểu bàn phím Android gốc) | thắng clipboard/thẻ Dán |
 | 2 | Clipboard vừa copy: ≤2 chip STK/SĐT/OTP + ô "Dán" › thẻ Dán | thay cả bar | chỉ khi chưa gõ dở, sau khoảng trắng |
 | 3 | "Thêm dấu" | slot đầu | nhường clipboard |
 | 4 | Chip số | luôn slot GIỮA | nội dung slot giữa dời sang slot 3; slot 3 là vùng emoji thì rơi |
@@ -466,7 +466,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 
 ## Ô ứng dụng tắt gợi ý (#113)
 
-Như Gboard và các bàn phím khác: công tắc `suggestInNoSuggestFields` (mặc định BẬT, sao lưu, Android cùng key).
+Như các bàn phím khác: công tắc `suggestInNoSuggestFields` (mặc định BẬT, sao lưu, Android cùng key).
 Bảng quyết định THUẦN — iOS `StripMode.of/learns` (`FieldPolicy.swift`), Android `StripMode.of/learns`
 (`KeyboardSession.kt`); test `SuggestInNoSuggestFieldsTests` hai nền tảng.
 

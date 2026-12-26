@@ -367,7 +367,7 @@ class KeyboardView(
     private val borderPaint = theme.keyBorder?.let { c ->
         Paint(Paint.ANTI_ALIAS_FLAG).apply { color = c; style = Paint.Style.STROKE; strokeWidth = theme.dp(1f) }
     }
-    // Gboard: chữ 22 sp regular, nhãn chức năng 14 sp medium (font hệ thống sans-serif).
+    // Bàn phím Android gốc: chữ 22 sp regular, nhãn chức năng 14 sp medium (font hệ thống sans-serif).
     // "Cỡ chữ trên phím" = Lớn ⇒ [applyLabelSize] đổi textSize (lúc cấu hình, không mỗi phím).
     private val letterPaint = theme.text(LETTER_SP)
     private val controlPaint = theme.text(CONTROL_SP, color = theme.fnInk, medium = true)
@@ -593,7 +593,7 @@ class KeyboardView(
     }
     private val globeLongRun = Runnable { globeFired = true; listener?.onGlobe(true) }
 
-    // --- giữ lâu "," = gõ giọng nói (kiểu Gboard; chỉ khi có IME giọng nói) ---
+    // --- giữ lâu "," = gõ giọng nói (kiểu bàn phím Android gốc; chỉ khi có IME giọng nói) ---
     private var voiceAvailable = false
     private var commaPtr = -1
     private var commaKey: LaidKey? = null
@@ -1378,7 +1378,7 @@ class KeyboardView(
             ?.let { android.graphics.RectF(it.left, it.top, it.right, it.bottom) }
 
     private fun drawKey(c: Canvas, k: LaidKey) {
-        // Gboard: phím phẳng bo góc, KHÔNG bóng; phím chức năng tô màu phụ (secondary
+        // Bàn phím Android gốc: phím phẳng bo góc, KHÔNG bóng; phím chức năng tô màu phụ (secondary
         // container); enter là pill màu nhấn. Nhấn = state layer ink 12%.
         val special = KeyKind.isSpecial(k.kind) && k.kind != KeyKind.RETURN
         // Dáng điểm ảnh: bấm = phím LÚN một khối (không đổi màu); ⇧ bật/Caps cũng lún (như iOS skin điểm ảnh).
@@ -1432,7 +1432,7 @@ class KeyboardView(
                 // Chữ Lớn + ký tự phụ góc trên ⇒ hạ chữ chính một chút để không chạm ký tự phụ.
                 val ly = if (alt != null && (labelSize != KeyLabelSize.MEDIUM || theme.keyStyle.letterScale > 1f)) cy + largeHintDrop else cy
                 drawLabel(c, if (shift == Shift.OFF) k.label else k.upper, cx, ly, letterPaint, letterOff, contentAlpha)
-                // Ký tự phụ nhỏ, mờ ở góc trên-phải như Gboard.
+                // Ký tự phụ nhỏ, mờ ở góc trên-phải như bàn phím Android gốc.
                 alt?.let {
                     drawLabel(c, it, k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
                 }
@@ -1444,13 +1444,13 @@ class KeyboardView(
             KeyKind.PAD -> if (k.hint.isEmpty()) {
                 drawLabel(c, k.label, cx, cy, if (k.side) sidePaint else digitPaint, if (k.side) sideOff else digitOff, contentAlpha)
             } else {
-                // Số + chữ nhỏ bên dưới (bàn điện thoại Gboard)
+                // Số + chữ nhỏ bên dưới (bàn số điện thoại của bàn phím Android gốc)
                 drawLabel(c, k.label, cx, cy - hintLift, digitPaint, digitOff, contentAlpha)
                 drawLabel(c, k.hint, cx, cy + hintDrop, hintPaint, hintOff, (contentAlpha * 0.7f).toInt())
             }
             KeyKind.PUNCT -> {
                 drawLabel(c, k.label, cx, cy, letterPaint, letterOff, contentAlpha)
-                // Gợi ý giữ lâu kiểu Gboard ở góc trên-phải phím ",": "." (popup dấu câu); TalkBack: 🎤.
+                // Gợi ý giữ lâu kiểu bàn phím Android gốc ở góc trên-phải phím ",": "." (popup dấu câu); TalkBack: 🎤.
                 if (isVoiceComma(k)) icon(c, ImeIcons.MIC, k.right - hintInset, k.top + hintInset, 10f, theme.ink, (contentAlpha * 0.55f).toInt())
                 else if (isPeriodComma(k) || isCommaPopup(k)) drawLabel(c, KeyAlternates.COMMA_ALT, k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
                 else if (isPeriodPopup(k)) drawLabel(c, ",", k.right - hintInset + theme.dp(2f), k.top + hintInset, hintPaint, hintOff, (contentAlpha * 0.55f).toInt())
@@ -1474,7 +1474,7 @@ class KeyboardView(
             KeyKind.GLOBE -> icon(c, ImeIcons.GLOBE, cx, cy, 21f, theme.fnInk, contentAlpha)
             KeyKind.EMOJI -> {
                 icon(c, ImeIcons.FACE, cx, cy, 22f, theme.fnInk, contentAlpha)
-                // Gợi ý giữ lâu kiểu Gboard: 🌐 nhỏ, mờ ở góc trên-phải — chỉ khi thanh điều hướng
+                // Gợi ý giữ lâu kiểu bàn phím Android gốc: 🌐 nhỏ, mờ ở góc trên-phải — chỉ khi thanh điều hướng
                 // KHÔNG có nút đổi bàn phím (Android 16 báo qua onCustomImeSwitcherButtonRequestedVisible).
                 if (switcherHint) icon(c, ImeIcons.GLOBE, k.right - hintInset, k.top + hintInset, 10f, theme.fnInk, (contentAlpha * 0.55f).toInt())
             }
@@ -1544,7 +1544,7 @@ class KeyboardView(
         if (plane == Plane.EMOJI) return
         val contentAlpha = ((if (trackpad) 51 else 255) * theme.labelAlpha).toInt()
         val cx = k.centerX; val cy = k.centerY
-        // Bàn số: phím cách mang ký hiệu ␣ như Gboard (trước đây không nhãn — người dùng tưởng ô trống).
+        // Bàn số: phím cách mang ký hiệu ␣ như bàn phím Android gốc (trước đây không nhãn — người dùng tưởng ô trống).
         if (!languageOnSpace) { drawLabel(c, "\u2423", cx, cy, controlPaint, controlOff, contentAlpha); return }
         // Badge "ViệtTelex" lúc hiện rồi mờ dần về logo Vᴛ (như iOS). Kẹp trong phím (vẽ sau phím kề).
         if (badgeAlpha > 0f) {
@@ -1575,7 +1575,7 @@ class KeyboardView(
 
     private val badgeOff = theme.centerOffset(badgePaint)
 
-    // MARK: vuốt phím cách đổi Tiếng Việt ↔ Tiếng Anh (SpaceFlick, kiểu HeliBoard)
+    // MARK: vuốt phím cách đổi Tiếng Việt ↔ Tiếng Anh (SpaceFlick, kiểu bàn phím Android)
     // Kéo ngang: nhãn ngôn ngữ hiện tại trượt theo ngón + mờ dần, nhãn kia trượt vào từ phía
     // đối diện. Nhấc nhanh (trước ngưỡng trackpad) đủ ~1 phím ⇒ đổi: nhãn mới vào giữa, sáng
     // một nhịp rồi mờ đi, logo Vᴛ/E đổi theo. Không đủ ⇒ trượt về, mờ đi. Giống iOS.
@@ -1632,7 +1632,7 @@ class KeyboardView(
         feedback.tick(this)
         if (!carouselOn) { carouselOn = true; carouselFrom = spaceLanguage; setCarousel(if (dir == SpaceFlick.Direction.LEFT) -0.2f else 0.2f) }
         listener?.onSpaceFlick()
-        // nhãn mới vào giữa, sáng một nhịp (~0,5 s) rồi mờ — như HeliBoard
+        // nhãn mới vào giữa, sáng một nhịp (~0,5 s) rồi mờ
         val q0 = carQ; val n0 = carNextA; val c0 = carCurA
         val target = if (dir == SpaceFlick.Direction.LEFT) -1f else 1f
         val slide = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -2219,7 +2219,7 @@ class KeyboardView(
         if (k.pressed) { k.pressed = false; if (k.kind == KeyKind.SHIFT) invalidate() else invalidateKey(k) }
     }
 
-    // MARK: vuốt ⌫ xoá theo từ (kiểu Gboard)
+    // MARK: vuốt ⌫ xoá theo từ (kiểu bàn phím Android gốc)
 
     /** Bước kéo = bề rộng một phím chữ (plane số/ký hiệu: phím CHAR). */
     private fun swipeStepPx(): Float =

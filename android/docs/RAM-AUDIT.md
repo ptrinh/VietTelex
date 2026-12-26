@@ -37,7 +37,7 @@ Lưu ý emulator: cột *Graphics* = 0 (emulator không có memtrack) — textur
 | 20 lần hiện/ẩn | **+28.7 MB** (sau trim) | +2 MB | **+95 MB** (FUTO nạp lại mỗi lần hiện) |
 | Số GC trong cả kịch bản | 11 | 7 | 16 |
 
-Tham chiếu cùng emulator: **Gboard sau 200 phím = 189 MB PSS** (Java 17.7, Native 49.8, Code 60.9 MB). VietTelex nhẹ ~3–4× — hướng tối ưu là **đỉnh** và **churn**, không phải nền.
+Tham chiếu cùng emulator: **bàn phím Android gốc sau 200 phím = 189 MB PSS** (Java 17.7, Native 49.8, Code 60.9 MB). VietTelex nhẹ ~3–4× — hướng tối ưu là **đỉnh** và **churn**, không phải nền.
 
 Mở app cài đặt (Compose, **cùng process**) rồi thoát: PSS IME 40.4 → **57.2 MB** (+16.7 MB) và **giữ nguyên** vì từ API 31 Back không finish activity gốc (Activities = 1 sau khi thoát), mà process IME ở oom_adj 100 nên hệ thống không bao giờ dọn.
 
@@ -73,7 +73,7 @@ Native heap 16–29 MB là phần lớn nhất nhưng chủ yếu **HWUI/Skia c�
 
 ## Rò rỉ
 
-Kịch bản: 15 lần hiện/ẩn, 4 lần xoay, 3 lần đổi IME (Gboard ↔ VietTelex), `am dumpheap -g`.
+Kịch bản: 15 lần hiện/ẩn, 4 lần xoay, 3 lần đổi IME (bàn phím Android gốc ↔ VietTelex), `am dumpheap -g`.
 - Views/ViewRootImpl/AppContexts **không tăng** qua hiện/ẩn/xoay (27 view) — không rò view.
 - **Đổi IME: 4 instance `VietTelexIME` sống sau GC** (mỗi cái giữ KeyboardSession + UserLangModel + view tree nếu đã hiện). `hprof-summary.py --path`:
   - `ROOT[jni-global] ClipboardManager$1 → ClipboardManager → VietTelexIME` ×2 — **lỗi của mình**: `AndroidClipboard` lấy `ClipboardManager` từ context của *service*; binder listener của manager chỉ được thả khi system_server GC proxy. Ép GC system_server (SIGUSR1) thì 2 instance này biến mất ⇒ rò *tạm* (vài giây → vài phút trên máy thật).
@@ -97,8 +97,8 @@ Không cần làm: không có Compose trong view IME (KeyboardView vẽ một ca
 
 ## Kinh nghiệm IME khác (đối chiếu)
 
-- AOSP LatinIME / HeliBoard: từ điển nhị phân mmap ở native (không vào Java heap) — VietTelex đã làm tương đương với ByteBuffer mmap; bảng/phím dựng sẵn offline thay vì lúc chạy (chính là #1). Bảng emoji dựng lười.
-- FlorisBoard dùng Compose cho cả UI IME — nặng hơn đáng kể; VietTelex đúng hướng khi giữ View/Canvas trong IME (và nên tách Compose của app ra, #5).
+- Bàn phím AOSP: từ điển nhị phân mmap ở native (không vào Java heap) — VietTelex đã làm tương đương với ByteBuffer mmap; bảng/phím dựng sẵn offline thay vì lúc chạy (chính là #1). Bảng emoji dựng lười.
+- Dùng Compose cho cả UI IME thì nặng hơn đáng kể; VietTelex đúng hướng khi giữ View/Canvas trong IME (và nên tách Compose của app ra, #5).
 - Tài liệu Android: từ API 34 chỉ còn `TRIM_MEMORY_UI_HIDDEN`/`BACKGROUND` được gửi; bitmap pixel ở native heap từ API 26; `HARDWARE` bitmap chỉ ở GPU; `inSampleSize` chỉ lũy thừa 2 — muốn đúng cỡ thì crop/scale khi lưu.
 
 ## Đã sửa #1–6 (28/09/2026) — đo lại cùng emulator, bản release

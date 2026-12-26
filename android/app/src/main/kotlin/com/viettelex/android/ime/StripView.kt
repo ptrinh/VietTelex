@@ -112,7 +112,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var slotSetting = SuggestionCount.AUTO
     /** Số ô đang dùng = [SuggestionCount.fit] theo bề rộng bar (ô < 44 dp ⇒ bớt ô). */
     private var slotCount = SuggestionCount.AUTO_SLOTS
-    /** Ô tô đậm (Gboard: gợi ý chính) — [SuggestionSlots.primaryIndex]. */
+    /** Ô tô đậm (bàn phím Android gốc: gợi ý chính) — [SuggestionSlots.primaryIndex]. */
     private var primary = 1
     /**
      * Ô tô nền (ONBOARDING-SPEC §8: bản tự sửa dấu cách sẽ áp) — -1 = không. Vẽ cùng nền/chữ chip
@@ -188,7 +188,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var wordInk = theme.suggestionInk(com.viettelex.keyboard.SuggestionInk.DEFAULT)
     private val wordPaint = TextPaint(theme.text(StripGeometry.WORD_SP, color = theme.barInk))
     private var wordOff = theme.centerOffset(wordPaint)
-    /** Gboard nhấn mạnh gợi ý giữa (medium). */
+    /** Bàn phím Android gốc nhấn mạnh gợi ý giữa (medium). */
     private val wordCenterPaint = TextPaint(theme.text(StripGeometry.WORD_SP, color = theme.barInk, medium = true))
     private var wordCenterOff = theme.centerOffset(wordCenterPaint)
     init {
@@ -403,7 +403,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         clearContent()
         lastSet = set
         // Thứ tự ưu tiên slot (hoàn tác > clipboard > Thêm dấu > chip số > chữ): SuggestionSlots.
-        // Gboard: từ kế tiếp tốt nhất ở GIỮA; không ngoặc kép quanh nguyên văn.
+        // Bàn phím Android gốc: từ kế tiếp tốt nhất ở GIỮA; không ngoặc kép quanh nguyên văn.
         var l = SuggestionSlots.arrange(set, undoAsPill = true, bestInMiddle = true, pasteLabel = pasteTitleText,
             count = SuggestionCount.resolved(slotSetting))
         hasContent = StripGeometry.hasContent(l, set.idle)
@@ -451,7 +451,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             }
         }
 
-        // Gboard: [slotCount] ô bằng nhau (Tự động = 3), không vạch ngăn; emoji chia đều ô cuối.
+        // Bàn phím Android gốc: [slotCount] ô bằng nhau (Tự động = 3), không vạch ngăn; emoji chia đều ô cuối.
         val n = slotCount
         val cell = (barR - barL) / n
         val pad = theme.dp(4f)
@@ -476,7 +476,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         }
     }
 
-    /** Chip clipboard kiểu Gboard: pill màu secondary container giữa bar, icon + "Dán" + mô tả. */
+    /** Chip clipboard kiểu bàn phím Android gốc: pill màu secondary container giữa bar, icon + "Dán" + mô tả. */
     private fun layoutPaste() {
         val cy = theme.dp(barCyDp())
         val h = theme.dp(StripGeometry.PILL_H)

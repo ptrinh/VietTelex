@@ -38,7 +38,7 @@ class StripGeometryTest {
         assertEquals(4, com.viettelex.keyboard.SuggestionCount.fit(5, emoji))
     }
 
-    @Test fun gboardProportions() {
+    @Test fun stockProportions() {
         // #112: strip 42 dp ≈ 0.75 hàng phím chuẩn (56 dp); pill / ô nhấn nằm gọn trong dải.
         val row = KeyLayout.keyAreaDp(false, false, 0) / 4f
         assertEquals(0.75f, KeyLayout.OPEN_STRIP / row, 0.01f)

@@ -24,7 +24,7 @@ class KeyLayoutTest {
     private fun near(a: Float, b: Float, eps: Float = 0.01f) = assertEquals(b, a, eps)
 
     @Test fun heights() {
-        // Gboard: 4 hàng × 56 dp dọc, 42 ngang
+        // Bàn phím Android gốc: 4 hàng × 56 dp dọc, 42 ngang
         near(KeyLayout.keyAreaDp(false, false, 0), 224f)
         near(KeyLayout.keyAreaDp(false, true, 0), 168f)
         near(KeyLayout.keyAreaDp(true, false, 0), 256f)
@@ -33,7 +33,7 @@ class KeyLayoutTest {
         near(KeyLayout.keyAreaDp(false, false, -99), 184f)       // kẹp −10
         near(KeyLayout.keyAreaDp(false, false, 18), 296f)        // trần mới +18 (16/10/2026)
         near(KeyLayout.keyAreaDp(false, false, 99), 296f)        // kẹp +18
-        near(KeyLayout.stripDp(true, false), 42f)   // #112: tỉ lệ Gboard
+        near(KeyLayout.stripDp(true, false), 42f)   // #112: tỉ lệ bàn phím Android gốc
         near(KeyLayout.stripDp(true, true), 14f)
         near(KeyLayout.stripDp(false, false), 0f)
         // Dải giữ theo công tắc toàn cục: ô mật khẩu/URL (không gợi ý) cao bằng ô thường (port iOS e72ae43).
@@ -111,7 +111,7 @@ class KeyLayoutTest {
         near(row1[0].left, 3f)
         near(row2[0].left, 3f + (row1[0].width + KeyLayout.KEY_SPACING) / 2)
         near(row1.last().right, W - 3f)
-        // khe giữa phím (Gboard 5 dp)
+        // khe giữa phím (bàn phím Android gốc 5 dp)
         near(row1[1].left - row1[0].right, KeyLayout.KEY_SPACING)
         // hàng 54.5 cao: margin 5 trên/dưới
         near(row1[0].top, 5f); near(row1[0].bottom, H / 4 - 5f)
@@ -157,7 +157,7 @@ class KeyLayoutTest {
         // space nhận phần còn lại: rộng hơn hàng 5 phím ", ." cũ đúng 0.10 W + 1 khe.
         val gap = KeyLayout.KEY_SPACING
         near(bottom[2].width, W - 2 * KeyLayout.ROW_MARGIN_H - (0.15f + 0.10f + KeyLayout.PHONE_LETTERS_COMMA + 0.15f) * W - 4 * gap)
-        assertTrue(bottom[2].width > 0.44f * W)   // Gboard ≈ 0.40 W (có ".")
+        assertTrue(bottom[2].width > 0.44f * W)   // bàn phím Android gốc ≈ 0.40 W (có ".")
         near(bottom.last().right, W - 3f, 0.05f)
         // cùng margin như mọi hàng
         near(bottom[0].top, 3 * H / 4 + KeyLayout.ROW_MARGIN_V)
@@ -487,7 +487,7 @@ class KeyLayoutTest {
         val p = pad(Plane.NUMPAD, InputKind.NUMBER)
         val z = p.first { it.label == "0" }
         near(z.left, p.first { it.label == "7" }.left); near(z.right, p.first { it.label == "9" }.right)
-        // Như Gboard (15/11/2026): KHÔNG cột trái ở ô số; "−" ở cột phải, ", ." kẹp hai bên 0.
+        // Như bàn phím Android gốc (15/11/2026): KHÔNG cột trái ở ô số; "−" ở cột phải, ", ." kẹp hai bên 0.
         near(p.first { it.label == "1" }.width, both.first { it.label == "1" }.width)
         val minus = both.first { it.label == "-" }
         assertTrue(minus.left > both.first { it.label == "3" }.right)

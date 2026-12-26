@@ -1,5 +1,5 @@
 // SensitiveWords — bộ lọc từ tục/nhạy cảm khỏi THANH GỢI Ý (chuẩn ngành:
-// Gboard/SwiftKey đều chặn mặc định). Từ vẫn nằm trong datastore và vẫn được
+// các bàn phím lớn đều chặn mặc định). Từ vẫn nằm trong datastore và vẫn được
 // HỌC bình thường — chỉ không chủ động gợi ý khi bộ lọc bật. Từ bạo lực phổ
 // thông (cướp, giết, trộm — từ vựng báo chí/đời thường) KHÔNG nằm trong lọc.
 // Cặp chửi/tục ghép từ hai TỪ THƯỜNG (thằng chó, sờ chim, nâng bi…) lọc theo từ không chặn được ⇒

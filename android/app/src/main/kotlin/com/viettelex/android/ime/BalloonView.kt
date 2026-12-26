@@ -9,7 +9,7 @@ import android.os.Build
 import android.view.View
 
 /**
- * Preview phím kiểu Gboard (spec §6.5 — hình dạng Android từ 26/09/2026).
+ * Preview phím kiểu bàn phím Android gốc (spec §6.5 — hình dạng Android từ 26/09/2026).
  * Overlay phủ toàn bàn phím, không nhận touch. Path dựng lại CHỈ khi hình dạng đổi
  * (cùng hàng phím ⇒ cùng path) bằng path.reset() — không alloc trên hot path.
  * Toạ độ theo view gốc (strip + phím).
@@ -110,7 +110,7 @@ class BalloonView(context: Context, private val theme: ImeTheme) : View(context)
     }
 
     /**
-     * keyRect theo toạ độ view gốc. Preview kiểu Gboard/Material: thẻ bo góc nổi NGAY
+     * keyRect theo toạ độ view gốc. Preview kiểu Material: thẻ bo góc nổi NGAY
      * TRÊN phím (không cổ nối như iOS), rộng hơn phím chút, chữ lớn.
      */
     fun show(kl: Float, kt: Float, kr: Float, kb: Float, text: String, skin: LoadedSkin? = null) {

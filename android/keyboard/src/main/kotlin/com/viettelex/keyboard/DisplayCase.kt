@@ -171,7 +171,7 @@ object DisplayCase {
 }
 
 /**
- * Hoa/thường của gợi ý theo Shift + chữ đang gõ — như Gboard (feedback 10/2026: bật Shift
+ * Hoa/thường của gợi ý theo Shift + chữ đang gõ — như bàn phím Android gốc (feedback 10/2026: bật Shift
  * mà gợi ý vẫn thường). Song sinh iOS `SuggestionCase` (DisplayCase.swift). Chỉ áp lên vài
  * ứng viên đang hiện.
  *  • Caps Lock ⇒ CHỮ HOA HẾT ("BÊN").

@@ -175,7 +175,7 @@ extension DisplayCase {
     }
 }
 
-/// Hoa/thường của gợi ý theo Shift + chữ đang gõ — như Gboard / bàn phím stock
+/// Hoa/thường của gợi ý theo Shift + chữ đang gõ — như bàn phím stock
 /// (feedback 10/2026: bật Shift mà gợi ý vẫn thường). Song sinh Android
 /// `SuggestionCase` (DisplayCase.kt). Chỉ áp lên vài ứng viên đang hiện.
 ///   • Caps Lock ⇒ CHỮ HOA HẾT ("BÊN").

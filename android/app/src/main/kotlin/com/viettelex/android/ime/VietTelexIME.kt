@@ -230,7 +230,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         try { refreshBar() } finally { ImeTrace.end() }
     }
     /**
-     * Shift đổi ⇒ vẽ lại bar như Gboard. Trễ bằng [SUGGEST_DELAY_MS] để lượt gợi ý của chính
+     * Shift đổi ⇒ vẽ lại bar như bàn phím Android gốc. Trễ bằng [SUGGEST_DELAY_MS] để lượt gợi ý của chính
      * phím vừa gõ (dấu cách ⇒ auto-shift) chạy trước — session thấy bar đã đúng thì bỏ qua.
      */
     private val shiftRun = Runnable {
@@ -1186,7 +1186,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         super.onComputeInsets(outInsets)
         val r = root
         if (r != null && r.floating && !r.panel.isEmpty && r.isAttachedToWindow) {
-            // Thả nổi (#112, như Gboard): app không co (content/visible top = đáy cửa sổ), chỉ khung
+            // Thả nổi (#112, như bàn phím Android gốc): app không co (content/visible top = đáy cửa sổ), chỉ khung
             // nhận chạm — ngoài khung chạm rơi xuống app.
             val decorH = window?.window?.decorView?.height ?: 0
             val top = FloatingKeyboard.contentTopInsets(decorH)

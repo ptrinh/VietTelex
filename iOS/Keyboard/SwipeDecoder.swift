@@ -8,7 +8,7 @@
 // không dấu top-K; `expand` bung một dạng thành âm tiết có dấu (việt, viết…)
 // theo tần suất lexicon (+ điểm ngữ cảnh do caller cấp).
 //
-// Thuật toán kiểu SHARK2 (Kristensson & Zhai 2004), giống FlorisBoard
+// Thuật toán kiểu SHARK2 (Kristensson & Zhai 2004)
 // StatisticalGlideTypingClassifier:
 //   • template = đường nối tâm phím của dạng không dấu (gộp chữ lặp: luu→lu,
 //     boong→bong), tính theo LAYOUT THẬT caller truyền vào;
@@ -65,7 +65,7 @@ struct SwipeLayout: Equatable {
     }
 
     /// QWERTY chuẩn (hàng 2 lệch 0.5 phím, hàng 3 lệch 1.5 phím như iPhone/
-    /// Gboard) — tiện cho test và làm mặc định khi chưa đo được layout thật.
+    /// bàn phím Android gốc) — tiện cho test và làm mặc định khi chưa đo được layout thật.
     static func qwerty(keyWidth: Float, rowHeight: Float,
                        originX: Float = 0, originY: Float = 0) -> SwipeLayout {
         var m: [Character: (x: Float, y: Float)] = [:]

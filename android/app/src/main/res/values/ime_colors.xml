@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Bàn phím kiểu Gboard (spec §6, 26/09/2026) — tĩnh, sáng (< Android 12). Android 12+: values-v31 (Material You). -->
+<!-- Bàn phím kiểu Android gốc (spec §6, 26/09/2026) — tĩnh, sáng (< Android 12). Android 12+: values-v31 (Material You). -->
 <resources>
     <color name="ime_bg">#FFEEF0F4</color>
     <color name="ime_key">#FFFFFFFF</color>

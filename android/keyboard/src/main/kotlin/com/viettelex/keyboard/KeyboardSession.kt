@@ -78,7 +78,7 @@ data class FieldTraits(
     /**
      * App tắt gợi ý ở ô CHỮ không nhạy cảm (TYPE_TEXT_FLAG_NO_SUGGESTIONS / VISIBLE_PASSWORD giả ở
      * ô chat — không mật khẩu, không passthrough). Cài đặt "Gợi ý cả khi ứng dụng tắt gợi ý" bật ⇒
-     * vẫn gợi ý chữ đầy đủ (như Gboard, #113) nhưng KHÔNG tự sửa và KHÔNG học từ.
+     * vẫn gợi ý chữ đầy đủ (như bàn phím Android gốc, #113) nhưng KHÔNG tự sửa và KHÔNG học từ.
      */
     val appNoSuggestions: Boolean = false,
     /**
@@ -218,7 +218,7 @@ data class SuggestionSet(
     val action: String? = null,
     /**
      * Chưa có ngữ cảnh gõ (ô trống / chưa có từ trước, không đang soạn) — từ phổ biến chỉ là
-     * đệm. StripView (#113): idle ⇒ vẫn hiện icon con trỏ + 📋 như Gboard khi chưa gõ.
+     * đệm. StripView (#113): idle ⇒ vẫn hiện icon con trỏ + 📋 như bàn phím Android gốc khi chưa gõ.
      */
     val idle: Boolean = false,
     /** Ứng viên inline thứ 3, 4… (chỉ khi "Số từ gợi ý" > 3 — [SuggestionCount]). */
@@ -405,7 +405,7 @@ class KeyboardSession(
     var autoShiftOn = false; private set
     /**
      * Shift THẬT của bàn phím ảo (IME báo trước mỗi lượt gợi ý / khi Shift đổi) — hoa/thường
-     * gợi ý theo [SuggestionCase] như Gboard. null = không có bàn phím ảo (test thuần / chỉ
+     * gợi ý theo [SuggestionCase] như bàn phím Android gốc. null = không có bàn phím ảo (test thuần / chỉ
      * phím cứng) ⇒ suy từ [autoShiftOn].
      */
     var keyboardShift: SuggestionCase.Shift? = null
@@ -1411,7 +1411,7 @@ class KeyboardSession(
         SuggestionCase.display(if (traits.lowercaseSuggestions) w.lowercase() else w, suggestionShift, typed)
 
     /**
-     * Shift/Caps vừa đổi (IME gọi sau khi gán [keyboardShift]): true ⇒ vẽ lại bar ngay như Gboard.
+     * Shift/Caps vừa đổi (IME gọi sau khi gán [keyboardShift]): true ⇒ vẽ lại bar ngay như bàn phím Android gốc.
      * false khi bar đã tính với Shift này (lượt gợi ý của phím chữ vừa nhả Shift đã chạy), hoặc
      * đang gõ dở mà không dính Caps Lock (lúc đó hoa/thường theo chữ đã gõ).
      */

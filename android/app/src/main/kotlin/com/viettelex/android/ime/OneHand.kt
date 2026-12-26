@@ -25,7 +25,7 @@ enum class OneHandSide {
 }
 
 object OneHand {
-    /** Bề ngang bàn phím khi thu hẹp (Gboard ≈ 0.8, iOS ≈ 0.85). */
+    /** Bề ngang bàn phím khi thu hẹp (bàn phím Android gốc ≈ 0.8, iOS ≈ 0.85). */
     const val RATIO = 0.82f
 
     /**
