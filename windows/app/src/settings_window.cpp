@@ -79,6 +79,7 @@ constexpr DWORD kWndStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZ
 // ---------------------------------------------------------------- metrics (DIP)
 constexpr int kWinW = 920, kWinH = 660;   // client size
 constexpr int kNavW = 220;
+constexpr int kSearchY = 64, kNavY = 108;  // navigation column: search box, first page button
 constexpr int kPad = 28;                  // page side padding
 constexpr int kTitleY = 16, kTitleH = 40, kContentY = 64;  // page title, first card
 constexpr int kCardPadX = 16, kCardPadY = 14;  // cards of their own (tables, the icon picker)
@@ -127,6 +128,8 @@ enum Id : int {
     IdExpanderBase = 7000,  // + Expander
     IdNav = 8000,      // + page (navigation column, children of the window)
     IdWebLink = 8100,  // + link (Chung, bottom row)
+    IdSearch = 8200,   // Tìm cài đặt (child of the window)
+    IdResult = 9000,   // + index in g_hits
 };
 
 const char* const kHotkeys[] = {"ctrl-shift", "win-space", "alt-z", "off"};
@@ -361,8 +364,9 @@ void applyControlTheme(HWND h, const wchar_t* darkClass) {
 // ---------------------------------------------------------------- page model
 // Expander: a Win11-style collapsible card (core/settings_pages.h Expander); its header is
 // one owner-drawn button (Tab-focusable, Space/Enter/click open or close it).
-// Radio: one of several choices, the whole row is the button (profiles).
-enum class ItemKind { Section, Setting, Block, About, Links, IconPicker, Expander, Radio };
+// Radio: one of several choices, the whole row is the button (profiles). Result: a setting
+// the search box found, the whole row goes there.
+enum class ItemKind { Section, Setting, Block, About, Links, IconPicker, Expander, Radio, Result };
 enum class Ctl { None, Toggle, Combo, Button, Segment };
 
 struct Item {
@@ -406,6 +410,11 @@ int g_tab = 0, g_hoverNav = -1;
 std::vector<Item> g_items;
 HWND g_nav[kPageCount] = {};   // navigation column: one owner-drawn button per page
 HWND g_titleText = nullptr;    // the page title, as a text element
+// Tìm cài đặt: while the box has text the page shows what matches instead of a settings page.
+HWND g_search = nullptr;
+std::wstring g_query;
+std::vector<SearchHit> g_hits;
+bool searching() { return !g_query.empty(); }
 std::vector<HWND> g_linkButtons;  // web links (Chung)
 
 struct WebLink {
@@ -448,6 +457,8 @@ void noteA11yClient(LPARAM objid) {
     if (static_cast<long>(objid) != -25 /* UiaRootObjectId */ && static_cast<long>(objid) != OBJID_CLIENT) return;
     g_a11yClient = true;
     for (const A11yInfo& i : g_a11yPage)
+        if (traitsOf(i.el).native) uiaAnnotate(i.h, a11yName(i.title, i.label), i.help);
+    for (const A11yInfo& i : g_a11yNav)  // the search box
         if (traitsOf(i.el).native) uiaAnnotate(i.h, a11yName(i.title, i.label), i.help);
 }
 int g_scroll = 0, g_contentH = 0;
@@ -666,8 +677,38 @@ PageContext pageContext() {
     return ctx;
 }
 
+const S kPageTitles[kPageCount] = {S::TabTyping, S::TabSpelling, S::TabShortcuts, S::TabApps, S::TabAbout};
+std::wstring pageHeading() { return tr(searching() ? S::SearchTitle : kPageTitles[g_tab]); }
+
+// What the search box found: one row each, "Chung › Khởi động" at its right end.
+std::vector<Item> resultItems() {
+    std::vector<Item> v;
+    g_shownPickerRow = -2;
+    g_hits = searchSettings(g_query, pageContext());
+    for (size_t i = 0; i < g_hits.size(); ++i) {
+        const SearchHit& h = g_hits[i];
+        Item it = buttonItem(h.title, S::Count, IdResult + static_cast<int>(i));
+        it.kind = ItemKind::Result;
+        it.descText = tr(kPageTitles[static_cast<int>(h.page)]);
+        if (h.section != S::Count && h.section != h.title) it.descText += std::wstring(L" › ") + tr(h.section);
+        it.el = Element::SearchResult;
+        it.card = {RowCard::Grouped, false};
+        it.edge = {i == 0, i + 1 == g_hits.size()};
+        v.push_back(it);
+    }
+    if (v.empty()) {
+        Item none;
+        none.title = S::SearchNone;
+        none.plain = true;
+        none.el = Element::Caption;
+        v.push_back(none);
+    }
+    return v;
+}
+
 // The page plan (core/settings_pages.h) -> cards.
 std::vector<Item> pageItems(int tab) {
+    if (searching()) return resultItems();
     std::vector<Item> v;
     g_shownPickerRow = -2;
     g_shownStartup = startupNow();  // two registry reads
@@ -863,7 +904,6 @@ std::vector<Item> pageItems(int tab) {
     return v;
 }
 
-const S kPageTitles[kPageCount] = {S::TabTyping, S::TabSpelling, S::TabShortcuts, S::TabApps, S::TabAbout};
 // Segoe Fluent Icons / MDL2 glyphs: Keyboard, Lightbulb, List, AllApps, Settings.
 const wchar_t kNavGlyphs[kPageCount] = {0xE765, 0xEA80, 0xE8FD, 0xE71D, 0xE713};
 
@@ -1071,6 +1111,7 @@ enum ButtonKind : LONG_PTR {
     kBtnNav = 6,       // one page in the navigation column (child of the window, not the page)
     kBtnRadio = 7,     // a whole row: one of several choices (profile)
     kBtnSegment = 8,   // one side of a segmented control
+    kBtnResult = 9,    // a whole row: a search result
     kBtnTile = 10 /* + IconChoice */
 };
 const Item* itemByCtlId(int id) {
@@ -1099,7 +1140,7 @@ A11yNode a11yNodeOf(HWND h) {
     switch (info->el) {
         case Element::Toggle: st.on = SendMessageW(h, BM_GETCHECK, 0, 0) == BST_CHECKED; break;
         case Element::Expander: st.expanded = isExpanderOpen(id); break;
-        case Element::NavItem: st.selected = id - IdNav == g_tab; break;
+        case Element::NavItem: st.selected = id - IdNav == g_tab && !searching(); break;
         case Element::IconTile:
             st.selected = static_cast<int>(parseIconChoice(g_settings.menuIcon)) == id - IdIconTile;
             break;
@@ -1292,7 +1333,7 @@ void drawButton(const DRAWITEMSTRUCT* di) {
     wchar_t buf[128];
     GetWindowTextW(di->hwndItem, buf, 128);
     if (kind == kBtnExpander || kind == kBtnRadio || kind == kBtnSegment || kind == kBtnLink || kind == kBtnHyper ||
-        kind == kBtnNav) {
+        kind == kBtnNav || kind == kBtnResult) {
         FillRect(mem, &rc, kind == kBtnLink || kind == kBtnSegment ? g_brCard : g_brBg);
         Gdiplus::Graphics g(mem);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
@@ -1317,12 +1358,22 @@ void drawButton(const DRAWITEMSTRUCT* di) {
                 paintRadioRow(mem, rc, *it,
                               it->ctlId - IdProfileRow == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow));
             }
+        } else if (kind == kBtnResult) {
+            if (const Item* it = itemByCtlId(static_cast<int>(di->CtlID))) {
+                paintCardPart(mem, rc, *it, pressed ? g_pal.navHover : g_pal.card);
+                const int left = textLeft(*it, rc), right = rc.right - px(kCardPadX);
+                const std::wstring where = descOf(*it);
+                const int ww = textWidth(where, g_fCaption);
+                text(mem, where, {right - ww, 0, right, h}, g_fCaption, g_pal.subtext, DT_SINGLELINE | DT_VCENTER);
+                text(mem, tr(it->title), {left, 0, right - ww - px(16), h}, g_fBody, g_pal.text,
+                     DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
+            }
         } else if (kind == kBtnSegment) {
             const bool second = di->CtlID == static_cast<UINT>(IdMethod + 1);
             paintSegment(mem, rc, buf, !second, g_settings.vniMode == second, pressed);
         } else if (kind == kBtnNav) {
             const int i = static_cast<int>(di->CtlID) - IdNav;
-            const bool sel = i == g_tab;
+            const bool sel = i == g_tab && !searching();
             if (sel || i == g_hoverNav || pressed)
                 fillRound(g, rc, static_cast<float>(px(4)), sel ? g_pal.navSelected : g_pal.navHover, 0, false);
             if (sel) {  // accent pill, like Win11 Settings
@@ -1345,7 +1396,7 @@ void drawButton(const DRAWITEMSTRUCT* di) {
             text(mem, buf, lr, g_fBody, g_pal.link,
                  DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | (kind == kBtnLink ? DT_RIGHT : DT_LEFT));
         }
-        if (focus) focusRing(g, rc, kind == kBtnExpander || kind == kBtnRadio ? px(3) : 0, static_cast<float>(px(4)), ring);
+        if (focus) focusRing(g, rc, kind == kBtnExpander || kind == kBtnRadio || kind == kBtnResult ? px(3) : 0, static_cast<float>(px(4)), ring);
         BitBlt(di->hDC, di->rcItem.left, di->rcItem.top, w, h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, oldBmp);
         DeleteObject(bmp);
@@ -1520,7 +1571,7 @@ void createControls() {
     g_linkButtons.clear();
     g_edits.clear();
     // Creation order = the order a screen reader walks the page (and the Tab order).
-    g_titleText = makeText(Element::PageTitle, tr(kPageTitles[g_tab]));
+    g_titleText = makeText(Element::PageTitle, pageHeading());
     for (Item& it : g_items) {
         const std::wstring title = tr(it.title), help = hasDesc(it) ? descOf(it) : std::wstring();
         if (it.kind == ItemKind::Section) {
@@ -1532,6 +1583,9 @@ void createControls() {
             describeCtl(it.hwnd, Element::ActionButton, title, L"", tr(S::CheckNowDesc));
         } else if (it.kind == ItemKind::Setting && it.ctl == Ctl::None) {
             it.text = makeText(Element::Caption, help.empty() ? title : title + L". " + help);
+        } else if (it.kind == ItemKind::Result) {
+            it.hwnd = makeButton(title.c_str(), it.ctlId, kBtnResult);
+            describeCtl(it.hwnd, it.el, title, L"", help);
         }
         if (it.kind == ItemKind::Setting) {
             if (it.ctl == Ctl::Toggle) {
@@ -1647,7 +1701,7 @@ void createControls() {
         if (it.ctl == Ctl::Toggle) it.ctlW = px(kToggleW + 56);  // "Bật"/"Tắt" + the switch
         else if (it.ctl == Ctl::Combo) it.ctlW = comboWidth(it.hwnd);
         else if (it.ctl == Ctl::Segment) it.ctlW = px(176);
-        else if (it.ctl == Ctl::Button && it.kind != ItemKind::Radio)
+        else if (it.ctl == Ctl::Button && it.kind != ItemKind::Radio && it.kind != ItemKind::Result)
             it.ctlW = std::max(px(kButtonMinW), textWidth(windowText(it.hwnd), g_fBody) + px(it.ctlId == IdTextPrediction ? 8 : 28));
     }
 }
@@ -1736,6 +1790,7 @@ void layout() {
                 row.bottom = y + (exampleFits(it, w) ? px(kRowH) : textBlockH(it, w) + 2 * px(kRowPadY));
                 break;
             }
+            case ItemKind::Result: row.bottom = y + px(kRowH); break;
             case ItemKind::Block: {
                 const int textW = x1 - x0 - 2 * px(kCardPadX);
                 const int head = textHeight(tr(it.title), textW, g_fSection) + px(4) + textHeight(tr(it.desc), textW, g_fCaption);
@@ -1810,7 +1865,7 @@ void placeControls() {
             } else if (it.ctl == Ctl::Button) {
                 put(it.hwnd, right - it.ctlW, midY - px(15), it.ctlW, px(30));
             }
-        } else if (it.kind == ItemKind::Expander || it.kind == ItemKind::Radio) {
+        } else if (it.kind == ItemKind::Expander || it.kind == ItemKind::Radio || it.kind == ItemKind::Result) {
             put(it.hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top);
         } else if (it.kind == ItemKind::IconPicker) {
             int x = textLeft(it, r);
@@ -1955,7 +2010,7 @@ void buildPage() {
     g_titleText = nullptr;
     {  // the pane's name for a screen reader, which reads one "&" in window text as a mnemonic mark
         std::wstring name;
-        for (const wchar_t* c = tr(kPageTitles[g_tab]); *c; ++c) name.append(*c == L'&' ? 2 : 1, *c);
+        for (wchar_t c : pageHeading()) name.append(c == L'&' ? 2 : 1, c);
         SetWindowTextW(g_page, name.c_str());
     }
     HWND child = GetWindow(g_page, GW_CHILD);
@@ -1984,7 +2039,7 @@ void paintPage(HDC dc, const RECT& client) {
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
     const int off = -g_scroll;
     RECT title = {px(kPad), px(kTitleY) + off, client.right - px(kPad), px(kTitleY + kTitleH) + off};
-    text(dc, tr(kPageTitles[g_tab]), title, g_fTitle, g_pal.text, DT_SINGLELINE | DT_VCENTER);
+    text(dc, pageHeading(), title, g_fTitle, g_pal.text, DT_SINGLELINE | DT_VCENTER);
     for (const Item& it : g_items) {
         RECT r = it.rc;
         OffsetRect(&r, 0, off);
@@ -2000,6 +2055,7 @@ void paintPage(HDC dc, const RECT& client) {
                 break;
             }
             case ItemKind::Expander:
+            case ItemKind::Result:
             case ItemKind::Radio: break;  // the row is one button and paints itself
             case ItemKind::Setting:
                 if (!it.plain) paintCardPart(dc, r, it, g_pal.card);
@@ -2084,6 +2140,21 @@ void paintNav(HDC dc, const RECT& client) {
     if (g_appIcon) DrawIconEx(dc, px(20), px(20), g_appIcon, icon, icon, 0, nullptr, DI_NORMAL);
     RECT hr = {px(20) + icon + px(12), px(20), nav.right - px(12), px(20) + icon};
     text(dc, L"VietTelex", hr, g_fHeader, g_pal.text, DT_SINGLELINE | DT_VCENTER);
+    // The search box: the same painted frame as the page's edits, a magnifier at its right end.
+    RECT box = {px(12), px(kSearchY), nav.right - px(12), px(kSearchY + 32)};
+    const bool focus = GetFocus() == g_search;
+    {
+        Gdiplus::Graphics g(dc);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        fillRound(g, box, static_cast<float>(px(4)), g_pal.ctrlBg, g_pal.ctrlBorder, true);
+    }
+    RECT line = {box.left + px(1), box.bottom - (focus ? px(2) : 1), box.right - px(1), box.bottom};
+    HBRUSH b = CreateSolidBrush(focus ? g_pal.accent : g_pal.toggleOffBorder);
+    FillRect(dc, &line, b);
+    DeleteObject(b);
+    if (g_fIcon)
+        text(dc, std::wstring(1, wchar_t(0xE721)), {box.right - px(30), box.top, box.right - px(6), box.bottom}, g_fIcon,
+             g_pal.subtext, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
     // The page list is five owner-drawn buttons (buildNav / drawButton kBtnNav).
 }
 
@@ -2356,6 +2427,10 @@ void onCommand(int id, int code, HWND ctl) {
             refreshPickerIfStale();  // a profile switch moved: the checked picker row may change
         return;
     }
+    if (id >= IdResult && id < IdResult + static_cast<int>(g_hits.size()) && code == BN_CLICKED) {
+        PostMessageW(g_wnd, WM_APP + 4, static_cast<WPARAM>(id - IdResult), 0);  // the row goes away: outside its click
+        return;
+    }
     if (id >= IdExpanderBase && id < IdExpanderBase + static_cast<int>(Expander::Count) && code == BN_CLICKED) {
         g_expanded[id - IdExpanderBase] = !g_expanded[id - IdExpanderBase];
         PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // rebuild outside this notification; focus stays on it
@@ -2585,9 +2660,14 @@ LRESULT CALLBACK pageProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
 }
 
 constexpr UINT_PTR kMarkTimer = 1;
+void jumpTo(const PageRow& target);
 
 void selectTab(int i) {
     if (i < 0 || i >= kPageCount) return;
+    if (searching()) {  // leaving the results: the box is empty again
+        g_query.clear();
+        if (g_search) SetWindowTextW(g_search, L"");
+    }
     g_tab = i;
     for (int n = 0; n < kPageCount; ++n) {
         if (!g_nav[n]) continue;
@@ -2605,12 +2685,22 @@ void buildNav() {
         if (b) DestroyWindow(b);
         b = nullptr;
     }
+    // The search box is made anew too (font, theme, language): what was typed and the caret stay.
+    const bool hadFocus = g_search && GetFocus() == g_search;
+    DWORD selA = 0, selB = 0;
+    if (g_search) {
+        SendMessageW(g_search, EM_GETSEL, reinterpret_cast<WPARAM>(&selA), reinterpret_cast<LPARAM>(&selB));
+        uiaClearAnnotation(g_search);
+        HWND old = g_search;
+        g_search = nullptr;  // its last messages are not a new query
+        DestroyWindow(old);
+    }
     g_a11yNav.clear();
     g_hoverNav = -1;
     for (int i = 0; i < kPageCount; ++i) {
         HWND b = CreateWindowExW(0, L"BUTTON", tr(kPageTitles[i]),
                                  WS_CHILD | WS_VISIBLE | BS_OWNERDRAW | (i == g_tab ? WS_TABSTOP : 0), px(8),
-                                 px(84) + i * px(40), px(kNavW - 16), px(36), g_wnd,
+                                 px(kNavY) + i * px(40), px(kNavW - 16), px(36), g_wnd,
                                  reinterpret_cast<HMENU>(static_cast<INT_PTR>(IdNav + i)), g_inst, nullptr);
         if (!b) continue;
         SetWindowLongPtrW(b, GWLP_USERDATA, kBtnNav);
@@ -2621,6 +2711,32 @@ void buildNav() {
     // Z-order = Tab order: the list first (in page order), then the page.
     for (int i = kPageCount - 1; i >= 0; --i)
         if (g_nav[i]) SetWindowPos(g_nav[i], HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    HWND e = CreateWindowExW(0, L"EDIT", g_query.c_str(), WS_CHILD | WS_VISIBLE | WS_TABSTOP | ES_AUTOHSCROLL, px(22),
+                             px(kSearchY + 6), px(kNavW - 22 - 44), px(20), g_wnd,
+                             reinterpret_cast<HMENU>(static_cast<INT_PTR>(IdSearch)), g_inst, nullptr);
+    if (!e) return;
+    SendMessageW(e, WM_SETFONT, reinterpret_cast<WPARAM>(g_fBody), FALSE);
+    SendMessageW(e, EM_LIMITTEXT, 60, 0);
+    applyControlTheme(e, L"DarkMode_CFD");
+    SetWindowSubclass(e, editSubclass, 1, reinterpret_cast<DWORD_PTR>(tr(S::SearchHint)));
+    SetWindowPos(e, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+    describeCtl(e, Element::TextField, tr(S::SearchHint));
+    g_search = e;
+    if (hadFocus) {
+        SetFocus(e);
+        SendMessageW(e, EM_SETSEL, selA, selB);
+    }
+}
+
+// Text changed in the search box: results while there is any, else the page it was on.
+void onSearchText() {
+    const std::wstring q = trim(windowText(g_search));
+    if (q == g_query) return;
+    g_query = q;
+    g_hits.clear();
+    for (HWND b : g_nav)
+        if (b) InvalidateRect(b, nullptr, FALSE);  // no page is selected meanwhile
+    buildPage();
 }
 
 // The window's outer size for a 920×660-DIP client at `dpi`.
@@ -2670,6 +2786,7 @@ void applyWindowTheme() {
 }
 
 void rebuildAll() {
+    g_marked = false;
     g_dpi = GetDpiForWindow(g_wnd);
     makePalette();
     makeFonts();
@@ -2707,10 +2824,15 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             break;
         case WM_COMMAND:  // a navigation button (click, Space, Enter, a screen reader's "select")
             if (LOWORD(wp) >= IdNav && LOWORD(wp) < IdNav + kPageCount && HIWORD(wp) == BN_CLICKED) {
-                if (LOWORD(wp) - IdNav != g_tab) selectTab(LOWORD(wp) - IdNav);
+                if (LOWORD(wp) - IdNav != g_tab || searching()) selectTab(LOWORD(wp) - IdNav);
+                return 0;
+            }
+            if (LOWORD(wp) == IdSearch && HIWORD(wp) == EN_CHANGE && g_search) {
+                onSearchText();
                 return 0;
             }
             break;
+        case WM_CTLCOLOREDIT: return colorCtl(reinterpret_cast<HDC>(wp), true);  // the search box
         case WM_SIZE:  // fitted into the work area (fitWindow): the page takes what is left
             if (g_page && wp != SIZE_MINIMIZED)
                 MoveWindow(g_page, px(kNavW), 0, LOWORD(lp) - px(kNavW), HIWORD(lp), TRUE);
@@ -2776,6 +2898,12 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     break;
                 }
             return 0;
+        case WM_APP + 4:  // a search result was chosen
+            if (wp < g_hits.size()) {
+                const PageRow to = g_hits[wp].row;
+                jumpTo(to);
+            }
+            return 0;
         case WM_SETFOCUS:  // back in this window: the keyboard continues where it was (as a dialog does)
             if (g_lastFocus && !IsIconic(h) && IsChild(h, g_lastFocus) && IsWindowEnabled(g_lastFocus)) {
                 SetFocus(g_lastFocus);
@@ -2788,7 +2916,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 g_lastFocus = f && IsChild(h, f) ? f : nullptr;
             }
             // Back from Windows Settings (or Task Manager): show Windows' values as they are now.
-            if (LOWORD(wp) != WA_INACTIVE &&
+            if (LOWORD(wp) != WA_INACTIVE && !searching() &&
                 ((g_tab == static_cast<int>(SettingsPage::Suggestions) && readSystemTextPrediction() != g_shownTextPrediction) ||
                  (g_tab == static_cast<int>(SettingsPage::Typing) && readPerAppInput() != g_shownPerApp) ||
                  (g_tab == static_cast<int>(SettingsPage::General) && startupNow() != g_shownStartup)))
@@ -2805,6 +2933,9 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case WM_CLOSE: DestroyWindow(h); return 0;
         case WM_DESTROY:
             g_wnd = g_page = nullptr;
+            g_search = nullptr;
+            g_query.clear();
+            std::vector<SearchHit>().swap(g_hits);
             g_tips = nullptr;  // owned by this window: gone with it
             g_marked = g_revealAdmin = false;
             g_titleText = nullptr;
@@ -2922,7 +3053,7 @@ void showSettingsAdminSwitch() {
 }
 
 void refreshUpdateCard() {
-    if (!g_page || g_tab != static_cast<int>(SettingsPage::General)) return;
+    if (!g_page || searching() || g_tab != static_cast<int>(SettingsPage::General)) return;
     for (const Item& it : g_items) {
         if (it.kind != ItemKind::About) continue;
         for (A11yInfo& i : g_a11yPage)
@@ -2944,7 +3075,7 @@ HWND settingsWindow() { return g_wnd; }
 
 void refreshSettingsWindow() {
     sync();
-    if (g_wnd && g_tab == static_cast<int>(SettingsPage::General) && startupNow() != g_shownStartup)
+    if (g_wnd && !searching() && g_tab == static_cast<int>(SettingsPage::General) && startupNow() != g_shownStartup)
         PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the portable tray menu has the same switch
     refreshPickerIfStale();  // e.g. the welcome window just applied a profile
 }
@@ -2965,6 +3096,7 @@ HWND pageChildOf(HWND h) {
 }
 
 ScrollFocus scrollFocusOf(HWND focus) {
+    if (focus && focus == g_search) return ScrollFocus::Owner;  // Home / End move its caret
     // A navigation button: arrows change the page (dialogMessage), they do not scroll.
     if (focus && focus != g_page && GetParent(focus) == g_wnd) return ScrollFocus::Button;
     HWND ctl = pageChildOf(focus);
@@ -3038,6 +3170,30 @@ bool isPressable(HWND h) {
 bool dialogMessage(MSG* msg) {
     if (msg->message == WM_KEYDOWN && msg->wParam == VK_TAB && GetKeyState(VK_CONTROL) < 0) {
         SendMessageW(g_wnd, WM_KEYDOWN, msg->wParam, msg->lParam);
+        return true;
+    }
+    if (msg->message == WM_KEYDOWN && msg->wParam == 'F' && GetKeyState(VK_CONTROL) < 0 && GetKeyState(VK_MENU) >= 0 &&
+        g_search) {  // Ctrl+F: the search box
+        SetFocus(g_search);
+        SendMessageW(g_search, EM_SETSEL, 0, -1);
+        return true;
+    }
+    if (msg->message == WM_KEYDOWN && g_search && msg->hwnd == g_search) {
+        HWND firstHit = searching() && !g_hits.empty() ? GetDlgItem(g_page, IdResult) : nullptr;
+        switch (msg->wParam) {
+            case VK_RETURN:  // the first result
+                if (firstHit) PostMessageW(g_wnd, WM_APP + 4, 0, 0);
+                return true;
+            case VK_DOWN:
+                if (firstHit) SetFocus(firstHit);
+                return true;
+            case VK_ESCAPE: SetWindowTextW(g_search, L""); return true;  // back to the page (EN_CHANGE)
+            default: break;
+        }
+    }
+    if (msg->message == WM_KEYDOWN && msg->wParam == VK_UP && g_search && searching() &&
+        GetDlgCtrlID(msg->hwnd) == IdResult && GetParent(msg->hwnd) == g_page) {
+        SetFocus(g_search);  // up from the first result: the box
         return true;
     }
     if (msg->message == WM_KEYDOWN && isPressable(msg->hwnd) && GetKeyState(VK_CONTROL) >= 0 &&
