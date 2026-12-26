@@ -1449,6 +1449,9 @@ class KeyboardView(
         keys.firstOrNull { it.label == label }?.let { android.graphics.PointF(it.centerX, it.centerY) }
     /** Test: tâm phím cách (toạ độ view này). */
     internal fun spaceCenter(): android.graphics.PointF? = spaceKey?.let { android.graphics.PointF(it.centerX, it.centerY) }
+    /** Test: hẹn giờ của cổng ⇧ tới hạn (ngón còn đè đủ [PressGuard.GRAZE_MS]) — view trong test không gắn cửa sổ nên postDelayed không chạy. */
+    @androidx.annotation.VisibleForTesting
+    internal fun shiftGateHeldForTest() = activateShiftGate()
     /** Test: tâm phím ⇧ (toạ độ view này). */
     internal fun shiftCenter(): android.graphics.PointF? =
         keys.firstOrNull { it.kind == KeyKind.SHIFT }?.let { android.graphics.PointF(it.centerX, it.centerY) }

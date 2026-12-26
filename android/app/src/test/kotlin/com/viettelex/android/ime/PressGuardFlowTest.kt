@@ -124,8 +124,6 @@ class PressGuardFlowTest {
         active.remove(pid)
     }
     private fun tap(v: View, p: PointF, t: Long, ms: Long = 60, size: Float = normal) { down(v, 0, p, t, size); up(v, 0, t + ms) }
-    /** Ngón còn đè thêm [ms]: đồng hồ chạy, hẹn giờ của cổng ⇧ tới hạn. */
-    private fun hold(ms: Long) = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(ms))
 
     /** Người dùng đã gõ vài phím: vùng tiếp xúc quen 20–24 ⇒ "nhẹ" là dưới ~15. */
     private fun warmContact(kb: KeyboardView) { repeat(6) { kb.contact.add(20.0); kb.contact.add(24.0) } }
@@ -208,7 +206,7 @@ class PressGuardFlowTest {
 
         down(kb, 0, sh, t0 + 3_000, light)                                 // 90 ms: hết 40 ms chờ là bật
         assertEquals("còn chờ: chưa đổi", KeyboardView.Shift.ON, kb.shift)
-        hold(45)
+        kb.shiftGateHeldForTest()                                          // hẹn giờ 40 ms tới hạn
         assertEquals("đè đủ lâu: bật khi ngón còn đè", KeyboardView.Shift.OFF, kb.shift)
         up(kb, 0, t0 + 3_090)
         assertEquals(KeyboardView.Shift.OFF, kb.shift)
