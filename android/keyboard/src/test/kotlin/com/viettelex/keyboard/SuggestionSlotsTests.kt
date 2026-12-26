@@ -17,6 +17,14 @@ class SuggestionSlotsTests {
     private val otp = ClipChip(ClipChip.Kind.entries.first(), "482913", "Dán OTP 482913")
     private val stk = ClipChip(ClipChip.Kind.entries.first(), "0123456789", "Dán STK 0123456789")
 
+    /** #191: cụm từ kế tiếp không vừa ô (5 ô, chữ to, nút bên phải) ⇒ chỉ âm tiết đầu, không cắt giữa (≡ iOS). */
+    @Test fun crampedNextPhraseFallsBackToItsFirstSyllable() {
+        assertEquals("mực nước biển", SuggestionSlots.phraseHead("mực nước biển", fits = true))
+        assertEquals("mực", SuggestionSlots.phraseHead("mực nước biển", fits = false))
+        assertEquals("Hồ", SuggestionSlots.phraseHead("Hồ Chí Minh", fits = false))
+        assertEquals("nghiêng", SuggestionSlots.phraseHead("nghiêng", fits = false))   // một âm tiết: giữ, cắt như cũ
+    }
+
     /** Payload 3 slot (iOS: từ kế tiếp trái→phải) hoặc mô tả bố cục khác. */
     private fun payloads(set: SuggestionSet, undo: BarChip? = null, pill: Boolean = false, middle: Boolean = false): String =
         when (val l = SuggestionSlots.arrange(set, undo, undoAsPill = pill, bestInMiddle = middle)) {

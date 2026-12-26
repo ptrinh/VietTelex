@@ -65,6 +65,7 @@ import com.viettelex.keyboard.TranslateJob
 import com.viettelex.keyboard.TranslateResult
 import com.viettelex.keyboard.TranslateRunner
 import com.viettelex.keyboard.SentenceContext
+import com.viettelex.keyboard.SeedPairs
 import com.viettelex.keyboard.TelexKeyPrior
 import com.viettelex.keyboard.Templates
 import com.viettelex.keyboard.TouchLog
@@ -892,6 +893,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         // Âm thanh phím riêng: TẮT ⇒ nhả/không dựng gì (tiếng hệ thống như cũ).
         feedback.configureSound(settings.keySound, settings.keySoundVolume, settings.keySoundStyle) { worker().post(it) }
         if (session.warmEnglishOnShow && !SwipeEnglish.isLoaded) worker().post { SwipeEnglish.warm() }   // Tự sửa: main chỉ tra không nạp
+        // Gợi ý cả cụm từ: bảng seed (tách thói quen khỏi phần mồi) nạp nền — main chỉ đọc bản đã nạp; tắt ⇒ không nạp
+        if (settings.showSuggestions && settings.phraseSuggestions && SeedPairs.ifLoaded == null) worker().post { SeedPairs.warm() }
         kb.searchSettings = settings
         syncClipHistory(settings.clipboardHistory, settings.clipboardTtl)
         // Quyền đọc clipboard theo focus: ClipDescription nhớ theo mục clip, đọc lại một lần mỗi lần hiện.

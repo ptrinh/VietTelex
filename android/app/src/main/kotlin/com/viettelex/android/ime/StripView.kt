@@ -456,18 +456,30 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val cell = (barR - barL) / n
         val pad = theme.dp(4f)
         StripGeometry.cells(barL, barR, n, slotL, slotR)
+        val nextWords = set.nextWords.isNotEmpty()
         for (i in 0 until n) {
-            val t = disp[i] ?: continue
+            var t = disp[i] ?: continue
             val p = if (i == primary || i == highlight) wordCenterPaint else wordPaint
             val maxW = cell - 2 * pad
-            val k = StripGeometry.fitScale(p.measureText(t), maxW)
-            slotScale[i] = k
+            val full = p.textSize
+            var k = StripGeometry.fitScale(maxW) { s -> p.textSize = full * s; p.measureText(t) }
             if (k < 1f) {
-                val full = p.textSize
                 p.textSize = full * k
-                slotText[i] = TextUtils.ellipsize(t, p, maxW, TextUtils.TruncateAt.MIDDLE).toString()
+                var fits = p.measureText(t) <= maxW
+                if (!fits && nextWords && slotPayload[i] == t) {
+                    // Cụm từ kế tiếp co hết mức vẫn không vừa ⇒ ô chỉ còn âm tiết đầu (hiện gì chèn nấy).
+                    val head = SuggestionSlots.phraseHead(t, fits = false)
+                    if (head.length != t.length) {
+                        t = head; slotPayload[i] = head
+                        k = StripGeometry.fitScale(maxW) { s -> p.textSize = full * s; p.measureText(t) }
+                        p.textSize = full * k
+                        fits = k >= 1f || p.measureText(t) <= maxW
+                    }
+                }
+                slotText[i] = if (fits) t else TextUtils.ellipsize(t, p, maxW, TextUtils.TruncateAt.MIDDLE).toString()
                 p.textSize = full
             } else slotText[i] = t
+            slotScale[i] = k
         }
         if (emojiCount > 0) {
             val each = cell / emojiCount

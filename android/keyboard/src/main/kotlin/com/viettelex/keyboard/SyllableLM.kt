@@ -348,6 +348,12 @@ class SyllableLM private constructor(@PublishedApi internal val buf: ByteBuffer,
         val hasTrigram: Boolean get() = triBase >= 0
 
         /**
+         * γ3 (nat) của dòng trigram (prev2, prev1) = ln phần xác suất Kneser-Ney LÙI về bigram: càng âm
+         * thì các mục tường minh của dòng càng chiếm trọn (−2 ≈ 13,5 % lùi). Chỉ có nghĩa khi [hasTrigram].
+         */
+        val backoff: Float get() = g3
+
+        /**
          * Duyệt mọi âm tiết sau có mục TƯỜNG MINH — dòng bigram prev1 ∪ dòng trigram (prev2, prev1)
          * — theo id tăng dần: action(id, pmi), pmi = [score] + uniAdj ≈ ln(P(c | prev2, prev1) / P(c))
          * (mục chỉ có ở bigram lùi γ3 + s2 như [score]). Không dòng trigram ⇒ y hệt

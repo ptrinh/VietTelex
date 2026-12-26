@@ -358,6 +358,9 @@ final class SyllableLM {
 
         /// Có dòng trigram cho (prev2, prev1) không.
         var hasTrigram: Bool { triBase >= 0 }
+        /// γ3 (nat) của dòng trigram (prev2, prev1) = ln phần xác suất Kneser-Ney LÙI về bigram: càng âm
+        /// thì các mục tường minh của dòng càng chiếm trọn (−3 ≈ 5 % lùi). Chỉ có nghĩa khi `hasTrigram`.
+        var backoff: Float { g3 }
 
         /// Số mục dòng bigram prev1 (0 ⇒ không biết gì về prev1 — như `Bigram.size`).
         var bigramSize: Int { bi.hi - bi.lo }
@@ -440,6 +443,20 @@ final class SyllableLM {
                 var n = 0
                 while t.c != Int.max { body(t.c, t.v + lm.adj(raw, t.c)); n += 1; lm.triNext(raw, &t) }
                 return n
+            }
+        }
+
+        /// Như `forEachTrigram` nhưng DỪNG khi `body` trả false (dòng dài không cần đọc hết). Trả true nếu
+        /// đã duyệt hết dòng (kể cả không có dòng trigram), false nếu bị dừng giữa chừng.
+        func scanTrigram(_ body: (_ next: Int, _ pmi: Float) -> Bool) -> Bool {
+            guard triBase >= 0 else { return true }
+            return lm.blob.withUnsafeBytes { raw -> Bool in
+                var t = lm.triStart(raw, lo: triLo, pos: triPos, base: triBase)
+                while t.c != Int.max {
+                    if !body(t.c, t.v + lm.adj(raw, t.c)) { return false }
+                    lm.triNext(raw, &t)
+                }
+                return true
             }
         }
 

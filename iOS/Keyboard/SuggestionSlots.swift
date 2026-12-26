@@ -55,6 +55,19 @@ enum SuggestionSlots {
         return order
     }
 
+    /// Ô từ kế tiếp là cả cụm (#191 — "mực nước biển") mà co chữ hết mức vẫn không vừa ô (`fits` sai:
+    /// 5 ô, chữ to, bar hẹp): chỉ còn âm tiết đầu, đúng như khi tắt "Gợi ý cả cụm từ" — không cắt giữa
+    /// ("mực n…c biển") che mất cụm; hiện gì chèn nấy. Vừa ô, hoặc một âm tiết ⇒ giữ. ≡ Android.
+    static func phraseHead(_ text: String, fits: Bool) -> String {
+        guard !fits, let sp = text.firstIndex(of: " "), sp > text.startIndex else { return text }
+        return String(text[..<sp])
+    }
+
+    /// Chữ rộng `natural` có vừa ô rộng `width` sau khi co tới `minScale` (0,7 — minimumScaleFactor của ô)?
+    static func fitsShrunk(natural: CGFloat, width: CGFloat, minScale: CGFloat = 0.7) -> Bool {
+        natural * minScale <= width
+    }
+
     /// Ô "chính" (Android tô đậm): từ kế tiếp + `bestInMiddle` ⇒ ô giữa; còn lại ô ngay sau
     /// nguyên văn / chip dẫn đầu (1), 1 ô ⇒ 0. 3 ô ⇒ 1 như trước — trừ khi đang gõ mà ô 0 không có
     /// nguyên văn / chip dẫn đầu (`firstSlotTaken` false: "Gợi ý chữ gõ thô" tắt) ⇒ 0.

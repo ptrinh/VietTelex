@@ -23,6 +23,17 @@ final class SuggestionSlotsTests: XCTestCase {
         }
     }
 
+    /// #191: cụm từ kế tiếp không vừa ô ⇒ chỉ âm tiết đầu (≡ Android SuggestionSlotsTests).
+    func testCrampedNextPhraseFallsBackToFirstSyllable() {
+        XCTAssertEqual(SuggestionSlots.phraseHead("mực nước biển", fits: true), "mực nước biển")
+        XCTAssertEqual(SuggestionSlots.phraseHead("mực nước biển", fits: false), "mực")
+        XCTAssertEqual(SuggestionSlots.phraseHead("Hồ Chí Minh", fits: false), "Hồ")
+        XCTAssertEqual(SuggestionSlots.phraseHead("nghiêng", fits: false), "nghiêng")   // một âm tiết: giữ, cắt như cũ
+        XCTAssertTrue(SuggestionSlots.fitsShrunk(natural: 100, width: 70))              // co 0,7 là vừa
+        XCTAssertFalse(SuggestionSlots.fitsShrunk(natural: 110, width: 70))
+        XCTAssertTrue(SuggestionSlots.fitsShrunk(natural: 60, width: 70))
+    }
+
     func testWordsOnly() {
         var s = S(); s.literal = "anh"; s.word = "ánh"; s.word2 = "ảnh"
         XCTAssertEqual(payloads(s), "anh|ánh|ảnh")

@@ -117,7 +117,8 @@ object Keys {
     const val EMOJI_SUGGEST = "emojiSuggest"
     /**
      * "Gợi ý cả cụm từ" (#191, Bool, mặc định TẮT): đang gõ dở thêm một ô cụm hay đi liền ("cong" →
-     * "Công ty", [PhraseSuggest]). Tắt ⇒ không tra thêm gì. Cùng khoá iOS.
+     * "Công ty", [PhraseSuggest]); ô từ kế tiếp hiện cả cụm khi âm tiết kế gần như chắc chắn ("năng lượng" →
+     * "mặt trời", [PhraseSuggest.nextParts]). Tắt ⇒ không tra thêm gì. Cùng khoá iOS.
      */
     const val PHRASE_SUGGESTIONS = "phraseSuggestions"
     /**

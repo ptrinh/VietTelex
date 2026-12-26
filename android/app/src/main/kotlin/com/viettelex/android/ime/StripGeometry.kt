@@ -132,6 +132,25 @@ object StripGeometry {
     fun fitScale(textW: Float, maxW: Float): Float =
         if (textW <= maxW || textW <= 0f) 1f else (maxW / textW).coerceIn(MIN_WORD_SCALE, 1f)
 
+    /**
+     * Hệ số co để chữ THỰC SỰ vừa [maxW]; [measure] đo bề rộng chữ ở hệ số cho trước. Bề rộng chữ
+     * không co đúng tỉ lệ theo cỡ ⇒ co theo tỉ lệ rồi ĐO LẠI, còn lố thì co thêm (trước đây chữ co
+     * vừa khít vẫn bị cắt "…"). Hết mức trả [MIN_WORD_SCALE] — người gọi đo lại để biết có phải cắt.
+     */
+    inline fun fitScale(maxW: Float, measure: (Float) -> Float): Float {
+        var k = fitScale(measure(1f), maxW)
+        if (k >= 1f) return 1f
+        repeat(FIT_TRIES) {
+            if (k <= MIN_WORD_SCALE) return MIN_WORD_SCALE
+            val w = measure(k)
+            if (w <= maxW) return k
+            k = (k * maxW / w * FIT_SLACK).coerceAtLeast(MIN_WORD_SCALE)
+        }
+        return k
+    }
+    const val FIT_TRIES = 3
+    const val FIT_SLACK = 0.99f
+
     /** Mép trái/phải slot i (0..2) trong [barL, barR] → ghi vào [l]/[r]. */
     fun thirds(barL: Float, barR: Float, l: FloatArray, r: FloatArray) = cells(barL, barR, 3, l, r)
 
