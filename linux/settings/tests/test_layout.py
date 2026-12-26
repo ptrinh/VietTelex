@@ -347,7 +347,8 @@ class ModernUiTests(unittest.TestCase):
 
     def test_hotkeys_show_as_keycaps(self):
         for name in ("_refresh_hotkey", "_refresh_addtones"):
-            self.assertIn("set_child(keycaps(", ast.unparse(method(name)), name)
+            self.assertIn("self.show_hotkey(", ast.unparse(method(name)), name)
+        self.assertIn("set_child(keycaps(", ast.unparse(method("show_hotkey")))
 
     def test_tables_keep_rare_actions_in_a_menu(self):
         # Gõ tắt / Ứng dụng: dòng thêm nằm trong thẻ, Nhập… / Xuất… trong nút ⋮.

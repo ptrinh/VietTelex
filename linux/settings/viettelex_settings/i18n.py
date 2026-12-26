@@ -70,6 +70,7 @@ EN = {
     "Gõ thử tại đây: vieejt → việt": "Try typing here: vieejt → việt",
     "Gõ thử tại đây: vie6t5 → việt": "Try typing here: vie6t5 → việt",
     "Bấm để đổi phím": "Click to change the keys",
+    "Đặt phím…": "Set keys…",
     "Dấu bằng chữ: s f r x j; aa → â, ow → ơ, dd → đ, z xoá dấu.":
         "Tones with letters: s f r x j; aa ee oo → â/ê/ô, ow → ơ, dd → đ, z clears.",
     "Dấu bằng số: 1–5 sắc/huyền/hỏi/ngã/nặng, 6 â ê ô, 7 ơ ư, 8 ă, 9 đ, 0 xoá dấu.":
@@ -222,7 +223,6 @@ EN = {
     "Mặc định Ctrl+Space. Không dùng Super+Space (GNOME dùng để đổi nguồn nhập).":
         "Default Ctrl+Space. Super+Space is not allowed (GNOME uses it to switch input sources).",
     "Về mặc định (Ctrl+Space)": "Reset to default (Ctrl+Space)",
-    "Tắt": "Off",
     "Nhớ Việt/Anh theo từng app": "Remember Vietnamese/English per app",
     "Phát tiếng khi đổi Việt/Anh": "Play a sound when switching Vietnamese/English",
     "Tiếng đi lên là tiếng Việt, đi xuống là tiếng Anh. Chỉ khi bạn tự đổi.":

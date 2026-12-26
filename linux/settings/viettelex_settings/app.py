@@ -136,13 +136,11 @@ def load_css():
 
 
 def keycaps(value):
-    """Phím tắt vẽ thành từng phím nổi (APP_CSS .vtx-key); chưa đặt ⇒ chữ "Tắt"."""
+    """Phím tắt vẽ thành từng phím nổi (APP_CSS .vtx-key); chưa đặt ⇒ lời mời "Đặt phím…"."""
     box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
     keys = config.hotkey_keys(value)
     if not keys:
-        off = Gtk.Label(label=_("Tắt"))
-        off.add_css_class("dim-label")
-        box.append(off)
+        box.append(Gtk.Label(label=_("Đặt phím…")))
     for k in keys:
         cap = Gtk.Label(label=k)
         cap.add_css_class("vtx-key")
@@ -402,6 +400,14 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(r)
         return r
 
+    def show_hotkey(self, button, value, clear=None):
+        """Nút phím tắt: đã đặt ⇒ phím nổi trên nền phẳng; chưa đặt ⇒ nút thường "Đặt phím…" và
+        ẩn nút tắt (không còn gì để tắt)."""
+        button.set_child(keycaps(value))
+        (button.add_css_class if value else button.remove_css_class)("flat")
+        if clear is not None:
+            clear.set_visible(bool(value))
+
     def advanced(self, group, subtitle):
         """Mục "Nâng cao" thu gọn (Adw.ExpanderRow, mặc định đóng) — dòng phụ liệt kê những gì
         bên trong (SETTINGS-CLEANUP-SPEC §0.3). Trả đối tượng có .add() cho switch()/combo()."""
@@ -562,7 +568,6 @@ class SettingsWindow(Adw.PreferencesWindow):
         hk = row(_("Phím chuyển Việt/Anh"),
                  _("Mặc định Ctrl+Space. Không dùng Super+Space (GNOME dùng để đổi nguồn nhập)."))
         self.hotkey_btn = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text=_("Bấm để đổi phím"))
-        self.hotkey_btn.add_css_class("flat")
         hk.set_activatable_widget(self.hotkey_btn)       # bấm đâu trên dòng cũng đổi được
         self.hotkey_btn.connect("clicked", lambda _b: self.capture_hotkey(
             _("Phím chuyển Việt/Anh"), _("Esc = huỷ · Backspace = tắt phím chuyển."),
@@ -786,7 +791,6 @@ class SettingsWindow(Adw.PreferencesWindow):
         at = row(_("Phím tắt Thêm dấu"),
                  _("Thêm dấu cho đoạn không dấu đang bôi đen (toi di hoc → tôi đi học). Mặc định tắt."))
         self.addtones_btn = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text=_("Bấm để đổi phím"))
-        self.addtones_btn.add_css_class("flat")
         at.set_activatable_widget(self.addtones_btn)
         self.addtones_btn.connect("clicked", lambda _b: self.capture_hotkey(
             _("Phím tắt Thêm dấu"), _("Esc = huỷ · Backspace = tắt phím tắt."),
@@ -795,6 +799,7 @@ class SettingsWindow(Adw.PreferencesWindow):
                          tooltip_text=_("Tắt phím tắt"))
         off.add_css_class("flat")
         off.connect("clicked", lambda _b: self.set_addtones_hotkey(""))
+        self.addtones_off = off
         at.add_suffix(self.addtones_btn)
         at.add_suffix(off)
         g.add(at)
@@ -817,7 +822,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _refresh_hotkey(self):
         hk = self.cfg.get("general", "toggle_hotkey")
-        self.hotkey_btn.set_child(keycaps(hk))
+        self.show_hotkey(self.hotkey_btn, hk)
 
     def set_hotkey(self, value):
         if not self.save_config(self.cfg.set, "general", "toggle_hotkey", value):
@@ -829,7 +834,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _refresh_addtones(self):
         hk = self.cfg.get("general", "add_tones_hotkey")
-        self.addtones_btn.set_child(keycaps(hk))
+        self.show_hotkey(self.addtones_btn, hk, self.addtones_off)
 
     def set_addtones_hotkey(self, value):
         if not self.save_config(self.cfg.set, "general", "add_tones_hotkey", value):

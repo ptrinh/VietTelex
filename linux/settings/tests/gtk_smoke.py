@@ -72,6 +72,14 @@ def script(app):
         yield
         shot(win, "%d-%s" % (i + 1, page))
     app._select_page(0)
+    # Thẻ trạng thái ở nhánh "đang hoạt động" (máy CI không có bộ gõ nào chạy).
+    real_assess = A.detect.assess
+    A.detect.assess = lambda snap: dict(real_assess(snap), ok=True, framework="fcitx5")
+    win.refresh_status()
+    yield
+    shot(win, "1-typing-ok")
+    A.detect.assess = real_assess
+    win.refresh_status()
     for method in ("vni", "telex"):
         win.cfg.set("typing", "input_method", method)
         for refresh in win.refreshers:
