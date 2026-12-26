@@ -391,6 +391,7 @@ final class PressGuardTests: XCTestCase {
             kb.debugAddContactSamples([20, 24, 20, 24, 20, 24, 20, 24, 20, 24, 20, 24])
             tap("x", on: kb, at: t0)                         // chữ đầu câu ⇒ shift một-lần đã nhả
             XCTAssertEqual(kb.suggestionShift, .off)
+            XCTAssertTrue(kb.debugShiftGateInfo.contains("registered=true owner=true"), kb.debugShiftGateInfo)
 
             // Chạm phớt: 20 ms + nhẹ ⇒ shift nguyên, không tính là một phím đã gõ.
             let keyBefore = kb.lastKeyActivity
@@ -403,8 +404,10 @@ final class PressGuardTests: XCTestCase {
 
             // 20 ms nhưng tiếp xúc bình thường ⇒ nhận (bật lúc nhấc).
             kb.debugShiftPressBegan(at: t0 + 2, size: 22)
+            let pendingInfo = kb.debugShiftGateInfo
+            XCTAssertTrue(pendingInfo.contains("pending=true"), pendingInfo)
             kb.debugShiftPressEnded(at: t0 + 2.02, size: 22)
-            XCTAssertEqual(kb.suggestionShift, .once)
+            XCTAssertEqual(kb.suggestionShift, .once, "\(pendingInfo) → \(kb.debugShiftGateInfo)")
             // 90 ms, nhẹ ⇒ nhận: hết giờ chờ (40 ms) là bật, nhấc không đổi thêm.
             kb.debugShiftPressBegan(at: t0 + 4, size: 10)
             kb.debugShiftPressHeld()

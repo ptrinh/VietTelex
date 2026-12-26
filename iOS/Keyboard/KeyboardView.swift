@@ -9857,11 +9857,22 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Test (PressGuard): ngón tay chạm ⇧ qua cổng lọc chạm phớt — `debugShiftPressHeld` = hết giờ chờ (ngón còn
     /// đè), `debugShiftPressEnded` = nhấc. Phím chữ chạm giữa chừng: debugRouteDown như thường.
     func debugShiftPressBegan(at time: TimeInterval, size: Double = 0) {
-        shiftKeys.first?.gateBegin(at: time, size: size, sinceKey: lastKeyActivity.map { time - $0 })
+        debugShiftGateKey?.gateBegin(at: time, size: size, sinceKey: lastKeyActivity.map { time - $0 })
     }
-    func debugShiftPressHeld() { shiftKeys.first?.gateHeld() }
+    func debugShiftPressHeld() { debugShiftGateKey?.gateHeld() }
     func debugShiftPressEnded(at time: TimeInterval, size: Double = 0) {
-        shiftKeys.first?.gateEnd(at: time, size: size, inside: true, cancelled: false)
+        debugShiftGateKey?.gateEnd(at: time, size: size, inside: true, cancelled: false)
+    }
+    /// Phím ⇧ đang hiện trong hàng phím (nút ngón tay thật sẽ chạm).
+    private var debugShiftGateKey: KeyButton? { (debugControl("Shift") as? KeyButton) ?? shiftKeys.first }
+    /// Test (PressGuard): trạng thái cổng ⇧ — `registered` = nút đang hiện có trong shiftKeys (activatePendingShift
+    /// và shiftKeyTracking duyệt danh sách đó).
+    var debugShiftGateInfo: String {
+        let live = debugControl("Shift") as? KeyButton
+        let registered = live.map { l in shiftKeys.contains { $0 === l } } ?? false
+        return "shiftKeys=\(shiftKeys.count) live=\(live != nil) registered=\(registered) "
+            + "owner=\(live?.gateOwner != nil) pending=\(live?.gate.pending ?? false) "
+            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane)"
     }
     /// Test: ngón chạm / nhấc phím ⇧ lúc `time` (đường ShiftHold thật, không cần nút).
     func debugShiftDown(at time: TimeInterval) { debugShiftTrackingOverride = true; shiftDown(now: time) }
