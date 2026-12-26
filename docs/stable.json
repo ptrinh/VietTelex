@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.2",
   "build": 182,
   "windows": {
-    "version": "2.0.1",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-arm64.msi",
-    "notes": "- Ứng dụng viết bằng Java: từ đầu tiên không còn bị lặp chữ, và bấm phím ngay sau phím dấu không còn làm hỏng từ. - Công tắc mới \"Chạy với quyền Administrator khi khởi động\" (Cài đặt → Ứng dụng, mặc định tắt) để gõ được trong ứng dụng chạy quyền quản trị cần đến nó. - Trình duyệt và ứng dụng Electron: lỡ bấm dấu cách rồi phím dấu, xoá lùi đúng các phím thừa rồi bấm lại phím dấu thì dấu được thêm vào từ đó.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.1/VietTelex-2.0.1-portable-arm64.zip"
+    "version": "2.0.2",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-arm64.msi",
+    "notes": "- Xoá lùi rồi gõ tiếp không còn làm hỏng từ đứng sau \"_\" hoặc số (my_var, 100W). - Sang dòng mới, xoá lùi vào chữ cũ hoặc bấm chuột sang chỗ khác: từ tiếng Anh gõ trước đó không còn ảnh hưởng tới từ sau. - Notepad cổ điển: chữ cái đầu tiên sau khi đổi Việt/Anh không còn bị mất. - Công tắc \"Chạy với quyền Administrator khi khởi động\" báo đúng trạng thái; thông báo không còn bị cắt chữ.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.1",
