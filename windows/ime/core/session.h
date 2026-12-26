@@ -243,6 +243,11 @@ public:
     // resetContext().
     void setHostDropsPassedKeys(bool on);
     bool hostDropsPassedKeys() const { return dropsPassedKeys_; }
+    // The key just handled was claimed, is not eaten and may never reach the app: the TIP types
+    // it again (retypeClaimedKey). Every such key in a host known to drop them; in a host not
+    // yet known (hostUnproven) only Enter / Tab / navigation / a chord ending a word that had
+    // no letter let through ("w" -> ư, then Enter): nothing on screen could tell.
+    bool passedKeyMayBeLost() const { return dropsPassedKeys_ || keyUnsure_; }
     // The opposite case: a key the TIP claims (OnTestKeyDown) and then lets through still
     // reaches the app here (a TSF-native store — app_policy.h passedKeysReachApp). If such a
     // store keeps showing none of the letters let through, it is not the focused element's
@@ -330,6 +335,14 @@ public:
     // the app). False = no word in progress is possible here, or replaying `raw` does not
     // give `text` back exactly (English restore, other context): nothing changed.
     bool reopenCommitted(const char16_t* raw, int rawLen, const char16_t* text, int textLen);
+
+    // The decision behind "a letter let through never reached the field", pure. `startCtx` =
+    // the (up to `ctxMax`) units before the caret when the word started, `shown` = the word,
+    // whose LAST letter was let through, `read` = up to ctxMax + shown.size() - 1 units
+    // before the caret now, `app` = what the app's own window shows (asked only when the
+    // store shows nothing). True = that letter never arrived.
+    static bool lastLetterLost(const std::u16string& startCtx, const std::u16string& read,
+                               const std::u16string& shown, size_t ctxMax, AppView app);
 
 private:
     bool isWordKey(char32_t c) const;
@@ -449,6 +462,29 @@ private:
     int emptyStoreHits_ = 0;             // words whose letters the store never showed
     static constexpr int kWordStartCtx = 8;
     std::u16string wordStartCtx_;        // text before the caret when this word started (IMM-host check)
+    // A host not yet known to keep or drop the keys the TIP claims and lets through (an IMM32
+    // app through CUAS, a classic Edit: passedKeysReachApp_ false), in place, sync store.
+    // Until a letter let through is SEEN on screen (passProven_) the session
+    //   * reads the text before the caret at each word start (wordStartCtx_),
+    //   * checks the word's FIRST letter let through at the next key — a word key
+    //     (handleWordKey) or the key ending the word (rescueLostLetter, 2.0.1: classic Notepad
+    //     after a Việt/Anh switch, "[V] đi" -> "[ đi": "V" lost, and "]" — claimed because a
+    //     word was open, let through — lost with it; every one-letter word went that way until
+    //     a longer one proved the host). Not there = the host drops such keys: the word is
+    //     composed (letters before it, typed through the store, are pulled in) and the host
+    //     latched (setHostDropsPassedKeys);
+    //   * inserts the printable key ending a word that had NO letter let through ("w" -> ư)
+    //     through the store itself (commitWordInner); any other key ending such a word is
+    //     typed again by the TIP (passedKeyMayBeLost).
+    // rescueLostLetter is called by handleKey only, never by flush() (the focus may already
+    // be elsewhere). No cost anywhere else: async stores, TSF-native stores, composing fields.
+    bool hostUnproven(TextSink& sink) const;
+    bool firstPassedLetterLost(TextSink& sink);
+    void rescueLostLetter(TextSink& sink);
+    bool passProven_ = false;   // a letter let through was seen on screen; until resetContext()
+    uint8_t passed_ = 0;        // letters of this word let through (0, 1, 2 = more)
+    bool lastPassed_ = false;   // the word's last key was a letter let through
+    bool keyUnsure_ = false;    // see passedKeyMayBeLost(); of the last key handled
     bool storeMisreads_ = false;         // see storeMisreads()
     bool passingWord_ = false;           // see passingWord()
     // Gõ tắt with symbol / digit keys ("=>", "<>", "->": shortcuts.h findTokenShortcut).

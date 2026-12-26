@@ -2572,7 +2572,7 @@ std::string typeNotepad(TypingSession& s, NotepadEdit& d, const char* keys, bool
         }
         if (eaten) continue;
         CHECK(!d.compositionActive());  // a key reaching the app never finds a composition
-        if (claimed && dropsClaimed && !(s.hostDropsPassedKeys() && passedKeyRetype(k) != PassedKeyRetype::None))
+        if (claimed && dropsClaimed && !(s.passedKeyMayBeLost() && passedKeyRetype(k) != PassedKeyRetype::None))
             continue;  // VK_PROCESSKEY: gone
         if (k.kind == KeyKind::Boundary) {
             d.app.appInsert(u'\r');
@@ -2736,6 +2736,151 @@ TEST(edit_caret_moved_after_the_first_letter_is_not_an_imm_host) {
     CHECK(!s.hostDropsPassedKeys());
     CHECK(!s.contextFellBack());
     CHECK_EQ(utf16ToUtf8(d.app.text), std::string("abci deft"));
+}
+
+TEST(last_letter_lost_decision) {
+    using S = TypingSession;
+    const AppView U = AppView::Unknown;
+    // The text before the caret is what it was when the word started: the letter is not there.
+    CHECK(S::lastLetterLost(u"abc [", u"abc [", u"V", 8, U));
+    CHECK(S::lastLetterLost(u"", u"", u"a", 8, U));
+    CHECK(S::lastLetterLost(u"", u"", u"a", 8, AppView::Lacks));
+    // It arrived (the text grew), or something else changed.
+    CHECK(!S::lastLetterLost(u"abc [", u"abc [V", u"V", 8, U));
+    CHECK(!S::lastLetterLost(u"", u"a", u"a", 8, U));
+    CHECK(!S::lastLetterLost(u"abc", u"ab", u"V", 8, U));
+    // A store that shows nothing while the app's own window shows the letter: it misreads.
+    CHECK(!S::lastLetterLost(u"", u"", u"a", 8, AppView::Shows));
+    // A full window before a run of that very letter cannot tell one more from none.
+    CHECK(!S::lastLetterLost(u"aaaaaaaa", u"aaaaaaaa", u"a", 8, U));
+    CHECK(S::lastLetterLost(u"aaaaaaab", u"aaaaaaab", u"a", 8, U));
+    CHECK(S::lastLetterLost(u"aa", u"aa", u"a", 8, U));  // a short window: the whole text, it would grow
+    // Letters before it went in through the store ("w" -> ư, then "o" let through and lost).
+    CHECK(S::lastLetterLost(u"abc ", u"abc \u01b0", u"\u01b0o", 8, U));
+    CHECK(!S::lastLetterLost(u"abc ", u"abc \u01b0o", u"\u01b0o", 8, U));
+    CHECK(!S::lastLetterLost(u"abc ", u"abc ", u"\u01b0o", 8, U));  // the "ư" is gone too: something else
+    CHECK(!S::lastLetterLost(u"x", u"x", u"", 8, U));
+}
+
+TEST(edit_dropping_claimed_keys_one_letter_word_is_not_lost) {
+    // 2.0.1, classic Notepad (Edit through CUAS, the store reads it, claimed keys let through
+    // are dropped) right after a Việt/Anh switch (resetContext: the host is unproven again):
+    // "[V] ddi " gave "[ đi " — "V" was let through and lost, "]" was claimed because a word
+    // was open, let through and lost too; the check at a word's SECOND letter never ran.
+    Settings st;
+    for (const char* before : {"", "abc "}) {
+        TypingSession s;
+        notepadSession(s, st);
+        NotepadEdit d;
+        d.app.setText(utf8ToUtf16(before));
+        CHECK_EQ(typeNotepad(s, d, "[V] ddi ", true), std::string(before) + "[V] \xc4\x91i ");  // "[V] đi "
+        CHECK(s.hostDropsPassedKeys());
+        CHECK(s.contextFellBack());
+        CHECK(!s.storeMisreads());
+        // The switch again (the TIP: resetContext + the same context facts), other endings:
+        // Space, a digit, Enter, one-letter words in a row, then a longer word.
+        s.resetContext();
+        notepadSession(s, st);
+        CHECK_EQ(typeNotepad(s, d, "a b, c\nd 5 x. owr ", true),
+                 std::string(before) + "[V] \xc4\x91i a b, c\r\nd 5 x. \xe1\xbb\x9f ");  // "… ở "
+    }
+    // VNI: a digit is a word key there ("5 " is a one-key word too), and Telex with the
+    // bracket vowels on ("[" is a word key: it is inserted through the store, never lost).
+    {
+        Settings vni;
+        vni.vniMode = true;
+        TypingSession s;
+        notepadSession(s, vni);
+        NotepadEdit d;
+        d.app.setText(u"abc ");
+        CHECK_EQ(typeNotepad(s, d, "5 V) a1 ", true), std::string("abc 5 V) \xc3\xa1 "));  // "… á "
+    }
+    {
+        Settings br;
+        br.bracketVowels = true;
+        TypingSession s;
+        notepadSession(s, br);
+        NotepadEdit d;
+        d.app.setText(u"abc ");
+        CHECK_EQ(typeNotepad(s, d, "[ V. ddi ", true), std::string("abc \xc6\xa1 V. \xc4\x91i "));  // "abc ơ V. đi "
+    }
+    // The first letter let through is not the word's first key: "w" -> ư goes in through the
+    // store, "o" is let through and lost. Caught at the next letter ("wowcs") or at the key
+    // ending the word ("wa "), the "ư" on screen pulled into the composition; and a word with
+    // no letter let through at all ("w ") gets its Space through the store.
+    for (const char* before : {"", "abc "}) {
+        TypingSession s;
+        notepadSession(s, st);
+        NotepadEdit d;
+        d.app.setText(utf8ToUtf16(before));
+        CHECK_EQ(typeNotepad(s, d, "w wowcs ", true),
+                 std::string(before) + "\xc6\xb0 \xc6\xb0\xe1\xbb\x9b" "c ");  // "ư ước "
+        CHECK(s.hostDropsPassedKeys());
+        s.resetContext();
+        notepadSession(s, st);
+        CHECK_EQ(typeNotepad(s, d, "wa, ", true),
+                 std::string(before) + "\xc6\xb0 \xc6\xb0\xe1\xbb\x9b" "c \xc6\xb0" "a, ");  // "… ưa, "
+    }
+}
+
+TEST(edit_dropping_claimed_keys_enter_after_a_word_typed_through_the_store) {
+    // Seen live after the fix above: a Việt/Anh switch, "w" (ư, through the store), Enter — the
+    // Enter was claimed, let through and lost ("ưa" on one line). No letter was let through, so
+    // nothing on screen tells whether the host keeps such keys: the TIP types that key again.
+    Settings st;
+    TypingSession s;
+    notepadSession(s, st);
+    NotepadEdit d;
+    d.app.setText(u"abc ");
+    CHECK_EQ(typeNotepad(s, d, "w\na\nhet ", true), std::string("abc \xc6\xb0\r\na\r\nhet "));
+    // Once per word like that, never for a key after it, an ordinary word, or a proven host.
+    TypingSession k;
+    notepadSession(k, st);
+    NotepadEdit e;
+    e.app.setText(u"abc ");
+    KeyInput enter;
+    enter.kind = KeyKind::Boundary;
+    typeNotepad(k, e, "w");
+    CHECK(!k.passedKeyMayBeLost());
+    CHECK(!k.handleKey(enter, e));
+    CHECK(k.passedKeyMayBeLost());
+    e.app.appInsert(u'\r');
+    e.app.appInsert(u'\n');
+    typeNotepad(k, e, "mai");
+    CHECK(!k.passedKeyMayBeLost());
+    CHECK(!k.handleKey(enter, e));
+    CHECK(!k.passedKeyMayBeLost());  // "mai" was let through and seen: the host keeps keys
+    typeNotepad(k, e, " w");
+    CHECK(!k.handleKey(enter, e));
+    CHECK(!k.passedKeyMayBeLost());
+}
+
+TEST(edit_keeping_claimed_keys_one_letter_word_stays_in_place) {
+    // The same field where claimed keys DO arrive (Notepad as most machines have it), also
+    // with a store that misreads it (shows nothing; the Edit's own line shows the letter):
+    // nothing is composed, nothing typed twice, the host is not latched.
+    Settings st;
+    for (bool blind : {false, true}) {
+        TypingSession s;
+        notepadSession(s, st);
+        NotepadEdit d;
+        d.app.setText(u"abc ");
+        d.parentBlind = blind;
+        CHECK_EQ(typeNotepad(s, d, "[V] a b\nc "), std::string("abc [V] a b\r\nc "));
+        CHECK(!s.hostDropsPassedKeys());
+        CHECK(!s.contextFellBack());
+        CHECK(!d.hiddenComp);
+    }
+    // Words typed through the store there: nothing doubled, and once a letter let through has
+    // been seen on screen the Space after "ư" is the app's own key again.
+    TypingSession s;
+    notepadSession(s, st);
+    NotepadEdit d;
+    d.app.setText(u"abc ");
+    CHECK_EQ(typeNotepad(s, d, "w wa, wowcs mowr w "),
+             std::string("abc \xc6\xb0 \xc6\xb0" "a, \xc6\xb0\xe1\xbb\x9b" "c m\xe1\xbb\x9f \xc6\xb0 "));  // "ư ưa, ước mở ư "
+    CHECK(!s.hostDropsPassedKeys());
+    CHECK(!s.contextFellBack());
 }
 
 TEST(passing_word_ends_at_a_non_word_key_and_with_the_focus) {

@@ -33,6 +33,16 @@ bool raisedSignalWait(HANDLE signal, DWORD ms);  // closes the handle
 void raisedSignalSet();
 constexpr DWORD kRaisedSignalWaitMs = 6000;
 
+// The same user's VietTelex runs in another sign-in session (core/raise.h raiseGap). One
+// process list read (WTSEnumerateProcesses); called only where the switch is on and this
+// process is not elevated, or when Settings turns the switch off — never at a normal start.
+bool appInOtherSession();
+// "Started from the Settings switch": a per-session marker the instance that runs the task
+// from Settings holds until it exits; the instance started with --raised looks for it first
+// thing and re-opens Settings on the section (raiseReopensSettings).
+void raisedFromSettingsMark();
+bool raisedFromSettingsMarked();
+
 std::wstring systemErrorText(DWORD err);
 // "open" for a URL / settings URI / folder. From an elevated process the target is handed to
 // the shell (explorer.exe) so the browser does not inherit this process's level.
