@@ -272,10 +272,14 @@ TEST(omnibox_guess_press_before_the_pointer_changed_is_judged_at_the_first_key) 
     e.key(OmniboxKey::Leave, true);
     CHECK(!e.wantsPointer());
     // The press that activated the window: only a recent one.
-    CHECK(pressActivatedWindow(1000, 1200));
-    CHECK(pressActivatedWindow(1000, 1000 + kActivationPressMs));
-    CHECK(!pressActivatedWindow(1000, 1001 + kActivationPressMs));
-    CHECK(pressActivatedWindow(0xFFFFFF00u, 0x00000010u));  // tick count wrapped
+    CHECK(pressActivatedWindow(1000, 1200, true));
+    CHECK(pressActivatedWindow(1000, 1000 + kActivationPressMs, true));
+    CHECK(!pressActivatedWindow(1000, 1001 + kActivationPressMs, true));
+    CHECK(pressActivatedWindow(0xFFFFFF00u, 0x00000010u, true));  // tick count wrapped
+    // Seen on the test machine: the press that closed a window lying over the browser's tab
+    // strip was taken for the one that brought the browser to the front. It was on the other
+    // window.
+    CHECK(!pressActivatedWindow(1000, 1200, false));
 }
 
 TEST(omnibox_guess_keys) {
@@ -313,7 +317,14 @@ TEST(omnibox_guess_keys) {
     CHECK(omniboxKeyEffect(vk::Tab, none) == OmniboxKey::Leave);
     CHECK(omniboxKeyEffect(vk::Escape, none) == OmniboxKey::Leave);
     CHECK(omniboxKeyEffect(0x75 /* F6 */, none) == OmniboxKey::Leave);
-    CHECK(omniboxKeyEffect('T', ctrl) == OmniboxKey::Leave);
+    // Ctrl+T: the new tab starts in the address bar (seen on the test machine in Edge and
+    // Cent Browser: "tuoi6" right after Ctrl+T still came out "tuoôi"). Ctrl+Shift+T reopens
+    // a closed tab: its page gets the focus.
+    CHECK(omniboxKeyEffect('T', ctrl) == OmniboxKey::Focus);
+    CHECK(omniboxKeyEffect('T', ctrlShift) == OmniboxKey::Leave);
+    CHECK(omniboxKeyEffect('T', alt) == OmniboxKey::Leave);
+    CHECK(omniboxKeyEffect('N', ctrl) == OmniboxKey::Leave);  // another window: no evidence carried over
+    CHECK(omniboxKeyEffect('W', ctrl) == OmniboxKey::Leave);
     CHECK(omniboxKeyEffect('F', ctrl) == OmniboxKey::Leave);
     CHECK(omniboxKeyEffect('K', ctrl) == OmniboxKey::Leave);
     CHECK(omniboxKeyEffect(vk::Tab, ctrl) == OmniboxKey::Leave);

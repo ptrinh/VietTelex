@@ -22,11 +22,14 @@
 //         I-beam: a text field of the browser's own UI. (A press whose pointer was not the
 //         I-beam yet is looked at once more at the first key, if the pointer did not move.)
 //         A press that brought the browser window to the front counts the same way.
-//   on    Ctrl+L / Alt+D in a window that has a toolbar strip above its web content.
+//   on    Ctrl+L / Alt+D, and Ctrl+T (a new tab opens with the address bar focused; the
+//         browser keeps that shortcut from the page), in a window that has a toolbar strip
+//         above its web content.
 //   off   Enter, Tab, Esc, any other shortcut or function key, any other mouse press,
 //         another window in front, the hook not typing.
 // Wrong guesses: "off" in the address bar is the old behaviour (a doubled letter while a
-// suggestion shows). "on" outside it means the placeholder sequence in another field: in
+// suggestion shows): the new-tab BUTTON, a browser window that just opened, F6, coming back
+// with Alt+Tab leave no evidence the hook may use. "on" outside it means the placeholder sequence in another field: in
 // the browser's own text fields (find bar, bookmark name) it types and deletes exactly;
 // in a page it needs a page that took Ctrl+L / Alt+D for itself — code editors and
 // terminals, which take any character.
@@ -95,6 +98,9 @@ inline OmniboxKey omniboxKeyEffect(uint32_t vkCode, const Modifiers& m) {
     if (m.ctrl || m.alt) {
         if (!m.shift && m.ctrl && vkCode == 'L') return OmniboxKey::Focus;
         if (!m.shift && m.alt && vkCode == 'D') return OmniboxKey::Focus;
+        // A new tab starts in the address bar. Tabbed windows never give Ctrl+T to the page
+        // (a window without the toolbar strip — an installed web app — may: see key()).
+        if (!m.shift && m.ctrl && vkCode == 'T') return OmniboxKey::Focus;
         if (m.alt) return OmniboxKey::Leave;  // Alt+Left, Alt+Enter, menus...
         // Editing shortcuts that stay in the field (Ctrl, Ctrl+Shift).
         switch (vkCode) {
@@ -157,9 +163,12 @@ private:
 // A click on a browser window in the background brings it to the front; the hook learns of
 // the new foreground window a moment AFTER that press. A press this recent is taken for the
 // one that did it (and is then judged like any press on that window).
+// `onThisWindow`: the window under the pointer WHEN the button went down was this browser
+// window — not another window above it that the press closed (a dialog's button over the
+// browser's toolbar).
 constexpr uint32_t kActivationPressMs = 1000;
-inline bool pressActivatedWindow(uint32_t pressTick, uint32_t nowTick) {
-    return nowTick - pressTick <= kActivationPressMs;  // tick counts wrap: unsigned difference
+inline bool pressActivatedWindow(uint32_t pressTick, uint32_t nowTick, bool onThisWindow) {
+    return onThisWindow && nowTick - pressTick <= kActivationPressMs;  // tick counts wrap: unsigned difference
 }
 
 // Windows whose hook typing may use the guess: a Chromium browser's own top-level window

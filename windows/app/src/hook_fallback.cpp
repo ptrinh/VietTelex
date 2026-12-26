@@ -127,6 +127,7 @@ struct HookState {
     bool guessable = false;
     OmniboxGuess guess;
     POINT lastPress = {};        // the last mouse press anywhere (it may have brought a browser to the front)
+    HWND lastPressRoot = nullptr;  // the top-level window under it when the button went down
     DWORD lastPressTime = 0;
     bool lastPressKnown = false;
     // (#207) The last caret-moving input the hook saw (screen_view.h): the TIP's view of the
@@ -297,17 +298,24 @@ bool browserLayout(HWND root, BrowserLayout& out) {
     return true;
 }
 
-// A mouse button went down at `pt` (screen pixels). `activating`: the press that brought
-// this browser window to the front, looked at only now — the pointer is asked for at the
-// first key (the browser has handled the click by then).
-void guessPress(POINT pt, bool activating) {
+// The top-level window under a screen point (asked when the button goes down: a press may
+// close the window it was on).
+HWND rootAt(POINT pt) {
+    HWND under = WindowFromPoint(pt);
+    return under ? GetAncestor(under, GA_ROOT) : nullptr;
+}
+
+// A mouse button went down at `pt` (screen pixels) on the top-level window `pressRoot`.
+// `activating`: the press that brought this browser window to the front, looked at only
+// now — the pointer is asked for at the first key (the browser has handled the click by
+// then).
+void guessPress(POINT pt, HWND pressRoot, bool activating) {
     if (!h->guessable) return;
     const bool was = h->guess.on();
     HWND root = h->fgHwnd ? GetAncestor(h->fgHwnd, GA_ROOT) : nullptr;
-    HWND under = WindowFromPoint(pt);
     BrowserLayout b;
     const Px at{pt.x, pt.y};
-    const bool ui = root && under && GetAncestor(under, GA_ROOT) == root && browserLayout(root, b) &&
+    const bool ui = root && pressRoot == root && browserLayout(root, b) &&
                     onBrowserUi(b.window, b.content, b.n, at);
     h->guess.press(ui, ui && !activating && systemIBeamShowing(), at);
     guessLog(was, "mouse press");
@@ -765,8 +773,9 @@ LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
         dropWord();  // caret probably moved
         h->lastPress = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->pt;
         h->lastPressTime = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time;
+        h->lastPressRoot = rootAt(h->lastPress);
         h->lastPressKnown = true;
-        guessPress(h->lastPress, false);  // (#225) ...into the address bar?
+        guessPress(h->lastPress, h->lastPressRoot, false);  // (#225) ...into the address bar?
         h->arming.click(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
         publishArmed();
     }
@@ -1019,10 +1028,10 @@ DWORD WINAPI hookThreadMain(void*) {
                     if (!h->guessable || up.resetWord) guessClear("another window / hook not typing");
                     // A click on the address bar of a browser in the background brings the
                     // window to the front: that press came before this message.
-                    if (h->guessable && up.resetWord && h->lastPressKnown &&
-                        pressActivatedWindow(h->lastPressTime, GetTickCount()))
-                        guessPress(h->lastPress, true);
                     HWND root = f->hwnd ? GetAncestor(f->hwnd, GA_ROOT) : nullptr;
+                    if (h->guessable && up.resetWord && h->lastPressKnown &&
+                        pressActivatedWindow(h->lastPressTime, GetTickCount(), root && h->lastPressRoot == root))
+                        guessPress(h->lastPress, h->lastPressRoot, true);
                     setAck(typing ? root : nullptr);
                     if (!f->install) {
                         h->arming.disengaged();
