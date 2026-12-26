@@ -178,6 +178,8 @@ enum class S {
     ConsonantShorthand, ConsonantShorthandDesc,
     // Accessibility: what a screen reader calls an on/off switch (settings_uia.cpp)
     A11ySwitch,
+    // Bảng mã: Unicode / TCVN3 (ABC) — old apps and games with .Vn fonts (ime/core/tcvn3.h)
+    Encoding, EncodingUnicode, EncodingTcvn3, EncodingUnicodeDesc, EncodingTcvn3Desc,
     Count
 };
 

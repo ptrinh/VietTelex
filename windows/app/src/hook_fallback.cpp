@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include <cstdio>
+#include <cwchar>
 #include <memory>
 #include <set>
 #include <string>
@@ -24,6 +26,7 @@
 #include "portable.h"
 #include "screen_view.h"
 #include "session.h"
+#include "tcvn3.h"
 #include <viettelex/vtx_engine.h>
 #include "settings_store.h"
 #include "setup_helper_logic.h"
@@ -88,6 +91,7 @@ struct HookState {
     FgApp app;
     HookArming arming;
     HWND ackHwnd = nullptr;    // window carrying kDirectOnProp (the TIP stays out there)
+    bool ownForeground = false;  // the foreground window is ours (Settings): Unicode there (tcvn3.h)
     uint32_t armedPublished = 0;  // kDirectArmedProp value on ackHwnd (0 = none; #206)
     uint64_t editSeq = 0;      // bumps on every injected edit (echo checks use the latest)
     bool suspended = false;    // game / fullscreen / Chế độ game: every key passes through
@@ -150,6 +154,8 @@ public:
     std::vector<INPUT> inputs;
     unsigned backspaces = 0, units = 0;
     bool inlineAutocomplete = false;  // Chromium address bar: the U+202F placeholder sequence
+    // TCVN3 into an ANSI window: the character to send for each byte (tcvn3.h AnsiMap).
+    const tcvn3::AnsiMap* ansi = nullptr;
     // (#207) The TIP's view of the address bar around the caret, for this key only
     // (screen_view.h): the session may re-edit the word before the caret from it.
     const ScreenView* view = nullptr;
@@ -202,6 +208,7 @@ public:
         }
     }
     void addUnicode(char16_t c) {
+        c = tcvn3::unitForWindow(c, ansi);
         INPUT in[2] = {};
         for (int i = 0; i < 2; ++i) {
             in[i].type = INPUT_KEYBOARD;
@@ -267,9 +274,77 @@ void stopSplitTimer() {
     if (h->sink) KillTimer(h->sink, kSplitTimer);
 }
 
+// The language of the keyboard layout registered with this "Layout Id" (the Fxxx high word of
+// a keyboard handle: Dvorak, US-International…): the low word of its name under Keyboard
+// Layouts. 0 = not found.
+uint16_t specialLayoutLanguage(uint16_t layoutId) {
+    HKEY root;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts", 0,
+                      KEY_READ, &root) != ERROR_SUCCESS)
+        return 0;
+    uint16_t lang = 0;
+    WCHAR name[16];
+    for (DWORD i = 0; !lang; ++i) {
+        DWORD n = 16;
+        if (RegEnumKeyExW(root, i, name, &n, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        WCHAR id[16] = {};
+        DWORD sz = sizeof id - sizeof(WCHAR);
+        if (RegGetValueW(root, name, L"Layout Id", RRF_RT_REG_SZ, nullptr, id, &sz) != ERROR_SUCCESS) continue;
+        if (wcstoul(id, nullptr, 16) == layoutId)
+            lang = static_cast<uint16_t>(wcstoul(name, nullptr, 16) & 0xFFFFu);
+    }
+    RegCloseKey(root);
+    return lang;
+}
+
+// "Bảng mã: TCVN3 (ABC)" and the focused window is not Unicode: the character to send for
+// each TCVN3 byte so that the window receives that byte (tcvn3.h AnsiMap). Windows converts a
+// typed character for an ANSI window with the code page of the LAYOUT that thread types with
+// (tcvn3.h ansiLanguageOfKeyboard: 1252 under VietTelex's own keyboard, whose layout is US;
+// 1258 under the Vietnamese layout, where U+00E3 does not exist). Null = a Unicode window (or
+// the setting is off): characters go as they are. One table, rebuilt when the keyboard
+// changes (hook thread only).
+const tcvn3::AnsiMap* ansiMapForFocus() {
+    if (!h->settings.outputTcvn3) return nullptr;
+    GUITHREADINFO gi = {};
+    gi.cbSize = sizeof gi;
+    HWND focus = h->fgThread && GetGUIThreadInfo(h->fgThread, &gi) && gi.hwndFocus ? gi.hwndFocus : h->fgHwnd;
+    if (!focus || IsWindowUnicode(focus)) return nullptr;
+    const uint32_t hkl = static_cast<uint32_t>(
+        reinterpret_cast<uintptr_t>(GetKeyboardLayout(GetWindowThreadProcessId(focus, nullptr))) & 0xFFFFFFFFu);
+    static bool built = false;
+    static uint32_t builtFor = 0;
+    static tcvn3::AnsiMap map;
+    if (!built || hkl != builtFor) {
+        const uint16_t lang = tcvn3::ansiLanguageOfKeyboard(hkl, specialLayoutLanguage);
+        DWORD cp = 0;
+        if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                            reinterpret_cast<LPWSTR>(&cp), sizeof cp / sizeof(WCHAR)) ||
+            !cp)
+            cp = GetACP();  // a language without an ANSI code page: Windows uses the system's
+        map = tcvn3::makeAnsiMap([cp](uint8_t byte) -> char16_t {
+            const char in = static_cast<char>(byte);
+            WCHAR out[4] = {};
+            return MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, &in, 1, out, 4) == 1 ? static_cast<char16_t>(out[0])
+                                                                                     : char16_t(0);
+        });
+        built = true;
+        builtFor = hkl;
+        if (appLogging()) {
+            char kbd[16];
+            snprintf(kbd, sizeof kbd, "%08X", hkl);
+            hookLog("TCVN3: ANSI window, keyboard " + std::string(kbd) + ", code page " + std::to_string(cp));
+        }
+    }
+    return &map;
+}
+
 void verifyLatestEdit() {
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
-        directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
+    if (!echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) || !h->session.wordActive()) return;
+    // TCVN3 in an ANSI window: what a reader gets back went through the app's code page —
+    // nothing to compare the word with.
+    if (ansiMapForFocus()) return;
+    directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shownOnScreen(), ++h->editSeq);
 }
 
 // Pending text no longer belongs where it would land (another window, the hook stopping).
@@ -477,6 +552,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     }
     HookSink sink;
     sink.inlineAutocomplete = h->inlineAutocomplete;
+    sink.ansi = ansiMapForFocus();  // null unless TCVN3 is on and the window is ANSI
     // Adopted word: the raw letters on screen become the session's text first, in this
     // key's batch, before the key's own edit (word_adopt.h).
     const bool fixing = h->adoption.owes();
@@ -569,8 +645,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         return out == SendOutcome::NothingSent ? CallNextHookEx(nullptr, code, wp, lp) : 1;
     }
     h->trail.after(k, h->session, true, eaten, true);
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
-        directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
+    verifyLatestEdit();
     return 1;
 }
 
@@ -721,6 +796,8 @@ void configureSession(const Settings& s) {
     // works by ⌫ only, from the hook's own trail (hook_reopen.h).
     o.reEditWord = false;
     o.shortcuts = &h->settings.shortcuts;
+    // Bảng mã: TCVN3 (ABC) — the session encodes what it sends; never into our own windows.
+    o.tcvn3 = tcvn3::appliesTo(s.outputTcvn3, h->ownForeground);
     h->session.configure(o);
     h->trail.setEnabled(s.reEditWord);
     h->trail.invalidate();
@@ -815,6 +892,16 @@ DWORD WINAPI hookThreadMain(void*) {
                     h->fgThread = f->tid;
                     h->fgHwnd = f->hwnd;
                     h->direct = f->direct;
+                    {
+                        // Our own window (portable: the hook types in Settings too) stays Unicode.
+                        DWORD pid = 0;
+                        if (f->hwnd) GetWindowThreadProcessId(f->hwnd, &pid);
+                        const bool own = pid == GetCurrentProcessId();
+                        if (own != h->ownForeground) {
+                            h->ownForeground = own;
+                            if (h->settings.outputTcvn3) configureSession(Settings(h->settings));
+                        }
+                    }
                     applyWanted(f->install);
                     const bool typing = f->install && f->direct;
                     const bool inlineAc = typing && f->inlineAutocomplete;

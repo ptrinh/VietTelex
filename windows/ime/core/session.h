@@ -111,6 +111,11 @@ struct SessionOptions {
     // Debug logging is on (settings.debugLogging): decisions that cost a document read to
     // explain are logged only then.
     bool verboseLog = false;
+    // "Bảng mã: TCVN3 (ABC)" (tcvn3.h, Windows only): the session puts a Tcvn3Sink in front of
+    // every sink it is given — Vietnamese letters leave as their TCVN3 code, text read back is
+    // decoded — and holds engine text folded (a toned capital as its lowercase letter, the
+    // one code both have). Off = one bool test per key.
+    bool tcvn3 = false;
 };
 
 class TypingSession {
@@ -147,6 +152,9 @@ public:
 
     bool wordActive() const;
     const std::u16string& shown() const { return shown_; }
+    // The word in progress as the FIELD holds it: shown() in the output encoding (TCVN3: one
+    // code per letter, same length). What a caller compares with text it reads itself.
+    std::u16string shownOnScreen() const;
     // Word prediction (caret hints): raw keys of the word in progress ("dduw" for "đư"),
     // and whether the engine took the previous word as English (macOS previousWordEnglish).
     std::u16string rawKeys() const;
@@ -347,6 +355,9 @@ public:
                                const std::u16string& shown, size_t ctxMax, AppView app);
 
 private:
+    // handleKey / verifyScreen behind the encoding edge (SessionOptions::tcvn3).
+    bool handleKeyOn(const KeyInput& k, TextSink& sink);
+    void verifyScreenOn(TextSink& sink);
     bool isWordKey(char32_t c) const;
     // Numpad digits are never VNI marks (as in common VNI input methods): they end the word like punctuation (#124).
     bool isWordKey(const KeyInput& k) const { return !k.numpad && isWordKey(k.ch); }

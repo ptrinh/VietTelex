@@ -3,6 +3,7 @@
 #include <viettelex/vtx_engine.h>
 
 #include "shortcuts.h"
+#include "tcvn3_sink.h"
 #include "utf.h"
 
 namespace vtx {
@@ -10,29 +11,33 @@ namespace vtx {
 namespace {
 constexpr int kMaxReEditWord = 12;  // macOS trailingWord(maxLength: 12)
 
-std::u16string toU16(const uint16_t* buf, int32_t n) {
+// Text the ENGINE made (a word, an insert, a correction). `tcvn3`: folded (tcvn3.h) — a toned
+// capital has no TCVN3 code and reads back as its lowercase letter, so that is the form the
+// session holds and compares; the engine keeps the real case. Every caller says which.
+std::u16string toU16(const uint16_t* buf, int32_t n, bool tcvn3) {
     std::u16string s;
     if (n > 0) s.assign(reinterpret_cast<const char16_t*>(buf), static_cast<size_t>(n));
+    if (tcvn3) tcvn3::foldInPlace(s);
     return s;
 }
 
-std::u16string composedOf(const vtx_engine* e) {
+std::u16string composedOf(const vtx_engine* e, bool tcvn3) {
     uint16_t buf[VTX_MAX_TEXT + 1];
     int32_t n = vtx_composed(e, buf, VTX_MAX_TEXT + 1);
-    return toU16(buf, n);
+    return toU16(buf, n, tcvn3);
 }
 
 std::u16string rawOf(const vtx_engine* e) {
     uint16_t buf[VTX_MAX_TEXT + 1];
     int32_t n = vtx_raw_keystrokes(e, buf, VTX_MAX_TEXT + 1);
-    return toU16(buf, n);
+    return toU16(buf, n, false);  // keys as typed: ASCII
 }
 
-std::u16string actionInsert(const vtx_action& a) {
+std::u16string actionInsert(const vtx_action& a, bool tcvn3) {
     int32_t n = a.insert_len;
     if (n < 0) n = 0;
     if (n > VTX_MAX_TEXT) n = VTX_MAX_TEXT;
-    return toU16(a.insert, n);
+    return toU16(a.insert, n, tcvn3);
 }
 
 char16_t lastOf(const std::u16string& s) { return s.empty() ? 0 : s.back(); }
@@ -77,6 +82,8 @@ TypingSession::~TypingSession() {
 }
 
 void TypingSession::configure(const SessionOptions& o) {
+    // The encoding changed: a word in progress is held in the other form (folded or not).
+    if (o.tcvn3 != opt_.tcvn3) reset();
     opt_ = o;
     if (engine_) vtx_set_flags(engine_, o.engineFlags);
 }
@@ -115,7 +122,11 @@ std::string TypingSession::staleNote(const char* what, size_t readLen) const {
     return std::string(what) + " (read " + std::to_string(readLen) + ", word " + std::to_string(shown_.size()) + ")";
 }
 
-std::u16string TypingSession::composed() const { return engine_ ? composedOf(engine_) : std::u16string(); }
+std::u16string TypingSession::composed() const {
+    return engine_ ? composedOf(engine_, opt_.tcvn3) : std::u16string();
+}
+
+std::u16string TypingSession::shownOnScreen() const { return opt_.tcvn3 ? tcvn3::encode(shown_) : shown_; }
 
 bool TypingSession::misspelled(const vtx_engine* e) const {
     return opt_.underlineMisspelled && vtx_has_spelling_error(e, opt_.autoRestore ? 1 : 0) != 0;
@@ -260,7 +271,7 @@ bool TypingSession::screenStale(const std::u16string& before) {
     return true;
 }
 
-void TypingSession::verifyScreen(TextSink& sink) {
+void TypingSession::verifyScreenOn(TextSink& sink) {
     if (!wordActive() || wordMode_ != OutputMode::InPlace || sink.blind()) return;
     const bool preferred = preferComposition_;
     const std::u16string before = sink.textBeforeCaret(static_cast<int>(staleReadLen()));
@@ -372,7 +383,30 @@ bool TypingSession::wantsKey(const KeyInput& k) const {
     return false;
 }
 
+// The three entry points that take the field: with TCVN3 on, the session sees it through
+// Tcvn3Sink (writes encoded, reads decoded) and stays in Unicode itself.
 bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
+    if (!opt_.tcvn3) return handleKeyOn(k, sink);
+    Tcvn3Sink coded(sink);
+    return handleKeyOn(k, coded);
+}
+
+void TypingSession::flush(TextSink& sink) {
+    if (!opt_.tcvn3) {
+        commitWord(sink, KeyKind::Navigation);
+        return;
+    }
+    Tcvn3Sink coded(sink);
+    commitWord(coded, KeyKind::Navigation);
+}
+
+void TypingSession::verifyScreen(TextSink& sink) {
+    if (!opt_.tcvn3) return verifyScreenOn(sink);
+    Tcvn3Sink coded(sink);
+    verifyScreenOn(coded);
+}
+
+bool TypingSession::handleKeyOn(const KeyInput& k, TextSink& sink) {
     lastRaw_.clear();
     lastText_.clear();
     lastWord_.clear();
@@ -448,8 +482,6 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
     }
     return false;
 }
-
-void TypingSession::flush(TextSink& sink) { commitWord(sink, KeyKind::Navigation); }
 
 bool TypingSession::lastLetterLost(const std::u16string& startCtx, const std::u16string& read,
                                    const std::u16string& shown, size_t ctxMax, AppView app) {
@@ -596,7 +628,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
                 if (vtx_engine* t = dropped ? nullptr : vtx_clone(engine_)) {
                     vtx_action pa;
                     vtx_feed(t, c, &pa);
-                    const std::u16string next = composedOf(t);
+                    const std::u16string next = composedOf(t, opt_.tcvn3);
                     const bool append = pa.kind == VTX_PASSTHROUGH && !vtx_is_overflowed(t) &&
                                         next.size() == shown_.size() + 1 &&
                                         next.compare(0, shown_.size(), shown_) == 0 &&
@@ -790,7 +822,7 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
         return true;
     }
     std::u16string expect;
-    const std::u16string insert = actionInsert(a);
+    const std::u16string insert = actionInsert(a, opt_.tcvn3);
     if (!tailOf(shown_, a.backspaces, expect) || !sink.replaceBeforeCaret(expect, insert)) {
         // Screen did not match what we typed: this word goes literal (never guess), and
         // the rest of this field uses composition.
@@ -852,12 +884,21 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
         return false;
     }
 
+    // TCVN3: a toned letter reads back lowercase whatever was typed (one code for both). The
+    // engine is seeded only with a word whose case the other letters settle (tcvn3.h
+    // resolveCase) — a tone removed from "Ấn" read as "ấn" would leave "ân".
+    std::u16string seed = word;
+    if (opt_.tcvn3 && !tcvn3::resolveCase(seed)) {
+        note("re-edit: skipped (TCVN3: the case of the word before the caret cannot be read back) -> new word");
+        return false;
+    }
+
     vtx_engine* t = vtx_clone(engine_);
     if (!t) {
         say("re-edit: skipped (engine clone failed) -> new word");
         return false;
     }
-    if (!vtx_seed(t, reinterpret_cast<const uint16_t*>(word.data()), static_cast<int32_t>(word.size()))) {
+    if (!vtx_seed(t, reinterpret_cast<const uint16_t*>(seed.data()), static_cast<int32_t>(seed.size()))) {
         vtx_destroy(t);
         say(("re-edit: the word before the caret does not round-trip (len " + std::to_string(len) + ") -> new word")
                  .c_str());
@@ -865,7 +906,7 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
     }
     vtx_action a;
     vtx_feed(t, c, &a);
-    std::u16string now = composedOf(t);
+    std::u16string now = composedOf(t, opt_.tcvn3);
     if (a.kind == VTX_PASSTHROUGH || now == word + static_cast<char16_t>(c)) {
         vtx_destroy(t);  // the key does not transform the word: ordinary new word
         say(("re-edit: skipped (the key does not change the word before the caret, len " + std::to_string(len) +
@@ -885,7 +926,7 @@ bool TypingSession::tryReEdit(char32_t c, TextSink& sink) {
         ok = sink.setComposition(now, static_cast<int>(word.size()), misspelled(t));
     } else if (a.kind == VTX_REPLACE) {
         std::u16string expect;
-        const std::u16string insert = actionInsert(a);
+        const std::u16string insert = actionInsert(a, opt_.tcvn3);
         ok = tailOf(word, a.backspaces, expect) && sink.replaceBeforeCaret(expect, insert);
         if (ok) noteReplace(word, expect, insert);
     } else {
@@ -965,7 +1006,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
         return true;
     }
     std::u16string expect;
-    const std::u16string insert = actionInsert(a);
+    const std::u16string insert = actionInsert(a, opt_.tcvn3);
     if (!tailOf(shown_, a.backspaces, expect) || !sink.replaceBeforeCaret(expect, insert)) {
         reset();
         return false;
@@ -993,7 +1034,7 @@ bool TypingSession::tryReopen(TextSink& sink) {
     uint16_t buf[VTX_MAX_TEXT + 1];
     int32_t n = vtx_reopen_last_commit(t, buf, VTX_MAX_TEXT + 1);
     if (n <= 0) return refuse(t, "⌫ re-open: skipped (replay mismatch)");
-    std::u16string word = toU16(buf, n);
+    std::u16string word = toU16(buf, n, opt_.tcvn3);
     if (sink.hasSelection()) return refuse(t, "⌫ re-open: skipped (selection)");
     if (sink.compositionActive()) return refuse(t, "⌫ re-open: skipped (a composition is open)");
     std::u16string before = sink.textBeforeCaret(n + 1);
@@ -1023,10 +1064,14 @@ bool TypingSession::reopenCommitted(const char16_t* raw, int rawLen, const char1
     if (!engine_ || notTextField_ || overflow_ || !vtx_is_empty(engine_)) return false;
     if (rawLen <= 0 || textLen <= 0 || rawLen > VTX_MAX_TEXT || textLen > VTX_MAX_TEXT) return false;
     if (effectiveMode() != OutputMode::InPlace) return false;  // the word must be plain text on screen
-    auto same = [](const uint16_t* a, int32_t n, const char16_t* b, int m) {
+    // `text` is what a session left on screen: folded while TCVN3 is on, like everything else.
+    const bool fold = opt_.tcvn3;
+    auto same = [fold](const uint16_t* a, int32_t n, const char16_t* b, int m) {
         if (n != m) return false;
-        for (int i = 0; i < m; ++i)
-            if (a[i] != static_cast<uint16_t>(b[i])) return false;
+        for (int i = 0; i < m; ++i) {
+            const char16_t have = fold ? tcvn3::foldUnit(static_cast<char16_t>(a[i])) : static_cast<char16_t>(a[i]);
+            if (have != b[i]) return false;
+        }
         return true;
     };
     uint16_t buf[VTX_MAX_TEXT + 1];
@@ -1088,8 +1133,8 @@ void TypingSession::finishRetro(TextSink& sink, KeyKind kind, char32_t ch) {
     const bool printable = kind == KeyKind::Char && ch != 0 && ch <= 0xFFFF;
     vtx_retro_correction c;
     if (vtx_take_retro_correction(engine_, &c)) {
-        const std::u16string expected = toU16(c.expected, c.expected_len < VTX_RETRO_MAX ? c.expected_len : 0);
-        const std::u16string insert = toU16(c.insert, c.insert_len < VTX_RETRO_MAX ? c.insert_len : 0);
+        const std::u16string expected = toU16(c.expected, c.expected_len < VTX_RETRO_MAX ? c.expected_len : 0, opt_.tcvn3);
+        const std::u16string insert = toU16(c.insert, c.insert_len < VTX_RETRO_MAX ? c.insert_len : 0, opt_.tcvn3);
         const retro::Field f = retroField(sink);
         const bool canRead = !f.blind && !f.compositionOnly && f.canRead;
         // Flip-back ("Đoán từ trùng theo tần suất": "His hửng" -> "hí hửng") undoes the
@@ -1198,9 +1243,9 @@ void TypingSession::armRestoreUndo(char16_t boundary) {
     // message or left the field), never over a retro rewrite this key already armed, and
     // only when the screen got the restored word (the commit's own rewrite verified).
     if (boundary == 0 || boundary == u'\n' || boundary == u'\r' || boundary == u'\t' || retroUndo_.armed()) return;
-    const std::u16string restored = toU16(u.restored, u.restored_len);
+    const std::u16string restored = toU16(u.restored, u.restored_len, opt_.tcvn3);
     if (lastText_ != restored) return;
-    retroUndo_ = retro::makeUndo(toU16(u.vietnamese, u.vietnamese_len), restored, boundary);
+    retroUndo_ = retro::makeUndo(toU16(u.vietnamese, u.vietnamese_len, opt_.tcvn3), restored, boundary);
     retroUndo_.restore = true;
 }
 
@@ -1370,7 +1415,7 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
     if (comp) {
         uint16_t buf[VTX_MAX_TEXT + 1];
         int32_t n = vtx_commit_text_before(engine_, opt_.autoRestore ? 1 : 0, endChar, buf, VTX_MAX_TEXT + 1);
-        finalText = toU16(buf, n);
+        finalText = toU16(buf, n, opt_.tcvn3);
         sink.endComposition(finalText + boundary);
     } else {
         vtx_action a;
@@ -1378,7 +1423,7 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
         finalText = shown_;
         if (a.kind == VTX_REPLACE) {
             std::u16string expect;
-            const std::u16string insert = actionInsert(a);
+            const std::u16string insert = actionInsert(a, opt_.tcvn3);
             if (!tailOf(shown_, a.backspaces, expect) || !sink.replaceBeforeCaret(expect, insert)) {
                 vtx_forget_last_commit(engine_);
                 committed = false;

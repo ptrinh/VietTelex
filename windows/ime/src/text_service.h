@@ -238,6 +238,8 @@ private:
     bool directAdopt_ = false;          // the request carried kDirectAdoptTyped (1.3.16)
     bool directInlineAc_ = false;       // ...and kDirectInlineAutocomplete (#173)
     uint64_t directAskTick_ = 0;        // GetTickCount64 when the request was posted
+    uint32_t activation_ = 0;           // +1 per ActivateEx: the same object can be activated again
+    uint32_t directAskActivation_ = 0;  // activation_ when the request was posted (handoverAskStands)
     // When nothing is in flight to an async store (#207, session.h AsyncKeyClock): a key or a
     // focus change then lets the next key re-edit there.
     AsyncKeyClock keyClock_;
@@ -305,6 +307,8 @@ private:
         std::u16string text, result;
     } tool_;
 
+    // "Bảng mã: TCVN3 (ABC)" is on here (core/tcvn3.h; never on the secure desktop).
+    bool tcvn3_ = false;
     // caret hints
     hints::Enabled hintsOn_;
     bool hintsAny_ = false;

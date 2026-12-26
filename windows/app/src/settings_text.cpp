@@ -125,10 +125,13 @@ RowText rowText(const PageRow& r) {
         case PageControl::Uninstall: return {S::Uninstall, S::UninstallDesc};
         case PageControl::MixedVniNote: return {S::MixedVniNote, S::Count};
         case PageControl::PortableHintsNote: return {S::PortableHintsNote, S::Count};
+        case PageControl::Encoding: return {S::Encoding, S::EncodingUnicodeDesc};
         case PageControl::Links: break;
     }
     return {};
 }
+
+S encodingCaption(bool tcvn3) { return tcvn3 ? S::EncodingTcvn3Desc : S::EncodingUnicodeDesc; }
 
 const wchar_t* searchKeywords(const PageRow& r) {
     if (r.kind == RowKind::Toggle) {
@@ -160,6 +163,7 @@ const wchar_t* searchKeywords(const PageRow& r) {
         case PageControl::ShortcutTable: return L"gõ tắt macro viết tắt abbreviation import export nhập xuất";
         case PageControl::AppTable: return L"ứng dụng app exe luôn tiếng anh gạch chân terminal website";
         case PageControl::TextPredictionLink: return L"word prediction đoán từ";
+        case PageControl::Encoding: return L"tcvn3 abc bảng mã vntime .vntime vnarial encoding charset phông chữ cũ font legacy";
         default: return L"";
     }
 }
