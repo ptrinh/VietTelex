@@ -214,6 +214,11 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
   - **Không trùng ô**: cụm thay CHÍNH ô đầu cụm nên không có cả "mặt trời" lẫn "mặt"; cụm trùng chữ một
     ô khác ⇒ bỏ. Hoa/thường như cụm lúc đang gõ (`properCase` + Shift; ô địa chỉ ⇒ chữ thường).
   - **Chạm**: như cụm lúc đang gõ — chèn "mặt trời ", học từng âm tiết, từ kế tiếp tính sau âm tiết CUỐI.
+  - **Ô chật**: ô vẫn bằng nhau, chữ co tới 0,7; cụm co hết mức vẫn không vừa (5 ô, chữ hệ thống to, bar
+    hẹp vì nút bên phải) ⇒ ô chỉ còn âm tiết đầu như khi tắt công tắc (`SuggestionSlots.phraseHead`, hai
+    nền tảng) — không cắt giữa "mực n…c biển"; hiện gì chèn nấy. Android: chữ co được đo lại cho tới khi
+    vừa (`StripGeometry.fitScale` — trước đây chữ co vừa khít vẫn bị cắt "…"). Kiểm trên emulator API 34
+    1080×2400: 3 ô mặc định vừa cả "mực nước biển"; iOS chưa xem bằng mắt.
   - **Chọn ngưỡng** (android `PhraseSuggestTests.nextTuneDev`, tập dev `suggest-dev.txt`, 11.915 vị trí;
     "trúng" = người dùng chạm đầu cụm và các từ thật kế tiếp đúng là phần còn lại). Sai một cụm đắt hơn
     thiếu một cụm (phải gõ tay lại đầu cụm) ⇒ chọn theo độ chính xác:

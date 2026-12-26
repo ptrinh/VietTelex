@@ -1372,6 +1372,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private(set) var slotCount = SuggestionCount.autoSlots
         /// Số ô đổi (bề rộng / cài đặt) ⇒ view vẽ lại nội dung theo số ô mới.
         var onSlotCountChange: (() -> Void)?
+        /// Nội dung đang hiện phụ thuộc bề rộng ô (cụm từ kế tiếp #191: không vừa ⇒ chỉ âm tiết đầu)
+        /// ⇒ bề rộng bar đổi cũng vẽ lại, dù số ô giữ nguyên.
+        var widthSensitive = false
         /// Chip clipboard (1–3): CHIA ĐỀU bar như Android; 0 = 3 ô cố định. Trước đây
         /// [Dán SĐT…][Dán] nằm trong 2/3 ô, ô 3 trống ⇒ thanh gợi ý trông "ngắn 1 đoạn"
         /// (Hữu Đông 28/09/2026).
@@ -1423,7 +1426,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             cellFrames = (0..<n).map { CGRect(x: CGFloat($0) * w, y: 0, width: w, height: h) }
             layoutSlots()
             layoutEmojis()
-            if changed { onSlotCountChange?() }
+            if changed || widthSensitive { onSlotCountChange?() }
         }
 
         /// Chỉ chạy khi bề rộng bar / số chip đổi — mỗi phím không đụng frame.
@@ -1827,6 +1830,23 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Số ô thanh gợi ý đang dùng (đã trừ ô không vừa bề rộng).
     var suggestionSlotCount: Int { suggestionBar.slotCount }
 
+    /// Chữ ô gợi ý có vừa bề rộng `width` sau khi co hết mức không. Chặn trên rẻ trước (mọi glyph ≤ 0,95em,
+    /// như `fitShrink`); chỉ cụm dài mới đo thật — nhớ bề rộng tự nhiên theo chữ + cỡ phông.
+    private func slotTextFits(_ text: String, width: CGFloat) -> Bool {
+        let font = slotFont
+        if CGFloat(text.count) * font.pointSize * 0.95 <= width { return true }
+        let key = SlotWidthKey(text: text, font: font.fontName, size: font.pointSize)
+        let natural: CGFloat
+        if let w = slotTextWidths[key] { natural = w } else {
+            natural = ceil((text as NSString).size(withAttributes: [.font: font]).width)
+            if slotTextWidths.count >= 64 { slotTextWidths.removeAll(keepingCapacity: true) }
+            slotTextWidths[key] = natural
+        }
+        return SuggestionSlots.fitsShrunk(natural: natural, width: width)
+    }
+    private struct SlotWidthKey: Hashable { let text: String; let font: String; let size: CGFloat }
+    private var slotTextWidths: [SlotWidthKey: CGFloat] = [:]
+
     func showSuggestions(_ set: SuggestionSet) {
         guard suggestionsEnabled || toolStripChipOn else { return }
         buildSuggestionPoolIfNeeded()
@@ -1851,6 +1871,19 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         case .pill(let u):
             texts[0] = (u.label, u.payload)
         }
+        // #191: cụm từ kế tiếp co chữ hết mức vẫn không vừa ô ⇒ ô chỉ còn âm tiết đầu (≡ Android).
+        var phraseSlot = false
+        if !set.nextWords.isEmpty, chipCount == 0 {
+            let cell = suggestionBar.bounds.width / CGFloat(max(suggestionBar.slotCount, 1)) - 6   // ô lùi 3pt mỗi bên
+            for i in texts.indices {
+                guard let t = texts[i], t.display == t.insert, t.display.contains(" ") else { continue }
+                phraseSlot = true
+                guard cell > 0 else { continue }     // chưa layout: vẽ lại khi có bề rộng (widthSensitive)
+                let head = SuggestionSlots.phraseHead(t.display, fits: slotTextFits(t.display, width: cell))
+                if head != t.display { texts[i] = (head, head) }
+            }
+        }
+        if suggestionBar.widthSensitive != phraseSlot { suggestionBar.widthSensitive = phraseSlot }
         // Lời mời dán có thực sự lên bar không (PasteOfferOnce: mời một lần mỗi mục).
         notePasteOffer(pasteCardOn || texts.contains { t in
             t.map { $0.insert == Self.pasteToken || $0.insert.hasPrefix(Self.clipTokenPrefix) } ?? false
