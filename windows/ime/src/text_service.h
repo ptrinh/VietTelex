@@ -305,6 +305,8 @@ private:
         std::u16string text, result;
     } tool_;
 
+    // "Bảng mã: TCVN3 (ABC)" is on here (core/tcvn3.h; never on the secure desktop).
+    bool tcvn3_ = false;
     // caret hints
     hints::Enabled hintsOn_;
     bool hintsAny_ = false;

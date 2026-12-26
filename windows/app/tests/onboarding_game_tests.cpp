@@ -233,13 +233,14 @@ TEST(onboarding_start_english_snapshot_bit) {
     size_t n = 0;
     const BoolKey* keys = boolKeys(&n);
     CHECK(n <= 64);
-    CHECK_EQ(std::string(keys[n - 1].name), std::string("adminAtStartup"));  // appended, never reordered (#225)
-    CHECK_EQ(std::string(keys[n - 2].name), std::string("consonantShorthand"));
-    CHECK_EQ(std::string(keys[n - 3].name), std::string("autoCircumflex"));
-    CHECK_EQ(std::string(keys[n - 4].name), std::string("switchSound"));
-    CHECK_EQ(std::string(keys[n - 5].name), std::string("startHidden"));
-    CHECK_EQ(std::string(keys[n - 6].name), std::string("startEnglish"));
-    CHECK_EQ(std::string(keys[n - 7].name), std::string("englishByFrequency"));
+    CHECK_EQ(std::string(keys[n - 1].name), std::string("outputTcvn3"));  // appended, never reordered (TCVN3)
+    CHECK_EQ(std::string(keys[n - 2].name), std::string("adminAtStartup"));  // (#225)
+    CHECK_EQ(std::string(keys[n - 3].name), std::string("consonantShorthand"));
+    CHECK_EQ(std::string(keys[n - 4].name), std::string("autoCircumflex"));
+    CHECK_EQ(std::string(keys[n - 5].name), std::string("switchSound"));
+    CHECK_EQ(std::string(keys[n - 6].name), std::string("startHidden"));
+    CHECK_EQ(std::string(keys[n - 7].name), std::string("startEnglish"));
+    CHECK_EQ(std::string(keys[n - 8].name), std::string("englishByFrequency"));
     Settings d;
     CHECK(!d.startEnglish);
     Settings s;

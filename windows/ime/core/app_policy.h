@@ -177,6 +177,17 @@ enum class HostText : uint8_t {
 };
 HostText classifyContext(const ContextInfo& c);
 
+// "Bảng mã: TCVN3 (ABC)" (tcvn3.h) in a window that is not Unicode — the old apps and games
+// the setting is for. The TIP still types nothing there (Literal: what it inserts goes through
+// the window's ANSI code page). VietTelex.exe's hook can: it sends, for each TCVN3 byte, the
+// character that code page maps to it (tcvn3.h AnsiMap), so the window gets the byte itself.
+// True = hand this field to the hook (Direct), the keys passing as typed until it acks; with
+// Unicode output an ANSI window stays as it always was (English only). Never a disabled or
+// read-only context.
+inline bool ansiWindowGoesToHook(bool tcvn3, const ContextInfo& c) {
+    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly;
+}
+
 // Focus window is a classic Edit / RichEdit control or a superclass of one (WinForms
 // "WindowsForms10.EDIT…", "RichEdit20W", "RICHEDIT50W", Delphi "TEdit" / "TMemo"…):
 // `realClass` = RealGetWindowClassW (the system class a superclass derives from),

@@ -24,6 +24,7 @@
 #include "portable.h"
 #include "screen_view.h"
 #include "session.h"
+#include "tcvn3.h"
 #include <viettelex/vtx_engine.h>
 #include "settings_store.h"
 #include "setup_helper_logic.h"
@@ -150,6 +151,8 @@ public:
     std::vector<INPUT> inputs;
     unsigned backspaces = 0, units = 0;
     bool inlineAutocomplete = false;  // Chromium address bar: the U+202F placeholder sequence
+    // TCVN3 into an ANSI window: the character to send for each byte (tcvn3.h AnsiMap).
+    const tcvn3::AnsiMap* ansi = nullptr;
     // (#207) The TIP's view of the address bar around the caret, for this key only
     // (screen_view.h): the session may re-edit the word before the caret from it.
     const ScreenView* view = nullptr;
@@ -202,6 +205,7 @@ public:
         }
     }
     void addUnicode(char16_t c) {
+        c = tcvn3::unitForWindow(c, ansi);
         INPUT in[2] = {};
         for (int i = 0; i < 2; ++i) {
             in[i].type = INPUT_KEYBOARD;
@@ -267,9 +271,46 @@ void stopSplitTimer() {
     if (h->sink) KillTimer(h->sink, kSplitTimer);
 }
 
+// "Bảng mã: TCVN3 (ABC)" and the focused window is not Unicode: the character to send for
+// each TCVN3 byte so that the window receives that byte (tcvn3.h AnsiMap). Windows converts a
+// typed character for an ANSI window with the code page of that thread's keyboard layout —
+// 1258 under a Vietnamese layout, where U+00E3 does not exist. Null = a Unicode window (or
+// the setting is off): characters go as they are. One table, rebuilt when the code page
+// changes (hook thread only).
+const tcvn3::AnsiMap* ansiMapForFocus() {
+    if (!h->settings.outputTcvn3) return nullptr;
+    GUITHREADINFO gi = {};
+    gi.cbSize = sizeof gi;
+    HWND focus = h->fgThread && GetGUIThreadInfo(h->fgThread, &gi) && gi.hwndFocus ? gi.hwndFocus : h->fgHwnd;
+    if (!focus || IsWindowUnicode(focus)) return nullptr;
+    const HKL hkl = GetKeyboardLayout(GetWindowThreadProcessId(focus, nullptr));
+    DWORD cp = 0;
+    if (!GetLocaleInfoW(MAKELCID(LOWORD(reinterpret_cast<uintptr_t>(hkl)), SORT_DEFAULT),
+                        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&cp),
+                        sizeof cp / sizeof(WCHAR)) ||
+        !cp)
+        cp = GetACP();
+    static DWORD builtFor = 0;
+    static tcvn3::AnsiMap map;
+    if (cp != builtFor) {
+        map = tcvn3::makeAnsiMap([cp](uint8_t byte) -> char16_t {
+            const char in = static_cast<char>(byte);
+            WCHAR out[4] = {};
+            return MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, &in, 1, out, 4) == 1 ? static_cast<char16_t>(out[0])
+                                                                                     : char16_t(0);
+        });
+        builtFor = cp;
+        if (appLogging()) hookLog("TCVN3: ANSI window, code page " + std::to_string(cp));
+    }
+    return &map;
+}
+
 void verifyLatestEdit() {
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
-        directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
+    if (!echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) || !h->session.wordActive()) return;
+    // TCVN3 in an ANSI window: what a reader gets back went through the app's code page —
+    // nothing to compare the word with.
+    if (ansiMapForFocus()) return;
+    directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shownOnScreen(), ++h->editSeq);
 }
 
 // Pending text no longer belongs where it would land (another window, the hook stopping).
@@ -477,6 +518,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     }
     HookSink sink;
     sink.inlineAutocomplete = h->inlineAutocomplete;
+    sink.ansi = ansiMapForFocus();  // null unless TCVN3 is on and the window is ANSI
     // Adopted word: the raw letters on screen become the session's text first, in this
     // key's batch, before the key's own edit (word_adopt.h).
     const bool fixing = h->adoption.owes();
@@ -569,8 +611,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         return out == SendOutcome::NothingSent ? CallNextHookEx(nullptr, code, wp, lp) : 1;
     }
     h->trail.after(k, h->session, true, eaten, true);
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
-        directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
+    verifyLatestEdit();
     return 1;
 }
 
@@ -721,6 +762,7 @@ void configureSession(const Settings& s) {
     // works by ⌫ only, from the hook's own trail (hook_reopen.h).
     o.reEditWord = false;
     o.shortcuts = &h->settings.shortcuts;
+    o.tcvn3 = s.outputTcvn3;  // Bảng mã: TCVN3 (ABC) — the session encodes what it sends
     h->session.configure(o);
     h->trail.setEnabled(s.reEditWord);
     h->trail.invalidate();

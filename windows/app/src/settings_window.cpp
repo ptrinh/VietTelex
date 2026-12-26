@@ -101,6 +101,7 @@ enum Id : int {
     IdComboGameHotkey,
     IdComboIndicator,
     IdComboTrayStyle,
+    IdComboEncoding,
     IdScList = 3000,
     IdScKey,
     IdScValue,
@@ -871,6 +872,10 @@ std::vector<Item> pageItems(int tab) {
                     }
                     case PageControl::TrayStyle:
                         v.push_back(comboItem(S::TrayStyle, S::TrayStyleDesc, IdComboTrayStyle));
+                        break;
+                    case PageControl::Encoding:
+                        // The line describes the encoding in use.
+                        v.push_back(comboItem(S::Encoding, encodingCaption(g_settings.outputTcvn3), IdComboEncoding));
                         break;
                     case PageControl::Uninstall:
                         v.push_back(buttonItem(S::Uninstall, S::UninstallDesc, IdUninstall));
@@ -1646,6 +1651,11 @@ void createControls() {
                         it.hwnd = makeCombo(it.ctlId, labels, 2);
                         break;
                     }
+                    case IdComboEncoding: {
+                        const S labels[] = {S::EncodingUnicode, S::EncodingTcvn3};  // outputTcvn3 false / true
+                        it.hwnd = makeCombo(it.ctlId, labels, 2);
+                        break;
+                    }
                     case IdComboAddTones: {
                         it.hwnd = makeCtl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, it.ctlId);
                         for (const HotkeyChoice& c : kAddTonesHotkeys)
@@ -2015,6 +2025,7 @@ void sync() {
             case IdComboGameHotkey: sel = static_cast<int>(gameModeHotkeyIndex(g_settings.gameModeHotkey)); break;
             case IdComboIndicator: sel = static_cast<int>(parseSwitchIndicator(g_settings.switchIndicator)); break;
             case IdComboTrayStyle: sel = static_cast<int>(parseTrayStyle(g_settings.trayIconStyle)); break;
+            case IdComboEncoding: sel = g_settings.outputTcvn3 ? 1 : 0; break;
             default: continue;
         }
         SendMessageW(it.hwnd, CB_SETCURSEL, static_cast<WPARAM>(sel), 0);
@@ -2523,6 +2534,13 @@ void onCommand(int id, int code, HWND ctl) {
             if (code == CBN_SELCHANGE && sel() >= 0 && sel() < 2) {
                 g_settings.trayIconStyle = trayStyleName(static_cast<TrayStyle>(sel()));
                 changed();  // settingsChanged() -> syncTrayIcon() redraws the icon
+            }
+            break;
+        case IdComboEncoding:
+            if (code == CBN_SELCHANGE && sel() >= 0 && sel() < 2 && g_settings.outputTcvn3 != (sel() == 1)) {
+                g_settings.outputTcvn3 = sel() == 1;
+                changed();
+                PostMessageW(g_wnd, WM_APP + 1, 0, 0);  // the caption follows the choice: rebuild
             }
             break;
         case IdConflicts:
