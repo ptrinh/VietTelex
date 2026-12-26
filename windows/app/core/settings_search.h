@@ -20,7 +20,8 @@ struct SearchText {
 // (title from its start > title > keywords > description), the higher.
 int searchScore(const std::wstring& foldedQuery, const SearchText& folded);
 
-// Indexes of the matches, best first, ties in the order given (page order).
+// Indexes of the matches, best first, ties in the order given (page order). Matches in the
+// caption alone count only when nothing matches by title or keyword.
 std::vector<size_t> searchMatches(const std::wstring& query, const std::vector<SearchText>& texts);
 
 }  // namespace vtx::app

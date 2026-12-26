@@ -1074,6 +1074,9 @@ TEST(settings_search_finds_settings_in_both_languages) {
         CHECK(searchSettings(L" … ", PageContext()).empty());
         // Every word must match.
         CHECK(searchSettings(L"teencode xyzzy", PageContext()).empty());
+        // Captions that only mention the word (Chế độ game) do not follow the real matches.
+        for (const SearchHit& h : searchSettings(L"khoi dong", PageContext()))
+            CHECK(h.page == SettingsPage::General);
     }
     setEnglish(false);
     // Portable: what that build does not have is not found.

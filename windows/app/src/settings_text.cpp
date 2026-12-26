@@ -184,7 +184,8 @@ std::vector<SearchHit> searchSettings(const std::wstring& query, const PageConte
             words.title = std::wstring(tr(t.title)) + L" | " + trIn(t.title, false) + L" | " + trIn(t.title, true);
             words.keywords = searchKeywords(r);
             if (t.desc != S::Count) words.description = std::wstring(trIn(t.desc, false)) + L" " + trIn(t.desc, true);
-            rows.push_back({r, static_cast<SettingsPage>(p), t.title, section});
+            const S where = section == S::Count && r.expander >= 0 ? expanderTitle(static_cast<Expander>(r.expander)) : section;
+            rows.push_back({r, static_cast<SettingsPage>(p), t.title, where});
             texts.push_back(std::move(words));
         }
     }

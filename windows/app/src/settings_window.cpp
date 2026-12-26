@@ -753,8 +753,7 @@ std::vector<Item> pageItems(int tab) {
                 if (r.field == &Settings::adminAtStartup && g_settings.adminAtStartup && !processElevated()) {
                     const RaiseGap gap = raiseGap(true, false, appInOtherSession());
                     t.descText = std::wstring(tr(S::AdminOnNotRaised)) + L" " +
-                                 tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::AdminOnNotRaisedFix) +
-                                 L"\n" + tr(S::AdminAtStartupDesc);
+                                 tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::AdminOnNotRaisedFix);
                 }
                 v.push_back(t);
                 break;
@@ -1858,7 +1857,9 @@ void placeControls() {
                 const int w = px(kToggleW + 8), h = px(kToggleH + 8);
                 put(it.hwnd, right - w, midY - h / 2, w, h);
             } else if (it.ctl == Ctl::Combo) {
-                put(it.hwnd, right - it.ctlW, midY - px(16), it.ctlW, px(320));
+                RECT closed;  // the height it really has; the 320 is with its list open
+                GetWindowRect(it.hwnd, &closed);
+                put(it.hwnd, right - it.ctlW, midY - (closed.bottom - closed.top) / 2, it.ctlW, px(320));
             } else if (it.ctl == Ctl::Segment) {
                 put(it.hwnd, right - it.ctlW, midY - px(16), it.ctlW / 2, px(32));
                 put(it.hwnd2, right - it.ctlW + it.ctlW / 2, midY - px(16), it.ctlW - it.ctlW / 2, px(32));
@@ -2002,6 +2003,7 @@ void sync() {
 
 void buildPage() {
     if (!g_page) return;
+    SendMessageW(g_page, WM_SETREDRAW, FALSE, 0);  // one repaint, when the page is complete
     destroyTips();  // first: it is hooked into the controls below
     // Destroy the previous page's controls.
     for (const A11yInfo& i : g_a11yPage)
@@ -2027,7 +2029,8 @@ void buildPage() {
     placeControls();
     updateScrollbar();
     sync();
-    InvalidateRect(g_page, nullptr, TRUE);
+    SendMessageW(g_page, WM_SETREDRAW, TRUE, 0);
+    RedrawWindow(g_page, nullptr, nullptr, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 // ---------------------------------------------------------------- painting
@@ -2732,11 +2735,21 @@ void buildNav() {
 void onSearchText() {
     const std::wstring q = trim(windowText(g_search));
     if (q == g_query) return;
+    const bool was = searching();
     g_query = q;
+    // The next letter often changes nothing: the same results stay as they are.
+    if (was && searching()) {
+        const std::vector<SearchHit> now = searchSettings(g_query, pageContext());
+        if (!now.empty() && now.size() == g_hits.size() &&
+            std::equal(now.begin(), now.end(), g_hits.begin(),
+                       [](const SearchHit& a, const SearchHit& b) { return sameRow(a.row, b.row); }))
+            return;
+    }
     g_hits.clear();
     for (HWND b : g_nav)
         if (b) InvalidateRect(b, nullptr, FALSE);  // no page is selected meanwhile
     buildPage();
+    UpdateWindow(g_page);
 }
 
 // The window's outer size for a 920×660-DIP client at `dpi`.

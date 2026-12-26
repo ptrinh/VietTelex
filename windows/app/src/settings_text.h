@@ -37,7 +37,7 @@ const wchar_t* searchKeywords(const PageRow& r);
 struct SearchHit {
     PageRow row;                             // of everyRow(): it may be hidden right now
     SettingsPage page = SettingsPage::Count;
-    S title = S::Count, section = S::Count;  // S::Count = under no section header
+    S title = S::Count, section = S::Count;  // its header, else its expander; S::Count = neither
 };
 // The settings that match `query` in either language, best first. An empty query: none.
 std::vector<SearchHit> searchSettings(const std::wstring& query, const PageContext& ctx);

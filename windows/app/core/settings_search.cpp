@@ -64,6 +64,10 @@ std::vector<size_t> searchMatches(const std::wstring& query, const std::vector<S
                               foldForSearch(texts[i].description)};
         if (const int score = searchScore(q, f)) hits.push_back({score, i});
     }
+    // Found by name or keyword: what only mentions the word in its caption is noise.
+    int best = 0;
+    for (const auto& h : hits) best = std::max(best, h.first);
+    if (best > 1) hits.erase(std::remove_if(hits.begin(), hits.end(), [](const auto& h) { return h.first == 1; }), hits.end());
     std::stable_sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
     std::vector<size_t> out;
     for (const auto& h : hits) out.push_back(h.second);
