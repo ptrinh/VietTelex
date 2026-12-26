@@ -2812,8 +2812,15 @@ void applyWindowTheme() {
     SetWindowTheme(g_page, g_dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);  // scrollbar
 }
 
+std::wstring windowTitle() {
+    std::wstring title = std::wstring(L"VietTelex — ") + tr(S::MenuSettings);
+    if (title.back() == L'…') title.pop_back();
+    return title;
+}
+
 void rebuildAll() {
     g_marked = false;
+    SetWindowTextW(g_wnd, windowTitle().c_str());  // the language may have changed
     g_dpi = GetDpiForWindow(g_wnd);
     makePalette();
     makeFonts();
@@ -3059,10 +3066,8 @@ void showSettings(Tab tab) {
     }
     g_tab = static_cast<int>(tab);
     g_win11 = isWin11();
-    std::wstring title = std::wstring(L"VietTelex — ") + tr(S::MenuSettings);
-    if (!title.empty() && title.back() == L'…') title.pop_back();
     const SIZE sz = outerSize(GetDpiForSystem());
-    HWND w = CreateWindowExW(WS_EX_CONTROLPARENT, kWndClass, title.c_str(), kWndStyle, CW_USEDEFAULT, CW_USEDEFAULT,
+    HWND w = CreateWindowExW(WS_EX_CONTROLPARENT, kWndClass, windowTitle().c_str(), kWndStyle, CW_USEDEFAULT, CW_USEDEFAULT,
                              sz.cx, sz.cy, nullptr, nullptr, g_inst, nullptr);
     if (!w) return;
     // Where Windows put it (its cascade position, on the monitor it chose), at that
