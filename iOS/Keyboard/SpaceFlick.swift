@@ -1,5 +1,5 @@
 // SpaceFlick — vuốt nhanh phím cách sang trái/phải để đổi Tiếng Việt ↔ Tiếng Anh (kiểu
-// Gboard/HeliBoard "Swipe to switch languages"). Phần THUẦN, bản Kotlin song sinh:
+// các bàn phím Android khác "Swipe to switch languages"). Phần THUẦN, bản Kotlin song sinh:
 // android/keyboard/src/main/kotlin/com/viettelex/keyboard/SpaceFlick.kt — sửa ở đây thì
 // sửa y hệt bên kia (SpaceFlickTests hai bên cùng số liệu).
 //

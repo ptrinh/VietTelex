@@ -8,7 +8,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * #113 "Gợi ý cả khi ứng dụng tắt gợi ý" (mặc định BẬT, như Gboard và các bàn phím khác): ô chữ NO_SUGGESTIONS
+ * #113 "Gợi ý cả khi ứng dụng tắt gợi ý" (mặc định BẬT, như các bàn phím khác): ô chữ NO_SUGGESTIONS
  * không nhạy cảm ⇒ gợi ý chữ đầy đủ, KHÔNG tự sửa, KHÔNG học. Bảng quyết định thuần + luồng session.
  */
 class SuggestInNoSuggestFieldsTests {

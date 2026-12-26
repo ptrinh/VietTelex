@@ -234,7 +234,7 @@ void showTrayMenu() {
     AppendMenuW(m, MF_STRING, kTrayUpdate, tr(S::MenuCheckUpdate));
     AppendMenuW(m, MF_STRING, kTrayAbout, tr(S::MenuAbout));
     if (portableMode()) {
-        const bool here = vtx::portable::autostartPointsHere(autostartValue(), selfExePath());
+        const bool here = startsWithWindows(startupNow());
         AppendMenuW(m, MF_STRING | (here ? MF_CHECKED : MF_UNCHECKED), kTrayAutostart, tr(S::MenuAutostart));
     }
     AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
@@ -259,12 +259,10 @@ void showTrayMenu() {
             settingsChanged();
             refreshSettingsWindow();
             break;
-        case kTrayAutostart: {  // portable: point HKCU Run at this copy, or remove it
-            const bool here = vtx::portable::autostartPointsHere(autostartValue(), selfExePath());
-            setAutostart(!here);
-            appLog("app", std::string("portable autostart ") + (here ? "off" : "on"));
+        case kTrayAutostart:  // portable: point HKCU Run at this copy, or remove it
+            setStartupByUser(!startsWithWindows(startupNow()));
+            refreshSettingsWindow();  // the same switch is on Chung
             break;
-        }
         case kTrayExit: quitFromTray(); break;
         default: runTextToolMenuCommand(cmd, kTrayToolBase); break;  // (DestroyMenu freed the submenu too)
     }
@@ -272,8 +270,8 @@ void showTrayMenu() {
 
 // Non-modal notice (notification-area balloon; Windows 10/11 show it as a toast banner) about
 // an elevated app — once per app; uses a temporary icon when the tray icon is off. Every
-// notice is about "Chạy với quyền Administrator khi khởi động": a click on it opens that
-// section of Settings (NIN_BALLOONUSERCLICK, mainProc). Title and text are held to the
+// notice is about "Chạy với quyền Administrator": a click on it opens Settings
+// at that switch (NIN_BALLOONUSERCLICK, mainProc). Title and text are held to the
 // banner's size (core/raise.h kBalloon*Budget): the 2.0.1 text was cut mid-sentence.
 void showBalloon(S title, const std::wstring& msg) {
     NOTIFYICONDATAW nid = {};
@@ -583,6 +581,7 @@ void onUpdateChecked(UpdateInfo* info) {
         markAutoChecked();
         armAutoUpdateTimer();
     }
+    setUpdateNote(!info->ok ? UpdateNote::Failed : info->available ? UpdateNote::New : UpdateNote::Current, info->version);
     // The automatic check's prompt pops up unasked, maybe while the user types: No is the
     // default, so a key typed as it appears cannot start an install.
     const UINT ask = MB_YESNO | MB_ICONINFORMATION | MB_SETFOREGROUND | (interactive ? 0 : MB_DEFBUTTON2);
@@ -611,6 +610,7 @@ void onUpdateChecked(UpdateInfo* info) {
                 downloading = startDownload(g_mainWnd, info->url);
             }
             updateFlow().promptDone(downloading);
+            refreshUpdateCard();
         }
     } else if (interactive) {
         MessageBoxW(settingsWindow(), info->ok ? tr(S::UpToDate) : tr(S::UpdateFailed), tr(S::AppName),
@@ -625,10 +625,12 @@ void onDownloaded(WPARAM status, wchar_t* path) {
         // WM_DESTROY removes the tray icon, WinMain releases the single-instance mutex.
         const bool started = runInstaller(path, g_pendingVersion);
         updateFlow().downloadDone(started);
+        refreshUpdateCard();
         if (started) PostMessageW(g_mainWnd, WM_CLOSE, 0, 0);
         else offerDownloadPage(S::UpdateDownloadFailed);
     } else {
         updateFlow().downloadDone(false);
+        refreshUpdateCard();
         if (status == kDownloadBadSignature)
             MessageBoxW(nullptr, tr(S::UpdateBadSignature), tr(S::AppName), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
         else
@@ -704,7 +706,7 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                     if (g_trayV4) trayLeftClick();
                     break;
                 case WM_LBUTTONDBLCLK: showSettings(Tab::Typing); break;
-                case NIN_BALLOONUSERCLICK: showSettingsElevatedApps(); break;  // every notice is about it
+                case NIN_BALLOONUSERCLICK: showSettingsAdminSwitch(); break;  // every notice is about it
                 case WM_CONTEXTMENU:
                 case WM_RBUTTONUP: showTrayMenu(); break;
                 default: break;
@@ -899,6 +901,7 @@ void runUserSetup(SetupTrigger trigger) {
     st.systemAccount = runningAsSystem();
     st.setupDone = readFlag(L"userSetupDone");
     st.welcomeShown = readFlag(L"welcomeShown");
+    st.autostartPresent = !autostartValue().empty();
     const UserSetupPlan plan = planUserSetup(trigger, st);
     appLog("app", std::string("per-user setup (") +
                       (trigger == SetupTrigger::ActiveSetup ? "active setup"
@@ -1036,7 +1039,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // upgrade just replaced the files): then it is asked to quit and this one takes over.
     // Portable copies use their own mutex + window class: the installed TIP never finds them.
     const wchar_t* const mutexName = isPortable ? vtx::portable::kMutexName : L"Local\\VietTelex.App";
-    // #225: "Chạy với quyền Administrator khi khởi động" is on — this plain instance runs the
+    // #225: "Chạy với quyền Administrator" is on — this plain instance runs the
     // scheduled task and leaves. One registry flag decides; off = nothing else.
     if (oneShot == 0 && readFlag(L"adminAtStartup")) {
         const RaiseState rs = raiseStateNow(true, g_raisedArg, FindWindowW(appWindowClass(), nullptr) != nullptr, false);
@@ -1181,7 +1184,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     } else if (cmd) {
         runCommand(cmd);
     } else if (g_raiseFromSettings) {
-        showSettingsElevatedApps();  // the window the switch was turned on in left with that instance
+        showSettingsAdminSwitch();  // the window the switch was turned on in left with that instance
     } else if (vtx::opensSettingsAtStart(background, g_settingsArg, g_settings.startHidden)) {
         showSettings(Tab::Typing);
     }

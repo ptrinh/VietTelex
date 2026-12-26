@@ -171,7 +171,7 @@ final class SuggestionSlotsTests: XCTestCase {
                       "\(rig.vc.debugKeyboard.debugSlotPayloads())")
     }
 
-    // MARK: Shift ⇒ gợi ý viết hoa như Gboard (feedback 10/2026)
+    // MARK: Shift ⇒ gợi ý viết hoa như bàn phím Android gốc (feedback 10/2026)
 
     /// Ô gợi ý là TỪ (bắt đầu bằng chữ cái) — bỏ token điều khiển/emoji.
     @MainActor private func wordSlots(_ kb: KeyboardView) -> [String] {

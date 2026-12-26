@@ -70,11 +70,16 @@ TEST(setup_user_installer_always_ensures) {
     UserSetupState s;
     UserSetupPlan p = planUserSetup(SetupTrigger::Installer, s);
     CHECK(p.addKeyboard && p.autostart && p.markDone && p.welcomePending);
-    // Upgrade / repair by the same user: keyboard + autostart again (InstallLayoutOrTip is
-    // idempotent), but no second welcome.
+    // Upgrade / repair by the same user: keyboard + autostart command again (InstallLayoutOrTip
+    // is idempotent), but no second welcome.
     s.setupDone = true;
+    s.autostartPresent = true;
     p = planUserSetup(SetupTrigger::Installer, s);
     CHECK(p.addKeyboard && p.autostart && !p.welcomePending);
+    // "Khởi động cùng Windows" was turned off (no command): the upgrade keeps it off.
+    s.autostartPresent = false;
+    p = planUserSetup(SetupTrigger::Installer, s);
+    CHECK(p.addKeyboard && !p.autostart && p.markDone);
 }
 
 TEST(setup_user_app_start_for_new_user) {

@@ -146,7 +146,7 @@ class FieldMappingTest {
     }
 
     @Test fun pixelLauncherSearchGetsSearchKey() {
-        // Regression (HeliBoard #1989): Pixel Launcher đặt MULTI_LINE + NO_ENTER_ACTION cho ô tìm.
+        // Regression (lỗi đã biết của Pixel Launcher): Pixel Launcher đặt MULTI_LINE + NO_ENTER_ACTION cho ô tìm.
         val type = TYPE_CLASS_TEXT or TYPE_TEXT_FLAG_MULTI_LINE
         val opts = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_ENTER_ACTION
         val px = FieldMapping.map(type, opts, FieldMapping.PIXEL_LAUNCHER)
@@ -247,7 +247,7 @@ class FieldMappingTest {
         for (v in listOf(TYPE_TEXT_VARIATION_PASSWORD, TYPE_TEXT_VARIATION_WEB_PASSWORD, TYPE_TEXT_VARIATION_VISIBLE_PASSWORD))
             assertEquals(StripMode.BLANK, strip(TYPE_CLASS_TEXT or v))
         assertEquals(StripMode.BLANK, strip(TYPE_CLASS_NUMBER or TYPE_NUMBER_VARIATION_PASSWORD))
-        // Bàn số (15/11/2026, như Gboard): thanh công cụ có Dán (số đã lọc) — không còn dải trống.
+        // Bàn số (15/11/2026, như bàn phím Android gốc): thanh công cụ có Dán (số đã lọc) — không còn dải trống.
         assertEquals(StripMode.TOOLS, strip(TYPE_CLASS_NUMBER))
         assertEquals(StripMode.TOOLS, strip(TYPE_CLASS_PHONE))
         assertEquals(StripMode.BLANK, strip(TYPE_NULL))                      // terminal

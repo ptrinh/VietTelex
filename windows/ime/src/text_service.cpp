@@ -1505,7 +1505,17 @@ uint8_t TextService::heldModifiers(uint32_t vkey, bool down) const {
 
 void TextService::onModifierEvent(uint32_t vkey, bool down) {
     if (hotkey_ != SwitchHotkey::CtrlShift || suspended()) return;  // games bind Ctrl+Shift
-    if (chord_.note(heldModifiers(vkey, down)) && !down) toggleVietnamese();
+    if (chord_.note(heldModifiers(vkey, down)) && !down && chordEcho_.report(ChordSource::Tip, GetTickCount64()))
+        toggleVietnamese();
+}
+
+// VietTelex.exe's watcher saw Ctrl+Shift with this window in front (#225: Chromium hosts never
+// show the TIP the whole chord).
+void TextService::onRelayedChord() {
+    if (hotkey_ != SwitchHotkey::CtrlShift || suspended()) return;
+    if (!chordEcho_.report(ChordSource::App, GetTickCount64())) return;
+    config::log("Ctrl+Shift relayed by VietTelex.exe");
+    toggleVietnamese();
 }
 
 bool TextService::prepareKey(WPARAM wp, bool down, KeyInput& out) {
@@ -2114,6 +2124,10 @@ LRESULT CALLBACK TextService::toolWndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp
     }
     if (msg == static_cast<UINT>(kTipSuspendMsg)) {  // VietTelex.exe: game / fullscreen (game_ipc.h)
         if (self) self->setSuspendBits(static_cast<uint32_t>(wp));
+        return 0;
+    }
+    if (msg == static_cast<UINT>(kTipChordMsg)) {  // VietTelex.exe: Ctrl+Shift (hotkey.h ChordEcho)
+        if (self) self->onRelayedChord();
         return 0;
     }
     switch (msg) {

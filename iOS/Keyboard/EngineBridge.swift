@@ -1023,7 +1023,7 @@ final class EngineBridge {
             return false
         }
         if open?.fresh == true, !engine.isEmpty {
-            // ⌫ đầu tiên ngay sau vuốt: xoá cả từ (như Gboard/QuickPath). Lệch ⇒ ⌫ thường.
+            // ⌫ đầu tiên ngay sau vuốt: xoá cả từ (như QuickPath). Lệch ⇒ ⌫ thường.
             let composed = engine.composed
             engine.reset()
             if CompositionSync.canDelete(composed.count, expected: composed,

@@ -11,6 +11,7 @@
 
 #include "foreground.h"
 #include "input_switch.h"
+#include "portable.h"
 #include "registration.h"
 
 // Windows SDK msctf.h values (older mingw-w64 headers lack some).
@@ -35,6 +36,9 @@ namespace vtx::app {
 namespace {
 constexpr wchar_t kRunKey[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\Run";
 constexpr wchar_t kRunValue[] = L"VietTelex";
+// Windows' own per-user startup list (Settings → Apps → Startup, Task Manager): core/startup.h.
+constexpr wchar_t kApprovedKey[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StartupApproved\\Run";
 constexpr DWORD ILOT_UNINSTALL_ = 0x00000001;
 
 using InstallLayoutOrTipFn = BOOL(WINAPI*)(LPCWSTR, DWORD);
@@ -151,9 +155,22 @@ void setAutostart(bool on) {
     RegCloseKey(k);
 }
 
-bool autostartEnabled() {
-    DWORD sz = 0;
-    return RegGetValueW(HKEY_CURRENT_USER, kRunKey, kRunValue, RRF_RT_REG_SZ, nullptr, nullptr, &sz) == ERROR_SUCCESS;
+StartupState startupNow() {
+    std::vector<unsigned char> mark;
+    BYTE buf[32];
+    DWORD sz = sizeof buf;
+    if (RegGetValueW(HKEY_CURRENT_USER, kApprovedKey, kRunValue, RRF_RT_REG_BINARY, nullptr, buf, &sz) == ERROR_SUCCESS)
+        mark.assign(buf, buf + sz);
+    return startupState(portable::autostartPointsHere(autostartValue(), selfExePath()), mark);
+}
+
+bool setStartupByUser(bool on) {
+    setAutostart(on);
+    // No mark = on. (Off: the entry is gone from Windows' list, a mark left there says nothing.)
+    if (on) RegDeleteKeyValueW(HKEY_CURRENT_USER, kApprovedKey, kRunValue);
+    const bool ok = startsWithWindows(startupNow()) == on;
+    appLog("app", std::string("start with Windows: ") + (on ? "on" : "off") + (ok ? "" : " (not taken)"));
+    return ok;
 }
 
 std::wstring autostartValue() {

@@ -8,7 +8,7 @@ import org.junit.Before
 import org.junit.Test
 
 /**
- * Feedback 10/2026: bật Shift mà gợi ý không viết hoa như Gboard. SuggestionCase thuần (song
+ * Feedback 10/2026: bật Shift mà gợi ý không viết hoa như bàn phím Android gốc. SuggestionCase thuần (song
  * sinh iOS SuggestionCaseTests) + đường session: đổi Shift ⇒ bar tính lại, chọn gợi ý ⇒ chèn
  * đúng dạng đang hiện rồi nhả Shift một-lần, học dạng thường.
  */
@@ -105,7 +105,7 @@ class SuggestionCaseTests {
         assertEquals(before, s.suggestionsNow(p)!!.nextWords)
     }
 
-    /** Đầu câu mà user tự TẮT Shift: gợi ý thường (Gboard) — không theo autoShiftOn nữa. */
+    /** Đầu câu mà user tự TẮT Shift: gợi ý thường (bàn phím Android gốc) — không theo autoShiftOn nữa. */
     @Test fun testManualUnshiftAtSentenceStart() {
         val s = session(); val p = MockProxy()
         assertEquals(true, s.updateAutoShift(p))

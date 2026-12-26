@@ -248,6 +248,38 @@ TEST(hotkey_chord_shift_first_order_irrelevant) {
     CHECK(c.note(0));
 }
 
+// #225: Edge / Electron never show the TIP the whole chord; VietTelex.exe relays it.
+TEST(hotkey_chord_relayed_where_the_tip_cannot_see_it) {
+    ChordEcho e;  // only the app reports: every press toggles, quick ones too
+    CHECK(e.report(ChordSource::App, 10000));
+    CHECK(e.report(ChordSource::App, 10200));
+    CHECK(e.report(ChordSource::App, 10400));
+}
+
+TEST(hotkey_chord_seen_by_tip_and_app_toggles_once) {
+    ChordEcho e;
+    CHECK(e.report(ChordSource::Tip, 10000));
+    CHECK(!e.report(ChordSource::App, 10004));  // the same press
+    CHECK(e.report(ChordSource::App, 10200));   // next press: the posted message comes first
+    CHECK(!e.report(ChordSource::Tip, 10203));
+    CHECK(e.report(ChordSource::Tip, 10400));
+    CHECK(!e.report(ChordSource::App, 10401));
+    // A slow app: both presses reported by one source before the other catches up.
+    CHECK(e.report(ChordSource::App, 20000));
+    CHECK(e.report(ChordSource::App, 20001));
+    CHECK(!e.report(ChordSource::Tip, 20002));
+    CHECK(!e.report(ChordSource::Tip, 20003));
+    CHECK(e.report(ChordSource::Tip, 20004));
+}
+
+TEST(hotkey_chord_only_the_tip_sees_it) {
+    ChordEcho e;  // an app above VietTelex.exe, or VietTelex.exe not running
+    CHECK(e.report(ChordSource::Tip, 100));
+    CHECK(e.report(ChordSource::Tip, 300));
+    // An unused credit does not swallow a later press.
+    CHECK(e.report(ChordSource::App, 300 + ChordEcho::kEchoMs + 1));
+}
+
 TEST(settings_defaults_match_macos) {
     Settings s;
     CHECK(s.freeMarking);
@@ -797,6 +829,8 @@ TEST(tip_suspension_reasons) {
     // (kTipTextToolMsg; text_service.cpp uses WM_APP + 0x59..0x5C internally).
     CHECK(kTipSuspendMsg != kTipTextToolMsg);
     CHECK(kTipSuspendMsg > 0x8000u + 0x5Cu && kTipSuspendMsg < 0xC000u);
+    CHECK(kTipChordMsg != kTipSuspendMsg && kTipChordMsg != kTipTextToolMsg);
+    CHECK(kTipChordMsg > 0x8000u + 0x5Cu && kTipChordMsg < 0xC000u);
 }
 
 // ---- TIP per-key / per-focus caches (tip_caches.h, 2026-10 perf audit) ----------------

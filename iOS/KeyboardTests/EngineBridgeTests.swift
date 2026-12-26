@@ -489,7 +489,7 @@ final class DisplayCaseTests: XCTestCase {
     }
 }
 
-/// Feedback 10/2026: bật Shift mà gợi ý không viết hoa như Gboard. SuggestionCase thuần
+/// Feedback 10/2026: bật Shift mà gợi ý không viết hoa như bàn phím Android gốc. SuggestionCase thuần
 /// (song sinh Android SuggestionCaseTests).
 final class SuggestionCaseTests: XCTestCase {
     private func d(_ w: String, _ s: SuggestionCase.Shift, _ typed: String = "") -> String {

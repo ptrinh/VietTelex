@@ -39,7 +39,7 @@ enum SuggestionSlots {
     /// Số emoji tối đa trong vùng emoji (ô cuối): 3 khi ≤ 3 ô; ô hẹp hơn (4–5 ô) ⇒ 2.
     static func maxEmojis(count: Int) -> Int { count <= 3 ? 3 : 2 }
 
-    /// Thứ tự ô cho từ kế tiếp (hạng 0, 1, 2…). `bestInMiddle` (Android/Gboard): hạng 0 ở ô
+    /// Thứ tự ô cho từ kế tiếp (hạng 0, 1, 2…). `bestInMiddle` (Android): hạng 0 ở ô
     /// GIỮA ((count−1)/2), rồi xen kẽ trái/phải ra ngoài — 3 ô: [1, 0, 2]; 5 ô: [2, 1, 3, 0, 4].
     /// iOS: trái→phải.
     static func nextOrder(count: Int, bestInMiddle: Bool) -> [Int] {
@@ -75,7 +75,7 @@ enum SuggestionSlots {
     }
 
     /// `undoAsPill`: Android true, iOS false. `bestInMiddle`: từ kế tiếp tốt nhất ở giữa
-    /// (Android/Gboard) hay trái (iOS). `count`: số ô (SuggestionCount.fit, 1…5; mặc định 3).
+    /// (Android) hay trái (iOS). `count`: số ô (SuggestionCount.fit, 1…5; mặc định 3).
     ///
     /// Tổng quát hoá bố cục 3 ô (count = 3 giữ NGUYÊN hành vi cũ):
     ///  - Đang gõ: ô 0 = nguyên văn, ô 1 = ứng viên chính, rồi word2, moreWords… theo thứ tự

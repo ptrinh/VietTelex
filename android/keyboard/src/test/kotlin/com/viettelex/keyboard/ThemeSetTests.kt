@@ -76,7 +76,7 @@ class ThemeSetTests {
             // (isDark) trên mặt đàn sáng ⇒ surfaceDark = false.
             assertFalse("$t", light.surfaceDark ?: light.isDark)
             assertTrue("$t bản tối", dark.surfaceDark ?: dark.isDark)
-            // Kính, Xám trung tính (kiểu Gboard): nhấn xám đậm ở bản sáng, xám nhạt ở bản tối — cố ý khác.
+            // Kính, Xám trung tính (kiểu bàn phím Android gốc): nhấn xám đậm ở bản sáng, xám nhạt ở bản tối — cố ý khác.
             if (t != KeyboardTheme.GLASS && t != KeyboardTheme.NEUTRAL)
                 assertEquals("$t giữ màu nhấn", light.action, dark.action)
         }

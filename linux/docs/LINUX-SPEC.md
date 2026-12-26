@@ -172,7 +172,8 @@ NO-UNDERLINE-SPIKE §5.2), engine đọc `ShellVersion` và giữ gạch chân.
   - Gõ tắt và Ứng dụng: một thẻ, dòng đầu để thêm (`form_row()`), bảng ngay dưới; Nhập… / Xuất…
     trong nút ⋮ (`menu_button()`). Ô tên app có nút chọn từ các app vừa dùng (file `app-state`,
     `config.recent_apps`) — khỏi phải đoán tên.
-  - Chung: icon + phiên bản + nút "Kiểm tra cập nhật" trong một khối ở đầu trang.
+  - Chung: icon + phiên bản + nút "Kiểm tra cập nhật" trong một khối ở đầu trang; cuối trang là
+    dòng giấy phép và "© <năm hiện tại> Phil Trinh" (`layout.copyright_line`, như bản macOS).
   - Người dùng mới: mỗi màn ghi "Bước n / m" và một tiêu đề lớn; việc còn thiếu có nút nổi bật.
   - Vẫn chỉ dùng API libadwaita 1.1 / GTK 4.6 (Ubuntu 22.04); thứ mới hơn (`Adw.EntryRow`) có
     nhánh dự phòng. `tests/gtk_smoke.py` dựng cửa sổ thật, mở mọi trang và đi hết luồng người

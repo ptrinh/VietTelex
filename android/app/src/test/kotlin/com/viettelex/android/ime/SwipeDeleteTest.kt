@@ -10,7 +10,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** Vuốt trái trên ⌫ xoá theo từ (kiểu Gboard). */
+/** Vuốt trái trên ⌫ xoá theo từ (kiểu bàn phím Android gốc). */
 class SwipeDeleteTest {
 
     // MARK: ranh giới từ (hàm thuần)

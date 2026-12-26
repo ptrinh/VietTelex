@@ -3,7 +3,7 @@ package com.viettelex.android.ime
 import java.text.BreakIterator
 
 /**
- * Ranh giới "từ" cho vuốt ⌫ xoá theo từ (kiểu Gboard) — THUẦN, pinned by SwipeDeleteTest.
+ * Ranh giới "từ" cho vuốt ⌫ xoá theo từ (kiểu bàn phím Android gốc) — THUẦN, pinned by SwipeDeleteTest.
  *
  * Một bước lùi = cụm khoảng trắng/dấu câu liền trước + cụm chữ/số ngay trước đó
  * ("xin chào, |" → bước 1 = "chào, "). Đi theo grapheme (BreakIterator) nên chữ Việt
@@ -128,7 +128,7 @@ object SwipeDelete {
 
 /**
  * Điều phối một lượt vuốt ⌫ trên [IcProxy]: bắt đầu → cập nhật số từ → nhấc (xoá / huỷ).
- * Biết chắc con trỏ ⇒ bôi đen bằng setSelection như Gboard; không ⇒ chỉ tính đoạn để
+ * Biết chắc con trỏ ⇒ bôi đen bằng setSelection như bàn phím Android gốc; không ⇒ chỉ tính đoạn để
  * xem trước ([preview]) và xoá lúc nhấc bằng [IcProxy.deleteExact] (key DEL ở WriteMode
  * key event). THUẦN — pinned by SwipeDeleteTest (FakeEditor).
  */

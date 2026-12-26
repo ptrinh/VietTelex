@@ -5,7 +5,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /**
- * Vuốt nhanh phím cách sang trái/phải để đổi Tiếng Việt ↔ Tiếng Anh (kiểu Gboard/HeliBoard
+ * Vuốt nhanh phím cách sang trái/phải để đổi Tiếng Việt ↔ Tiếng Anh (kiểu các bàn phím Android khác
  * "Swipe to switch languages"). Phần THUẦN, port 1:1 iOS SpaceFlick.swift — sửa bên này thì
  * sửa y hệt bên kia (SpaceFlickTests hai bên cùng số liệu). Đơn vị dp (≙ pt iOS), ms.
  *

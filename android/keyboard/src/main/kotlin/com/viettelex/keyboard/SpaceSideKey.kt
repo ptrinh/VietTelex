@@ -95,7 +95,7 @@ enum class EmojiKeyPlacement(val id: String) {
 }
 
 /**
- * "Cỡ chữ trên phím" (Android, setting [Keys.KEY_LABEL_SIZE]): [MEDIUM] mặc định (Gboard: chữ
+ * "Cỡ chữ trên phím" (Android, setting [Keys.KEY_LABEL_SIZE]): [MEDIUM] mặc định (bàn phím Android gốc: chữ
  * 22 sp), [LARGE] phóng chữ / ký hiệu / icon trên phím (chữ ×[letterScale], phím chức năng
  * nhỏ hơn) — KeyboardView còn kẹp theo bề ngang phím để không tràn phím hẹp.
  */

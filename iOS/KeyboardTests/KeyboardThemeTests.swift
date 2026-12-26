@@ -1727,7 +1727,7 @@ final class ThemeSetTests: XCTestCase {
         XCTAssertEqual(BuddyPlacement.load(d).size, 5, "không có cỡ ⇒ giữ cỡ cũ")
     }
 
-    /// Issue #137 (30/10/2026): "Xám trung tính" miễn phí, thêm cuối, kiểu Gboard, theo sáng/tối hệ thống — ≡ Android
+    /// Issue #137 (30/10/2026): "Xám trung tính" miễn phí, thêm cuối, kiểu bàn phím Android gốc, theo sáng/tối hệ thống — ≡ Android
     /// NeutralThemeTests (palette chung qua theme-palettes.tsv).
     func testNeutralThemeFreeGreyFollowsSystem() throws {
         let t = KeyboardTheme.neutral

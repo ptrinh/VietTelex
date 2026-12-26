@@ -9,7 +9,7 @@ import org.junit.Test
 
 class VoicePickerTest {
     private val self = "com.viettelex.android"
-    private val gboard = Candidate("com.google.android.inputmethod.latin/.LatinIME",
+    private val otherIme = Candidate("com.google.android.inputmethod.latin/.LatinIME",
         "com.google.android.inputmethod.latin", listOf(Sub("keyboard", "en-US"), Sub("keyboard", "vi")))
     private val googleVoice = Candidate(
         "com.google.android.googlequicksearchbox/com.google.android.voicesearch.ime.VoiceInputMethodService",
@@ -18,16 +18,16 @@ class VoicePickerTest {
     private val mine = Candidate("$self/.ime.VietTelexIME", self, listOf(Sub("keyboard", "vi-VN"), Sub("voice")))
 
     @Test fun noVoiceImeMeansHidden() {
-        assertNull(VoicePicker.pick(listOf(gboard, mine), self))   // chính mình không tính
+        assertNull(VoicePicker.pick(listOf(otherIme, mine), self))   // chính mình không tính
         assertNull(VoicePicker.pick(emptyList(), self))
     }
 
     @Test fun prefersGoogleVoiceTypingAndVietnameseSubtype() {
-        assertEquals(Pick(googleVoice.id, 1), VoicePicker.pick(listOf(gboard, otherVoice, googleVoice, mine), self))
+        assertEquals(Pick(googleVoice.id, 1), VoicePicker.pick(listOf(otherIme, otherVoice, googleVoice, mine), self))
     }
 
     @Test fun fallsBackToAnyVoiceIme() {
-        assertEquals(Pick(otherVoice.id, 0), VoicePicker.pick(listOf(gboard, otherVoice), self))
+        assertEquals(Pick(otherVoice.id, 0), VoicePicker.pick(listOf(otherIme, otherVoice), self))
         val mixed = Candidate("x/.Ime", "x", listOf(Sub("keyboard"), Sub("voice", "en")))
         assertEquals(Pick("x/.Ime", 1), VoicePicker.pick(listOf(mixed), self))
     }

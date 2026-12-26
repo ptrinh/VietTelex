@@ -149,7 +149,7 @@ class ImeTheme(ctx: Context, val settings: ThemeSettings = ThemeSettings(), wall
             textSize = sp(sizeSp)
             this.color = color
             textAlign = align
-            // Font hệ thống "sans-serif" (Roboto / Google Sans trên máy Pixel) như Gboard.
+            // Font hệ thống "sans-serif" (Roboto / Google Sans trên máy Pixel) như bàn phím Android gốc.
             typeface = when {
                 bold -> Typeface.create("sans-serif", Typeface.BOLD)
                 medium -> Typeface.create("sans-serif-medium", Typeface.NORMAL)

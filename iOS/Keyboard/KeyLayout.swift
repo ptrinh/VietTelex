@@ -72,7 +72,7 @@ enum KeyLayout {
                        : [digits, phoneSymbolExtraRow, phoneSymbolRows[1]]
     }
 
-    /// Hàng số thấp hơn hàng chữ như Gboard — tổng bàn phím tăng ít. Tỉ lệ tính trên PHÍM
+    /// Hàng số thấp hơn hàng chữ như bàn phím Android gốc — tổng bàn phím tăng ít. Tỉ lệ tính trên PHÍM
     /// (không tính khe rowGap phía trên mỗi hàng). Trước 12/10/2026: 0.75 × cả HÀNG (khe
     /// 10 + phím) ⇒ phím số chỉ 30.5pt cạnh phím chữ 44 dọc (69%), 20pt cạnh 30 ngang —
     /// tester Plus 1.2.8: "phím số nhỏ quá so với phím chữ, nhìn không cân đối".

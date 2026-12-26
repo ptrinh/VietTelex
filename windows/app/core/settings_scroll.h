@@ -68,4 +68,12 @@ inline int revealScroll(int top, int bottom, int scroll, int viewH, int contentH
     return clampScroll(pos, viewH, contentH);
 }
 
+// The mouse wheel over a combo box (#225). Windows sends the wheel to the control under the
+// pointer, and a CLOSED combo box takes each notch as "pick the next entry": scrolling the
+// page with the pointer over a drop-down silently turned Telex into VNI and Ctrl+Shift into
+// Win+Space — after which Ctrl+Shift did nothing in any app. Closed: the page scrolls, focused
+// or not. Open: the list scrolls.
+enum class WheelTarget { Page, List };
+inline WheelTarget comboWheelTarget(bool droppedDown) { return droppedDown ? WheelTarget::List : WheelTarget::Page; }
+
 }  // namespace vtx::app

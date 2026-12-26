@@ -7,6 +7,7 @@ Chỉ dùng API có từ libadwaita 1.0/1.1: PreferencesWindow/Page/Group, Actio
 ComboRow, ExpanderRow, Toast. (EntryRow/SwitchRow/MessageDialog/AboutWindow ≥ 1.2 — tránh.)
 """
 
+import datetime
 import json
 import os
 import subprocess
@@ -1470,9 +1471,16 @@ class SettingsWindow(Adw.PreferencesWindow):
         page.add(links)
 
         foot = Adw.PreferencesGroup()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4, halign=Gtk.Align.CENTER)
         lic = Gtk.Label(label=_("Mã nguồn mở (MIT) · không thu thập dữ liệu · chạy hoàn toàn trên máy"))
         lic.add_css_class("dim-label")
-        foot.add(lic)
+        box.append(lic)
+        # Năm lấy lúc mở cửa sổ, như bản macOS — không phải sửa mã mỗi đầu năm.
+        owner = Gtk.Label(label=layout.copyright_line(datetime.date.today().year))
+        owner.add_css_class("dim-label")
+        owner.add_css_class("caption")
+        box.append(owner)
+        foot.add(box)
         page.add(foot)
         return page
 

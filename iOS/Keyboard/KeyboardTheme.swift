@@ -291,7 +291,7 @@ enum KeyboardTheme: String, CaseIterable {
     case guitar
     // Trò chơi khi gõ 10/2026: Đập chuột (bãi cỏ + phím hang đất; "game":"mole" — MoleGame).
     case mole
-    // Xám trung tính (issue #137, 30/10/2026): miễn phí, kiểu Gboard xám, theo sáng/tối hệ thống. Id trùng Android;
+    // Xám trung tính (issue #137, 30/10/2026): miễn phí, kiểu bàn phím Android gốc xám, theo sáng/tối hệ thống. Id trùng Android;
     // THÊM CUỐI (rawValue lưu, không đổi thứ tự).
     case neutral
     // Bộ 11/2026 (Plus, THÊM CUỐI): Pixel 8-bit (máy chơi game cầm tay, phím vuông, âm "chip"), Biển (xanh biển + cát,

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Gboard tĩnh — tối (< Android 12). -->
+<!-- Bàn phím Android gốc tĩnh — tối (< Android 12). -->
 <resources>
     <color name="ime_bg">#FF1F1F1F</color>
     <color name="ime_key">#FF3C3C3F</color>

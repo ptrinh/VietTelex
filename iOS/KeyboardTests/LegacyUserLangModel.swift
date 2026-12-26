@@ -5,14 +5,14 @@
 // (unigram), cặp từ (bigram) và bộ ba (trigram — tiếng Việt đơn âm tiết nên
 // "cảm ơn → nhiều" chỉ trigram mới bắt được) để gợi ý từ ĐẦU CÂU và từ KẾ TIẾP.
 //
-// Thiết kế theo khảo cứu 2026-07-24 (Gboard/SwiftKey/Grammarly — cache n-gram
+// Thiết kế theo khảo cứu 2026-07-24 (các bàn phím lớn — cache n-gram
 // model interpolate với static seed):
 // - bi/tri là nested dict (prev → next → count): lookup O(1) mỗi phím, không
 //   scan toàn bảng.
 // - Ranking = linear interpolation với Bayesian shrinkage λ = n/(n+K): prev
 //   mới gặp 1-2 lần thì tin seed tĩnh, gặp nhiều thì tin dữ liệu cá nhân —
 //   một lần gõ nhầm không đè được seed curated.
-// - "Learning vs suggesting" (Grammarly): từ NGOÀI lexicon phải đạt count ≥3
+// - "Learning vs suggesting": từ NGOÀI lexicon phải đạt count ≥3
 //   mới được gợi ý (vẫn đếm từ lần đầu) — chặn học typo.
 // - Time decay: mỗi ≥7 ngày nhân mọi count với 0.7^tuần lúc load; kèm cap
 //   cứng halve-when-full.

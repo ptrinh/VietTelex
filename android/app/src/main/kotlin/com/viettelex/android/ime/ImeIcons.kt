@@ -39,7 +39,7 @@ object ImeIcons {
     const val SEARCH = 24
     const val SEND = 25
     const val CHECK = 26
-    /** Toolbar Gboard (vị trí ☰ cũ): lưới 4 ô bo tròn. */
+    /** Toolbar bàn phím Android gốc (vị trí ☰ cũ): lưới 4 ô bo tròn. */
     const val GRID = 27
     /** Rail một tay: đổi bên (⇆). */
     const val SWAP = 28

@@ -911,10 +911,12 @@ TEST(windows_per_app_input_option) {
     CHECK(hotkeyNote(SwitchHotkey::WinSpace, PerAppInput::Off) == HotkeyNote::WindowsGlobal);
     CHECK(hotkeyNote(SwitchHotkey::Off, PerAppInput::Unknown) == HotkeyNote::WindowsUnknown);
     CHECK(perAppAction(PerAppInput::Off) == PerAppAction::Enable);
-    CHECK(perAppAction(PerAppInput::On) == PerAppAction::None);
+    CHECK(perAppAction(PerAppInput::On) == PerAppAction::Disable);
     CHECK(perAppAction(PerAppInput::Unknown) == PerAppAction::OpenSettings);
-    CHECK(enableNeedsSettingsPage(PerAppInput::Off));
-    CHECK(!enableNeedsSettingsPage(PerAppInput::On));
+    CHECK(perAppNeedsSettingsPage(true, PerAppInput::Off));
+    CHECK(perAppNeedsSettingsPage(true, PerAppInput::Unknown) && perAppNeedsSettingsPage(false, PerAppInput::Unknown));
+    CHECK(!perAppNeedsSettingsPage(true, PerAppInput::On));
+    CHECK(perAppNeedsSettingsPage(false, PerAppInput::On) && !perAppNeedsSettingsPage(false, PerAppInput::Off));
     CHECK(parseSwitchHotkey("win-space") == SwitchHotkey::WinSpace);
 }
 
@@ -936,10 +938,12 @@ TEST(ctrl_shift_from_another_keyboard_activates_viettelex) {
     const unsigned enUS = 0x0409;
     CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 0, enUS, false) == ForeignChord::ActivateVietTelex);
     CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 0, 0, false) == ForeignChord::ActivateVietTelex);  // unknown layout
-    CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 1, enUS, false) == ForeignChord::Ignore);  // TIP active (V)
-    CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 2, enUS, false) == ForeignChord::Ignore);  // TIP active (E)
+    CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 1, enUS, false) == ForeignChord::RelayToTip);  // TIP active (V)
+    CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 2, enUS, false) == ForeignChord::RelayToTip);  // TIP active (E)
     CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 0, 0x042A, false) == ForeignChord::Ignore);  // vi-VN already
     CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 0, enUS, true) == ForeignChord::Ignore);   // game / fullscreen
+    CHECK(foreignChordAction(SwitchHotkey::CtrlShift, 1, 0x042A, true) == ForeignChord::Ignore);  // …the TIP too
+    CHECK(foreignChordAction(SwitchHotkey::AltZ, 1, 0x042A, false) == ForeignChord::Ignore);
     CHECK(foreignChordAction(SwitchHotkey::WinSpace, 0, enUS, false) == ForeignChord::Ignore);
     CHECK(foreignChordAction(SwitchHotkey::AltZ, 0, enUS, false) == ForeignChord::Ignore);
     CHECK(foreignChordAction(SwitchHotkey::Off, 0, enUS, false) == ForeignChord::Ignore);

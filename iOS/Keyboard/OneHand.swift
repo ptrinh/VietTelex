@@ -20,7 +20,7 @@ enum OneHandSide: String, CaseIterable {
 }
 
 enum OneHand {
-    /// Bề ngang bàn phím khi thu hẹp (Gboard ≈ 0.8, stock iOS ≈ 0.85).
+    /// Bề ngang bàn phím khi thu hẹp (bàn phím Android gốc ≈ 0.8, stock iOS ≈ 0.85).
     static let ratio: CGFloat = 0.82
 
     /// Khoá: App Group (app chọn) và UserDefaults.standard của extension (bàn phím tự

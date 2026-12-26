@@ -1,9 +1,9 @@
 // WordDelete — logic THUẦN (không UIKit) cho xoá theo TỪ:
 //   • giữ ⌫ >3s (deleteWordBackward) — 1 từ mỗi nhịp;
-//   • vuốt trái trên ⌫ (kiểu Gboard) — kéo bao xa thì xoá bấy nhiêu từ, nhấc tay mới xoá.
+//   • vuốt trái trên ⌫ (kiểu bàn phím Android gốc) — kéo bao xa thì xoá bấy nhiêu từ, nhấc tay mới xoá.
 //
 // "Một từ" tính từ con trỏ lùi về: khoảng trắng + dấu câu liền trước con trỏ đi KÈM
-// với từ đứng trước chúng (như Gboard: "xin chào, |" vuốt 1 từ → "xin |"). Emoji liền
+// với từ đứng trước chúng (như bàn phím Android gốc: "xin chào, |" vuốt 1 từ → "xin |"). Emoji liền
 // nhau là một đơn vị riêng. Đếm theo Character (grapheme) — cùng đơn vị với
 // deleteBackward của iOS (chữ có dấu tổ hợp, emoji ZWJ đều là 1 lần xoá).
 //

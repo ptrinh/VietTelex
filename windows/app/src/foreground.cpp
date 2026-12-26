@@ -7,10 +7,12 @@
 #include "app_policy.h"
 #include "debug_file.h"
 #include "direct_policy.h"
+#include "game_ipc.h"
 #include "input_switch.h"
 #include "log_queue.h"
 #include "portable.h"
 #include "settings_store.h"
+#include "text_tool_ipc.h"
 
 namespace vtx::app {
 
@@ -143,6 +145,21 @@ void mirrorAppLanguage() {
     else DeleteFileW(tmp.c_str());
 }
 
+namespace {
+// Ctrl+Shift for the TIP of the thread that has the keyboard focus (game_ipc.h kTipChordMsg).
+// One window only: two TIP threads would each toggle.
+void relayChordToTip(DWORD tid) {
+    GUITHREADINFO gi = {};
+    gi.cbSize = sizeof gi;
+    const DWORD ftid = (tid && GetGUIThreadInfo(tid, &gi) && gi.hwndFocus)
+                           ? GetWindowThreadProcessId(gi.hwndFocus, nullptr)
+                           : tid;
+    HWND tip = FindWindowExW(HWND_MESSAGE, nullptr, nullptr, textToolWindowTitle(ftid).c_str());
+    if (!tip && ftid != tid) tip = FindWindowExW(HWND_MESSAGE, nullptr, nullptr, textToolWindowTitle(tid).c_str());
+    if (tip) PostMessageW(tip, kTipChordMsg, 0, 0);
+}
+}  // namespace
+
 bool activateVietTelexForChord(SwitchHotkey hotkey, bool suspended) {
     HWND fg = GetForegroundWindow();
     if (!fg) return false;
@@ -150,7 +167,9 @@ bool activateVietTelexForChord(SwitchHotkey hotkey, bool suspended) {
     const int prop = root ? static_cast<int>(reinterpret_cast<INT_PTR>(GetPropW(root, kTipLangProp))) : 0;
     const FgApp app = describeWindow(fg);
     const unsigned lang = LOWORD(reinterpret_cast<ULONG_PTR>(GetKeyboardLayout(app.tid)));
-    if (foreignChordAction(hotkey, prop, lang, suspended) != ForeignChord::ActivateVietTelex) return false;
+    const ForeignChord action = foreignChordAction(hotkey, prop, lang, suspended);
+    if (action == ForeignChord::RelayToTip) relayChordToTip(app.tid);
+    if (action != ForeignChord::ActivateVietTelex) return false;
     HKL list[64];
     const int n = GetKeyboardLayoutList(64, list);
     uintptr_t raw[64];

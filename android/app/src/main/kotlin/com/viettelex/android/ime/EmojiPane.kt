@@ -14,7 +14,7 @@ import kotlin.math.ceil
 /**
  * Plane emoji (port iOS EmojiPlane, spec §10.1) vẽ thẳng trên Canvas của
  * [KeyboardView] — không RecyclerView/ViewGroup. Trên cùng: THANH TÌM EMOJI luôn hiện
- * (ô bo tròn 🔍 "Tìm emoji" như iOS 27 / Gboard — chạm = plane EMOJI_SEARCH). Lưới cuộn
+ * (ô bo tròn 🔍 "Tìm emoji" như iOS 27 — chạm = plane EMOJI_SEARCH). Lưới cuộn
  * NGANG column-major liên tục qua category, KHÔNG tiêu đề nhóm; ô ≥ 44 dp, glyph ~ iOS
  * gốc ([EmojiGridLayout]). Hàng dưới [ABC][🔍][9 icon category][^‿^][⌫]. Chỉ vẽ cột
  * đang thấy. ^‿^ → tab kaomoji / ký tự đặc biệt (cuộn dọc, chạm chèn nguyên văn).
@@ -225,7 +225,7 @@ class EmojiPane(
         popup?.let { drawPopup(c, it) }
     }
 
-    /** Ô tìm bo tròn kiểu iOS 27 / Gboard: 🔍 + "Tìm emoji" (chạm = plane tìm). */
+    /** Ô tìm bo tròn kiểu iOS 27: 🔍 + "Tìm emoji" (chạm = plane tìm). */
     private fun drawSearchBar(c: Canvas) {
         val l = 8 * d; val r = width - 8 * d
         val t = 5 * d; val b = barH - 3 * d

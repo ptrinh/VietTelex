@@ -13,9 +13,9 @@ import com.viettelex.keyboard.SplitLayout
 enum class Plane { LETTERS, NUMBERS, SYMBOLS, EMOJI, TEMPLATES,
     /** Ô tìm emoji (hàng trên, EmojiSearchBar) + plane chữ thu thấp bên dưới. */
     EMOJI_SEARCH,
-    /** Bàn số điện thoại kiểu Gboard (TYPE_CLASS_PHONE). */
+    /** Bàn số điện thoại kiểu bàn phím Android gốc (TYPE_CLASS_PHONE). */
     PHONE,
-    /** Bàn số kiểu Gboard (TYPE_CLASS_NUMBER / DATETIME). */
+    /** Bàn số kiểu bàn phím Android gốc (TYPE_CLASS_NUMBER / DATETIME). */
     NUMPAD,
     /** Bảng sửa văn bản ([EditPanel]) thay chỗ phím chữ. */
     EDIT }
@@ -142,17 +142,17 @@ data class LayoutConfig(
 )
 
 object KeyLayout {
-    // dp — kiểu Gboard / Material (26/09/2026; hành vi giữ nguyên bản iOS)
+    // dp — kiểu Material (26/09/2026; hành vi giữ nguyên bản iOS)
     const val KEY_SPACING = 5f
     const val ROW_MARGIN_V = 5f
     const val ROW_MARGIN_H = 3f
-    /** Hàng đáy dùng cùng margin như mọi hàng (Gboard), không sát đáy như iOS. */
+    /** Hàng đáy dùng cùng margin như mọi hàng (bàn phím Android gốc), không sát đáy như iOS. */
     const val BOTTOM_ROW_TOP = ROW_MARGIN_V
     const val BOTTOM_ROW_BOTTOM = ROW_MARGIN_V
     const val KEY_RADIUS = 7f
     /**
      * Strip gợi ý mở mặc định (mức Vừa — [com.viettelex.keyboard.SuggestionBarHeight.MEDIUM]) — tỉ lệ
-     * Gboard (~0.75 hàng phím 56 dp; #112: 34 dp trông mỏng, lệch). Thấp 35 / Cao 51 theo cài đặt
+     * Bàn phím Android gốc (~0.75 hàng phím 56 dp; #112: 34 dp trông mỏng, lệch). Thấp 35 / Cao 51 theo cài đặt
      * "Chiều cao thanh gợi ý" (StripView.configure).
      */
     const val OPEN_STRIP = 42f
@@ -166,7 +166,7 @@ object KeyLayout {
     /** Khe dọc giữa 2 hàng phím (dp): mỗi hàng chừa [ROW_MARGIN_V] trên + dưới. */
     const val ROW_GAP = 2 * ROW_MARGIN_V
     /**
-     * Hàng số thấp hơn hàng chữ như Gboard: PHÍM số = 0.8× PHÍM chữ, KHÔNG tính khe (cùng iOS
+     * Hàng số thấp hơn hàng chữ như bàn phím Android gốc: PHÍM số = 0.8× PHÍM chữ, KHÔNG tính khe (cùng iOS
      * KeyGeometry.numberKeyRatio, 12/10/2026). Trước: hàng số = 0.75× cả HÀNG kể khe ⇒ phím
      * số 32 dp cạnh phím chữ 46 (≈ 70%) — tester: "phím số nhỏ quá so với phím chữ".
      */
@@ -208,7 +208,7 @@ object KeyLayout {
     }
 
     /**
-     * Gboard: điện thoại 224 dọc (4 × 56) / 168 ngang; tablet 256 / 300; + rowHeightAdjust × 4 hàng
+     * Bàn phím Android gốc: điện thoại 224 dọc (4 × 56) / 168 ngang; tablet 256 / 300; + rowHeightAdjust × 4 hàng
      * ([effectiveRowAdjust]: −10…+18, phần trên +10 kẹp theo [screenHeightDp]).
      * Hàng số bật ⇒ + [numberRowHeight] (điện thoại dọc: 10 + 0.8 × 46 = 46.8 dp), cho MỌI plane
      * (chuyển 123/emoji không đổi chiều cao bàn phím; plane số/ký hiệu giữ 4 hàng, mỗi hàng cao hơn chút).
@@ -539,7 +539,7 @@ object KeyLayout {
     }
 
     /**
-     * Hàng đáy kiểu Gboard: [?123|ABC 0.15][, 0.10][🌐 0.10?][😊|🗑 0.10][space còn lại][. 0.10?]
+     * Hàng đáy kiểu bàn phím Android gốc: [?123|ABC 0.15][, 0.10][🌐 0.10?][😊|🗑 0.10][space còn lại][. 0.10?]
      * [enter 0.15] ("." theo [hasPeriodKey]). Bàn chữ ô thường: "," sang phải space như iOS —
      * điện thoại [?123][🌐?][😊?][space][, 0.085][enter] (phím hẹp "," | "." | không có theo [sideKey];
      * Cả hai: [?123][😊?][, 0.085][space][. 0.085][enter]; 😊 lên strip khi [LayoutConfig.emojiInStrip]);
@@ -680,7 +680,7 @@ object KeyLayout {
 
     /**
      * Hàng đáy bàn chữ TABLET ô thường (16/10/2026 — tester tablet: space ngắn, lệch hẳn một bên
-     * vì [?123][😊][space][,][.][↵][ẩn] dồn 4 phím bên phải). Kiểu Gboard / Samsung tablet: space
+     * vì [?123][😊][space][,][.][↵][ẩn] dồn 4 phím bên phải). Kiểu bàn phím tablet Android: space
      * ĐÚNG GIỮA hàng, dấu câu chia hai bên, mép phím thẳng cột với hàng chữ (đơn vị = bước phím
      * hàng q…p, cùng công thức [equalRow]):
      *   Dấu phẩy / Dấu chấm: [?123 1.25][😊 .75][, 1] [space 4 ≈ dưới x½ c v b n x½] [. 1][↵ 1.25][ẩn .75]
@@ -776,7 +776,7 @@ object KeyLayout {
     private val PHONE_HINTS = arrayOf("", "ABC", "DEF", "GHI", "JKL", "MNO", "PQRS", "TUV", "WXYZ")
 
     /**
-     * Bàn số kiểu Gboard (feedback tester 15/11/2026: "làm như Gboard", Dán lên thanh trên):
+     * Bàn số kiểu bàn phím Android gốc (feedback tester 15/11/2026: "làm như bàn phím Android gốc", Dán lên thanh trên):
      *  PHONE : trái  + · − · ( ) · ?123 | lưới 1…9, * 0 # (chữ ABC… dưới số) |
      *          phải  ⌫ · , ; (pause/wait) · ␣ · enter
      *  NUMPAD: KHÔNG cột trái (trừ DATETIME: / : − chia đều cả cột) | lưới 1…9, [, 0 .] — "," "."
@@ -842,7 +842,7 @@ object KeyLayout {
             pad(";", rightX + hw + gap, rightX + sideW, top(1), bot(1), side = true)
             space(2, 2)
         } else {
-            // Như Gboard: − · ␣ · ⌫ · enter (⌫ và enter luôn ở hàng 3, 4).
+            // Như bàn phím Android gốc: − · ␣ · ⌫ · enter (⌫ và enter luôn ở hàng 3, 4).
             if (c.numberSigned && c.kind != InputKind.DATETIME) {
                 pad("-", rightX, rightX + sideW, top(0), bot(0), side = true)
                 space(1, 1)
@@ -858,7 +858,7 @@ object KeyLayout {
     // mẫu câu, tìm emoji, bảng sửa, bàn số giữ đầy bề ngang. Router [hit] giữ nguyên: khe giữa
     // cách mọi phím > 21 dp ⇒ không phím nào (vùng chết như Apple), mép phím vẫn nhận phím gần nhất.
 
-    /** Bàn số kiểu Gboard (ô điện thoại / ô số) — phím cách không mang nhãn ngôn ngữ. */
+    /** Bàn số kiểu bàn phím Android gốc (ô điện thoại / ô số) — phím cách không mang nhãn ngôn ngữ. */
     fun isNumberPad(p: Plane): Boolean = p == Plane.PHONE || p == Plane.NUMPAD
 
     /** Plane nào dựng tách đôi khi bật (như iOS: chữ, 123, #+=). */

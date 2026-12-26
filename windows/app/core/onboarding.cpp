@@ -19,7 +19,8 @@ UserSetupPlan planUserSetup(SetupTrigger trigger, const UserSetupState& s) {
     UserSetupPlan p;
     if (s.systemAccount) return p;
     if (trigger == SetupTrigger::Installer) {
-        p.addKeyboard = p.autostart = p.markDone = true;
+        p.addKeyboard = p.markDone = true;
+        p.autostart = !s.setupDone || s.autostartPresent;
         p.welcomePending = !s.setupDone && !s.welcomeShown;
         return p;
     }

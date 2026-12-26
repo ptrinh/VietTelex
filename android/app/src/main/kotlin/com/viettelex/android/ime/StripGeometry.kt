@@ -28,7 +28,7 @@ object StripGeometry {
     const val ICON_OPEN = 22f
     /** Icon khi thu gọn (hàng nổi 14 dp). */
     const val ICON_COLLAPSED = 14f
-    /** Cỡ chữ gợi ý (sp) — Gboard ~16–17; giữa đậm vừa. */
+    /** Cỡ chữ gợi ý (sp) — bàn phím Android gốc ~16–17; giữa đậm vừa. */
     const val WORD_SP = 17f
 
     /** Cỡ icon nội suy theo độ mở [o] (0 thu gọn … 1 mở); [delta] = bớt so với [ICON_OPEN]. */
@@ -36,7 +36,7 @@ object StripGeometry {
         ICON_COLLAPSED + (ICON_OPEN - delta - ICON_COLLAPSED) * o.coerceIn(0f, 1f)
 
     /**
-     * #113 kiểu Gboard: đang có nội dung gợi ý (chữ, emoji, chip số/email, thẻ Dán, pill hoàn
+     * #113 kiểu bàn phím Android gốc: đang có nội dung gợi ý (chữ, emoji, chip số/email, thẻ Dán, pill hoàn
      * tác) ⇒ ẩn icon con trỏ + 📋 để 3 slot rộng hơn; ☰ giữ nguyên. Bảng sửa / lịch sử
      * clipboard đang mở ⇒ vẫn hiện icon tương ứng để đóng được. Chỉ đổi khi nội dung rỗng↔có.
      */

@@ -7,7 +7,7 @@ package com.viettelex.keyboard
  * "Chiều cao hàng phím").
  *
  * iOS danh nghĩa 30/36/44 pt; Android giữ đúng TỈ LỆ đó quanh strip mặc định 42 dp (đã thoải mái
- * kiểu Gboard từ #112): Thấp 35 · Vừa 42 (= như trước) · Cao 51 dp. Chỉ strip MỞ đổi — thu gọn
+ * kiểu bàn phím Android gốc từ #112): Thấp 35 · Vừa 42 (= như trước) · Cao 51 dp. Chỉ strip MỞ đổi — thu gọn
  * 14 dp, tắt 0 giữ nguyên; tổng bàn phím tăng/giảm đúng phần chênh. Điện thoại NGANG: kẹp ở Vừa
  * (màn thấp). Cỡ chữ gợi ý nhích theo mức (16/17/18 sp). Đọc lúc dựng layout — 0 chi phí mỗi phím.
  */
