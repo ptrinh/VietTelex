@@ -1,3 +1,28 @@
+viettelex (2.0.2) UNRELEASED; urgency=medium
+
+  * Ứng dụng Cài đặt làm lại cho dễ dùng: thẻ trạng thái và ô gõ thử ngay
+    trang đầu, nút gạt Telex / VNI, phím tắt hiện thành phím nổi, bảng gõ
+    tắt và bảng ứng dụng gọn hơn, chọn nhanh ứng dụng vừa dùng.
+  * Trang Chung có dòng bản quyền.
+  * Xoá lùi rồi gõ tiếp giữ đúng từ: "my_va" cách, xoá lùi, r ra "my_var"
+    (trước đây ra "my_vả"); "my_v" xoá lùi rồi gõ "car" ra "my_car".
+  * Bấm phím mũi tên, Home, Delete hoặc click sang chỗ khác: từ tiếng Anh
+    đứng trước không còn quyết định từ gõ sau ("he" rồi sang chỗ khác gõ
+    "is" ra "í").
+  * ---
+  * The Settings app was redesigned to be easier: a status card and a try-it
+    box on the first page, a Telex / VNI toggle, shortcuts shown as key
+    caps, more compact shortcut and app tables, a quick pick of recently
+    used apps.
+  * The General page shows a copyright line.
+  * Backspace then typing on keeps the word right: "my_va" space, backspace,
+    r gives "my_var" (it used to give "my_vả"); "my_v" backspace then "car"
+    gives "my_car".
+  * Arrow keys, Home, Delete or a click elsewhere: the English word before
+    no longer decides the word typed next ("he", move away, "is" gives "í").
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Sat, 26 Dec 2026 14:00:00 +0700
+
 viettelex (2.0.1) UNRELEASED; urgency=medium
 
   * Terminal: gõ từ, lỡ bấm dấu cách rồi bấm phím dấu, xoá lùi đúng các phím
