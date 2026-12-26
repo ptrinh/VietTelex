@@ -278,7 +278,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         super().__init__(application=app)
         self.cfg = cfg
         self.set_title(_("VietTelex — Cài đặt"))
-        self.set_default_size(900, 740)        # đủ rộng để năm tên trang không bị cắt "…"
+        self.set_default_size(960, 740)        # đủ rộng để năm tên trang không bị cắt "…"
         self.refreshers = []          # hàm cập nhật widget khi file đổi từ bên ngoài
         self.dependents = []          # dòng ẩn khi mục cha làm nó vô tác dụng (layout.VISIBLE_WHEN)
         self.shortcut_map = shortcuts.load()
