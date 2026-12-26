@@ -51,15 +51,23 @@ sys.excepthook = excepthook          # PyGObject in lỗi của callback qua đ�
 
 
 def shot(win, name):
+    """Ảnh chỉ là phần phụ: PyGObject của Ubuntu 22.04 không chuyển được GskRenderNode sang
+    Python (TypeError) ⇒ bỏ chụp ảnh ở máy đó, phần kiểm tra vẫn chạy đủ."""
+    global SHOTS
     if not SHOTS:
         return
     os.makedirs(SHOTS, exist_ok=True)
     w, h = win.get_width(), win.get_height()
-    snapshot = Gtk.Snapshot()
-    Gtk.WidgetPaintable.new(win).snapshot(snapshot, w, h)
-    node = snapshot.to_node()
-    saved = node is not None and win.get_renderer().render_texture(node, None).save_to_png(
-        os.path.join(SHOTS, name + ".png"))
+    try:
+        snapshot = Gtk.Snapshot()
+        Gtk.WidgetPaintable.new(win).snapshot(snapshot, w, h)
+        node = snapshot.to_node()
+        saved = node is not None and win.get_renderer().render_texture(node, None).save_to_png(
+            os.path.join(SHOTS, name + ".png"))
+    except TypeError as e:
+        print("bỏ chụp ảnh trên máy này: %s" % e)
+        SHOTS = None
+        return
     if not saved:
         print("không lưu được ảnh %s (%dx%d)" % (name, w, h))
 
