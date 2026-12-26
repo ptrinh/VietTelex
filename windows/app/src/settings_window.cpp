@@ -1071,10 +1071,20 @@ HWND makeText(Element el, const std::wstring& s) {
 }
 
 // ---------------------------------------------------------------- building a page
+// A closed list with the focus would take the wheel and change its setting unseen, while the
+// user means to scroll the page: the page gets it. An open list scrolls itself.
+LRESULT CALLBACK comboSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
+    if (msg == WM_MOUSEWHEEL && !SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0))
+        return SendMessageW(GetParent(h), msg, wp, lp);
+    if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, comboSubclass, 1);
+    return DefSubclassProc(h, msg, wp, lp);
+}
+
 HWND makeCtl(const wchar_t* cls, const wchar_t* label, DWORD style, int id, DWORD ex = 0) {
     HWND h = CreateWindowExW(ex, cls, label, WS_CHILD | WS_VISIBLE | style, 0, 0, 10, 10, g_page,
                              reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)), g_inst, nullptr);
     SendMessageW(h, WM_SETFONT, reinterpret_cast<WPARAM>(g_fBody), FALSE);
+    if (h && lstrcmpiW(cls, L"COMBOBOX") == 0) SetWindowSubclass(h, comboSubclass, 1, 0);
     return h;
 }
 
@@ -1698,7 +1708,11 @@ void createControls() {
             for (HWND b : g_blockButtons) describeCtl(b, Element::TableButton, windowText(b));
         }
         if (it.ctl == Ctl::Toggle) it.ctlW = px(kToggleW + 56);  // "Bật"/"Tắt" + the switch
-        else if (it.ctl == Ctl::Combo) it.ctlW = comboWidth(it.hwnd);
+        else if (it.ctl == Ctl::Combo) {
+            it.ctlW = comboWidth(it.hwnd);
+            // It takes its real closed height at its first resize; placeControls centres on that.
+            SetWindowPos(it.hwnd, nullptr, 0, 0, it.ctlW, px(320), SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOREDRAW);
+        }
         else if (it.ctl == Ctl::Segment) it.ctlW = px(176);
         else if (it.ctl == Ctl::Button && it.kind != ItemKind::Radio && it.kind != ItemKind::Result)
             it.ctlW = std::max(px(kButtonMinW), textWidth(windowText(it.hwnd), g_fBody) + px(it.ctlId == IdTextPrediction ? 8 : 28));
