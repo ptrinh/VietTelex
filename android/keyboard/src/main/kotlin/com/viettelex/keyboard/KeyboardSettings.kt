@@ -27,7 +27,7 @@ data class KeyboardSettings(
     var addTonesChip: Boolean = false,
     /** "Gợi ý emoji" ([EmojiSuggest], [EmojiSearch.typing]) — mặc định BẬT như iOS; tắt ⇒ không tra emoji mỗi phím (#191). */
     var emojiSuggest: Boolean = true,
-    /** "Gợi ý cả cụm từ" ([PhraseSuggest]) — mặc định TẮT (tắt ⇒ 0 việc thêm mỗi phím). */
+    /** "Gợi ý cả cụm từ" ([PhraseSuggest], cả ở ô từ kế tiếp) — mặc định TẮT (tắt ⇒ 0 việc thêm mỗi phím / mỗi dấu cách). */
     var phraseSuggestions: Boolean = false,
     /** "Gợi ý tên riêng" ([ProperNames]) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra). */
     var properNameSuggestions: Boolean = true,

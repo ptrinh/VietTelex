@@ -450,7 +450,7 @@ class KeyboardSession(
     private var tonesCachePlan: AddTones.Plan? = null
     /** Công tắc chip "Thêm dấu" tự hiện ([KeyboardSettings.addTonesChip]) — tắt ⇒ 0 việc mỗi dấu cách. */
     private var addTonesChip = false
-    /** "Gợi ý cả cụm từ" ([KeyboardSettings.phraseSuggestions]) — tắt ⇒ SuggestJob không tra cụm. */
+    /** "Gợi ý cả cụm từ" ([KeyboardSettings.phraseSuggestions]) — tắt ⇒ SuggestJob không tra cụm, ô từ kế tiếp giữ một từ. */
     private var phrasesOn = false
     /** "Gợi ý emoji" ([KeyboardSettings.emojiSuggest]) — tắt ⇒ không tra emoji khi gõ. */
     private var emojiSuggestOn = true
@@ -1469,6 +1469,37 @@ class KeyboardSession(
         return SuggestionFill.pad(base, cands, need, typed)
     }
 
+    /**
+     * Ô TỪ KẾ TIẾP thành cả cụm (#191 tiếp, "Gợi ý cả cụm từ" bật — tắt ⇒ trả [next] ngay, không tra gì):
+     * ô nào có âm tiết kế gần như chắc chắn sau ([prev], ô) thì hiện cả cụm ([PhraseSuggest.nextParts] —
+     * "năng lượng" → [tái tạo][của][mặt trời]); các ô khác y nguyên, số ô và thứ tự không đổi. Người dùng
+     * đã quen gõ khác sau từ đó ⇒ ô giữ một từ ([PhraseSuggest.nextPersonalOK]); bảng seed chưa nạp (chưa
+     * tách được thói quen khỏi phần mồi) ⇒ lượt này chưa đổi gì. Hoa/thường như cụm lúc đang gõ ([phraseCase]).
+     * Chạy cùng lượt với từ kế tiếp (main, sau debounce): mỗi ô ≤ 3 lần đọc một dòng trigram ngắn.
+     */
+    private fun withNextPhrases(next: List<String>, prev: String): List<String> {
+        if (!phrasesOn || next.isEmpty() || PhraseSuggest.limitFor(slotWant) == 0) return next
+        val seed = SeedPairs.ifLoaded ?: return next
+        val lm = SyllableLM.shared ?: return next
+        val fs = filterSensitive
+        val allowed = { w: String, a: String?, p2: String? ->
+            SensitiveWords.filter(listOf(w), fs, after = a, prev2 = p2).isNotEmpty() }
+        var out: MutableList<String>? = null
+        var src: LearnedPhrases.Source? = null
+        for (i in next.indices) {
+            val parts = PhraseSuggest.nextParts(next[i], prev, allowed, lm) ?: continue
+            val s = src ?: langModel.learnedSource(seed).also { src = it }
+            if (!PhraseSuggest.nextPersonalOK(parts, prev, s)) continue
+            val text = caseForContext(phraseCase(PhraseSuggest.Phrase(parts, 0.0)))
+            val cur = out ?: next
+            if (cur.indices.any { it != i && cur[it].equals(text, ignoreCase = true) }) continue
+            (out ?: next.toMutableList().also { out = it })[i] = text
+        }
+        // ô cụm không phải tên riêng của lượt đang gõ trước đó: chạm phải chèn nguyên cụm
+        if (out != null) shownNames = emptyMap()
+        return out ?: next
+    }
+
     /** Gọi sau debounce 30 ms (hoặc khi hiện bàn phím / selection đổi / bật bar). */
     fun requestSuggestions(proxy: TextProxy): SuggestionPlan {
         suggestReq++
@@ -1523,7 +1554,7 @@ class KeyboardSession(
             val chain = SensitiveWords.filter(SensitiveWords.chain(prev, p2), filterSensitive, after = prev, prev2 = p2)
             val n = SuggestRank.nextFill(prev, p2, personal, { w -> if (p2 == null) 0 else langModel.trigramCount(p2, prev, w) },
                 { SensitiveWords.filter(it, filterSensitive, after = prev, prev2 = p2) }, need = slotWant, chain = chain)
-            padWords(n.map { caseForContext(displayCase(it, prev)) }, slotWant, afterWord = true)
+            withNextPhrases(padWords(n.map { caseForContext(displayCase(it, prev)) }, slotWant, afterWord = true), prev)
         } else {
             val top = SensitiveWords.filter(langModel.topWords(maxOf(6, slotWant + 3)), filterSensitive)
                 .take(slotWant).map { caseForContext(displayCase(it)) }
