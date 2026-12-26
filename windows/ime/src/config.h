@@ -43,13 +43,17 @@ void setActiveApp(const std::wstring& exeBaseName);
 // That app identity, lowercase (exeName() unless a WebView2 host follows its owner).
 std::string activeApp();
 
-// The #139 latch remembered across runs (session.h restoreAsyncLag): a web (async) store
-// of the active app lagged in an earlier run. HKCU\Software\VietTelex\WebStoreLag\<exe>
-// (DWORD 1); read once per app identity per process. AppContainer / secure desktop: never
-// read or written (HKCU is off limits there) — such a host pays the first word per run,
-// as before. A low-IL process that cannot write HKCU leaves it unremembered.
+// The #139 latch remembered across runs (session.h restoreAsyncLag): web (async) stores of
+// the active app lagged in earlier runs. HKCU\Software\VietTelex\WebStoreLag\<exe>, a
+// REG_QWORD record (core/lag_memory.h: strikes + time of the last one). Remembered only
+// after 3 strikes at least an hour apart, each within 30 days of the one before, and for 30
+// days (#225: one detection used to latch an app for ever). Read once per app identity per
+// process. AppContainer / secure desktop: never read or written (HKCU is off limits there)
+// — such a host pays the first word per run, as before. A low-IL process that cannot write
+// HKCU leaves it unremembered.
 bool webStoreLagged();
-void rememberWebStoreLag();
+// A store of the active app lagged in this process (once per process: the session's latch).
+void noteWebStoreLag();
 
 // Debug log (settings.debugLogging): %LOCALAPPDATA%\VietTelex\debug.log (debug_file.h),
 // component "tip". Decisions, key classes and lengths only — never typed characters.

@@ -49,6 +49,7 @@
 #include "hook_fallback.h"
 #include "idle_trim.h"
 #include "ipc.h"
+#include "lag_memory.h"
 #include "settings_store.h"
 #include "strings.h"
 #include "text_actions.h"
@@ -970,6 +971,32 @@ void ensureKeyboardAtStart(bool firstRun) {
                       (p.select ? (selected ? ", selected" : ", select failed") : ""));
 }
 
+// (#225) HKCU\Software\VietTelex\WebStoreLag: values of the old rule (one detection latched
+// an app's web fields to composition for ever) are deleted — every value that is not a
+// record of the new rule (ime/core/lag_memory.h). Nothing left to delete on later starts.
+// Installed build only: the portable build has no TIP and leaves the registry alone.
+void clearLegacyWebStoreLag() {
+    if (portableMode()) return;
+    HKEY k;
+    if (RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\VietTelex\\WebStoreLag", 0, KEY_QUERY_VALUE | KEY_SET_VALUE, &k) !=
+        ERROR_SUCCESS)
+        return;
+    std::vector<std::wstring> old;
+    for (DWORD i = 0;; ++i) {
+        wchar_t name[260];
+        DWORD n = 260, type = 0;
+        const LSTATUS r = RegEnumValueW(k, i, name, &n, nullptr, &type, nullptr, nullptr);
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS) continue;  // a name longer than an exe name: not ours
+        if (vtx::lagmem::legacyLatchValue(type)) old.emplace_back(name, n);
+    }
+    for (const std::wstring& name : old) RegDeleteValueW(k, name.c_str());
+    RegCloseKey(k);
+    if (!old.empty())
+        appLog("app", "web store lag: " + std::to_string(old.size()) +
+                          " value(s) of the old one-detection rule cleared");
+}
+
 }  // namespace
 
 }  // namespace vtx::app
@@ -1174,6 +1201,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     predictionWatchStart();
     gameConfigure();
     mirrorAppLanguage();  // AppContainer hosts read the per-app Việt/Anh memory from here
+    clearLegacyWebStoreLag();
     appLog("app", std::string("started ") + VTX_VER_STRING);
     reportRaiseAtStart();
 

@@ -33,6 +33,7 @@ if(VTX_IME_TESTS)
     tests/caret_hints_tests.cpp
     tests/chromium_store_tests.cpp
     tests/core_tests.cpp
+    tests/lag_memory_tests.cpp
     tests/person_typing_tests.cpp
     tests/session_tests.cpp)
   target_include_directories(vtx_ime_tests PRIVATE tests)
