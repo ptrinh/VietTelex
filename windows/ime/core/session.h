@@ -203,11 +203,13 @@ public:
     bool asyncStoreLagged() const { return asyncLagged_; }
     //   Remembered across runs (2026-12, Edge: "vieetj" typed fast as the first word after
     //   each browser launch came out "viêtj" / "vieetj"): the in-process latch cost one word
-    //   per process, i.e. per browser launch. The TIP stores the latch per app identity
-    //   (HKCU\Software\VietTelex\WebStoreLag\<exe>) when takeAsyncLagNews() reports it, and
-    //   on a later run calls restoreAsyncLag() before the first word: async fields compose
-    //   from their first letter, exactly as after the in-process latch. Sync stores of the
-    //   same app are unaffected (setAsyncStore(false) never prefers composition).
+    //   per process, i.e. per browser launch. The TIP counts a strike per app identity
+    //   (HKCU\Software\VietTelex\WebStoreLag\<exe>) when takeAsyncLagNews() reports it; once
+    //   the app is remembered (lag_memory.h: 3 strikes, for 30 days — #225: one detection
+    //   used to be enough, for ever) a later run calls restoreAsyncLag() before the first
+    //   word: async fields compose from their first letter, exactly as after the in-process
+    //   latch. Sync stores of the same app are unaffected (setAsyncStore(false) never
+    //   prefers composition).
     void restoreAsyncLag();
     // True once after THIS session latched on real lag evidence (a stale view or an edit
     // that did not verify in an async store) — not after restoreAsyncLag(), not for an
@@ -242,6 +244,16 @@ public:
     //     and the app was latched to composition (and remembered so, takeAsyncLagNews).
     // Ended like the focus verdict by the key itself (handleKey / noteKeyPassedBy).
     void setKeyAfterPause(bool settled) { focusSettled_ = settled; }
+    // (#225, 2026-12) A mouse button was pressed or released since the previous key (the TIP:
+    // PointerWatch below, at a key's first offer). In an async store a word in progress that
+    // is no longer before the caret at such a key was LEFT by that click (a click or a
+    // touchpad tap while the word was open) — the user moved the caret, the store does not
+    // lag: the word is dropped and the key starts afresh, with no latch and nothing
+    // remembered. Before, a key less than kAsyncSettleMs after the previous one read it as
+    // store lag (tone key, click, key 326 ms later: the app composed from then on, and was
+    // remembered so). Unlike a key after a pause it does not re-edit: keys may be in flight.
+    // Ended by the key itself, like setKeyAfterPause().
+    void setKeyAfterPointer(bool pressed) { pointerSeen_ = pressed; }
     // The host DROPS a key the TIP claimed (OnTestKeyDown) and then let through: an IMM32
     // app reached through CUAS (WinForms — MISA SME, #134; the TIP sets it for CUAS-emulated
     // contexts), where a claimed key has already become VK_PROCESSKEY. Set by the session
@@ -430,6 +442,8 @@ private:
     bool mayReEdit() const { return mayReadBack() && (!asyncStore_ || settledKey_); }
     bool focusSettled_ = false;  // see setSettledAfterFocus() / setKeyAfterPause()
     bool settledKey_ = false;    // the key handleKey is processing came with nothing in flight
+    bool pointerSeen_ = false;   // see setKeyAfterPointer()
+    bool pointerKey_ = false;    // the key handleKey is processing came after a mouse press
     // `lag`: an async store's failure is evidence of lag (stale view, edit that did not
     // verify) — the latch is then also worth remembering across runs (takeAsyncLagNews).
     void fallBack(const char* why, bool lag = true);
@@ -614,6 +628,37 @@ private:
     int navs_ = 0;     // caret-only keys since the text clock settled
     int reports_ = 0;  // caret moves the store reported since then
     bool uncounted_ = false;  // an arrow came before the text clock settled
+};
+
+// (#225, 2026-12) Did the user press a mouse button between two keys? The TIP runs on the
+// app's UI thread, whose key state (GetKeyState) follows the input messages that thread has
+// read: for each mouse button a "down" bit and a toggle bit that flips at every press. The
+// TIP samples them at each key's first offer and at each caret move the store reports; a
+// sample that differs from the one before means a button went down or up in between — a
+// click (or a touchpad tap) the session never hears of otherwise. Two full clicks between
+// two samples leave the same bits; the sample at the store's report of the first one sees
+// it. Touch and pen input press no mouse button: not seen (the latch rules in
+// lag_memory.h cover what this misses).
+// `buttons`: bit 0..2 = toggle of left / right / middle, bit 3..5 = down.
+class PointerWatch {
+public:
+    void sample(uint8_t buttons) {
+        if (known_ && buttons != last_) pressed_ = true;
+        last_ = buttons;
+        known_ = true;
+    }
+    // At a key: true when a button changed since the previous key.
+    bool key(uint8_t buttons) {
+        sample(buttons);
+        const bool p = pressed_;
+        pressed_ = false;
+        return p;
+    }
+
+private:
+    uint8_t last_ = 0;
+    bool known_ = false;  // the first sample has nothing to differ from
+    bool pressed_ = false;
 };
 
 // Characters that may belong to a word already on screen (ASCII letters + Latin

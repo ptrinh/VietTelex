@@ -320,6 +320,7 @@ void TypingSession::resetContext() {
     storeMisreads_ = false;
     passingWord_ = false;
     focusSettled_ = false;  // the TIP re-arms it after a focus change (setSettledAfterFocus)
+    pointerSeen_ = false;
     if (engine_) vtx_reset_context(engine_);
     contextWord_.clear();
 }
@@ -419,7 +420,8 @@ bool TypingSession::handleKeyOn(const KeyInput& k, TextSink& sink) {
     // #207: only a key with nothing in flight (first of a settled focus, or after a pause)
     // may re-edit in an async store.
     settledKey_ = focusSettled_;
-    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) focusSettled_ = false;
+    pointerKey_ = pointerSeen_;
+    if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) focusSettled_ = pointerSeen_ = false;
     if (!engine_ || notTextField_) return false;
     if (passingWord_) {  // see passingWord(): its letters go to the app as typed
         if (k.kind == KeyKind::Char && isWordKey(k)) return false;
@@ -541,6 +543,7 @@ void TypingSession::noteKeyPassedBy(const KeyInput& k) {
     if (k.kind != KeyKind::Modifier && k.kind != KeyKind::Other) {
         reopenArmed_ = false;
         focusSettled_ = false;  // that key is on its way to the page (#207)
+        pointerSeen_ = false;
         // #227: the app's own ⌫ right after the stray word was deleted removes the boundary —
         // the caret is right after W. Any other key that passes by ends the count.
         const Stray was = stray_;
@@ -616,6 +619,17 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
                                "(caret moved / page changed) -> word dropped, this key starts afresh",
                                before.size()).c_str());
                 reset();
+                stale = false;
+            }
+            if (stale && asyncStore_ && pointerKey_ && !dropped) {
+                // (#225) A mouse button was pressed since the previous key (setKeyAfterPointer):
+                // the user moved the caret with it. Not lag either: no latch, nothing
+                // remembered. The key starts a new word where the caret is now (no re-edit:
+                // it came soon after the previous key, something may be in flight).
+                note(staleNote("in-place (async store): the word is no longer before the caret after a mouse "
+                               "click (caret moved by the user) -> word dropped, this key starts afresh",
+                               before.size()).c_str());
+                caretMoved();  // like a click the hook sees: the word before the caret is unknown too
                 stale = false;
             }
             if (stale && asyncStore_) {

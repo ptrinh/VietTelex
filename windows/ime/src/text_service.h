@@ -243,6 +243,9 @@ private:
     // When nothing is in flight to an async store (#207, session.h AsyncKeyClock): a key or a
     // focus change then lets the next key re-edit there.
     AsyncKeyClock keyClock_;
+    // (#225) A mouse button pressed between two keys (session.h PointerWatch): a word left
+    // behind by that click is no store lag.
+    PointerWatch pointer_;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
     WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
     bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)

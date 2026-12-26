@@ -828,7 +828,7 @@ TEST(chromium_store_lag_latch_news_once_per_process_for_the_tip_to_remember) {
     CHECK(noLetterLost(r.doc.page.text, "việt"));  // the #139 cost: unaccented, no letter lost
     CHECK(utf16ToUtf8(r.doc.page.text) != std::string("việt"));
     CHECK(r.s.asyncStoreLagged());
-    CHECK(r.s.takeAsyncLagNews());   // -> TIP: config::rememberWebStoreLag()
+    CHECK(r.s.takeAsyncLagNews());   // -> TIP: config::noteWebStoreLag()
     CHECK(!r.s.takeAsyncLagNews());  // once
     r.type(" ");
     refocus(r);
@@ -1070,4 +1070,86 @@ TEST(chromium_store_issue227_composing_field_fresh_page_trace) {
             }
         }
     }
+}
+
+// #225 (2026-12, Edge on the test machine): a tone key, a mouse click that moved the caret,
+// then a key 326 ms later. The open word was no longer before the caret and the key came
+// "soon" (< kAsyncSettleMs): read as store lag — "in-place: the store lags the page ->
+// composition for this field", the app latched, and the latch stored for every later run.
+// The TIP now tells the session that a mouse button was pressed since the previous key
+// (setKeyAfterPointer, PointerWatch): the word is dropped, nothing latches.
+TEST(chromium_store_issue225_click_then_key_is_no_store_lag) {
+    for (int sawClick = 0; sawClick < 2; ++sawClick) {
+        ChromeRig r(0);
+        r.type("tieengs hoc");  // "hoc" is open
+        clickAt(r, 5);          // "tiếng| hoc": the user clicks after the first word
+        r.s.setKeyAfterPause(false);  // the key comes right after
+        r.s.setKeyAfterPointer(sawClick != 0);
+        r.key('f');
+        // Either way the key goes as typed: no re-edit so soon after a key.
+        CHECK_EQ(utf16ToUtf8(r.doc.page.text), std::string("tiếngf hoc"));
+        if (sawClick) {
+            CHECK(!r.s.prefersComposition());
+            CHECK(!r.s.asyncStoreLagged());
+            CHECK(!r.s.takeAsyncLagNews());  // nothing for the TIP to count
+            // The field goes on in place.
+            clickAt(r, r.doc.page.text.size());
+            r.s.setKeyAfterPointer(true);
+            CHECK_EQ(r.type(" vieetj"), std::string("tiếngf hoc việt"));
+            CHECK(!r.s.asyncStoreLagged());
+        } else {
+            // No button seen (touch, pen, a page script): the old caution stands.
+            CHECK(r.s.asyncStoreLagged());
+            CHECK(r.s.takeAsyncLagNews());
+        }
+    }
+}
+
+TEST(chromium_store_issue225_a_click_does_not_hide_a_store_that_really_lags) {
+    // The click excuses ONE key. A store that never catches up is found out at the next.
+    ChromeRig r(1000);
+    r.key('v');
+    r.s.setKeyAfterPointer(true);
+    r.key('i');
+    CHECK(!r.s.asyncStoreLagged());
+    r.type("eetj");
+    CHECK(r.s.asyncStoreLagged());
+    CHECK(r.s.takeAsyncLagNews());
+    CHECK(noLetterLost(r.doc.page.text, "việt"));
+}
+
+TEST(chromium_store_issue225_the_click_flag_ends_with_its_key) {
+    ChromeRig r(0);
+    r.s.setKeyAfterPointer(true);
+    r.type("tieengs hoc");  // the flag was for 't' only
+    clickAt(r, 5);
+    r.s.setKeyAfterPause(false);
+    r.key('f');  // no button reported for THIS key
+    CHECK(r.s.asyncStoreLagged());
+}
+
+TEST(pointer_watch_reports_a_button_change_between_two_keys) {
+    PointerWatch w;
+    CHECK(!w.key(0));        // the first sample has nothing to differ from
+    CHECK(!w.key(0));
+    CHECK(w.key(0b000001));  // left pressed and released: its toggle bit flipped
+    CHECK(!w.key(0b000001)); // once
+    CHECK(w.key(0b001000));   // pressed again and still held: toggle back, down bit set
+    // A click seen at the store's caret report, then undone by a second click before the
+    // key (toggle back): still reported.
+    PointerWatch d;
+    CHECK(!d.key(0));
+    d.sample(0b000001);
+    d.sample(0);
+    CHECK(d.key(0));
+    CHECK(!d.key(0));
+    // Right and middle buttons count too.
+    PointerWatch m;
+    CHECK(!m.key(0b000010));  // first sample
+    CHECK(m.key(0b000110));
+    CHECK(m.key(0b000100));
+    // A sample before any key (the first report after focus) is not a click.
+    PointerWatch f;
+    f.sample(0b000001);
+    CHECK(!f.key(0b000001));
 }

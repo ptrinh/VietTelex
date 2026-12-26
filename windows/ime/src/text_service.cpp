@@ -54,6 +54,18 @@ uint8_t modBit(uint32_t v) {
 }
 
 bool keyDown(int vkey) { return (GetKeyState(vkey) & 0x8000) != 0; }
+// (#225) The mouse buttons as this thread's key state shows them (session.h PointerWatch):
+// bit 0..2 = toggle of left / right / middle (flips at every press), bit 3..5 = down.
+uint8_t mouseButtons() {
+    static const int kButtons[3] = {VK_LBUTTON, VK_RBUTTON, VK_MBUTTON};
+    uint8_t b = 0;
+    for (int i = 0; i < 3; ++i) {
+        const SHORT s = GetKeyState(kButtons[i]);
+        if (s & 1) b |= static_cast<uint8_t>(1 << i);
+        if (s < 0) b |= static_cast<uint8_t>(8 << i);
+    }
+    return b;
+}
 // #207: a key that only moves the caret (session.h isCaretOnlyVk).
 bool caretOnlyKey(WPARAM wp) {
     return isCaretOnlyVk(static_cast<uint32_t>(wp), keyDown(VK_MENU), keyDown(VK_LWIN) || keyDown(VK_RWIN));
@@ -919,7 +931,7 @@ void TextService::evaluateHost(ITfContext* ctx) {
     // compose its web fields from the first letter instead of paying one word per launch.
     if (session_.asyncStore() && !session_.asyncStoreLagged() && config::webStoreLagged()) {
         session_.restoreAsyncLag();
-        config::log("in-place: web store lagged in an earlier run -> compose from the first letter");
+        config::log("in-place: web store lagged in earlier runs (remembered) -> compose from the first letter");
     }
     // A control kind of this app that already undid an in-place edit (app_policy.h
     // UnreliableControls): compose from the first letter. Sync stores only.
@@ -1470,7 +1482,10 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
     BOOL selChanged = FALSE;
     if (FAILED(record->GetSelectionStatus(&selChanged)) || !selChanged) return S_OK;
     // #207: the store shows a caret move (an arrow reached it) — not our own key's edit.
-    if (!ownKeyEdit_) keyClock_.selectionReported();
+    if (!ownKeyEdit_) {
+        keyClock_.selectionReported();
+        pointer_.sample(mouseButtons());  // (#225) the click that moved the caret, if any
+    }
     chord_.disarm();  // a click between Ctrl+Shift press and release is not a toggle
     // (#207) Chromium address bar: hand it to the hook at the first caret move of the focus,
     // then keep the hook's view of the caret current (screen_view.h). Our own edits never
@@ -1513,8 +1528,9 @@ STDMETHODIMP TextService::OnEndEdit(ITfContext* ctx, TfEditCookie ecReadOnly, IT
 // The session found this control undoing in-place edits (session.h takeFieldUnreliable):
 // remember its kind for the rest of this app's life (one log line per kind).
 void TextService::noteUnreliableField() {
-    // Also: this app's web store just lagged (#139 latch) -> remembered for later runs.
-    if (session_.takeAsyncLagNews()) config::rememberWebStoreLag();
+    // Also: this app's web store just lagged (#139 latch) -> one strike towards remembering
+    // it for later runs (core/lag_memory.h).
+    if (session_.takeAsyncLagNews()) config::noteWebStoreLag();
     if (!session_.takeFieldUnreliable() || focusClass_.empty() || unreliable_.has(focusClass_)) return;
     unreliable_.remember(focusClass_);
     std::string c;
@@ -1754,6 +1770,8 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
         // arrows put no text in flight). Never for a key our hook / retype injected.
         session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp),
                                                 isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))));
+        // (#225) ...and whether a mouse button was pressed since the previous key.
+        session_.setKeyAfterPointer(pointer_.key(mouseButtons()));
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(true, wp, lp)) return S_OK;
@@ -1875,6 +1893,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
         // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
         if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))))
             session_.setKeyAfterPause(true);
+        if (pointer_.key(mouseButtons())) session_.setKeyAfterPointer(true);  // (#225)
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
     if (keyOfferedAgain(false, wp, lp)) return S_OK;
