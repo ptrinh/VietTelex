@@ -830,9 +830,12 @@ final class KeyboardViewController: UIInputViewController {
         let swipeOn = swipeSetting
         // Dữ liệu vuốt / âm tiết tiếng Việt: app chỉ tiếng Anh không nạp (có thể không đóng gói).
         if (showSuggestionsSetting || swipeOn) && AppFlavor.vietnameseInput {
+            // Gợi ý cả cụm từ: bảng seed (tách thói quen khỏi phần mồi) — main chỉ đọc bản đã nạp
+            let phrases = showSuggestionsSetting && phraseSetting
             Self.suggestQueue.async {
                 _ = SyllableLM.shared
                 if swipeOn { _ = SwipeLexicon.forms }
+                if phrases { SeedPairs.warm() }
             }
         }
     }
@@ -2268,6 +2271,39 @@ final class KeyboardViewController: UIInputViewController {
         return LearnedPhrases.combine(learned, fixed: fixed, limit: limit)
     }
 
+    /// Ô TỪ KẾ TIẾP thành cả cụm (#191 tiếp, "Gợi ý cả cụm từ" bật — tắt ⇒ trả `next` ngay, không tra gì):
+    /// ô nào có âm tiết kế gần như chắc chắn sau (`prev`, ô) thì hiện cả cụm (PhraseSuggest.nextParts —
+    /// "năng lượng" → [tái tạo][của][mặt trời]); các ô khác y nguyên, số ô và thứ tự không đổi. Người dùng
+    /// đã quen gõ khác sau từ đó ⇒ ô giữ một từ (PhraseSuggest.nextPersonalOK); bảng seed chưa nạp (chưa
+    /// tách được thói quen khỏi phần mồi) ⇒ lượt này chưa đổi gì. Hoa/thường như cụm lúc đang gõ
+    /// (phraseDisplay). Chạy cùng lượt với từ kế tiếp (main): mỗi ô ≤ 3 lần đọc một dòng trigram ngắn.
+    /// = Android withNextPhrases.
+    private func withNextPhrases(_ next: [String], prev: String) -> [String] {
+        guard phraseSetting, !next.isEmpty, PhraseSuggest.limit(forSlots: slotWant) > 0,
+              let seed = SeedPairs.ifLoaded, let lm = SyllableLM.shared else { return next }
+        let fs = filterSensitive
+        let allowed: (String, String?, String?) -> Bool = { w, a, p2 in
+            !SensitiveWords.filter([w], after: a, prev2: p2, enabled: fs).isEmpty
+        }
+        var out = next
+        var changed = false
+        var src: LearnedPhrases.Source?
+        for i in next.indices {
+            guard let parts = PhraseSuggest.nextParts(next[i], prev: prev, allowed: allowed, lm: lm) else { continue }
+            let s = src ?? langModel.learnedSource(seed: seed)
+            src = s
+            guard PhraseSuggest.nextPersonalOK(parts, prev: prev, src: s) else { continue }
+            let text = phraseDisplay(PhraseSuggest.Phrase(parts: parts, score: 0), composed: "")
+            let key = text.lowercased()
+            if out.indices.contains(where: { $0 != i && out[$0].lowercased() == key }) { continue }
+            out[i] = text
+            changed = true
+        }
+        // ô cụm không phải tên riêng của lượt đang gõ trước đó: chạm phải chèn nguyên cụm
+        if changed { shownNames = [:] }
+        return out
+    }
+
     /// Ứng viên đơn [words] + cụm (PhraseSuggest.merge) + tên riêng (ProperNames.place: MẠNH trước cụm,
     /// YẾU cuối) vào word / word2 / moreWords, hoa/thường như mọi gợi ý (cụm: PhraseSuggest.properCase;
     /// tên: dạng chuẩn, chỉ Shift / chữ đã gõ áp sau; ô địa chỉ / tìm kiếm ⇒ chữ thường). = Android.
@@ -2524,7 +2560,8 @@ final class KeyboardViewController: UIInputViewController {
                                             triCount: { w in p2.map { lm.trigramCount($0, prev, w) } ?? 0 },
                                             filter: { SensitiveWords.filter($0, after: prev, prev2: p2, enabled: fs) },
                                             need: slotWant, chain: chain)
-            set.nextWords = padWords(next.map { caseForContext(properCase($0, after: prev)) }, need: slotWant, afterWord: true)
+            set.nextWords = withNextPhrases(padWords(next.map { caseForContext(properCase($0, after: prev)) }, need: slotWant, afterWord: true),
+                                            prev: prev)
         } else {
             // field trống chưa gõ gì → từ user hay mở đầu nhất
             let top = SensitiveWords.filter(langModel.topWords(limit: max(6, slotWant + 3)),

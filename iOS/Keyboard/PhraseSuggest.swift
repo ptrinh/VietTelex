@@ -24,6 +24,16 @@
 // `fillPmi` (= sàn nhiễu `widePmi`: "quan đến" 2,8, "ảnh và" 2,9 vẫn loại), s ≥ `fillLink` (nới từ
 // `minLink`); mắt xích ngoài ngưỡng thường mà là mảnh từ ghép rẽ hai nhánh ("người đàn" → ông / bà) ⇒
 // bỏ (`fillForkLink`). Chỉ tính ở lượt nền khi pool + cụm chưa đủ ô; cache chung với các mắt xích khác.
+//
+// Ô TỪ KẾ TIẾP thành cả cụm (#191 tiếp, `nextParts`): sau dấu cách, ô "mặt" sau "năng lượng" hiện luôn
+// "mặt trời" khi âm tiết kế GẦN NHƯ CHẮC CHẮN trong đúng ngữ cảnh này — một chạm chèn cả cụm. Khác cụm
+// lúc đang gõ: xét THEO từ trước (dòng trigram (từ trước, ô)), vì ô đã là dự đoán theo ngữ cảnh. Chỉ đọc
+// dòng trigram đó (`nextTailId`): γ3 ≤ `nextBackoff` (phần lùi về bigram nhỏ — dòng đủ bằng chứng), dòng
+// ≤ `nextMaxRow` mục, hạng 1 PMI ≥ `triPmi`, s ≥ `triLink`, hơn hạng 2 ≥ `triMargin` (cùng ngưỡng "vượt
+// hẳn" của âm tiết thứ ba). Nối thêm MỘT âm tiết nữa theo đúng luật đó ("thành phố" → hồ chí minh). Sai
+// một cụm đắt hơn thiếu một cụm (muốn "mặt đất" phải gõ lại "mặt") ⇒ ngưỡng chọn cho độ chính xác (Kotlin
+// PhraseSuggestTests.nextTuneDev; số đo ở docs/IOS-SUGGESTIONS.md tầng 7). Thói quen người dùng khác cụm
+// tĩnh ⇒ giữ ô đơn (`nextPersonalOK`). Fixture next-phrase-parity.txt do Kotlin sinh.
 import Foundation
 
 enum PhraseSuggest {
@@ -51,6 +61,16 @@ enum PhraseSuggest {
     /// từ ghép ("người đàn") ⇒ bỏ. Chọn trên 427 đầu cụm tần suất cao: 12,0 còn loại cả "ảnh chụp"
     /// (nhánh hai s 12,3), 13,0 lọt "người đàn" (12,7).
     static let fillForkLink = 12.5
+    /// Ô từ kế tiếp (`nextTailId`): γ3 (nat) tối đa của dòng trigram (từ trước, ô) — phần xác suất lùi về
+    /// bigram ≤ e^−3 ≈ 5 % (γ = D·số âm tiết kế khác nhau / số lần gặp ngữ cảnh ⇒ dòng một mục cần ≳ 15–20
+    /// lần gặp: đủ bằng chứng để gọi là "gần như chắc chắn"). Chọn trên tập dev (Kotlin nextTuneDev):
+    /// −2,0 cho nhiều cụm hơn ~30 % nhưng cụm sai gấp ~6 lần.
+    static let nextBackoff = -3.0
+    /// Ô từ kế tiếp: dòng trigram dài hơn thế này ⇒ không xét — dòng dài không có một âm tiết kế trội hẳn
+    /// (trên dev: bỏ trần này không thêm được cụm nào), và chặn chi phí mỗi ô ở ≤ 33 mục đọc.
+    static let nextMaxRow = 32
+    /// Ô từ kế tiếp: số âm tiết tối đa của cụm (ô + nối tối đa hai âm tiết).
+    static let nextMaxParts = 3
 
     /// Một cụm: âm tiết chữ thường (dạng lexicon) + điểm xếp hạng.
     struct Phrase: Equatable {
@@ -254,6 +274,84 @@ enum PhraseSuggest {
               let t = SuggestRank.topNext(last, prev2: parts[parts.count - 2], limit: 1, lm: lm), let id = t.ids.first
         else { return false }
         return cont.contains(VNSuggest.display(id))
+    }
+
+    // MARK: Ô TỪ KẾ TIẾP thành cả cụm (#191 tiếp)
+
+    /// Ngưỡng của `nextTailId` / `nextParts` — mặc định là bản phát hành; giá trị khác chỉ để kiểm thử.
+    struct NextRule {
+        var backoff = PhraseSuggest.nextBackoff
+        var pmi = PhraseSuggest.triPmi
+        var link = PhraseSuggest.triLink
+        var margin = PhraseSuggest.triMargin
+        var maxRow = PhraseSuggest.nextMaxRow
+        var maxParts = PhraseSuggest.nextMaxParts
+    }
+
+    /// id âm tiết GẦN NHƯ CHẮC CHẮN theo sau (`prev`, `head`) — nil nếu không có. Chỉ đọc dòng trigram
+    /// (prev, head), dừng ngay khi dòng dài quá `nextMaxRow`; không quét dòng bigram nào, không cache.
+    /// Điểm s = PMI + 10·freq/255 như SuggestRank.topNext; hoà điểm ⇒ id nhỏ hơn (thứ tự dòng).
+    static func nextTailId(prev: Int, head: Int, lm: SyllableLM, rule r: NextRule = NextRule()) -> Int? {
+        guard let ctx = lm.context(prev2: prev, prev1: head), ctx.hasTrigram,
+              Double(ctx.backoff) <= r.backoff else { return nil }
+        var best = -1, k = 0
+        var pmi1: Float = 0
+        var s1 = -Double.infinity, s2 = -Double.infinity
+        let whole = ctx.scanTrigram { id, pmi in
+            k += 1
+            if k > r.maxRow { return false }
+            let s = Double(pmi) + fw * Double(VNSuggest.freq(id: id))
+            if s > s1 { s2 = s1; s1 = s; best = id; pmi1 = pmi } else if s > s2 { s2 = s }
+            return true
+        }
+        guard whole, best >= 0, Double(pmi1) >= r.pmi, s1 >= r.link else { return nil }
+        // dòng một mục ⇒ không có hạng 2 (lề = s1, như `third`)
+        if k > 1 && s1 - s2 < r.margin { return nil }
+        return best
+    }
+
+    /// Cụm cho ô từ kế tiếp `head` (chữ đang hiện ở ô) sau từ `prev`: [head thường, x] hoặc [head, x, y] —
+    /// nil ⇒ ô giữ nguyên một từ. x = `nextTailId` (prev, head); y = `nextTailId` (head, x) (nối một lần,
+    /// tối đa `nextMaxParts` âm tiết). Bỏ khi âm tiết lặp ("viện trưởng viện"), khi `allowed` (từ, từ
+    /// trước, từ trước nữa — lọc nhạy cảm) chặn MỘT âm tiết nối (cắt bớt có thể thành tên dở), khi sau ba âm
+    /// tiết vẫn còn nối chắc chắn (mảnh của cụm dài hơn), hay cụm dừng giữa tên riêng (`incompleteName`).
+    /// `head` / `prev` không phải âm tiết lexicon (tiếng Anh, từ lạ) ⇒ nil. = Android nextParts.
+    static func nextParts(_ head: String, prev: String,
+                          allowed: (String, String?, String?) -> Bool = { _, _, _ in true },
+                          lm: SyllableLM? = SyllableLM.shared, rule r: NextRule = NextRule()) -> [String]? {
+        guard let lm, let pid = VNSuggest.lexiconId(of: prev), let hid = VNSuggest.lexiconId(of: head),
+              let x = nextTailId(prev: pid, head: hid, lm: lm, rule: r), x != hid, x != pid else { return nil }
+        let hw = head.lowercased(), xw = VNSuggest.display(x)
+        guard allowed(xw, hw, prev.lowercased()) else { return nil }
+        var parts = [hw, xw]
+        if r.maxParts > 2, let y = nextTailId(prev: hid, head: x, lm: lm, rule: r), y != hid, y != x {
+            let yw = VNSuggest.display(y)
+            guard allowed(yw, xw, hw) else { return nil }
+            // sau ba âm tiết vẫn còn nối chắc chắn ⇒ đang cắt giữa cụm dài hơn ("đặc mệnh toàn" quyền)
+            if nextTailId(prev: x, head: y, lm: lm, rule: r) != nil { return nil }
+            parts = [hw, xw, yw]
+        }
+        return incompleteName(parts, lm: lm) ? nil : parts
+    }
+
+    /// Thói quen người dùng có để yên cụm tĩnh `parts` của ô từ kế tiếp sau `prev` không. Từng mắt xích
+    /// (a, b → c): xem những gì NGƯỜI DÙNG đã gõ sau (a, b) (bộ ba; chưa có thì sau b — cặp từ đã trừ seed,
+    /// LearnedPhrases.Source); có từ khác được gõ NHIỀU hơn c ⇒ false (giữ ô đơn — không đè thói quen
+    /// bằng cụm tĩnh). Chưa gõ gì sau đó, hoặc c đứng đầu / ngang đầu ⇒ true. = Android nextPersonalOK.
+    static func nextPersonalOK(_ parts: [String], prev: String, src: LearnedPhrases.Source) -> Bool {
+        var a = prev.lowercased()
+        for i in parts.indices.dropFirst() {
+            let b = parts[i - 1], c = parts[i]
+            var row = src.after2(a, b)
+            if row.isEmpty { row = src.after(b) }
+            var own = 0, other = 0
+            for n in row {
+                if n.word == c { own = n.count } else if n.count > other { other = n.count }
+            }
+            if other > own { return false }
+            a = b
+        }
+        return true
     }
 
     /// Hoa/thường của cụm khi hiển thị: từng âm tiết qua `resolve` (DisplayCase + hoa/thường đã học,

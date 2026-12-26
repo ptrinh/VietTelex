@@ -188,9 +188,55 @@ có seed) vẫn được gợi ý theo ngữ cảnh.
   `PMI + 10·freq/255` (PMI thuần nghiêng cặp hiếm), qua lọc nhạy cảm + DisplayCase + viết hoa
   đầu câu như mọi gợi ý; cuối cùng mới đệm topWords. Seed đứng sau trigram vì đo cho thấy
   seed/bigram cá nhân đoán kém trigram tĩnh kể cả với người dùng đã học dần (xem Đo).
-- **Cụm nhiều âm tiết trong một ô ở TỪ KẾ TIẾP** ("thành phố" → "Hồ Chí Minh"): đã đo (android
-  `SuggestTrigramTests.tuneDev`), KHÔNG làm — tốt nhất +0,07 điểm phím tiết kiệm (ngang nhiễu) mà
-  mất 0,5–3 điểm từ kế tiếp top-3 (ô đơn bị thay).
+- **Cụm nhiều âm tiết trong một ô ở TỪ KẾ TIẾP, bật cho mọi người** ("thành phố" → "Hồ Chí Minh"): đã
+  đo 09/2026 (android `SuggestTrigramTests.tuneDev`), KHÔNG làm — tốt nhất +0,07 điểm phím tiết kiệm
+  (ngang nhiễu) mà mất 0,5–3 điểm từ kế tiếp top-3 (ô đơn bị thay). Bản hẹp hơn nhiều, chỉ khi bật
+  "Gợi ý cả cụm từ", ở mục ngay dưới.
+- **Ô TỪ KẾ TIẾP thành cả cụm** (#191 tiếp, 26/12/2026, CÙNG công tắc `phraseSuggestions` — tắt ⇒ y như
+  cũ, không tra gì): sau dấu cách, ô nào có âm tiết kế GẦN NHƯ CHẮC CHẮN trong đúng ngữ cảnh thì hiện cả
+  cụm, một chạm chèn cả cụm — "năng lượng ␣" → `[tái tạo][của][mặt trời]` (trước: `[tái][của][mặt]`),
+  "thành phố ␣" → `[Hồ Chí Minh]…`, "chúc mừng ␣" → `[sinh nhật]…`. `PhraseSuggest.nextParts` (Swift ≡
+  Kotlin, fixture `next-phrase-parity.txt`: 1.129 cặp (từ trước, ô) của heldout, 211 ra cụm). Không dữ
+  liệu mới, không ô mới: số ô, thứ tự và các ô khác giữ nguyên; chỉ CHỮ của ô đủ chắc dài thêm.
+  - **Luật** (`nextTailId`): chỉ đọc dòng trigram tường minh (từ trước, ô) của vnlm.bin. Nhận âm tiết
+    kế hạng 1 khi: γ3 của dòng ≤ **−3,0** (phần xác suất Kneser-Ney lùi về bigram ≤ e^−3 ≈ 5 % — ngữ
+    cảnh gặp đủ nhiều và gần như luôn đi tiếp bằng các mục trong dòng), dòng ≤ **32** mục, PMI ≥ **5**,
+    s = PMI + 10·freq/255 ≥ **12**, hơn hạng 2 ≥ **3** (ba ngưỡng sau = "vượt hẳn" của âm tiết thứ ba lúc
+    đang gõ). Nối thêm MỘT âm tiết nữa theo đúng luật đó (tối đa 3 âm tiết: "hồ chí minh", "mực nước
+    biển"); nếu sau ba âm tiết luật vẫn còn nối được thì đó là mảnh của cụm dài hơn ("đặc mệnh toàn"
+    quyền) ⇒ ô giữ một từ. Bỏ khi âm tiết lặp, khi cụm dừng giữa tên riêng, hay khi lọc nhạy cảm chặn
+    một âm tiết nối (bỏ cả cụm, không cắt bớt). Ví dụ KHÔNG thành cụm: "năng lượng của" (23 mục ngang
+    nhau, γ3 −1,7), "bảo vệ an" (ninh 13,5 / toàn 13,2 — lề 0,2), "chúc mừng bạn" (một mục nhưng γ3 −0,8).
+  - **Thói quen người dùng** (`nextPersonalOK`): với từng mắt xích, xem người dùng đã gõ gì sau đúng ngữ
+    cảnh đó (bộ ba; chưa có thì cặp từ đã trừ seed — `LearnedPhrases.Source`); có từ khác được gõ NHIỀU
+    hơn âm tiết của cụm ⇒ ô giữ một từ (quen "năng lượng mặt đất" ⇒ ô "mặt" không thành "mặt trời").
+    Bảng seed chưa nạp ⇒ lượt đó chưa đổi ô nào (nạp nền lúc bàn phím hiện khi công tắc bật).
+  - **Không trùng ô**: cụm thay CHÍNH ô đầu cụm nên không có cả "mặt trời" lẫn "mặt"; cụm trùng chữ một
+    ô khác ⇒ bỏ. Hoa/thường như cụm lúc đang gõ (`properCase` + Shift; ô địa chỉ ⇒ chữ thường).
+  - **Chạm**: như cụm lúc đang gõ — chèn "mặt trời ", học từng âm tiết, từ kế tiếp tính sau âm tiết CUỐI.
+  - **Chọn ngưỡng** (android `PhraseSuggestTests.nextTuneDev`, tập dev `suggest-dev.txt`, 11.915 vị trí;
+    "trúng" = người dùng chạm đầu cụm và các từ thật kế tiếp đúng là phần còn lại). Sai một cụm đắt hơn
+    thiếu một cụm (phải gõ tay lại đầu cụm) ⇒ chọn theo độ chính xác:
+
+    | γ3 ≤ | ô thành cụm | chạm đầu cụm → cả cụm đúng (người mới) | học dần | phím (người mới) |
+    |---|---|---|---|---|
+    | −1,0 | 1.598 | 124 → 117 (94,4 %) | 83 → 76 (91,6 %) | +120 −39 |
+    | −2,0 | 1.318 | 110 → 108 (98,2 %) | 75 → 71 (94,7 %) | +108 −12 |
+    | −2,5 | 1.195 | 95 → 94 (98,9 %) | 70 → 68 (97,1 %) | +94 −5 |
+    | **−3,0** | **994** (7,3 % vị trí) | **82 → 81 (98,8 %)** | **59 → 59 (100 %)** | **+81 −5** |
+    | −3,5 | 883 | 70 → 69 | 54 → 54 | +69 −5 |
+
+    Lề ≥ 2 thay vì 3: 99 → 91 (91,9 %, phím +91 −47) ⇒ giữ 3. s ≥ 11…13 và PMI ≥ 0…5: số lần trúng gần như
+    không đổi (81–82; γ3 + lề đã lọc) ⇒ dùng lại hằng số sẵn có. Trần 32 mục: bỏ trần không thêm cụm nào. Tập kiểm thử
+    `bigram-heldout.txt` (12.027 vị trí; `nextHeldout`, `VT_SLOW_TESTS=1`): 1.048 ô thành cụm (7,8 % vị
+    trí), người mới 84 → 83 (98,8 %, phím +84 −4), học dần 61 → 60 (98,4 %, +61 −4). Lưu ý: γ3 chốt ở
+    −3,0 sau khi thấy bản −2,0 chỉ đạt 91,8 % trên tập kiểm thử, và luật "mảnh cụm dài hơn" thêm sau khi
+    xem danh sách cụm của cả hai tập ⇒ số tập kiểm thử không còn hoàn toàn độc lập.
+  - **Hiệu năng**: tắt ⇒ một phép so Bool rồi trả nguyên danh sách. Bật ⇒ chạy NGAY trong lượt tính từ
+    kế tiếp (trên main, sau debounce — chỗ từ kế tiếp vốn chạy; không chạm đường phím): mỗi ô ≤ 3 lần đọc
+    một dòng trigram (dừng ở mục thứ 33), không quét dòng bigram, không cache, không bảng mới. JVM desktop
+    (`nextLatency`, 10.116 dấu cách heldout): lượt từ kế tiếp 3,7 µs; đổi 3 ô thành cụm thêm ~1,1 µs mỗi
+    dấu cách (chỉ luật; ô ra cụm — ~7 % — thêm 1–2 lần tra bảng cá nhân và ghép chuỗi, chưa đo riêng).
 - **"Gợi ý cả cụm từ" khi ĐANG GÕ DỞ** (#191, 12/2026, công tắc `phraseSuggestions`, mặc định TẮT):
   `PhraseSuggest` (Swift ≡ Kotlin, fixture `phrase-parity.txt`). Gõ "cong" → `[cong][công][công ty]`,
   "vie" → "Việt Nam", "hồ" → "Hồ Chí Minh", "xin" → "xin lỗi". Khác thử nghiệm trên: không thay ô từ
@@ -458,7 +504,7 @@ iPhone/iPad, cả điện thoại/tablet Android), hoặc `1…5`. Logic thuần
 | `filterSensitive` | true | Lọc từ tục khỏi gợi ý |
 | `suggestionCount` | 0 | "Số từ gợi ý": 0 = Tự động (3 ô), 1…5 — xem "Số từ gợi ý" ở trên |
 | `suggestionBarHeight` | "medium" | "Chiều cao thanh gợi ý": low / medium / high — xem "Chiều cao thanh gợi ý" |
-| `phraseSuggestions` | false | "Gợi ý cả cụm từ" (#191) — xem tầng 7 |
+| `phraseSuggestions` | false | "Gợi ý cả cụm từ" (#191): cụm khi đang gõ dở + ô từ kế tiếp thành cụm — xem tầng 7 |
 | `properNameSuggestions` | true | "Gợi ý tên riêng" (#191) — xem tầng 7b |
 | `rawKeysSuggestion` | true | "Gợi ý chữ gõ thô" (#191): ô nguyên văn = phím thô khi đang gõ; tắt ⇒ không có ô đó, ứng viên dời trái (ô chính = ô 0). Ô "giữ nguyên chữ đang thấy" khi dấu cách sẽ đổi chữ (khôi phục tiếng Anh) và ô ngoặc kép cạnh ô tô nền tự sửa vẫn còn — `SuggestionSlots.literalSlot` |
 | `suggestInNoSuggestFields` | true | "Gợi ý cả khi ứng dụng tắt gợi ý" (#113) — xem dưới |
@@ -504,7 +550,7 @@ Bảng quyết định THUẦN — iOS `StripMode.of/learns` (`FieldPolicy.swift
 | `ios/Keyboard/SensitiveWords.swift` | Bộ lọc từ nhạy cảm |
 | `ios/Keyboard/SyllableLM.swift` | LM âm tiết tĩnh vnlm.bin (mmap): trigram gõ vuốt + bigram PMI thanh gợi ý / Thêm dấu |
 | `ios/Keyboard/SuggestionSupport.swift` | `SuggestRank` (xếp hạng inline + lấp từ kế tiếp), `SuggestionFill` |
-| `ios/Keyboard/PhraseSuggest.swift` | "Gợi ý cả cụm từ" khi đang gõ dở (thuần, ≡ android `PhraseSuggest.kt`) |
+| `ios/Keyboard/PhraseSuggest.swift` | "Gợi ý cả cụm từ" khi đang gõ dở + ô từ kế tiếp thành cụm `nextParts` (thuần, ≡ android `PhraseSuggest.kt`) |
 | `ios/Keyboard/ProperNames.swift`, `ProperNamesData.swift` | "Gợi ý tên riêng" (thuần, ≡ android `ProperNames.kt`; dữ liệu sinh từ `Scripts/proper-names.txt`) |
 | `ios/Keyboard/NumberChips.swift` | Chip số: đọc chữ / định dạng tiền / máy tính (thuần) |
 | `ios/Keyboard/ClipDetect.swift`, `ClipboardFeature.swift` | Chip tách số clipboard, lịch sử, ẩn danh |
