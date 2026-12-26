@@ -113,6 +113,18 @@ inline char16_t unitForWindow(char16_t c, const AnsiMap* map) {
     return map->to[c] ? map->to[c] : c;
 }
 
+// ---- VietTelex's own windows ----------------------------------------------------------------
+// Settings (the search box, the shortcut table, the app list) is a Unicode window like any
+// other, but what is typed there is kept and used by VietTelex itself: a shortcut typed in
+// TCVN3 codes would be stored as codes and encoded a second time when it expands, and a
+// search for "bảng mã" would find nothing. Hands-on (2026-12): "notepad.exe" typed into the
+// app list came out "notepad.Ô". Own windows stay Unicode whatever the setting says.
+inline bool appliesTo(bool setting, bool ownWindow) { return setting && !ownWindow; }
+// The installed app's process, by its lowercase exe name — all the text service knows of the
+// process it is loaded into. (The portable build has no text service: its hook compares
+// process ids.)
+inline bool isOwnExe(const std::string& exeLower) { return exeLower == "viettelex.exe"; }
+
 // ---- what stays on --------------------------------------------------------------------------
 // While TCVN3 is on, text read from the screen is byte codes, not Unicode. The typing session
 // decodes what it reads; these do not, so they are off:

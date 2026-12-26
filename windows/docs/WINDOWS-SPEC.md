@@ -154,7 +154,8 @@ snapshot), áp dụng cho mọi ứng dụng.
   "Tự sửa từ phía trước" và "Đoán từ trùng theo tần suất" — các phần này tự đọc chữ quanh con
   trỏ như Unicode. Gõ tắt vẫn chạy và phần bung ra cũng được chuyển mã. **Công cụ văn bản
   không chuyển mã** (không biết vùng chọn ở ứng dụng khác đang là bảng mã nào). Màn hình đăng
-  nhập luôn Unicode.
+  nhập luôn Unicode, **cửa sổ của chính VietTelex (Cài đặt) cũng vậy** (`tcvn3::appliesTo`):
+  gõ tắt, tên ứng dụng, ô tìm kiếm nhập ở đó phải là Unicode.
 - **Cửa sổ ANSI** (`!IsWindowUnicode`): TIP vẫn không gõ ở đó; khi bật TCVN3 nó nhường ô cho
   hook (`ansiWindowGoesToHook`). Windows đổi ký tự gõ vào cửa sổ ANSI theo code page của
   **layout bàn phím** đang dùng, không theo ngôn ngữ nhập (đo trên Windows 11, 12/2026:

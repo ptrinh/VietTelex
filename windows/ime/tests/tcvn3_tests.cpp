@@ -331,6 +331,19 @@ TEST(tcvn3_handover_asked_again_after_reactivation) {
     CHECK(!handoverAskStands(false, 0, 0));
 }
 
+// Settings is ours: what is typed there (a shortcut, a search) must be Unicode — hands-on
+// (2026-12) "notepad.exe" typed into the app list came out "notepad.Ô".
+TEST(tcvn3_own_windows_stay_unicode) {
+    CHECK(tcvn3::appliesTo(true, false));
+    CHECK(!tcvn3::appliesTo(true, true));
+    CHECK(!tcvn3::appliesTo(false, false));
+    CHECK(!tcvn3::appliesTo(false, true));
+    CHECK(tcvn3::isOwnExe("viettelex.exe"));
+    CHECK(!tcvn3::isOwnExe("notepad.exe"));
+    CHECK(!tcvn3::isOwnExe("viettelexsetuphelper.exe"));
+    CHECK(!tcvn3::isOwnExe(""));
+}
+
 // ---------------------------------------------------------------- the setting
 
 TEST(tcvn3_setting_snapshot_bit) {

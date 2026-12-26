@@ -332,7 +332,7 @@ void TextService::applyConfig(bool force) {
         // "Bảng mã: TCVN3 (ABC)" (core/tcvn3.h): the session encodes what it types and decodes
         // what it reads. Never on the secure desktop (sign-in names are Unicode). What reads
         // the text around the caret by itself is off meanwhile (tcvn3::Features).
-        tcvn3_ = s.outputTcvn3 && !config::secureMode();
+        tcvn3_ = tcvn3::appliesTo(s.outputTcvn3, tcvn3::isOwnExe(config::exeName())) && !config::secureMode();
         const tcvn3::Features legacy = tcvn3::featuresFor(tcvn3_);
         o.tcvn3 = tcvn3_;
         if (!legacy.retroEnglish) o.engineFlags &= ~static_cast<uint32_t>(VTX_RETRO_ENGLISH);

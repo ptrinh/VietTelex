@@ -91,6 +91,7 @@ struct HookState {
     FgApp app;
     HookArming arming;
     HWND ackHwnd = nullptr;    // window carrying kDirectOnProp (the TIP stays out there)
+    bool ownForeground = false;  // the foreground window is ours (Settings): Unicode there (tcvn3.h)
     uint32_t armedPublished = 0;  // kDirectArmedProp value on ackHwnd (0 = none; #206)
     uint64_t editSeq = 0;      // bumps on every injected edit (echo checks use the latest)
     bool suspended = false;    // game / fullscreen / Chế độ game: every key passes through
@@ -795,7 +796,8 @@ void configureSession(const Settings& s) {
     // works by ⌫ only, from the hook's own trail (hook_reopen.h).
     o.reEditWord = false;
     o.shortcuts = &h->settings.shortcuts;
-    o.tcvn3 = s.outputTcvn3;  // Bảng mã: TCVN3 (ABC) — the session encodes what it sends
+    // Bảng mã: TCVN3 (ABC) — the session encodes what it sends; never into our own windows.
+    o.tcvn3 = tcvn3::appliesTo(s.outputTcvn3, h->ownForeground);
     h->session.configure(o);
     h->trail.setEnabled(s.reEditWord);
     h->trail.invalidate();
@@ -890,6 +892,16 @@ DWORD WINAPI hookThreadMain(void*) {
                     h->fgThread = f->tid;
                     h->fgHwnd = f->hwnd;
                     h->direct = f->direct;
+                    {
+                        // Our own window (portable: the hook types in Settings too) stays Unicode.
+                        DWORD pid = 0;
+                        if (f->hwnd) GetWindowThreadProcessId(f->hwnd, &pid);
+                        const bool own = pid == GetCurrentProcessId();
+                        if (own != h->ownForeground) {
+                            h->ownForeground = own;
+                            if (h->settings.outputTcvn3) configureSession(Settings(h->settings));
+                        }
+                    }
                     applyWanted(f->install);
                     const bool typing = f->install && f->direct;
                     const bool inlineAc = typing && f->inlineAutocomplete;
