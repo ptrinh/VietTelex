@@ -21,6 +21,7 @@
 #include "hotkey.h"
 #include "input_switch.h"
 #include "keymap.h"
+#include "omnibox_guess.h"
 #include "portable.h"
 #include "screen_view.h"
 #include "session.h"
@@ -69,6 +70,7 @@ struct Foreground {
     bool fresh = false;   // a foreground change (not a mid-focus re-publish)
     bool adopt = false;   // TIP handover: the word in progress reached the app as typed (1.3.16)
     bool inlineAutocomplete = false;  // TIP handover: Chromium address bar (#173)
+    bool omniboxGuess = false;        // no TIP says what the field is, in a Chromium browser window (#225)
 };
 
 struct HookState {
@@ -115,6 +117,14 @@ struct HookState {
     // Chromium address bar handed over by the TIP (#173, direct_policy.h usesPlaceholderEdit):
     // replaces go out as U+202F, Backspace x (N + 1), text; the user's ⌫ drops the word.
     bool inlineAutocomplete = false;
+    // (#225) No TIP behind the hook in a Chromium browser window (portable build, an explicit
+    // hook rule): the address bar is guessed from the user's clicks and keys
+    // (omnibox_guess.h) and typed like the one the TIP hands over.
+    bool guessable = false;
+    OmniboxGuess guess;
+    POINT lastPress = {};        // the last mouse press anywhere (it may have brought a browser to the front)
+    DWORD lastPressTime = 0;
+    bool lastPressKnown = false;
     // (#207) The last caret-moving input the hook saw (screen_view.h): the TIP's view of the
     // address bar is taken only when it was made while the browser handled that input.
     InputMoment input;
@@ -238,6 +248,94 @@ void dropWord() {
     h->adoption.drop();
 }
 
+// ---- Address bar guess (#225, omnibox_guess.h) ------------------------------------------
+// Typed like a Chromium address bar: the TIP said so (#173), or the hook guesses so.
+bool addressBarEdits() { return h->inlineAutocomplete || h->guess.on(); }
+
+void guessLog(bool was, const char* why) {
+    if (was == h->guess.on() || !appLogging()) return;
+    hookLog(std::string(h->guess.on() ? "address bar guess: on (" : "address bar guess: off (") + why + ")");
+}
+
+bool systemIBeamShowing() {
+    CURSORINFO ci = {};
+    ci.cbSize = sizeof ci;
+    return GetCursorInfo(&ci) && (ci.flags & CURSOR_SHOWING) && ci.hCursor &&
+           ci.hCursor == LoadCursorW(nullptr, IDC_IBEAM);
+}
+
+// The foreground browser window and its web content, from the window manager alone (no
+// message is sent to the browser, nothing is asked of its accessibility tree).
+struct BrowserLayout {
+    PxRect window;
+    PxRect content[8];
+    size_t n = 0;
+};
+PxRect pxRect(const RECT& r) { return {r.left, r.top, r.right, r.bottom}; }
+BOOL CALLBACK collectContent(HWND w, LPARAM lp) {
+    auto* b = reinterpret_cast<BrowserLayout*>(lp);
+    char cls[40];
+    RECT r;
+    if (IsWindowVisible(w) && GetClassNameA(w, cls, sizeof cls) && !lstrcmpA(cls, kChromiumContentClass()) &&
+        GetWindowRect(w, &r)) {
+        if (b->n < sizeof b->content / sizeof b->content[0]) b->content[b->n++] = pxRect(r);
+    }
+    return TRUE;
+}
+bool browserLayout(HWND root, BrowserLayout& out) {
+    RECT r;
+    if (!root || !GetWindowRect(root, &r)) return false;
+    out.window = pxRect(r);
+    EnumChildWindows(root, collectContent, reinterpret_cast<LPARAM>(&out));
+    return true;
+}
+
+// A mouse button went down at `pt` (screen pixels). `activating`: the press that brought
+// this browser window to the front, looked at only now — the pointer is asked for at the
+// first key (the browser has handled the click by then).
+void guessPress(POINT pt, bool activating) {
+    if (!h->guessable) return;
+    const bool was = h->guess.on();
+    HWND root = h->fgHwnd ? GetAncestor(h->fgHwnd, GA_ROOT) : nullptr;
+    HWND under = WindowFromPoint(pt);
+    BrowserLayout b;
+    const Px at{pt.x, pt.y};
+    const bool ui = root && under && GetAncestor(under, GA_ROOT) == root && browserLayout(root, b) &&
+                    onBrowserUi(b.window, b.content, b.n, at);
+    h->guess.press(ui, ui && !activating && systemIBeamShowing(), at);
+    guessLog(was, "mouse press");
+    if (ui && h->guess.wantsPointer() && appLogging())
+        hookLog(activating ? "address bar guess: the press that brought this window to the front was on the browser's own UI -> pointer looked at at the next key"
+                           : "address bar guess: press on the browser's own UI, pointer not a text pointer yet -> looked at again at the next key");
+}
+
+// A key went down (the user's, or someone else's synthetic one).
+void guessKey(uint32_t vkCode, const Modifiers& m, bool injected) {
+    if (!h->guessable) return;
+    const bool was = h->guess.on();
+    if (h->guess.wantsPointer()) {
+        POINT pt = {};
+        const bool have = GetCursorPos(&pt) != 0;
+        h->guess.pointerAtFirstKey(have && systemIBeamShowing(), Px{pt.x, pt.y});
+    }
+    OmniboxKey e = omniboxKeyEffect(vkCode, m);
+    if (injected && e == OmniboxKey::Focus) e = OmniboxKey::Leave;  // not the user's own shortcut
+    bool toolbar = false;
+    if (e == OmniboxKey::Focus) {
+        HWND root = h->fgHwnd ? GetAncestor(h->fgHwnd, GA_ROOT) : nullptr;
+        BrowserLayout b;
+        toolbar = browserLayout(root, b) && hasToolbarStrip(toolbarStripPx(b.window, b.content, b.n), GetDpiForWindow(root));
+    }
+    h->guess.key(e, toolbar);
+    guessLog(was, e == OmniboxKey::Focus ? "address bar shortcut" : e == OmniboxKey::Leave ? "key" : "text pointer at the first key");
+}
+
+void guessClear(const char* why) {
+    const bool was = h->guess.on();
+    h->guess.clear();
+    guessLog(was, why);
+}
+
 // (#207) The TIP's view of the address bar on the foreground root (screen_view.h), if it shows
 // the field after the last input the hook saw (`seen`: that moment, taken before this key).
 bool addressBarViewForKey(const InputMoment& seen, ScreenView& out) {
@@ -268,7 +366,7 @@ void stopSplitTimer() {
 }
 
 void verifyLatestEdit() {
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
+    if (echoCheckedAfterEdit(h->direct, addressBarEdits()) && h->session.wordActive())
         directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
 }
 
@@ -393,11 +491,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (!down) return CallNextHookEx(nullptr, code, wp, lp);
     if (!h->wanted || h->suspended) {  // watching only / game / fullscreen: typing unseen
         h->trail.invalidate();
-        return CallNextHookEx(nullptr, code, wp, lp);
-    }
-    if (kb->flags & LLKHF_INJECTED) {  // someone else's synthetic input: do not compose over it
-        splitFlush({}, "other synthetic input");
-        dropWord();
+        guessClear("hook not typing");
         return CallNextHookEx(nullptr, code, wp, lp);
     }
     Modifiers m;
@@ -406,6 +500,13 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     m.alt = GetAsyncKeyState(VK_MENU) < 0;
     m.win = GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0;
     m.capsLock = (GetKeyState(VK_CAPITAL) & 1) != 0;
+    // (#225) What this key says about the address bar, before anything else looks at it.
+    guessKey(kb->vkCode, m, (kb->flags & LLKHF_INJECTED) != 0);
+    if (kb->flags & LLKHF_INJECTED) {  // someone else's synthetic input: do not compose over it
+        splitFlush({}, "other synthetic input");
+        dropWord();
+        return CallNextHookEx(nullptr, code, wp, lp);
+    }
     KeyInput k = classifyKey(kb->vkCode, m);
     // (#207) The last input before this key (the address bar view must show the field after
     // it); from now on this key is the last one. Shift / Ctrl alone move no caret.
@@ -456,7 +557,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     }
     // Chromium address bar (#173): the user's ⌫ may only remove the inline suggestion, not a
     // letter. It goes through; the hook no longer knows the word — forget it (and the trail).
-    if (k.kind == KeyKind::Backspace && userBackspaceDropsWord(h->inlineAutocomplete)) {
+    if (k.kind == KeyKind::Backspace && userBackspaceDropsWord(addressBarEdits())) {
         dropWord();
         return passKey(code, wp, lp, *kb, k);
     }
@@ -476,7 +577,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         case ReopenTrail::Before::Normal: break;
     }
     HookSink sink;
-    sink.inlineAutocomplete = h->inlineAutocomplete;
+    sink.inlineAutocomplete = addressBarEdits();
     // Adopted word: the raw letters on screen become the session's text first, in this
     // key's batch, before the key's own edit (word_adopt.h).
     const bool fixing = h->adoption.owes();
@@ -569,8 +670,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         return out == SendOutcome::NothingSent ? CallNextHookEx(nullptr, code, wp, lp) : 1;
     }
     h->trail.after(k, h->session, true, eaten, true);
-    if (echoCheckedAfterEdit(h->direct, h->inlineAutocomplete) && h->session.wordActive())
-        directVerifyAfterEdit(h->fgHwnd, h->fgThread, h->session.shown(), ++h->editSeq);
+    verifyLatestEdit();
     return 1;
 }
 
@@ -587,6 +687,10 @@ LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
         // Pending split text (JetBrains) goes now — best effort: it lands after this click.
         splitFlush({}, "click");
         dropWord();  // caret probably moved
+        h->lastPress = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->pt;
+        h->lastPressTime = reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time;
+        h->lastPressKnown = true;
+        guessPress(h->lastPress, false);  // (#225) ...into the address bar?
         h->arming.click(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
         publishArmed();
     }
@@ -822,6 +926,14 @@ DWORD WINAPI hookThreadMain(void*) {
                         hookLog(inlineAc ? "address bar (inline autocomplete): replaces as U+202F + backspaces + text"
                                          : "address bar mode off");
                     h->inlineAutocomplete = inlineAc;
+                    // (#225) The guess lives as long as the hook types in this window.
+                    h->guessable = f->install && f->omniboxGuess;
+                    if (!h->guessable || up.resetWord) guessClear("another window / hook not typing");
+                    // A click on the address bar of a browser in the background brings the
+                    // window to the front: that press came before this message.
+                    if (h->guessable && up.resetWord && h->lastPressKnown &&
+                        pressActivatedWindow(h->lastPressTime, GetTickCount()))
+                        guessPress(h->lastPress, true);
                     HWND root = f->hwnd ? GetAncestor(f->hwnd, GA_ROOT) : nullptr;
                     setAck(typing ? root : nullptr);
                     if (!f->install) {
@@ -844,6 +956,7 @@ DWORD WINAPI hookThreadMain(void*) {
                     h->arming.disengaged();
                     h->adoption.drop();
                     h->inlineAutocomplete = false;
+                    guessClear("hook not typing");
                     hookLog("stopped for this field (Direct fell back to composition)");
                     break;
                 case kCmdSuspend: {
@@ -852,6 +965,7 @@ DWORD WINAPI hookThreadMain(void*) {
                     if (on) splitDrop("suspended");
                     h->suspended = on;
                     h->trail.invalidate();
+                    guessClear("hook not typing");
                     chordDisarm();
                     h->session.resetContext();
                     h->adoption.drop();
@@ -920,6 +1034,13 @@ bool processIntegrity(DWORD pid, DWORD& rid) {
     return known;
 }
 
+// (#225) The foreground window is a Chromium browser's own window: with no TIP telling the
+// hook what the field is, the address bar is guessed (omnibox_guess.h).
+bool guessesAddressBar() {
+    return isChromiumBrowserWindowClass(u->fgApp.windowClass.c_str()) &&
+           isChromiumNativeOmniboxBrowser(narrow(u->fgExe));
+}
+
 // Portable build (core/portable.h): no TIP behind the hook, so the hook types in EVERY app
 // except "Luôn tiếng Anh" apps and password boxes, and stays out wherever the installed
 // VietTelex keyboard (or another Vietnamese keyboard) is active. fgVietnamese re-checks the
@@ -952,6 +1073,7 @@ void publishForegroundPortable(bool fresh) {
     if (!hookOn && !g_hookThread) return;
     ensureHookThread();
     auto* f = new Foreground{u->fgApp, u->fgExe, u->fgThread, fg, hookOn, plan.direct, fresh};
+    f->omniboxGuess = hookOn && guessesAddressBar();
     if (!PostThreadMessageW(g_hookTid, kCmdForeground, 0, reinterpret_cast<LPARAM>(f))) delete f;
 }
 
@@ -1000,6 +1122,7 @@ void publishForeground(bool fresh) {
     ensureHookThread();
     auto* f = new Foreground{u->fgApp, u->fgExe, u->fgThread, fg,          hookOn,
                              direct,   fresh,    u->adoptTyped, u->directFromTip && u->inlineAutocomplete};
+    f->omniboxGuess = hookOn && !u->directFromTip && guessesAddressBar();  // the TIP knows its field
     if (!PostThreadMessageW(g_hookTid, kCmdForeground, 0, reinterpret_cast<LPARAM>(f))) delete f;
 }
 
