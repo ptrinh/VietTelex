@@ -662,7 +662,17 @@ std::wstring updateLine() {
     }
 }
 std::wstring appLine() { return L"VietTelex " + widen(versionForDisplay(VTX_VER_STRING)); }
-std::wstring aboutSpoken() { return appLine() + L". " + updateLine() + L" " + tr(S::AboutText); }
+// "© <this year> Phil Trinh", under the links at the end of Chung (the year is read when the
+// page is drawn, as on macOS).
+std::wstring copyrightNow() {
+    SYSTEMTIME now;
+    GetLocalTime(&now);
+    return copyrightLine(now.wYear);
+}
+constexpr int kLinkRowH = 24, kCopyrightH = 24;  // DIP: the link row, the line below it
+std::wstring aboutSpoken() {
+    return appLine() + L". " + updateLine() + L" " + tr(S::AboutText) + L" " + copyrightNow();
+}
 
 // Expander (Win11-style, one level): open state per Expander, remembered
 // while the app runs; collapsed by default.
@@ -1816,7 +1826,7 @@ void layout() {
             case ItemKind::About: row.bottom = y + px(kAboutIcon + 24); break;
             case ItemKind::Links:
                 row.top = y += px(16);
-                row.bottom = y + px(24);
+                row.bottom = y + px(kLinkRowH + kCopyrightH);  // the links, then the copyright line
                 break;
         }
         it.rc = row;
@@ -1859,7 +1869,7 @@ void placeControls() {
                 const std::wstring s = windowText(b);
                 SIZE sz = {0, 0};
                 GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()), &sz);
-                put(b, x, r.top - px(4), sz.cx + px(8), (r.bottom - r.top) + px(8));
+                put(b, x, r.top - px(4), sz.cx + px(8), px(kLinkRowH) + px(8));
                 x += sz.cx + px(8) + px(16);
             }
             SelectObject(dc, old);
@@ -2112,7 +2122,10 @@ void paintPage(HDC dc, const RECT& client) {
                      DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 break;
             }
-            case ItemKind::Links: break;  // link buttons (createControls)
+            case ItemKind::Links:  // link buttons (createControls); below them, whose app this is
+                text(dc, copyrightNow(), {r.left, r.top + px(kLinkRowH), r.right, r.bottom}, g_fCaption, g_pal.subtext,
+                     DT_SINGLELINE | DT_BOTTOM | DT_NOPREFIX);
+                break;
         }
     }
     paintControlFrames(dc, g);

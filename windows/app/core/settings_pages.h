@@ -27,6 +27,7 @@
 // the tray switch on Chung — is hidden too; the Công cụ văn bản expander's summary then
 // says to turn the tray icon on in Chung (S::TextToolsNoTray). Display only: no key changes.
 #pragma once
+#include <string>
 #include <vector>
 
 #include "settings.h"
@@ -168,5 +169,10 @@ std::vector<CardEdge> cardEdges(const std::vector<CardItem>& items);
 // The caption of a row whose title says it all is not painted: it is the row's tooltip (and
 // still its help text for a screen reader). False = painted under the title.
 bool captionInTooltip(const PageRow& r);
+
+// The last line of Chung, under the links: "© <year> Phil Trinh" — same form as the macOS
+// About page. `year` = the current year (the window reads the clock; nothing to edit each
+// January).
+inline std::wstring copyrightLine(int year) { return L"\u00A9 " + std::to_wstring(year) + L" Phil Trinh"; }
 
 }  // namespace vtx::app

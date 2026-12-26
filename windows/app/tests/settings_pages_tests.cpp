@@ -1128,3 +1128,8 @@ TEST(settings_search_jump_never_ends_on_nothing) {
     const PageRow style = {RowKind::Control, static_cast<int>(PageControl::TrayStyle), nullptr, 0, false, -1};
     CHECK(placeOf(style, noTray, PageContext()).row.field == &Settings::showTrayIcon);
 }
+
+TEST(settings_pages_copyright_line) {
+    CHECK(copyrightLine(2026) == L"\u00A9 2026 Phil Trinh");
+    CHECK(copyrightLine(2031) == L"\u00A9 2031 Phil Trinh");
+}
