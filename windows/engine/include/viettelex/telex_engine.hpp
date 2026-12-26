@@ -362,7 +362,7 @@ private:
     bool rawIsEnglishContextWord(bool includingRestoreOnly = false) const;
     bool rawIsEnglishCollision() const;
     bool rawIsEnglishException() const;
-    int teencodeOnset() const;        // 0 none, 1 w->qu, 2 z->d, 3 dz->d
+    int teencodeOnset() const;        // 0 none, 1 w->qu, 2 z->d, 3 dz->d, 4 f->ph (VNI)
     bool isAbbreviationPrefix(bool upper) const;
     bool abbreviationDoublerException(uint8_t lower, bool upper) const;
     bool isCapsInitialismDoubler(bool upper) const;

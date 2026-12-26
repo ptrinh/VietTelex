@@ -307,6 +307,27 @@ void hatInitialism() {
     }
 }
 
+// ---- Twin of Swift TeencodeTests.testVniTeencodeFOnsetSwitches (issue #225) ----------
+// "f" for "ph" is a teencode onset in VNI only. Teencode off keeps the raw keys; with
+// "check spelling" off the word no longer snaps back to its keys at the boundary.
+void vniTeencodeFOnset() {
+    auto commit = [](const char* keys, bool vni, bool teen, bool spell) {
+        vtx::TelexEngine e;
+        e.vniMode = vni; e.freeMarking = true; e.liveSpellCheck = spell; e.teencode = teen;
+        vtx::Action a;
+        for (const char* p = keys; *p; ++p) e.feed(static_cast<char32_t>(*p), a);
+        return commitText(e, true);
+    };
+    for (bool spell : {true, false}) {
+        CHECK_EQ(commit("fa1", true, false, spell), std::string("fa1"));
+        CHECK_EQ(commit("fai3", true, false, spell), std::string("fai3"));
+        CHECK_EQ(commit("fa1", true, true, spell), std::string("fá"));
+        CHECK_EQ(commit("fai3", true, true, spell), std::string("fải"));
+    }
+    // Telex: tone keys are letters, English words must survive.
+    for (const char* w : {"fas", "fair", "for", "fix"}) CHECK_EQ(commit(w, false, true, true), std::string(w));
+}
+
 // ---- Twin of Swift MissingStopToneTests (issue #211): "saapwa" keeps "sâp" -----------
 // Both marks on one a/o (doubler AND w) + stop coda, no tone: keep the screen instead of
 // restoring the raw keys; a single mark / English spelling restores as before.
@@ -963,6 +984,7 @@ int runUnit() {
     allCapsAcronyms();
     hatInitialism();
     missingStopTone();
+    vniTeencodeFOnset();
     consonantShorthand();
     reopenAfterNoOpRestore();
     seedRoundTrips();
