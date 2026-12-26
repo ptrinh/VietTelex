@@ -134,7 +134,7 @@ public:
     void pointerAtFirstKey(bool ibeam, Px now) {
         if (!pending_) return;
         pending_ = false;
-        on_ = ibeam && near(now.x, at_.x) && near(now.y, at_.y);
+        on_ = ibeam && closeTo(now.x, at_.x) && closeTo(now.y, at_.y);
     }
     // A key went down. `toolbar`: the window has a toolbar strip (hasToolbarStrip); only
     // asked for OmniboxKey::Focus.
@@ -148,7 +148,7 @@ public:
     bool on() const { return on_; }
 
 private:
-    static bool near(long a, long b) { return (a > b ? a - b : b - a) <= kPressSlopPx; }
+    static bool closeTo(long a, long b) { return (a > b ? a - b : b - a) <= kPressSlopPx; }
     bool on_ = false;
     bool pending_ = false;
     Px at_;
