@@ -2,6 +2,8 @@
 #pragma once
 #include <windows.h>
 
+#include <string>
+
 #include "settings.h"
 
 namespace vtx::app {
@@ -16,11 +18,16 @@ void settingsChanged();
 // Settings window (settings_window.cpp).
 enum class Tab : int { Typing = 0, Spelling, Shortcuts, Apps, About };
 void showSettings(Tab tab = Tab::Typing);
-// Ứng dụng → "Ứng dụng chạy quyền quản trị", opened and scrolled into view (#225: a click on
-// a notice about an elevated app; the elevated instance the switch just started).
-void showSettingsElevatedApps();
+// Chung → Khởi động → "Chạy với quyền Administrator", scrolled into view with the keyboard on
+// it (#225: a click on a notice about an elevated app; the elevated instance the switch just
+// started). The row shows there even while "Khởi động cùng Windows" is off.
+void showSettingsAdminSwitch();
 HWND settingsWindow();  // nullptr when closed (owner for prompts the app shows unasked)
 void refreshSettingsWindow();  // settings changed elsewhere (e.g. TIP menu)
+// The last update check's answer, for the card on Chung ("" version unless New).
+enum class UpdateNote { None, Current, New, Failed };
+void setUpdateNote(UpdateNote note, const std::wstring& version = L"");
+void refreshUpdateCard();  // a check or a download started / ended (updater.h updateFlow)
 bool settingsDialogMessage(MSG* msg);
 bool settingsWindowOpen();
 

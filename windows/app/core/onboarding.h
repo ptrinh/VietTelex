@@ -54,6 +54,7 @@ struct UserSetupState {
     bool systemAccount = false;  // running as LocalSystem: its HKCU is not a person's
     bool setupDone = false;      // HKCU\Software\VietTelex userSetupDone
     bool welcomeShown = false;   // HKCU\Software\VietTelex welcomeShown
+    bool autostartPresent = false;  // HKCU Run has a "VietTelex" value
 };
 struct UserSetupPlan {
     bool addKeyboard = false;    // InstallLayoutOrTip (idempotent in Windows itself)
@@ -63,8 +64,10 @@ struct UserSetupPlan {
 };
 // Idempotent: running it twice changes nothing the first run did not.
 //   SYSTEM                -> nothing (Active Setup reaches the real users).
-//   Installer             -> always ensure keyboard + autostart (an explicit install by
-//                            this user); the welcome only the first time.
+//   Installer             -> always ensure the keyboard (an explicit install by this user);
+//                            the welcome only the first time. Autostart: on for a new user;
+//                            for one set up before, the command is refreshed only while it is
+//                            there — an upgrade never undoes "Khởi động cùng Windows" = off.
 //   ActiveSetup/AppStart  -> only when this user was never set up (autostart included).
 // Since WINDOWS-APP-FEEL-SPEC §1 the KEYBOARD itself is also re-added by every app start
 // that finds it missing (app_feel.h planKeyboardAtStart): the running app means "on".

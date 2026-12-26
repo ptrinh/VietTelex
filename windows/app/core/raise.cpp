@@ -81,7 +81,7 @@ std::wstring adminTaskXml(const std::wstring& exePath, const std::wstring& userS
     std::wstring x =
         L"<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n"
         L"<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n"
-        L"  <RegistrationInfo><Description>VietTelex: start with administrator rights (Settings, Apps). "
+        L"  <RegistrationInfo><Description>VietTelex: start with administrator rights (Settings, General). "
         L"Removed when the switch is turned off or VietTelex is uninstalled.</Description></RegistrationInfo>\r\n"
         L"  <Triggers><TimeTrigger><StartBoundary>2000-01-01T00:00:00</StartBoundary><EndBoundary>";
     xmlEscape(x, endBoundary);

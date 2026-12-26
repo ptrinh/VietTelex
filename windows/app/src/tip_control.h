@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "input_switch.h"
+#include "startup.h"
 
 namespace vtx::app {
 
@@ -29,7 +30,11 @@ bool removeLayoutOrTipForUser(const std::wstring& spec);
 // install): its HKCU belongs to no person.
 bool runningAsSystem();
 void setAutostart(bool on);    // HKCU\...\Run "VietTelex" = "<exe>" --background
-bool autostartEnabled();
+// The user's own switch (core/startup.h): what Windows will really do at the next sign-in, and
+// the user's click — on also clears "turned off" in Windows' own startup list. False = the
+// registry did not take it.
+StartupState startupNow();
+bool setStartupByUser(bool on);
 std::wstring autostartValue();  // the Run value ("" = none)
 std::wstring selfExePath();
 

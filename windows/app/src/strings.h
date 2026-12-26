@@ -20,17 +20,14 @@ enum class S {
     TabApps,
     TabAbout,
     // section headers
-    SecInputStyle,
     SecSwitch,
     SecAppearance,
-    SecSpelling,
     SecShortcuts,
     SecApps,
-    SecUpdates,
-    SecDiagnostics,
-    SecUninstall,
+    SecStartup,
+    SecSupport,
     // settings: title + description
-    InputMethod, InputMethodDesc,
+    InputMethod, InputMethodTelexDesc, InputMethodVniDesc,
     Telex, Vni,
     SimpleTelex, SimpleTelexDesc,
     FreeMarking, FreeMarkingDesc,
@@ -51,7 +48,7 @@ enum class S {
     UiLanguage, UiLanguageDesc,
     AutoUpdateCheck, AutoUpdateCheckDesc,
     DebugLogging, DebugLoggingDesc,
-    CheckNow, CheckNowDesc, CheckButton,
+    CheckNow, CheckNowDesc,
     Uninstall, UninstallDesc, UninstallButton, UninstallConfirm,
     // lists
     ShortcutsDesc,
@@ -62,9 +59,8 @@ enum class S {
     ModeComposition, ModeInPlace, ModeHook, ModeOff, ModeDirect,
     EmptyShortcuts, EmptyApps,
     // about
-    AboutText,
-    Version,
-    LinkWebsite, LinkSource, LinkLearn,
+    AboutText, AboutShort, UpdateStateChecking, UpdateStateCurrent, UpdateStateNew, UpdateStateBusy, UpdateStateFailed,
+    LinkGuide, LinkSource, LinkLearn, LinkReport,
     On, Off,
     // messages
     UpToDate,
@@ -81,13 +77,13 @@ enum class S {
     ElevatedNoticeTurnOn,  // text: where the switch is (click opens it)
     ElevatedNoticeNotRaised,  // text: the switch is on, this instance runs normally
     RaiseFailedTitle, RaiseOtherSession,
-    // #225: Cài đặt → Ứng dụng → "Ứng dụng chạy quyền quản trị" (core/raise.h)
-    SecElevatedApps, ElevatedAppsSummary, AdminAtStartup, AdminAtStartupDesc,
+    // #225: Cài đặt → Chung → Khởi động → "Chạy với quyền Administrator" (core/raise.h)
+    AdminAtStartup, AdminAtStartupDesc, AdminAtStartupTip,
     RaiseAdminNotAdmin, RaiseAdminDeclined, RaiseOffNextStart, RaiseAdminFailed,
     RaiseOffPlain, RaiseOffOtherSession, AdminOnNotRaised, AdminOnNotRaisedFix,
     // 1.1.5: per-app Việt/Anh — who remembers depends on how you switch
     HotkeyNoteWinPerApp, HotkeyNoteWinGlobal, HotkeyNoteWinUnknown,
-    PerAppWin, PerAppWinOn, PerAppWinOff, PerAppWinUnknown, PerAppEnableButton, PerAppOpenButton,
+    PerAppWin, PerAppWinOn, PerAppWinOff, PerAppWinUnknown,
     // Công cụ văn bản (tray submenu, Thêm dấu hotkey)
     SecTextTools,
     TextToolsInMenu, TextToolsInMenuDesc,
@@ -149,14 +145,14 @@ enum class S {
     WelcomeNext, WelcomeSkip,
     ProfileTitle, ProfileIntro, ProfileVi, ProfileViEx, ProfileMixed, ProfileMixedEx, ProfileEn, ProfileEnEx,
     TryTitle, TryIntro, TrySamplesVi, TrySamplesMixed, TrySamplesEn, TryTurnedOn, TryHint,
-    SecMixed, StartEnglish, StartEnglishDesc,
+    StartEnglish, StartEnglishDesc,
     MixedCardTitle, MixedCardDesc, MixedCardButton,
     // Quick profile picker at the top of "Gõ lẫn tiếng Anh" (ONBOARDING-SPEC §4)
-    ProfilePickerIntro, ProfileCustom, ProfileCustomDesc, ProfileInUse, ProfileUse, ProfileConfirmTitle,
+    ProfileCustom, ProfileCustomDesc, ProfileConfirmTitle,
     ProfileConfirmBody,
     // Settings cleanup (docs/SETTINGS-CLEANUP-SPEC.md): "Nâng cao" expanders + their summaries,
     // the shortcut import's file type and format names
-    Advanced, TypingAdvancedSummary, MixedAdvancedSummary, SwitchAdvancedSummary, GamesSummary, AppearanceSummary,
+    MoreOptions, MixedAdvanced, IconStyles, TypingAdvancedSummary, MixedAdvancedSummary, SwitchAdvancedSummary, GamesSummary, IconStylesSummary,
     MixedVniNote,  // VNI: replaces the whole "Gõ lẫn tiếng Anh" group (one line)
     ImportFilterName, ImportFmtOther, ImportFmtText,
     // App feel (docs/WINDOWS-APP-FEEL-SPEC.md): tray Thoát / off state, minimal welcome,
@@ -173,7 +169,7 @@ enum class S {
     // keyboards in the list
     RunFromArchive, PortableNoOtherKeyboard,
     // #159: a plain start stays in the tray
-    StartHidden, StartHiddenDesc,
+    StartHidden, StartHiddenDesc, StartupDesc, StartupPortableDesc, StartupOffInWindows, StartupFailed, SearchHint, SearchTitle, SearchNone,
     // A tone when the user switches Việt/Anh
     SwitchSound, SwitchSoundDesc,
     // Tự thêm dấu mũ (#166): vietj -> việt when the plain rime is not a syllable
@@ -186,6 +182,7 @@ enum class S {
 };
 
 const wchar_t* tr(S id);
+const wchar_t* trIn(S id, bool en);  // that language, whatever the window is in (search)
 void setEnglish(bool en);
 
 // "Gợi ý chữ khi gõ" card: the state line for Windows' physical-keyboard text suggestions

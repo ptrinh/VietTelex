@@ -35,14 +35,17 @@ enum class HotkeyNote {
 };
 HotkeyNote hotkeyNote(SwitchHotkey h, PerAppInput windows);
 
-// What the "per-app input method (Windows)" card's button does.
-enum class PerAppAction { None, Enable, OpenSettings };
+// What a click on the "per-app input method (Windows)" switch does. Windows' value could not
+// be read: its own page.
+enum class PerAppAction { Disable, Enable, OpenSettings };
 inline PerAppAction perAppAction(PerAppInput s) {
-    return s == PerAppInput::On ? PerAppAction::None
+    return s == PerAppInput::On ? PerAppAction::Disable
                                 : s == PerAppInput::Off ? PerAppAction::Enable : PerAppAction::OpenSettings;
 }
-// After an Enable attempt, re-read: still not On -> open Windows Settings instead.
-inline bool enableNeedsSettingsPage(PerAppInput afterSet) { return afterSet != PerAppInput::On; }
+// After the attempt, re-read: not what was asked for -> open Windows Settings instead.
+inline bool perAppNeedsSettingsPage(bool wanted, PerAppInput afterSet) {
+    return afterSet != (wanted ? PerAppInput::On : PerAppInput::Off);
+}
 
 // Windows Settings page holding "Advanced keyboard settings" (Windows 10 1803+ and 11:
 // Typing; the option itself is under Advanced keyboard settings there).
