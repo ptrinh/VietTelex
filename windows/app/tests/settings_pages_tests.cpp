@@ -574,6 +574,12 @@ TEST(settings_scroll_never_steals_keys_from_a_control_that_uses_them) {
     CHECK_EQ(keyScroll(ScrollKey::Other, false, false, ScrollFocus::None, 0, 600, 2000, 40), kNoScroll);
 }
 
+// #225: the wheel over a closed drop-down changed it (Telex -> VNI, Ctrl+Shift -> Win+Space).
+TEST(settings_wheel_never_changes_a_closed_combo) {
+    CHECK(comboWheelTarget(false) == WheelTarget::Page);
+    CHECK(comboWheelTarget(true) == WheelTarget::List);
+}
+
 TEST(settings_scroll_tab_to_an_off_screen_control_reveals_it) {
     const int view = 600, content = 2000, margin = 8;
     // Already in view: no move.

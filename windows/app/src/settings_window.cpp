@@ -1081,11 +1081,12 @@ HWND makeText(Element el, const std::wstring& s) {
 }
 
 // ---------------------------------------------------------------- building a page
-// A closed list with the focus would take the wheel and change its setting unseen, while the
-// user means to scroll the page: the page gets it. An open list scrolls itself.
+// Every drop-down of the pages (settings_scroll.h comboWheelTarget): the wheel never changes a
+// closed one.
 LRESULT CALLBACK comboSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, DWORD_PTR) {
-    if (msg == WM_MOUSEWHEEL && !SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0))
-        return SendMessageW(GetParent(h), msg, wp, lp);
+    if (msg == WM_MOUSEWHEEL &&
+        comboWheelTarget(SendMessageW(h, CB_GETDROPPEDSTATE, 0, 0) != 0) == WheelTarget::Page)
+        return SendMessageW(GetParent(h), WM_MOUSEWHEEL, wp, lp);
     if (msg == WM_NCDESTROY) RemoveWindowSubclass(h, comboSubclass, 1);
     return DefSubclassProc(h, msg, wp, lp);
 }
