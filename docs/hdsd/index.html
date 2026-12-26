@@ -234,7 +234,7 @@ window.vtxDetectOS = function (ua, plat, touch) {
           <li>Không thấy biểu tượng: mở <b>VietTelex</b> từ menu Start — mở app là bật bộ gõ. <b>Thoát VietTelex</b> (chuột phải biểu tượng khay) trả về bàn phím bạn dùng trước đó.</li>
           <li>Thấy E: đang ở tiếng Anh, bấm <kbd>Ctrl</kbd><kbd>Shift</kbd> (bấm rồi nhả) hoặc bấm biểu tượng.</li>
           <li>Mỗi dấu bị bỏ hai lần (<code>vieejt</code> → <code>viêệt</code>): đang có một bộ gõ tiếng Việt khác chạy cùng lúc — thoát nó từ khay của nó, hoặc bấm <b>Xử lý…</b> trong Cài đặt → Kiểu gõ.</li>
-          <li>App chạy bằng quyền quản trị (Run as administrator) vẫn gõ được với bản cài; riêng bản portable thì không.</li>
+          <li>App chạy bằng quyền quản trị (Run as administrator) vẫn gõ được với bản cài. Nếu có app như vậy không gõ được dấu, hoặc bạn dùng bản portable: bật Cài đặt → Chung → <b>Chạy với quyền Administrator</b>.</li>
         </ul>
       <p>Nâng cấp: Microsoft Store tự cập nhật; bản <code>.msi</code> thì cài bản mới đè lên bản cũ, hoặc bấm <b>Kiểm tra cập nhật</b> trong app.</p>
     </div>
@@ -243,8 +243,8 @@ window.vtxDetectOS = function (ua, plat, touch) {
       <p>Cho máy không có quyền cài đặt hoặc muốn thử nhanh. Tải file <code>VietTelex-…-portable-x64.zip</code> (hoặc <code>-arm64</code>) ở <a href="/download/?os=windows#portable">trang tải</a>, giải nén cả thư mục rồi chạy <code>VietTelex.exe</code>. Không cần quyền quản trị; xoá thư mục là gỡ xong.</p>
       <ul>
         <li>Khay, <kbd>Ctrl</kbd><kbd>Shift</kbd> và màn chào giống bản cài. Cài đặt lưu trong <code>settings.ini</code> cạnh <code>VietTelex.exe</code> (thư mục chỉ đọc thì lưu ở <code>%APPDATA%\VietTelex</code>). Không đụng tới danh sách bàn phím của Windows.</li>
-        <li>Đánh đổi: bản portable gõ bằng cách nghe phím toàn hệ thống (hook bàn phím) — gõ trực tiếp, không gạch chân, nhưng trong trình duyệt và Word không mượt bằng bản cài; không gõ được vào app chạy quyền quản trị và một số game; ô mật khẩu của trình duyệt không nhận ra được (hãy chuyển sang E khi gõ mật khẩu).</li>
-        <li><b>Khởi động cùng Windows</b>: tuỳ chọn trong menu chuột phải ở khay (mặc định tắt).</li>
+        <li>Đánh đổi: bản portable gõ bằng cách nghe phím toàn hệ thống (hook bàn phím) — gõ trực tiếp, không gạch chân, nhưng trong trình duyệt và Word không mượt bằng bản cài; không gõ được vào app chạy quyền quản trị (trừ khi bật <b>Chạy với quyền Administrator</b>) và một số game; ô mật khẩu của trình duyệt không nhận ra được (hãy chuyển sang E khi gõ mật khẩu).</li>
+        <li><b>Khởi động cùng Windows</b>: Cài đặt → Chung, hoặc menu chuột phải ở khay (mặc định tắt).</li>
         <li>Không tự cập nhật: <b>Kiểm tra cập nhật</b> mở trang tải để lấy file zip mới.</li>
         <li>Giải nén trước (chuột phải file zip → <b>Giải nén tất cả</b>): chạy thẳng từ trong file zip thì chỉ hiện lời nhắc giải nén.</li>
         <li>Bản portable <b>không</b> có trong danh sách bàn phím của Windows (<kbd>Win</kbd><kbd>Space</kbd>): cứ để bàn phím tiếng Anh, bật/tắt tiếng Việt bằng <kbd>Ctrl</kbd><kbd>Shift</kbd> hoặc biểu tượng ở khay. Khi đang chọn một bàn phím tiếng Việt, bản portable nhường.</li>
@@ -587,10 +587,10 @@ sudo apt install viettelex-fcitx5   # hoặc: sudo apt install viettelex-ibus</p
       <h3>Chuyển Việt/Anh</h3>
       <ul>
         <li><b>Biểu tượng khay</b> (mặc định bật với người dùng mới): <b>V</b> = tiếng Việt, <b>E</b> = tiếng Anh, theo app đang dùng. <b>Bấm trái</b> = đổi Việt/Anh; bấm đúp = mở Cài đặt; <b>bấm phải</b> = menu (Công cụ văn bản, Cài đặt, Thoát VietTelex…). Biểu tượng mờ = đang chọn bàn phím khác, bấm để bật lại VietTelex.</li>
-        <li>Tab Kiểu gõ → <b>Phím chuyển Việt/Anh</b>: <kbd>Ctrl</kbd><kbd>Shift</kbd> (mặc định — bấm rồi nhả, không gõ phím nào khác), <kbd>Alt</kbd><kbd>Z</kbd>, <kbd>Win</kbd><kbd>Space</kbd> (đổi bộ gõ của Windows, VietTelex ↔ ENG) hoặc Tắt.</li>
+        <li>Trang Gõ phím → <b>Phím chuyển Việt/Anh</b>: <kbd>Ctrl</kbd><kbd>Shift</kbd> (mặc định — bấm rồi nhả, không gõ phím nào khác), <kbd>Alt</kbd><kbd>Z</kbd>, <kbd>Win</kbd><kbd>Space</kbd> (đổi bộ gõ của Windows, VietTelex ↔ ENG) hoặc Tắt.</li>
         <li><b>Thoát VietTelex</b> ở khay = tắt bộ gõ: Windows quay về bàn phím bạn dùng trước đó (hoặc tiếng Anh). Mở lại VietTelex từ menu Start là bật lại.</li>
         <li>Chuyển bằng <kbd>Ctrl</kbd><kbd>Shift</kbd> / <kbd>Alt</kbd><kbd>Z</kbd>: VietTelex <b>nhớ Việt/Anh riêng cho từng ứng dụng</b>.</li>
-        <li>Chuyển bằng <kbd>Win</kbd><kbd>Space</kbd>: nhớ theo app hay không là tuỳ chọn “Cho phép dùng bộ gõ khác nhau cho từng cửa sổ ứng dụng” của Windows — Cài đặt VietTelex hiện trạng thái và có nút bật.</li>
+        <li>Chuyển bằng <kbd>Win</kbd><kbd>Space</kbd>: nhớ theo app hay không là tuỳ chọn “Cho phép dùng bộ gõ khác nhau cho từng cửa sổ ứng dụng” của Windows — bật/tắt ngay trong Cài đặt VietTelex → Gõ phím → <b>Nhớ bộ gõ riêng cho từng ứng dụng</b>.</li>
       </ul>
     </div>
     <div class="card">
@@ -605,20 +605,23 @@ sudo apt install viettelex-fcitx5   # hoặc: sudo apt install viettelex-ibus</p
     <div class="card">
       <h3>Công cụ văn bản</h3>
       <ul>
-        <li>Bôi đen chữ ở app bất kỳ rồi bấm chuột phải biểu tượng VietTelex ở khay → <b>Công cụ văn bản</b>: <b>Thêm dấu cho vùng chọn</b> (<code>toi di hoc</code> → tôi đi học), HOA, thường, Hoa Đầu Từ, Hoa đầu câu, Xoá dấu. Cần bật <b>Hiện biểu tượng ở khay hệ thống</b>; ẩn menu này ở tab Chính tả → <b>Hiện công cụ văn bản trong menu</b>.</li>
-        <li><b>Phím tắt Thêm dấu</b> (tab Chính tả, mặc định tắt): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd>, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> hoặc <kbd>Win</kbd><kbd>Alt</kbd><kbd>T</kbd> — thêm dấu cho chữ đang bôi đen ở mọi app, kể cả khi đang dùng bộ gõ khác.</li>
+        <li>Bôi đen chữ ở app bất kỳ rồi bấm chuột phải biểu tượng VietTelex ở khay → <b>Công cụ văn bản</b>: <b>Thêm dấu cho vùng chọn</b> (<code>toi di hoc</code> → tôi đi học), HOA, thường, Hoa Đầu Từ, Hoa đầu câu, Xoá dấu. Cần bật <b>Biểu tượng V/E ở khay hệ thống</b>; ẩn menu này ở trang Gợi ý &amp; công cụ → <b>Hiện công cụ văn bản trong menu</b>.</li>
+        <li><b>Phím tắt Thêm dấu</b> (Gợi ý &amp; công cụ → Công cụ văn bản, mặc định tắt): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd>, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> hoặc <kbd>Win</kbd><kbd>Alt</kbd><kbd>T</kbd> — thêm dấu cho chữ đang bôi đen ở mọi app, kể cả khi đang dùng bộ gõ khác.</li>
         <li>VietTelex đọc và thay vùng chọn thẳng qua bộ gõ khi app hỗ trợ; nơi không đọc được (app Qt/Java cũ, hoặc khi đang dùng bàn phím khác) thì chép vùng chọn rồi dán kết quả — clipboard của bạn được trả lại. Không chạy trong ô mật khẩu, terminal, app điều khiển từ xa và app chạy quyền quản trị.</li>
       </ul>
     </div>
     <div class="card">
       <h3>Biểu tượng, cập nhật, khác</h3>
       <ul>
+        <li><b>Tìm cài đặt</b>: gõ vào ô ở góc trên bên trái cửa sổ Cài đặt (hoặc <kbd>Ctrl</kbd><kbd>F</kbd>), không cần dấu — vd <code>khoi dong</code>, <code>admin</code>, <code>teencode</code>.</li>
+        <li><b>Khởi động cùng Windows</b> (Chung → Khởi động): tắt thì vẫn gõ được ở hầu hết ứng dụng, nhưng biểu tượng khay và cập nhật chờ tới khi bạn mở VietTelex. Luôn khớp với Cài đặt Windows → Ứng dụng → Khởi động.</li>
+        <li><b>Chạy với quyền Administrator</b> (Chung → Khởi động, tắt sẵn): bật nếu không gõ được dấu trong ứng dụng mở bằng “Run as administrator”. Chỉ bật khi cần, vì quyền cao hơn thì rủi ro bảo mật cũng lớn hơn.</li>
         <li><b>Biểu tượng bàn phím</b> (thanh tác vụ và danh sách <kbd>Win</kbd><kbd>Space</kbd>): Vᴛ, Ngôi sao, Cờ Việt Nam, Logo hoặc Chữ VI — đổi cần quyền quản trị.</li>
-        <li><b>Hiện biểu tượng ở khay hệ thống</b> (bật sẵn cho người dùng mới; người dùng cũ giữ lựa chọn đã lưu): chữ V/E của app đang dùng, mờ khi VietTelex đang tắt.</li>
-        <li><b>Mở app không hiện cửa sổ Cài đặt</b> (tắt sẵn): mở VietTelex thì chỉ chạy nền ở khay; mở lần nữa khi đang chạy để hiện Cài đặt.</li>
-        <li><b>Phát tiếng khi đổi Việt/Anh</b> (tắt sẵn; Kiểu gõ → Chuyển Việt/Anh → Nâng cao): tiếng đi lên là tiếng Việt, đi xuống là tiếng Anh. Chỉ kêu khi bạn tự đổi (phím tắt, bấm biểu tượng khay), không kêu khi VietTelex đổi theo app.</li>
+        <li><b>Biểu tượng V/E ở khay hệ thống</b> (bật sẵn cho người dùng mới; người dùng cũ giữ lựa chọn đã lưu): chữ V/E của app đang dùng, mờ khi VietTelex đang tắt.</li>
+        <li><b>Không hiện cửa sổ này khi mở VietTelex</b> (tắt sẵn): mở VietTelex thì chỉ chạy nền ở khay; mở lần nữa khi đang chạy để hiện Cài đặt.</li>
+        <li><b>Phát tiếng khi đổi Việt/Anh</b> (tắt sẵn; Gõ phím → Chuyển Việt/Anh → Tuỳ chọn thêm): tiếng đi lên là tiếng Việt, đi xuống là tiếng Anh. Chỉ kêu khi bạn tự đổi (phím tắt, bấm biểu tượng khay), không kêu khi VietTelex đổi theo app.</li>
         <li><b>Ngôn ngữ / Language</b> của cửa sổ cài đặt và menu khay: Tiếng Việt (mặc định, dù Windows đặt ngôn ngữ nào) hoặc English — đổi là áp dụng ngay.</li>
-        <li><b>Cập nhật</b>: bấm Kiểm tra ngay, hoặc bật tự kiểm tra (mỗi ngày một lần). Bản tải về phải có chữ ký hợp lệ mới được cài.</li>
+        <li><b>Cập nhật</b> (đầu trang Chung): bấm Kiểm tra cập nhật, hoặc bật tự kiểm tra mỗi ngày. Bản tải về phải có chữ ký hợp lệ mới được cài.</li>
         <li><b>Ghi nhật ký gỡ lỗi</b>: ghi sự kiện vào <code>%LOCALAPPDATA%\VietTelex\debug.log</code>, không ghi nội dung bạn gõ.</li>
         <li><b>Gỡ cài đặt…</b> trong Cài đặt VietTelex, hoặc Cài đặt Windows → Ứng dụng.</li>
       </ul>

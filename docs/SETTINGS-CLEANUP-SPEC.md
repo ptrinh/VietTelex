@@ -104,11 +104,28 @@ phím ngoặc… — những mục chỉ-Telex làm mờ khi VNI.
 **Desktop (macOS / Windows / Linux, cùng 5 tab/trang)**:
 `Gõ phím` (Kiểu gõ + Nâng cao · Gõ lẫn tiếng Anh · Chuyển Việt/Anh · Chính tả) ·
 `Gợi ý & công cụ` · `Gõ tắt` · `Ứng dụng` · `Chung` (ngôn ngữ, biểu tượng, đồng bộ, cập nhật,
-Nâng cao/Gỡ lỗi).
+Nâng cao/Gỡ lỗi). Windows xếp khác một chút, xem §4.1.
 - macOS: mục "Viết hoa, gợi ý chữ…" (lặp cài đặt hệ thống) → một dòng link cuối trang.
 - Windows: trang Kiểu gõ 21 mục tách theo trên; Game, Giao diện vào expander thu gọn.
 - Linux: trang "Tuỳ chỉnh" (tên chung chung) → "Gợi ý & công cụ" + "Ứng dụng"; thuật ngữ
   preedit/surrounding → nhãn theo triệu chứng ("Hiện gạch chân chữ đang gõ", …), để trong Nâng cao.
+
+### 4.1 Windows: thẻ gọn theo nhóm (sau 2.0.2, #225)
+
+Vị trí: `windows/app/core/settings_pages.{h,cpp}`; chữ của từng mục: `windows/app/src/settings_text.cpp`.
+
+- **Mỗi nhóm một thẻ, mỗi cài đặt một dòng** (44 px, cao hơn khi có chú thích), kẻ mảnh giữa các dòng.
+  Chú thích của mục mà tên đã đủ rõ nằm ở tooltip (`captionInTooltip`), trình đọc màn hình vẫn đọc.
+- **Gõ phím:** thẻ đầu không tiêu đề: Kiểu gõ (Telex | VNI, dòng mô tả theo kiểu đang chọn) · Phím chuyển
+  Việt/Anh · Kiểm tra chính tả · › Tuỳ chọn thêm. **Bạn thường gõ thế nào?** (= nhóm §1): ba hồ sơ chọn
+  một, "Tuỳ chỉnh" là dòng thứ tư khi không khớp hồ sơ nào · › Tuỳ chỉnh chi tiết. **Chuyển Việt/Anh:**
+  Nhớ bộ gõ riêng cho từng ứng dụng (công tắc của Windows) · › Tuỳ chọn thêm.
+- **Chung:** thẻ giới thiệu + cập nhật · **Khởi động** (Khởi động cùng Windows · Chạy với quyền
+  Administrator · Không hiện cửa sổ này khi mở VietTelex; quy tắc ở windows/docs/WINDOWS-SPEC.md §10.2) ·
+  **Giao diện** (ngôn ngữ, khay, › Kiểu biểu tượng) · **Hỗ trợ** (nhật ký, gỡ cài đặt, liên kết).
+- **Tìm cài đặt** (đầu cột trái, Ctrl+F): không dấu, cả vi lẫn en; mỗi từ phải khớp đầu một từ của tên, từ
+  khoá hoặc chú thích. Kết quả mở đúng trang, đúng dòng; mục đang ẩn thì tới dòng làm nó hiện lại
+  (`placeOf`). Mục mới phải có tên trong `settings_text.cpp` (test `settings_every_row_has_words`).
 
 ## 5. Kiểm thử
 

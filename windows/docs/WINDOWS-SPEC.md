@@ -231,8 +231,8 @@ Cửa sổ tự vẽ (GDI/GDI+), nên Windows không biết gì về nó nếu k
 TIP chạy ngay trong ứng dụng nên gõ được ở mọi mức quyền. Chỉ đường **hook dự phòng** (§5.3)
 bị Windows chặn (UIPI) khi cửa sổ đích có mức quyền cao hơn `VietTelex.exe`: ô đó quay về
 composition, và vài ứng dụng (Java Swing tự viết lại văn bản…) lặp chữ ở composition. Mặc định
-VietTelex **không** xin thêm quyền gì. Cài đặt → Ứng dụng → “Ứng dụng chạy quyền quản trị” có
-một công tắc, **tắt mặc định**: “Chạy với quyền Administrator khi khởi động”. Logic thuần ở
+VietTelex **không** xin thêm quyền gì. Cài đặt → Chung → Khởi động có
+một công tắc, **tắt mặc định**: “Chạy với quyền Administrator”. Logic thuần ở
 `app/core/raise.{h,cpp}` (test `app/tests/raise_tests.cpp`), Win32 ở `app/src/raise_win.cpp`,
 `app/src/schtasks_run.cpp`.
 
@@ -285,13 +285,28 @@ Thông báo (bong bóng khay, Windows 10/11 hiện thành banner): API nhận t�
 chuyện gì (≤ 34 ký tự; dài hơn thì xuống dòng thứ hai), nội dung mở đầu bằng việc cần làm (≤ 120 ký tự kể cả tên ứng dụng, tên
 dài cắt còn 24 ký tự) — `raise.h` `kBalloon*Budget`, `balloonText`; test
 `balloon_notices_fit_the_windows_banner` giữ mọi chuỗi thông báo trong giới hạn ở cả hai ngôn
-ngữ. Bấm vào thông báo mở Cài đặt → Ứng dụng đúng mục này (`NIN_BALLOONUSERCLICK`). Thông báo
+ngữ. Bấm vào thông báo mở Cài đặt → Chung đúng công tắc này (`NIN_BALLOONUSERCLICK`). Thông báo
 không lưu lại trong trung tâm thông báo (bong bóng `Shell_NotifyIcon` — muốn lưu phải chuyển
 sang toast có AppUserModelID; chưa làm).
 
 Đã cân nhắc và không đưa vào: quyền uiAccess của Windows (gửi phím tới cửa sổ quyền cao mà
 không chạy quyền Administrator). Lý do: chỉ giữ một công tắc; uiAccess cần file đã ký số cài
 trong Program Files nên bản portable không dùng được.
+
+### 10.2 Khởi động cùng Windows (sau 2.0.2)
+Cài đặt → Chung → Khởi động, cả bản cài lẫn portable (portable còn có mục cùng tên ở menu khay).
+Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setStartupByUser`.
+- **Đọc trạng thái thật, không giữ bản riêng:** giá trị Run trỏ đúng bản này **và** không bị tắt trong
+  danh sách của Windows (`Explorer\StartupApproved\Run`, Cài đặt Windows → Ứng dụng → Khởi động, Task
+  Manager). Đọc khi dựng trang và khi cửa sổ được chọn lại.
+- **Chỉ cú bấm của người dùng mới ghi:** bật = ghi Run + xoá dấu “đã tắt” của Windows; tắt = xoá Run.
+  Cài bản mới đè lên không bật lại thứ đã tắt (`planUserSetup`) và không đụng dấu của Windows.
+- **Tắt thì sao:** bản cài vẫn gõ được (TIP); biểu tượng khay, hook dự phòng, cập nhật và quyền
+  Administrator chờ tới khi mở VietTelex. Dòng này hiện dưới công tắc khi nó tắt.
+- **Với “Chạy với quyền Administrator”:** hai công tắc độc lập. Tác vụ nâng quyền không có trigger, áp
+  dụng mỗi lần `VietTelex.exe` chạy — cùng Windows hoặc do người dùng mở — nên tắt tự khởi động
+  **không** xoá tác vụ và không đổi công tắc kia. Dòng Administrator chỉ ẩn khi **cả hai** đều tắt; đang
+  bật thì luôn hiện, và luôn hiện khi có thứ dẫn tới (thông báo, ô tìm kiếm, vừa bấm nó).
 
 ## 11. Cài đặt & phân phối
 - **MSI per-machine** (WiX v4): cài 3 kiến trúc DLL, `regsvr32`-equivalent qua custom action

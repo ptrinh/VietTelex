@@ -234,7 +234,7 @@ window.vtxDetectOS = function (ua, plat, touch) {
           <li>No icon at all: open <b>VietTelex</b> from the Start menu — opening the app turns the input method on. <b>Quit VietTelex</b> (right-click the tray icon) returns to the keyboard you used before.</li>
           <li>It shows E: you're in English — press <kbd>Ctrl</kbd><kbd>Shift</kbd> (press and release) or click the icon.</li>
           <li>Every tone added twice (<code>vieejt</code> → <code>viêệt</code>): another Vietnamese input method is running at the same time — quit it from its own tray icon, or click <b>Resolve…</b> in Settings → Kiểu gõ.</li>
-          <li>Apps run as administrator still get typing with the installed version; the portable version can't type there.</li>
+          <li>Apps run as administrator still get typing with the installed version. If tones don't work in one of them, or you use the portable version: turn on Settings → General → <b>Run as administrator</b>.</li>
         </ul>
       <p>Upgrading: the Microsoft Store updates by itself; for the <code>.msi</code>, install the new one over the old one, or use <b>Check for updates</b> in the app.</p>
     </div>
@@ -243,8 +243,8 @@ window.vtxDetectOS = function (ua, plat, touch) {
       <p>For PCs where you can't install software, or a quick try. Download <code>VietTelex-…-portable-x64.zip</code> (or <code>-arm64</code>) from the <a href="/en/download/?os=windows#portable">download page</a>, unzip the whole folder and run <code>VietTelex.exe</code>. No administrator rights; delete the folder to remove it.</p>
       <ul>
         <li>Tray icon, <kbd>Ctrl</kbd><kbd>Shift</kbd> and the welcome window work as in the installed version. Settings are saved in <code>settings.ini</code> next to <code>VietTelex.exe</code> (in <code>%APPDATA%\VietTelex</code> if that folder is read-only). Windows' keyboard list is never touched.</li>
-        <li>Trade-offs: the portable version types by listening to keys system-wide (a keyboard hook) — direct, no underline, but less smooth in browsers and Word than the installed version; it can't type into apps running as administrator or some games; browser password boxes can't be detected (switch to E for passwords).</li>
-        <li><b>Start with Windows</b>: an option in the tray icon's right-click menu (off by default).</li>
+        <li>Trade-offs: the portable version types by listening to keys system-wide (a keyboard hook) — direct, no underline, but less smooth in browsers and Word than the installed version; it can't type into apps running as administrator (unless <b>Run as administrator</b> is on) or some games; browser password boxes can't be detected (switch to E for passwords).</li>
+        <li><b>Start with Windows</b>: Settings → General, or the tray icon's right-click menu (off by default).</li>
         <li>No self-update: <b>Check for updates</b> opens the download page for the new zip.</li>
         <li>Unzip first (right-click the zip → <b>Extract All</b>): started from inside the zip, it only shows a message asking you to unzip.</li>
         <li>The portable copy is <b>not</b> in Windows' keyboard list (<kbd>Win</kbd><kbd>Space</kbd>): keep an English keyboard selected and switch Vietnamese on/off with <kbd>Ctrl</kbd><kbd>Shift</kbd> or the tray icon. While a Vietnamese keyboard is selected, it steps aside.</li>
@@ -586,10 +586,10 @@ sudo apt install viettelex-fcitx5   # or: sudo apt install viettelex-ibus</pre>
       <h3>Switching Vietnamese/English</h3>
       <ul>
         <li><b>Tray icon</b> (on by default for new users): <b>V</b> = Vietnamese, <b>E</b> = English, for the app you're using. <b>Left-click</b> = switch Vietnamese/English; double-click = Settings; <b>right-click</b> = menu (Text tools, Settings, Quit VietTelex…). A faded icon = another keyboard is selected; click it to turn VietTelex back on.</li>
-        <li>Kiểu gõ tab → <b>Phím chuyển Việt/Anh</b> (switch hotkey): <kbd>Ctrl</kbd><kbd>Shift</kbd> (default — press and release, no other key in between), <kbd>Alt</kbd><kbd>Z</kbd>, <kbd>Win</kbd><kbd>Space</kbd> (switches the Windows input method, VietTelex ↔ ENG) or Off.</li>
+        <li>Typing page → <b>switch hotkey</b> (Phím chuyển Việt/Anh): <kbd>Ctrl</kbd><kbd>Shift</kbd> (default — press and release, no other key in between), <kbd>Alt</kbd><kbd>Z</kbd>, <kbd>Win</kbd><kbd>Space</kbd> (switches the Windows input method, VietTelex ↔ ENG) or Off.</li>
         <li><b>Quit VietTelex</b> from the tray turns the input method off: Windows goes back to the keyboard you used before (or English). Opening VietTelex from the Start menu turns it on again.</li>
         <li>With <kbd>Ctrl</kbd><kbd>Shift</kbd> / <kbd>Alt</kbd><kbd>Z</kbd>, VietTelex <b>remembers Vietnamese/English per app</b>.</li>
-        <li>With <kbd>Win</kbd><kbd>Space</kbd>, per-app memory depends on Windows' own option “Let me use a different input method for each app window” — VietTelex settings show its state and offer a button to turn it on.</li>
+        <li>With <kbd>Win</kbd><kbd>Space</kbd>, per-app memory depends on Windows' own option “Let me use a different input method for each app window” — switch it right in VietTelex settings → Typing → <b>Remember the input method per app</b>.</li>
       </ul>
     </div>
     <div class="card">
@@ -604,20 +604,23 @@ sudo apt install viettelex-fcitx5   # or: sudo apt install viettelex-ibus</pre>
     <div class="card">
       <h3>Text tools</h3>
       <ul>
-        <li>Select text in any app, then right-click the VietTelex tray icon → <b>Text tools</b>: <b>Add tones to selection</b> (<code>toi di hoc</code> → tôi đi học), UPPERCASE, lowercase, Title Case, Sentence case, Remove tones. Needs <b>Show icon in the notification area</b>; hide the submenu with Spelling tab → <b>Show text tools in the menu</b>.</li>
-        <li><b>Add-tones hotkey</b> (Spelling tab, off by default): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd>, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> or <kbd>Win</kbd><kbd>Alt</kbd><kbd>T</kbd> — adds tones to the selected text in any app, even while another input method is active.</li>
+        <li>Select text in any app, then right-click the VietTelex tray icon → <b>Text tools</b>: <b>Add tones to selection</b> (<code>toi di hoc</code> → tôi đi học), UPPERCASE, lowercase, Title Case, Sentence case, Remove tones. Needs <b>V/E icon in the notification area</b>; hide the submenu with Suggestions &amp; tools → <b>Show text tools in the menu</b>.</li>
+        <li><b>Add-tones hotkey</b> (Suggestions &amp; tools → Text tools, off by default): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>T</kbd>, <kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>T</kbd> or <kbd>Win</kbd><kbd>Alt</kbd><kbd>T</kbd> — adds tones to the selected text in any app, even while another input method is active.</li>
         <li>VietTelex reads and replaces the selection directly through the input method where the app supports it; elsewhere (older Qt/Java apps, or another keyboard active) it copies the selection and pastes the result — your clipboard is restored. Never in password fields, terminals, remote-desktop apps or apps running as administrator.</li>
       </ul>
     </div>
     <div class="card">
       <h3>Icons, updates, other</h3>
       <ul>
+        <li><b>Find a setting</b>: type in the box at the top left of the Settings window (or <kbd>Ctrl</kbd><kbd>F</kbd>), e.g. <code>startup</code>, <code>admin</code>, <code>teencode</code>.</li>
+        <li><b>Start with Windows</b> (General → Startup): when off, typing still works in most apps, but the tray icon and updates wait until you open VietTelex. Always matches Windows Settings → Apps → Startup.</li>
+        <li><b>Run as administrator</b> (General → Startup, off by default): turn on if tones don't work in apps opened with “Run as administrator”. Only if you need it: higher rights are also a bigger security risk.</li>
         <li><b>Keyboard icon</b> (taskbar and the <kbd>Win</kbd><kbd>Space</kbd> list): Vᴛ, Star, Vietnam flag, Logo or “VI” text — changing it needs administrator rights.</li>
         <li><b>Notification-area (tray) icon</b> (on for new users; existing users keep their saved choice): the current app's V/E, faded while VietTelex is off.</li>
-        <li><b>Start without the Settings window</b> (off by default): opening VietTelex only runs it in the tray; open it again while it runs to show Settings.</li>
-        <li><b>Play a sound when switching Việt/Anh</b> (off by default; Typing → Switching → Advanced): a rising tone means Vietnamese, a falling one English. Only when you switch (hotkey, tray icon click), never when VietTelex follows the app.</li>
+        <li><b>Don’t show this window when VietTelex opens</b> (off by default): opening VietTelex only runs it in the tray; open it again while it runs to show Settings.</li>
+        <li><b>Play a sound when switching Việt/Anh</b> (off by default; Typing → Switching → More options): a rising tone means Vietnamese, a falling one English. Only when you switch (hotkey, tray icon click), never when VietTelex follows the app.</li>
         <li><b>Ngôn ngữ / Language</b> of the settings window and tray menu: Tiếng Việt (the default, whatever the Windows display language) or English — applies immediately.</li>
-        <li><b>Updates</b>: click Check now, or turn on the automatic check (once a day). A downloaded installer is only run if it's validly signed.</li>
+        <li><b>Updates</b> (top of the General page): click Check for updates, or turn on the daily check. A downloaded installer is only run if it's validly signed.</li>
         <li><b>Debug log</b>: records events to <code>%LOCALAPPDATA%\VietTelex\debug.log</code>, never what you type.</li>
         <li><b>Uninstall…</b> in VietTelex settings, or Windows Settings → Apps.</li>
       </ul>
