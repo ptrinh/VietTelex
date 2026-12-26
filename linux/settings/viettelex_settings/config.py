@@ -553,6 +553,35 @@ def hotkey_display(value):
     return mods + key
 
 
+def hotkey_keys(value):
+    """'Ctrl+Shift+at' → ['Ctrl', 'Shift', '@'] — từng phím để vẽ phím nổi; rỗng ⇒ []."""
+    text = hotkey_display(value)
+    if not text:
+        return []
+    plus = text.rfind("+", 0, len(text) - 1)
+    if plus < 0:
+        return [text]
+    return [m for m in text[:plus].split("+") if m] + [text[plus + 1:]]
+
+
+def recent_apps(text, exclude=(), limit=8):
+    """Nội dung file app-state ("<app>\t<vi|en>" mỗi dòng, cũ trước) → tên app gần đây nhất
+    trước, bỏ app đã có trong `exclude`, tối đa `limit`. Dòng hỏng bị bỏ qua."""
+    seen, out = set(exclude), []
+    for line in reversed(text.splitlines()):
+        app, tab, state = line.partition("\t")
+        app = app.strip()
+        if not tab or state.strip() not in ("vi", "en") or not app or app in seen:
+            continue
+        if any(c.isspace() for c in app):
+            continue
+        seen.add(app)
+        out.append(app)
+        if len(out) >= limit:
+            break
+    return out
+
+
 def action_hotkey_error(value, toggle_hotkey):
     """Phím tắt công cụ (Thêm dấu): None = dùng được / "" (tắt); "modifier" = thiếu
     Ctrl/Alt/Super (Shift+chữ là gõ chữ hoa); "toggle" = trùng phím chuyển Việt/Anh."""

@@ -71,6 +71,41 @@ jobs:
           docker run --rm -v "$PWD:/repo" -w /repo \
             rhysd/actionlint@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
 
+  settings-gtk:
+    # The settings unit tests never load GTK, so an API that only exists in a newer libadwaita
+    # (Ubuntu 22.04 ships 1.1) would break on users' machines only. This opens the real window
+    # under Xvfb on the oldest, the middle and the newest Ubuntu the packages target.
+    name: Settings window, real GTK (${{ matrix.image }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "ubuntu:24.04", "ubuntu:26.04"]
+    container: ${{ matrix.image }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: GTK4 + libadwaita + Xvfb
+        run: |
+          export DEBIAN_FRONTEND=noninteractive
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends python3 python3-gi gir1.2-gtk-4.0 \
+            gir1.2-adw-1 xvfb xauth dbus adwaita-icon-theme librsvg2-common fonts-dejavu-core >/dev/null
+      - name: Open every page, switch Telex/VNI and language, walk the welcome flow
+        run: |
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1280x1024x24" \
+            python3 linux/settings/tests/gtk_smoke.py --shots shots
+      - name: Upload screenshots
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: settings-shots-${{ strategy.job-index }}
+          path: shots/*.png
+          retention-days: 7
+          if-no-files-found: warn
+
   build:
     name: Build + test + smoke (noble ${{ matrix.arch }})
     needs: quick
