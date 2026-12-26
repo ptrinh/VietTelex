@@ -65,9 +65,13 @@ EN = {
 
     # --- Gõ phím
     "Kiểu gõ": "Typing method",
-    "Bộ gõ": "Input method",
-    "Hướng dẫn bật bộ gõ…": "Setup guide…",
-    "Gõ dấu bằng chữ số": "Tones with number keys",
+    "Bật bộ gõ…": "Turn it on…",
+    "Xem thiết lập": "View setup",
+    "Gõ thử tại đây: vieejt → việt": "Try typing here: vieejt → việt",
+    "Gõ thử tại đây: vie6t5 → việt": "Try typing here: vie6t5 → việt",
+    "Bấm để đổi phím": "Click to change the keys",
+    "Dấu bằng chữ: s f r x j; aa → â, ow → ơ, dd → đ, z xoá dấu.":
+        "Tones with letters: s f r x j; aa ee oo → â/ê/ô, ow → ơ, dd → đ, z clears.",
     "Dấu bằng số: 1–5 sắc/huyền/hỏi/ngã/nặng, 6 â ê ô, 7 ơ ư, 8 ă, 9 đ, 0 xoá dấu.":
         "Tones with digits: 1–5 acute/grave/hook/tilde/dot, 6 â/ê/ô, 7 ơ ư, 8 ă, 9 đ, 0 clears.",
     "Telex đơn giản": "Simple Telex",
@@ -98,7 +102,7 @@ EN = {
     "Cài gói viettelex-fcitx5 (khuyên dùng) hoặc viettelex-ibus, rồi làm theo hướng dẫn.":
         "Install viettelex-fcitx5 (recommended) or viettelex-ibus, then follow the guide.",
     "VietTelex chưa được bật trong %s": "VietTelex is not enabled in %s",
-    "Bấm “Hướng dẫn bật bộ gõ…” để làm từng bước.": "Click “Setup guide…” for step-by-step help.",
+    "Bấm “Bật bộ gõ…” để làm từng bước.": "Click “Turn it on…” for step-by-step help.",
 
     # --- Gợi ý & công cụ
     "Chính tả": "Spelling",
@@ -255,7 +259,7 @@ EN = {
     "Bật gõ tắt": "Enable shortcuts",
     "Gõ từ tắt rồi dấu cách/dấu câu để bung ra cụm đầy đủ (ko → không).":
         "Type a shortcut, then space or punctuation, to expand it (ko → không).",
-    "Thêm / sửa gõ tắt": "Add / edit shortcut",
+    "Nhập / xuất": "Import / export",
     "Bấm một dòng để sửa.": "Click a row to edit it.",
     "gõ": "type",
     "thành": "becomes",
@@ -276,8 +280,8 @@ EN = {
     "Không lưu được file.": "Couldn’t save the file.",
 
     # --- Ứng dụng: cách gõ theo từng app
-    "Tên app (vd: org.gnome.texteditor, kitty, code)": "App name (e.g. org.gnome.texteditor, kitty, code)",
-    "App đã chỉnh": "Customized apps",
+    "Tên app (vd: kitty, code)": "App name (e.g. kitty, code)",
+    "Chọn từ các app vừa dùng": "Pick from recently used apps",
     "Tên app: Fcitx5 dùng tên chương trình; IBus dùng app-id Wayland hoặc WM_CLASS (chữ thường).":
         "App name: Fcitx5 uses the program name; IBus uses the Wayland app-id or WM_CLASS "
         "(lowercase).",
@@ -351,7 +355,6 @@ EN = {
     "Hướng dẫn báo lỗi": "How to report a bug",
     "Kiểm tra cập nhật": "Check for updates",
     "Chỉ kết nối mạng khi bạn bấm nút này.": "Only goes online when you click this button.",
-    "Kiểm tra": "Check",
     "Mã nguồn mở (MIT) · không thu thập dữ liệu · chạy hoàn toàn trên máy":
         "Open source (MIT) · no data collection · runs entirely on your computer",
     "Không kết nối được máy chủ cập nhật.": "Couldn’t reach the update server.",
@@ -518,7 +521,9 @@ EN = {
     "Bạn hay gõ trộn Anh/Việt?": "Do you mix English and Vietnamese?",
     "Xem": "Show me",
     "Đóng": "Close",
-    "Nhận diện tiếng Anh khi gõ lẫn Việt–Anh.": "English detection when you mix Vietnamese and English.",
+    "Vài bước ngắn: bật bộ gõ, chọn cách bạn gõ, rồi gõ thử.":
+        "A few short steps: turn it on, pick how you type, then try it.",
+    "Bước %d / %d": "Step %d of %d",
     "Chào mừng đến với VietTelex": "Welcome to VietTelex",
     "Tiếp": "Next",
     "Bỏ qua": "Skip",
@@ -568,8 +573,8 @@ EN = {
         'Fix marks on a typed word',
     "Gạch đỏ chữ đang gõ không thể thành âm tiết Việt (đc, tòc). Chỉ khi chữ có gạch chân.":
         "Marks the word being typed when it can’t be Vietnamese (đc, tòc). Only with underlined typing.",
-    'Bạn thường gõ thế nào? Chọn một — các công tắc trong Nâng cao sẽ tự đặt theo.':
-        'How do you usually type? Pick one — the switches under Advanced are set to match.',
+    'Bạn thường gõ thế nào? Các công tắc trong Nâng cao tự đặt theo lựa chọn.':
+        'How do you usually type? The switches under Advanced follow your choice.',
     'Cách hiện chữ đang gõ, gạch chân, terminal, Chrome/Electron':
         'How the word being typed is shown, underline, terminals, Chrome/Electron',
     'Cách hiện chữ đang gõ':
@@ -602,8 +607,8 @@ EN = {
         'You changed the switches under Advanced yourself.',
     'Gợi ý & công cụ':
         'Suggestions & tools',
-    "Thêm ở trên, hoặc Nhập… file YAML/JSON/TXT (mỗi dòng một cặp key: value).":
-        "Add one above, or Import… a YAML/JSON/TXT file (one key: value per line).",
+    "Thêm ở dòng trên, hoặc bấm ⋮ để nhập file YAML/JSON/TXT (mỗi dòng key: value).":
+        "Add one in the row above, or click ⋮ to import a YAML/JSON/TXT file (key: value per line).",
     'Ứng dụng':
         'Apps',
     'Cách gõ theo từng app':

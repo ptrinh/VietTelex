@@ -326,6 +326,20 @@ class HotkeyTests(unittest.TestCase):
         self.assertEqual(config.hotkey_display("Alt+Left"), "Alt+←")
         self.assertEqual(config.hotkey_display("Ctrl+z"), "Ctrl+Z")
         self.assertEqual(config.hotkey_display("Ctrl++"), "Ctrl++")
+
+    def test_hotkey_keys_for_keycaps(self):
+        self.assertEqual(config.hotkey_keys("Ctrl+Shift+at"), ["Ctrl", "Shift", "@"])
+        self.assertEqual(config.hotkey_keys("Ctrl+space"), ["Ctrl", "Space"])
+        self.assertEqual(config.hotkey_keys("Ctrl++"), ["Ctrl", "+"])
+        self.assertEqual(config.hotkey_keys("F9"), ["F9"])
+        self.assertEqual(config.hotkey_keys(""), [])
+
+    def test_recent_apps_newest_first(self):
+        text = "kitty\ten\nfirefox\tvi\ncode\ten\nbad line\n\tvi\nx y\tvi\nold\tmaybe\n"
+        self.assertEqual(config.recent_apps(text), ["code", "firefox", "kitty"])
+        self.assertEqual(config.recent_apps(text, exclude={"code"}), ["firefox", "kitty"])
+        self.assertEqual(config.recent_apps(text, limit=1), ["code"])
+        self.assertEqual(config.recent_apps(""), [])
         self.assertEqual(config.hotkey_display("F9"), "F9")
 
     def test_captured(self):

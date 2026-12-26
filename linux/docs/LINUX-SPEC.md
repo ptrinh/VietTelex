@@ -162,8 +162,22 @@ NO-UNDERLINE-SPIKE §5.2), engine đọc `ShellVersion` và giữ gạch chân.
 - Chạy trong process fcitx5 → độ trễ thấp nhất; không crash-loop (catch mọi lỗi ở ranh giới C).
 
 ### 5.3 Cài đặt (`viettelex-settings`, GTK4/libadwaita)
-- Tab giống macOS: Kiểu gõ · Tuỳ chỉnh · Gõ tắt · Bảng cơ chế gõ · Tương thích · Giới thiệu.
-- Tab *Tương thích* (`compat.py`, hàm thuần + test): chỉ liệt kê lưu ý khớp máy, mỗi mục có
+- Năm trang như macOS / Windows (`layout.PAGES`, docs/SETTINGS-CLEANUP-SPEC.md): Gõ phím ·
+  Gợi ý & công cụ · Gõ tắt · Ứng dụng · Chung.
+- Giao diện (26/12/2026) — dễ thấy, ít bước:
+  - Đầu trang Gõ phím: thẻ trạng thái (dấu xanh "đang hoạt động" / cảnh báo + nút chính
+    "Bật bộ gõ…") và ô **gõ thử** ngay dưới — đổi công tắc nào thì gõ luôn ở đó.
+  - Kiểu gõ là nút gạt Telex | VNI (`segmented()`), dòng phụ nhắc cách bỏ dấu của kiểu đang chọn.
+  - Phím tắt hiện thành phím nổi (`keycaps()`, CSS `.vtx-key`); bấm đâu trên dòng cũng đổi được.
+  - Gõ tắt và Ứng dụng: một thẻ, dòng đầu để thêm (`form_row()`), bảng ngay dưới; Nhập… / Xuất…
+    trong nút ⋮ (`menu_button()`). Ô tên app có nút chọn từ các app vừa dùng (file `app-state`,
+    `config.recent_apps`) — khỏi phải đoán tên.
+  - Chung: icon + phiên bản + nút "Kiểm tra cập nhật" trong một khối ở đầu trang.
+  - Người dùng mới: mỗi màn ghi "Bước n / m" và một tiêu đề lớn; việc còn thiếu có nút nổi bật.
+  - Vẫn chỉ dùng API libadwaita 1.1 / GTK 4.6 (Ubuntu 22.04); thứ mới hơn (`Adw.EntryRow`) có
+    nhánh dự phòng. `tests/gtk_smoke.py` dựng cửa sổ thật, mở mọi trang và đi hết luồng người
+    dùng mới; CI (job `settings-gtk`) chạy nó trên Ubuntu 22.04 / 24.04 / 26.04.
+- Nhóm *Tương thích ứng dụng* cuối trang Ứng dụng (`compat.py`, hàm thuần + test): chỉ liệt kê lưu ý khớp máy, mỗi mục có
   lệnh sửa copy được — Chrome/Electron Wayland, kitty/JetBrains X11, rofi, Tổng quan GNOME,
   Snap + Fcitx5 (22.04), im-config auto khi cài cả hai framework, Qt5 Wayland thiếu
   `QT_IM_MODULE`, terminal luôn preedit.

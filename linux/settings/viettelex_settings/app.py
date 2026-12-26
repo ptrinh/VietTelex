@@ -18,7 +18,7 @@ import gi
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Adw, Gdk, Gio, GLib, Gtk  # noqa: E402
+from gi.repository import Adw, Gdk, Gio, GLib, Gtk, Pango  # noqa: E402
 
 from . import (APP_ID, VERSION, compat, config, detect, gnome_fcitx5, i18n, launchers,  # noqa: E402
                layout, onboarding, shortcuts, updater)
@@ -108,6 +108,103 @@ def row(title, subtitle=None):
     return r
 
 
+# Phím nổi cho phím tắt: lớp .keycap của libadwaita chỉ có kiểu trong cửa sổ phím tắt.
+APP_CSS = """
+.vtx-key {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid alpha(currentColor, 0.22);
+  box-shadow: inset 0 -2px alpha(currentColor, 0.12);
+  background-color: alpha(currentColor, 0.05);
+  font-weight: 700;
+  font-size: 0.9em;
+}
+"""
+
+
+def load_css():
+    display = Gdk.Display.get_default()
+    if display is None:
+        return
+    provider = Gtk.CssProvider()
+    if hasattr(provider, "load_from_string"):          # GTK ≥ 4.12
+        provider.load_from_string(APP_CSS)
+    else:
+        provider.load_from_data(APP_CSS.encode("utf-8"))
+    Gtk.StyleContext.add_provider_for_display(display, provider,
+                                              Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+
+def keycaps(value):
+    """Phím tắt vẽ thành từng phím nổi (APP_CSS .vtx-key); chưa đặt ⇒ chữ "Tắt"."""
+    box = Gtk.Box(spacing=4, valign=Gtk.Align.CENTER)
+    keys = config.hotkey_keys(value)
+    if not keys:
+        off = Gtk.Label(label=_("Tắt"))
+        off.add_css_class("dim-label")
+        box.append(off)
+    for k in keys:
+        cap = Gtk.Label(label=k)
+        cap.add_css_class("vtx-key")
+        box.append(cap)
+    return box
+
+
+def menu_button(items, tooltip):
+    """Nút ⋮ ở đầu nhóm: [(nhãn, hàm)] — việc ít dùng (Nhập…, Xuất…) gom vào một chỗ."""
+    actions = Gio.SimpleActionGroup()
+    menu = Gio.Menu()
+    for i, (label, fn) in enumerate(items):
+        a = Gio.SimpleAction.new("item%d" % i, None)
+        a.connect("activate", lambda _a, _p, f=fn: f())
+        actions.add_action(a)
+        menu.append(label, "vtx.item%d" % i)
+    b = Gtk.MenuButton(icon_name="view-more-symbolic", valign=Gtk.Align.CENTER,
+                       tooltip_text=tooltip, menu_model=menu)
+    b.add_css_class("flat")
+    b.insert_action_group("vtx", actions)
+    return b
+
+
+def themed_icon(*names):
+    """Tên icon đầu tiên mà bộ icon của máy có (bộ icon ngoài Adwaita thiếu vài tên); không có
+    cái nào ⇒ tên cuối."""
+    display = Gdk.Display.get_default()
+    theme = Gtk.IconTheme.get_for_display(display) if display else None
+    for n in names:
+        if theme is not None and theme.has_icon(n):
+            return n
+    return names[-1]
+
+
+def form_row(*widgets):
+    """Một dòng nhập liệu nằm TRONG thẻ danh sách (ô nhập + nút), thay cho ô nhập trôi ngoài thẻ."""
+    box = Gtk.Box(spacing=6, margin_top=8, margin_bottom=8, margin_start=12, margin_end=12)
+    for w in widgets:
+        box.append(w)
+    r = Adw.PreferencesRow(activatable=False, focusable=False)
+    r.set_child(box)
+    return r
+
+
+def try_row(hint):
+    """Ô gõ thử thành một dòng trong thẻ: Adw.EntryRow (libadwaita ≥ 1.2), không thì ô nhập
+    thường trong một dòng. Trả (dòng để thêm vào nhóm, ô nhập)."""
+    if hasattr(Adw, "EntryRow"):
+        e = Adw.EntryRow()
+        e.set_title(esc(hint))
+        return e, e
+    e = Gtk.Entry(hexpand=True, placeholder_text=hint)
+    return form_row(e), e
+
+
+def set_try_hint(entry, hint):
+    if isinstance(entry, Gtk.Entry):
+        entry.set_placeholder_text(hint)
+    else:
+        entry.set_title(esc(hint))
+
+
 # ------------------------------------------------------------------ file dialogs
 
 def choose_file(parent, save, suggested, callback):
@@ -183,7 +280,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         super().__init__(application=app)
         self.cfg = cfg
         self.set_title(_("VietTelex — Cài đặt"))
-        self.set_default_size(760, 700)
+        self.set_default_size(900, 740)        # đủ rộng để năm tên trang không bị cắt "…"
         self.refreshers = []          # hàm cập nhật widget khi file đổi từ bên ngoài
         self.dependents = []          # dòng ẩn khi mục cha làm nó vô tác dụng (layout.VISIBLE_WHEN)
         self.shortcut_map = shortcuts.load()
@@ -269,6 +366,42 @@ class SettingsWindow(Adw.PreferencesWindow):
         group.add(r)
         return r
 
+    def segmented(self, group, section, key, title, choices, subtitle=None, on_change=None):
+        """Hai–ba lựa chọn ngang hàng: nút gạt liền nhau, thấy hết và đổi bằng một lần bấm (thay
+        cho danh sách thả phải mở ra mới biết có gì)."""
+        r = row(title, subtitle)
+        box = Gtk.Box(valign=Gtk.Align.CENTER)
+        box.add_css_class("linked")
+        buttons = []
+        for value, label in choices:
+            b = Gtk.ToggleButton(label=label)
+            if buttons:
+                b.set_group(buttons[0][1])
+            buttons.append((value, b))
+            box.append(b)
+        r.add_suffix(box)
+
+        def refresh():
+            cur = self.cfg.get(section, key)
+            for value, b in buttons:
+                if value == cur and not b.get_active():
+                    b.set_active(True)
+        refresh()
+
+        def toggled(b, value):
+            if not b.get_active() or self.cfg.get(section, key) == value:
+                return
+            if not self.save_config(self.cfg.set, section, key, value):
+                return
+            self.refresh_dependents()
+            if on_change:
+                on_change()
+        for value, b in buttons:
+            b.connect("toggled", toggled, value)
+        self.refreshers.append(refresh)
+        group.add(r)
+        return r
+
     def advanced(self, group, subtitle):
         """Mục "Nâng cao" thu gọn (Adw.ExpanderRow, mặc định đóng) — dòng phụ liệt kê những gì
         bên trong (SETTINGS-CLEANUP-SPEC §0.3). Trả đối tượng có .add() cho switch()/combo()."""
@@ -299,23 +432,27 @@ class SettingsWindow(Adw.PreferencesWindow):
     def _page_typing(self):
         page = Adw.PreferencesPage(title=_("Gõ phím"), icon_name="input-keyboard-symbolic")
 
-        self.status_group = Adw.PreferencesGroup(title=_("Bộ gõ"))
+        # Thẻ trạng thái ở đầu trang: bộ gõ có đang chạy không (dấu xanh / cảnh báo), kèm MỘT nút
+        # để sửa. Ngay dưới là ô gõ thử: đổi công tắc nào thì gõ luôn ở đây để thấy khác gì.
+        self.status_group = Adw.PreferencesGroup()
         self.status_row = row(_("Đang kiểm tra…"))
-        guide = Gtk.Button(label=_("Hướng dẫn bật bộ gõ…"), valign=Gtk.Align.CENTER)
-        guide.connect("clicked", lambda _b: self.show_onboarding())
-        self.status_row.add_suffix(guide)
+        self.status_icon = Gtk.Image(pixel_size=24)
+        self.status_row.add_prefix(self.status_icon)
+        self.status_btn = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.status_btn.connect("clicked", lambda _b: self.show_onboarding())
+        self.status_row.add_suffix(self.status_btn)
         self.status_group.add(self.status_row)
+        try_line, self.try_entry = try_row("")           # lời nhắc: _apply_vni_visibility
+        self.status_group.add(try_line)
         page.add(self.status_group)
         self.refresh_status()
         self._mixed_card(page)
 
         g = Adw.PreferencesGroup(title=_("Kiểu gõ"))
-        self.combo(g, "typing", "input_method", _("Kiểu gõ"),
-                   [("telex", "Telex"), ("vni", "VNI")],
-                   on_change=self._apply_vni_visibility)
-        self.vni_help = row(_("Gõ dấu bằng chữ số"),
-                            _("Dấu bằng số: 1–5 sắc/huyền/hỏi/ngã/nặng, 6 â ê ô, 7 ơ ư, 8 ă, 9 đ, 0 xoá dấu."))
-        g.add(self.vni_help)
+        # Một dòng: nút gạt Telex | VNI, dòng phụ nhắc cách bỏ dấu của kiểu đang chọn.
+        self.method_row = self.segmented(g, "typing", "input_method", _("Kiểu gõ"),
+                                         [("telex", "Telex"), ("vni", "VNI")],
+                                         on_change=self._apply_vni_visibility)
         # Nâng cao kiểu gõ: mục chỉ-Telex ẩn khi chọn VNI; teencode, dấu mũ, phím ngoặc chạy cả VNI.
         adv = self.advanced(g, _("Telex đơn giản, bỏ dấu tự do, gõ tắt phụ âm, dấu kiểu mới, "
                                  "teencode, phím ngoặc"))
@@ -424,7 +561,9 @@ class SettingsWindow(Adw.PreferencesWindow):
         g = Adw.PreferencesGroup(title=_("Chuyển Việt/Anh"))
         hk = row(_("Phím chuyển Việt/Anh"),
                  _("Mặc định Ctrl+Space. Không dùng Super+Space (GNOME dùng để đổi nguồn nhập)."))
-        self.hotkey_btn = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.hotkey_btn = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text=_("Bấm để đổi phím"))
+        self.hotkey_btn.add_css_class("flat")
+        hk.set_activatable_widget(self.hotkey_btn)       # bấm đâu trên dòng cũng đổi được
         self.hotkey_btn.connect("clicked", lambda _b: self.capture_hotkey(
             _("Phím chuyển Việt/Anh"), _("Esc = huỷ · Backspace = tắt phím chuyển."),
             self.set_hotkey, "toggle"))
@@ -471,11 +610,9 @@ class SettingsWindow(Adw.PreferencesWindow):
     # --- bộ chọn nhanh hồ sơ (ONBOARDING-SPEC §4) ---------------------------
 
     def _profile_picker(self, g):
-        """Câu hỏi + ba nút radio (chọn MỘT) ở đầu nhóm Gõ lẫn tiếng Anh — như iOS/Android/macOS. "Tuỳ
-        chỉnh" chỉ hiện (đã chọn, không bấm được) khi cài đặt không khớp hồ sơ nào. Trả dòng đầu."""
-        intro = row(_("Bạn thường gõ thế nào? Chọn một — các công tắc trong Nâng cao sẽ tự đặt theo."))
-        intro.add_css_class("dim-label")
-        g.add(intro)
+        """Ba nút radio (chọn MỘT) ở đầu nhóm Gõ lẫn tiếng Anh — như iOS/Android/macOS; câu hỏi là
+        dòng mô tả của nhóm (layout.MIXED_DESCRIPTION). "Tuỳ chỉnh" chỉ hiện (đã chọn, không bấm
+        được) khi cài đặt không khớp hồ sơ nào. Trả dòng đầu."""
         self.picker_radios = {}
         group = None
         first = None
@@ -549,9 +686,14 @@ class SettingsWindow(Adw.PreferencesWindow):
             f()
 
     def _apply_vni_visibility(self):
-        """VNI: hiện dòng hướng dẫn gõ số; mục chỉ-Telex ẩn; nhóm Gõ lẫn tiếng Anh ẩn, thay bằng
-        một dòng."""
-        self.vni_help.set_visible(layout.is_vni(self.cfg.get))
+        """Dòng phụ của Kiểu gõ + ô gõ thử nói theo kiểu đang chọn; VNI: mục chỉ-Telex ẩn, nhóm Gõ
+        lẫn tiếng Anh ẩn, thay bằng một dòng."""
+        vni = layout.is_vni(self.cfg.get)
+        self.method_row.set_subtitle(esc(
+            _("Dấu bằng số: 1–5 sắc/huyền/hỏi/ngã/nặng, 6 â ê ô, 7 ơ ư, 8 ă, 9 đ, 0 xoá dấu.") if vni
+            else _("Dấu bằng chữ: s f r x j; aa → â, ow → ơ, dd → đ, z xoá dấu.")))
+        set_try_hint(self.try_entry, _("Gõ thử tại đây: vie6t5 → việt") if vni
+                     else _("Gõ thử tại đây: vieejt → việt"))
         self.refresh_dependents()
         self._apply_mixed_visibility()
 
@@ -573,6 +715,14 @@ class SettingsWindow(Adw.PreferencesWindow):
         a = detect.assess(detect.collect())
         self.assessment = a
         fw = {"fcitx5": "Fcitx5", "ibus": "IBus"}.get(a["framework"])
+        ok = bool(a["ok"])
+        self.status_icon.set_from_icon_name("emblem-ok-symbolic" if ok else "dialog-warning-symbolic")
+        for cls, on in (("success", ok), ("warning", not ok)):
+            (self.status_icon.add_css_class if on else self.status_icon.remove_css_class)(cls)
+        # Chưa bật: nút chính, nổi bật ("Bật bộ gõ…"); đã bật: nút phẳng để xem lại các bước.
+        self.status_btn.set_label(_("Xem thiết lập") if ok else _("Bật bộ gõ…"))
+        for cls, on in (("flat", ok), ("suggested-action", not ok)):
+            (self.status_btn.add_css_class if on else self.status_btn.remove_css_class)(cls)
         if a["ok"]:
             self.status_row.set_title(esc(_("VietTelex đang hoạt động")))
             self.status_row.set_subtitle(esc(_("Bộ khung gõ: %s. Chuyển Việt/Anh bằng %s.") % (
@@ -583,13 +733,14 @@ class SettingsWindow(Adw.PreferencesWindow):
                                              "viettelex-ibus, rồi làm theo hướng dẫn.")))
         else:
             self.status_row.set_title(esc(_("VietTelex chưa được bật trong %s") % fw))
-            self.status_row.set_subtitle(esc(_("Bấm “Hướng dẫn bật bộ gõ…” để làm từng bước.")))
+            self.status_row.set_subtitle(esc(_("Bấm “Bật bộ gõ…” để làm từng bước.")))
 
     # --- page 2: Gợi ý & công cụ -----------------------------------------
     # Gợi ý từ (+ Học từ bạn gõ) · Gợi ý cạnh con trỏ · Công cụ văn bản · Văn bản tự động
 
     def _page_suggestions(self):
-        page = Adw.PreferencesPage(title=_("Gợi ý & công cụ"), icon_name="preferences-system-symbolic")
+        page = Adw.PreferencesPage(title=_("Gợi ý & công cụ"), icon_name=themed_icon(
+            "tools-check-spelling-symbolic", "preferences-other-symbolic"))
         off_note = _("Không chạy ở terminal, trình soạn code, ô web/email, ô mật khẩu và khi gõ English.")
 
         if detect.text_tool_path() is None:
@@ -634,7 +785,9 @@ class SettingsWindow(Adw.PreferencesWindow):
                     _("Menu “Công cụ…” của bộ gõ (khay Fcitx5 / menu IBus) liệt kê 6 công cụ trên."))
         at = row(_("Phím tắt Thêm dấu"),
                  _("Thêm dấu cho đoạn không dấu đang bôi đen (toi di hoc → tôi đi học). Mặc định tắt."))
-        self.addtones_btn = Gtk.Button(valign=Gtk.Align.CENTER)
+        self.addtones_btn = Gtk.Button(valign=Gtk.Align.CENTER, tooltip_text=_("Bấm để đổi phím"))
+        self.addtones_btn.add_css_class("flat")
+        at.set_activatable_widget(self.addtones_btn)
         self.addtones_btn.connect("clicked", lambda _b: self.capture_hotkey(
             _("Phím tắt Thêm dấu"), _("Esc = huỷ · Backspace = tắt phím tắt."),
             self.set_addtones_hotkey, "action"))
@@ -664,7 +817,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _refresh_hotkey(self):
         hk = self.cfg.get("general", "toggle_hotkey")
-        self.hotkey_btn.set_label(hotkey_label(hk) or _("Tắt"))
+        self.hotkey_btn.set_child(keycaps(hk))
 
     def set_hotkey(self, value):
         if not self.save_config(self.cfg.set, "general", "toggle_hotkey", value):
@@ -676,7 +829,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _refresh_addtones(self):
         hk = self.cfg.get("general", "add_tones_hotkey")
-        self.addtones_btn.set_label(hotkey_label(hk) or _("Tắt"))
+        self.addtones_btn.set_child(keycaps(hk))
 
     def set_addtones_hotkey(self, value):
         if not self.save_config(self.cfg.set, "general", "add_tones_hotkey", value):
@@ -946,15 +1099,21 @@ class SettingsWindow(Adw.PreferencesWindow):
     # --- page 3: Gõ tắt --------------------------------------------------
 
     def _page_shortcuts(self):
-        page = Adw.PreferencesPage(title=_("Gõ tắt"), icon_name="document-edit-symbolic")
+        page = Adw.PreferencesPage(title=_("Gõ tắt"), icon_name=themed_icon(
+            "insert-text-symbolic", "document-edit-symbolic"))
         g = Adw.PreferencesGroup()
         self.switch(g, "typing", "shortcuts_enabled", _("Bật gõ tắt"),
                     _("Gõ từ tắt rồi dấu cách/dấu câu để bung ra cụm đầy đủ (ko → không)."))
         page.add(g)
 
-        add = Adw.PreferencesGroup(title=_("Thêm / sửa gõ tắt"),
-                                   description=_("Bấm một dòng để sửa."))
-        box = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6)
+        # Một thẻ duy nhất: dòng đầu để thêm / sửa, bên dưới là bảng; Nhập… / Xuất… nằm trong ⋮.
+        self.sc_group = Adw.PreferencesGroup(title=_("Bảng gõ tắt"),
+                                             description=_("Bấm một dòng để sửa."))
+        self.sc_group.set_header_suffix(menu_button(
+            [(_("Nhập…"), lambda: choose_file(self, False, "", self.import_shortcuts)),
+             (_("Xuất ra YAML…"), lambda: choose_file(self, True, "viettelex-shortcuts.yml",
+                                                     self.export_shortcuts))],
+            _("Nhập / xuất")))
         self.sc_key = Gtk.Entry(placeholder_text=_("gõ"), width_chars=10, max_length=64)
         self.sc_val = Gtk.Entry(placeholder_text=_("thành"), hexpand=True)
         btn = Gtk.Button(label=_("Thêm"))
@@ -962,23 +1121,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         btn.connect("clicked", lambda _b: self.add_shortcut())
         self.sc_key.connect("activate", lambda _e: self.sc_val.grab_focus())
         self.sc_val.connect("activate", lambda _e: self.add_shortcut())
-        box.append(self.sc_key)
-        box.append(Gtk.Label(label="→"))
-        box.append(self.sc_val)
-        box.append(btn)
-        add.add(box)
-        io = Gtk.Box(spacing=6, halign=Gtk.Align.END, margin_top=6)
-        imp = Gtk.Button(label=_("Nhập…"))
-        imp.connect("clicked", lambda _b: choose_file(self, False, "", self.import_shortcuts))
-        exp = Gtk.Button(label=_("Xuất ra YAML…"))
-        exp.connect("clicked", lambda _b: choose_file(self, True, "viettelex-shortcuts.yml",
-                                                        self.export_shortcuts))
-        io.append(imp)
-        io.append(exp)
-        add.add(io)
-        page.add(add)
-
-        self.sc_group = Adw.PreferencesGroup(title=_("Bảng gõ tắt"))
+        self.sc_group.add(form_row(self.sc_key, Gtk.Label(label="→"), self.sc_val, btn))
         self.sc_rows = []
         page.add(self.sc_group)
         self._rebuild_shortcuts()
@@ -989,12 +1132,18 @@ class SettingsWindow(Adw.PreferencesWindow):
             self.sc_group.remove(r)
         self.sc_rows = []
         if not self.shortcut_map:
-            r = row(_("Chưa có gõ tắt nào"), _("Thêm ở trên, hoặc Nhập… file YAML/JSON/TXT (mỗi dòng một cặp key: value)."))
+            r = row(_("Chưa có gõ tắt nào"),
+                    _("Thêm ở dòng trên, hoặc bấm ⋮ để nhập file YAML/JSON/TXT (mỗi dòng key: value)."))
             self.sc_group.add(r)
             self.sc_rows.append(r)
             return
         for key in sorted(self.shortcut_map):
-            r = row(key, shortcuts.one_line(self.shortcut_map[key]))
+            # Một dòng một cặp: từ tắt là "phím" ở đầu dòng, cụm bung ra là chữ chính.
+            r = row(shortcuts.one_line(self.shortcut_map[key]))
+            chip = Gtk.Label(label=key, valign=Gtk.Align.CENTER, max_width_chars=18,
+                             ellipsize=Pango.EllipsizeMode.END)
+            chip.add_css_class("vtx-key")
+            r.add_prefix(chip)
             r.set_activatable(True)
             r.connect("activated", lambda _r, k=key: self._edit_shortcut(k))
             d = Gtk.Button(icon_name="user-trash-symbolic", valign=Gtk.Align.CENTER,
@@ -1061,39 +1210,40 @@ class SettingsWindow(Adw.PreferencesWindow):
     # Cách gõ theo từng app · App đã chỉnh · Hiển thị chữ đang gõ (Nâng cao) · Tương thích ứng dụng
 
     def _page_apps(self):
-        page = Adw.PreferencesPage(title=_("Ứng dụng"), icon_name="view-list-symbolic")
+        page = Adw.PreferencesPage(title=_("Ứng dụng"), icon_name=themed_icon(
+            "view-app-grid-symbolic", "view-grid-symbolic", "view-list-symbolic"))
         g = Adw.PreferencesGroup(
             title=_("Cách gõ theo từng app"),
             description=_("App gõ sai hoặc bị gạch chân? Đổi cách gõ cho app đó — không chắc thì để Tự động."))
-        box = Gtk.Box(spacing=6, margin_top=6, margin_bottom=6)
-        self.mode_app = Gtk.Entry(hexpand=True,
-                                  placeholder_text=_("Tên app (vd: org.gnome.texteditor, kitty, code)"))
+        g.set_header_suffix(menu_button(
+            [(_("Nhập…"), lambda: choose_file(self, False, "", self.import_modes)),
+             (_("Xuất ra YAML…"), lambda: choose_file(self, True, "viettelex-app-modes.yml",
+                                                     self.export_modes))],
+            _("Nhập / xuất")))
+        # Một thẻ: dòng đầu để thêm app (gõ tên, hoặc chọn từ các app vừa gõ tiếng Việt — khỏi
+        # phải đoán tên), bên dưới là các app đã chỉnh.
+        self.mode_app = Gtk.Entry(
+            hexpand=True, placeholder_text=_("Tên app (vd: kitty, code)"),
+            tooltip_text=_("Tên app: Fcitx5 dùng tên chương trình; IBus dùng app-id Wayland hoặc "
+                           "WM_CLASS (chữ thường)."))
+        self.mode_recent = Gtk.MenuButton(icon_name="document-open-recent-symbolic",
+                                          tooltip_text=_("Chọn từ các app vừa dùng"))
+        pick = Gio.SimpleAction.new("pick", GLib.VariantType.new("s"))
+        pick.connect("activate", lambda _a, v: (self.mode_app.set_text(v.get_string()),
+                                                self.mode_app.grab_focus()))
+        actions = Gio.SimpleActionGroup()
+        actions.add_action(pick)
+        self.mode_recent.insert_action_group("vtx", actions)
+        self.mode_recent.set_create_popup_func(lambda _b: self._refresh_recent_apps())
         self.mode_pick = Gtk.DropDown.new_from_strings([_(l) for v, l in APP_MODE_CHOICES[1:]])
         btn = Gtk.Button(label=_("Thêm"))
         btn.add_css_class("suggested-action")
         btn.connect("clicked", lambda _b: self.add_app_mode())
         self.mode_app.connect("activate", lambda _e: self.add_app_mode())
-        box.append(self.mode_app)
-        box.append(self.mode_pick)
-        box.append(btn)
-        g.add(box)
-        io = Gtk.Box(spacing=6, halign=Gtk.Align.END, margin_top=6)
-        imp = Gtk.Button(label=_("Nhập…"))
-        imp.connect("clicked", lambda _b: choose_file(self, False, "", self.import_modes))
-        exp = Gtk.Button(label=_("Xuất ra YAML…"))
-        exp.connect("clicked", lambda _b: choose_file(self, True, "viettelex-app-modes.yml",
-                                                        self.export_modes))
-        io.append(imp)
-        io.append(exp)
-        g.add(io)
-        page.add(g)
-
-        self.mode_group = Adw.PreferencesGroup(
-            title=_("App đã chỉnh"),
-            description=_("Tên app: Fcitx5 dùng tên chương trình; IBus dùng app-id Wayland hoặc "
-                        "WM_CLASS (chữ thường)."))
+        g.add(form_row(self.mode_app, self.mode_recent, self.mode_pick, btn))
+        self.mode_group = g
         self.mode_rows = []
-        page.add(self.mode_group)
+        page.add(g)
         self.refreshers.append(self._rebuild_modes)
         self._rebuild_modes()
 
@@ -1121,10 +1271,30 @@ class SettingsWindow(Adw.PreferencesWindow):
         self._rebuild_compat(fresh=False)
         return page
 
+    def _recent_apps(self):
+        """App vừa gõ gần đây (file app-state của bộ gõ, mới nhất trước), trừ app đã chỉnh."""
+        try:
+            with open(os.path.join(config.state_dir(), "app-state"), encoding="utf-8") as f:
+                text = f.read()
+        except (OSError, UnicodeDecodeError):
+            return []
+        return config.recent_apps(text, exclude=self.cfg.data["app_modes"])
+
+    def _refresh_recent_apps(self):
+        apps = self._recent_apps()
+        menu = Gio.Menu()
+        for app in apps:
+            item = Gio.MenuItem.new(app, None)
+            item.set_action_and_target_value("vtx.pick", GLib.Variant("s", app))
+            menu.append_item(item)
+        self.mode_recent.set_menu_model(menu)
+        self.mode_recent.set_visible(bool(apps))    # chưa có app nào ⇒ chỉ còn ô gõ tên
+
     def _rebuild_modes(self):
         for r in self.mode_rows:
             self.mode_group.remove(r)
         self.mode_rows = []
+        self._refresh_recent_apps()
         modes = self.cfg.data["app_modes"]
         if not modes:
             r = row(_("Chưa có app nào"), _("Mọi app đang dùng chế độ Tự động."))
@@ -1248,20 +1418,14 @@ class SettingsWindow(Adw.PreferencesWindow):
     # Ngôn ngữ · giới thiệu · cập nhật · liên kết (Linux không có biểu tượng khay / đồng bộ / gỡ lỗi)
 
     def _page_general(self):
-        page = Adw.PreferencesPage(title=_("Chung"), icon_name="help-about-symbolic")
+        page = Adw.PreferencesPage(title=_("Chung"), icon_name=themed_icon(
+            "preferences-system-symbolic", "emblem-system-symbolic", "help-about-symbolic"))
 
-        # Tiêu đề song ngữ cố định: người không đọc được tiếng Việt vẫn tìm ra.
+        # Giới thiệu + cập nhật trong một khối ở đầu trang: icon, phiên bản, nút kiểm tra cập nhật.
         g = Adw.PreferencesGroup()
-        self.combo(g, "general", "ui_language", "Ngôn ngữ / Language",
-                   [("vi", "Tiếng Việt"), ("en", "English")],
-                   on_change=self._language_changed)
-        page.add(g)
-
-        g = Adw.PreferencesGroup()
-        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, margin_top=12,
-                      halign=Gtk.Align.CENTER)
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
         img = Gtk.Image.new_from_icon_name(APP_ID)
-        img.set_pixel_size(128)
+        img.set_pixel_size(96)
         box.append(img)
         name = Gtk.Label(label="VietTelex")
         name.add_css_class("title-1")
@@ -1269,7 +1433,25 @@ class SettingsWindow(Adw.PreferencesWindow):
         ver = Gtk.Label(label=_("Phiên bản %s · Linux") % VERSION)
         ver.add_css_class("dim-label")
         box.append(ver)
+        self.update_btn = Gtk.Button(label=_("Kiểm tra cập nhật"), halign=Gtk.Align.CENTER,
+                                     margin_top=10)
+        self.update_btn.add_css_class("pill")
+        # Handler lưu lại để đổi hành động nút (Kiểm tra → Cập nhật → Khởi động lại) không chạy chồng.
+        self._upd_handlers = [self.update_btn.connect("clicked", lambda _b: self.check_update())]
+        box.append(self.update_btn)
+        self.update_note = Gtk.Label(label=_("Chỉ kết nối mạng khi bạn bấm nút này."), wrap=True,
+                                     justify=Gtk.Justification.CENTER, max_width_chars=60)
+        self.update_note.add_css_class("dim-label")
+        self.update_note.add_css_class("caption")
+        box.append(self.update_note)
         g.add(box)
+        page.add(g)
+
+        # Tiêu đề song ngữ cố định: người không đọc được tiếng Việt vẫn tìm ra.
+        g = Adw.PreferencesGroup()
+        self.combo(g, "general", "ui_language", "Ngôn ngữ / Language",
+                   [("vi", "Tiếng Việt"), ("en", "English")],
+                   on_change=self._language_changed)
         page.add(g)
 
         links = Adw.PreferencesGroup()
@@ -1282,15 +1464,6 @@ class SettingsWindow(Adw.PreferencesWindow):
             links.add(r)
         page.add(links)
 
-        upd = Adw.PreferencesGroup()
-        self.update_row = row(_("Kiểm tra cập nhật"), _("Chỉ kết nối mạng khi bạn bấm nút này."))
-        self.update_btn = Gtk.Button(label=_("Kiểm tra"), valign=Gtk.Align.CENTER)
-        # Handler lưu lại để đổi hành động nút (Kiểm tra → Cập nhật → Khởi động lại) không chạy chồng.
-        self._upd_handlers = [self.update_btn.connect("clicked", lambda _b: self.check_update())]
-        self.update_row.add_suffix(self.update_btn)
-        upd.add(self.update_row)
-        page.add(upd)
-
         foot = Adw.PreferencesGroup()
         lic = Gtk.Label(label=_("Mã nguồn mở (MIT) · không thu thập dữ liệu · chạy hoàn toàn trên máy"))
         lic.add_css_class("dim-label")
@@ -1300,7 +1473,7 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def check_update(self):
         self.update_btn.set_sensitive(False)
-        self.update_row.set_subtitle(esc(_("Đang kiểm tra…")))
+        self.update_note.set_label(_("Đang kiểm tra…"))
 
         def work():
             try:
@@ -1323,11 +1496,11 @@ class SettingsWindow(Adw.PreferencesWindow):
 
     def _update_done(self, st, lin, msg, url):
         self.update_btn.set_sensitive(True)
-        self.update_row.set_subtitle(esc(msg))
+        self.update_note.set_label(msg)
         hint = updater.manual_update_hint(updater.install_method())
         if st == "available" and hint:
             # RPM / rpm-ostree / pacman: không cập nhật một chạm — chỉ báo lệnh của trình quản lý gói.
-            self.update_row.set_subtitle(esc(msg + "\n" + hint))
+            self.update_note.set_label(msg + "\n" + hint)
             self._set_update_action(_("Mở trang tải"), lambda: open_uri(url or RELEASES_URL))
         elif st == "available":
             self._set_update_action(_("Cập nhật lên %s") % lin["version"],
@@ -1339,10 +1512,10 @@ class SettingsWindow(Adw.PreferencesWindow):
     def run_update(self, lin):
         """Cập nhật một chạm: kho APT nếu đã thêm, không thì tải .deb (kiểm SHA256)."""
         self.update_btn.set_sensitive(False)
-        self.update_row.set_subtitle(esc(_("Đang chuẩn bị cập nhật…")))
+        self.update_note.set_label(_("Đang chuẩn bị cập nhật…"))
 
         def progress(text):
-            GLib.idle_add(lambda: (self.update_row.set_subtitle(esc(text)), False)[1])
+            GLib.idle_add(lambda: (self.update_note.set_label(text), False)[1])
 
         def work():
             ok, msg, fallback = updater.run_update(lin, progress)
@@ -1350,7 +1523,7 @@ class SettingsWindow(Adw.PreferencesWindow):
         threading.Thread(target=work, daemon=True).start()
 
     def _run_update_done(self, ok, msg, fallback, lin):
-        self.update_row.set_subtitle(esc(msg))
+        self.update_note.set_label(msg)
         if ok:
             self._set_update_action(_("Khởi động lại bộ gõ"), self.restart_after_update)
         elif isinstance(fallback, str) and updater.terminal_argv(fallback):
@@ -1454,7 +1627,7 @@ class OnboardingWindow(Adw.Window):
 
     def __init__(self, parent, flow=False):
         super().__init__(transient_for=parent, modal=True, default_width=600,
-                         default_height=640,
+                         default_height=700,
                          title=_("Chào mừng đến với VietTelex") if flow else _("Bật bộ gõ VietTelex"))
         self.parent_win = parent
         # flow = người dùng mới (docs/ONBOARDING-SPEC.md §2): bước bật bộ gõ (nếu chưa xong) →
@@ -1466,6 +1639,8 @@ class OnboardingWindow(Adw.Window):
         self.stage = "setup"
         if flow and getattr(parent, "assessment", {}).get("ok"):
             self.stage = "profile"
+        # Các màn của luồng người dùng mới (bộ gõ đã bật thì bỏ màn đầu) — để ghi "Bước n / m".
+        self.flow_stages = ("setup", "profile", "try")[("setup", "profile").index(self.stage):]
         if flow:
             self.connect("close-request", lambda _w: (self._finish_flow(), False)[1])
         self.toasts = Adw.ToastOverlay()
@@ -1492,9 +1667,33 @@ class OnboardingWindow(Adw.Window):
         r.add_prefix(icon)
         if button and action and not done:
             b = Gtk.Button(label=button, valign=Gtk.Align.CENTER)
+            b.add_css_class("suggested-action")      # việc còn thiếu: nút nổi bật, bấm là xong
             b.connect("clicked", lambda _b: action())
             r.add_suffix(b)
         group.add(r)
+
+    def _hero(self, page, title, subtitle):
+        """Đầu mỗi màn của luồng người dùng mới: đang ở bước mấy, tiêu đề lớn, một câu giải thích."""
+        g = Adw.PreferencesGroup()
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6, halign=Gtk.Align.CENTER)
+        step = self.flow_stages.index(self.stage) + 1
+        if step == 1:
+            img = Gtk.Image.new_from_icon_name(APP_ID)
+            img.set_pixel_size(72)
+            box.append(img)
+        where = Gtk.Label(label=_("Bước %d / %d") % (step, len(self.flow_stages)))
+        where.add_css_class("caption")
+        where.add_css_class("dim-label")
+        box.append(where)
+        head = Gtk.Label(label=title, wrap=True, justify=Gtk.Justification.CENTER)
+        head.add_css_class("title-2")
+        box.append(head)
+        note = Gtk.Label(label=subtitle, wrap=True, justify=Gtk.Justification.CENTER,
+                         max_width_chars=52)
+        note.add_css_class("dim-label")
+        box.append(note)
+        g.add(box)
+        page.add(g)
 
     def rebuild(self):
         if self.stage == "profile":
@@ -1507,6 +1706,9 @@ class OnboardingWindow(Adw.Window):
         snap_env = {k: os.environ.get(k, "") for k in ("XDG_CURRENT_DESKTOP",)}
         gnome = "GNOME" in snap_env["XDG_CURRENT_DESKTOP"].upper()
         page = Adw.PreferencesPage()
+        if self.flow:
+            self._hero(page, _("Chào mừng đến với VietTelex"),
+                       _("Vài bước ngắn: bật bộ gõ, chọn cách bạn gõ, rồi gõ thử."))
         fw = a["framework"]
         choose = Adw.PreferencesGroup(
             title=_("Bộ khung gõ"),
@@ -1520,13 +1722,16 @@ class OnboardingWindow(Adw.Window):
             self._finish(page, a)
             return
         name = "Fcitx5" if fw == "fcitx5" else "IBus"
-        self.step(choose, True, _("Đang dùng %s") % name,
-                  _("Theo tiến trình đang chạy và biến môi trường của phiên đăng nhập này."))
-        page.add(choose)
+        if not self.flow:
+            # Người dùng mới (flow) không cần đoạn giải thích bộ khung gõ: chỉ còn các bước.
+            self.step(choose, True, _("Đang dùng %s") % name,
+                      _("Theo tiến trình đang chạy và biến môi trường của phiên đăng nhập này."))
+            page.add(choose)
         if gnome:
             self._gnome_choice(page, a, fw)
 
-        g = Adw.PreferencesGroup(title=_("Các bước"))
+        g = Adw.PreferencesGroup(title=_("Các bước"),
+                                 description=_("Đang dùng %s") % name if self.flow else None)
         pkg = "viettelex-fcitx5" if fw == "fcitx5" else "viettelex-ibus"
         self.step(g, a["installed"][fw], _("1. Cài gói %s") % pkg,
                   _("Đã cài.") if a["installed"][fw] else
@@ -1682,8 +1887,7 @@ class OnboardingWindow(Adw.Window):
         t = Adw.PreferencesGroup(title=_("Thử gõ"),
                                  description=_("Bật VietTelex (%s) rồi gõ: vieejt → việt") %
                                  (hotkey_label(self.parent_win.cfg.get("general", "toggle_hotkey")) or _("menu bộ gõ")))
-        e = Gtk.Entry(placeholder_text=_("Thử gõ tại đây…"), margin_top=6)
-        t.add(e)
+        t.add(try_row(_("Thử gõ tại đây…"))[0])
         page.add(t)
         self.scroller.set_child(page)
         self.parent_win.refresh_status()
@@ -1709,10 +1913,10 @@ class OnboardingWindow(Adw.Window):
 
     def _profile_page(self):
         page = Adw.PreferencesPage()
-        g = Adw.PreferencesGroup(
-            title=_("Bạn thường gõ thế nào?"),
-            description=_("VietTelex bật sẵn các tính năng hợp với cách bạn gõ. Đổi lại lúc nào cũng "
-                          "được ở trang Gõ phím → Gõ lẫn tiếng Anh."))
+        self._hero(page, _("Bạn thường gõ thế nào?"),
+                   _("VietTelex bật sẵn các tính năng hợp với cách bạn gõ. Đổi lại lúc nào cũng "
+                     "được ở trang Gõ phím → Gõ lẫn tiếng Anh."))
+        g = Adw.PreferencesGroup()
         for profile, title in (("vi", _("Chủ yếu tiếng Việt")), ("mixed", _("Việt + Anh nhiều")),
                                ("en", _("Chủ yếu tiếng Anh"))):
             r = row(title, "“%s”" % onboarding.CARD_EXAMPLES[profile])
@@ -1740,13 +1944,13 @@ class OnboardingWindow(Adw.Window):
         cfg = self.parent_win.cfg
         page = Adw.PreferencesPage()
         hotkey = hotkey_label(cfg.get("general", "toggle_hotkey")) or _("menu bộ gõ")
-        t = Adw.PreferencesGroup(
-            title=_("Gõ thử"),
-            description=_("Gõ thử các câu dưới đây bằng VietTelex. Chuyển Việt/Anh bằng %s.") % hotkey)
+        self._hero(page, _("Gõ thử"),
+                   _("Gõ thử các câu dưới đây bằng VietTelex. Chuyển Việt/Anh bằng %s.") % hotkey)
+        t = Adw.PreferencesGroup()
+        try_line, e = try_row(_("Thử gõ tại đây…"))      # ô gõ ở đầu thẻ, câu mẫu ngay dưới
+        t.add(try_line)
         for sample in onboarding.SAMPLES[self.profile or "vi"]:
             t.add(row(sample))
-        e = Gtk.Entry(placeholder_text=_("Thử gõ tại đây…"), margin_top=6)
-        t.add(e)
         page.add(t)
         on = Adw.PreferencesGroup(title=_("Vừa bật"),
                                   description=_("Tắt ngay nếu không cần."))
@@ -1894,6 +2098,7 @@ class App(Adw.Application):
     def do_activate(self):
         Gtk.Window.set_default_icon_name(APP_ID)
         if not hasattr(self, "_first_run"):
+            load_css()
             # Một lần mỗi process, TRƯỚC khi dựng cửa sổ (người cũ: thẻ Gõ lẫn tiếng Anh phải hiện ngay).
             try:
                 self._first_run = onboarding.startup()

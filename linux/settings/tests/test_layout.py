@@ -321,6 +321,66 @@ class ProfilePickerTests(unittest.TestCase):
             self.assertEqual(cfg.get(*key), v, key)
 
 
+class ModernUiTests(unittest.TestCase):
+    """Giao diện 26/12/2026: thấy ngay trạng thái, gõ thử tại chỗ, ít bước (LINUX-SPEC §5.3)."""
+
+    def test_typing_page_opens_with_status_and_try_box(self):
+        src = ast.unparse(method("_page_typing"))
+        status, try_box, method_group = (src.index(s) for s in (
+            "self.status_row", "try_row(", "PreferencesGroup(title=_('Kiểu gõ'))"))
+        self.assertLess(status, try_box)
+        self.assertLess(try_box, method_group)
+        # Chưa bật: nút chính nổi bật; lời nhắc ô gõ thử theo kiểu gõ đang chọn.
+        self.assertIn("suggested-action", ast.unparse(method("refresh_status")))
+        hints = ast.unparse(method("_apply_vni_visibility"))
+        self.assertIn("vie6t5", hints)
+        self.assertIn("vieejt", hints)
+
+    def test_input_method_is_a_two_way_toggle(self):
+        seg = [c for c in calls(APP, "segmented") if const(c.args[2]) == "input_method"]
+        self.assertEqual(len(seg), 1)
+        self.assertEqual(const(seg[0].args[4]), [("telex", "Telex"), ("vni", "VNI")])
+        self.assertEqual([c for c in calls(APP, "combo") if const(c.args[2]) == "input_method"], [])
+        body = ast.unparse(method("segmented"))
+        self.assertIn("self.refresh_dependents()", body)     # mục chỉ-Telex ẩn/hiện ngay
+        self.assertIn("self.save_config(", body)
+
+    def test_hotkeys_show_as_keycaps(self):
+        for name in ("_refresh_hotkey", "_refresh_addtones"):
+            self.assertIn("set_child(keycaps(", ast.unparse(method(name)), name)
+
+    def test_tables_keep_rare_actions_in_a_menu(self):
+        # Gõ tắt / Ứng dụng: dòng thêm nằm trong thẻ, Nhập… / Xuất… trong nút ⋮.
+        for name in ("_page_shortcuts", "_page_apps"):
+            src = ast.unparse(method(name))
+            self.assertIn("form_row(", src, name)
+            self.assertIn("set_header_suffix(menu_button(", src, name)
+            self.assertNotIn("Gtk.Button(label=_('Nhập…'))", src, name)
+        self.assertIn("config.recent_apps(", ast.unparse(method("_recent_apps")))
+
+    def test_update_button_sits_in_the_about_block(self):
+        src = ast.unparse(method("_page_general"))
+        self.assertLess(src.index("self.update_btn"), src.index("'ui_language'"))
+        self.assertNotIn("update_row", read("app.py"))
+
+    def test_newer_libadwaita_widgets_have_a_fallback(self):
+        """Ubuntu 22.04 = libadwaita 1.1 / GTK 4.6: lớp mới hơn chỉ được dùng trong hàm có nhánh
+        hasattr (tests/gtk_smoke.py chạy thật trên 22.04 ở CI)."""
+        newer = {"Adw": ("EntryRow", "SwitchRow", "SpinRow", "MessageDialog", "AlertDialog",
+                         "AboutWindow", "AboutDialog", "Banner", "ToolbarView", "NavigationView",
+                         "NavigationSplitView", "PreferencesDialog", "ToggleGroup", "Dialog"),
+                 "Gtk": ("FileDialog", "AlertDialog", "ColorDialog", "FontDialog")}
+        bad = []
+        for fn in [n for n in ast.walk(APP) if isinstance(n, ast.FunctionDef)]:
+            src = ast.unparse(fn)
+            for mod, names in newer.items():
+                for name in names:
+                    if re.search(r"\b%s\.%s\b" % (mod, name), src) and \
+                            "hasattr(%s, '%s')" % (mod, name) not in src:
+                        bad.append("%s: %s.%s" % (fn.name, mod, name))
+        self.assertEqual(bad, [])
+
+
 # Tên các bộ gõ tiếng Việt khác — mã hoá rot13 để chính file test cũng không chứa tên.
 _FORBIDDEN = [codecs.decode(p, "rot13") for p in (
     r"\ohavxrl\o", r"\orixrl\o", r"\oybghf\o", r"\oonzobb\o", r"\otb\f*aunau\o",

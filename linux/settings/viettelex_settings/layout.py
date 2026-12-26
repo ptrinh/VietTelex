@@ -27,7 +27,7 @@ def is_vni(get):
 # Nhóm "Gõ lẫn tiếng Anh" (bộ chọn hồ sơ + Nâng cao): VNI đặt dấu bằng phím số nên từ tiếng Anh
 # gõ ra nguyên vẹn — cả nhóm vô tác dụng ⇒ ẨN cả nhóm, thay bằng MỘT dòng (SETTINGS-CLEANUP-SPEC
 # §1, ngoại lệ có chủ đích của §0.4). Không đổi key/giá trị: đổi lại Telex thấy y như cũ.
-MIXED_DESCRIPTION = N_("Nhận diện tiếng Anh khi gõ lẫn Việt–Anh.")
+MIXED_DESCRIPTION = N_("Bạn thường gõ thế nào? Các công tắc trong Nâng cao tự đặt theo lựa chọn.")
 MIXED_VNI_NOTE = N_("Gõ VNI không làm đổi từ tiếng Anh nên không cần chỉnh phần này.")
 
 
