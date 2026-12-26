@@ -888,18 +888,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// touch (UITouch.timestamp), không phải lúc xử lý: ⇧ nằm sát mép trái, hệ thống có lúc giao
     /// touch trễ / dồn, hai lần chạm thong thả bị tính thành chạm đôi ⇒ dính Caps Lock (phản hồi
     /// 26/11/2026).
-    @objc private func shiftTouchDown(_ sender: UIControl, event: UIEvent?) {
-        let t = event?.allTouches?.first(where: { $0.view === sender && $0.phase == .began })?.timestamp
-            ?? (sender as? KeyButton)?.gateDownTime   // ⇧ qua cổng PressGuard: giờ chạm thật, không phải lúc bật
+    /// Gắn bằng UIAction (shiftButton), không target-action: cổng lọc chạm phớt gửi touchDown bằng sendActions,
+    /// và target-action đi vòng qua UIApplication — tiến trình test không có app chủ thì không tới nơi (UIAction
+    /// thì tới). Giờ chạm: cổng ghi sẵn (`gateDownTime`); đường UIControl cũ (trợ năng / không phải ngón tay)
+    /// lấy từ touch vừa bắt đầu trên nút.
+    private func shiftTouchDown(_ sender: KeyButton) {
+        let t = sender.gateDownTime   // ⇧ qua cổng PressGuard: giờ chạm thật, không phải lúc bật
+            ?? sender.lastBeganTouch.flatMap { $0.view === sender && $0.phase == .began ? $0.timestamp : nil }
         shiftDown(now: t ?? CACurrentMediaTime())
         // Sau khi đổi trạng thái: Piano cần biết Shift một-lần hay Caps (pedal); kiểu khác = tiếng chức năng.
         Self.clickShift(shift == .caps ? .caps : (shift == .on ? .on : .off))
     }
     private func shiftDown(now: TimeInterval) {
-        #if DEBUG
-        let debugBefore = shift
-        defer { debugShiftTrace.append("down \(debugBefore)→\(shift) now=\(now)") }
-        #endif
         shift = Self.fromCase(shiftHold.down(Self.toCase(shift), now: now))
         shiftByHand = shift == .on
         shiftTouchedByHand = true
@@ -937,8 +937,6 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     #if DEBUG
     /// Test: giả lập ngón đang đè ⇧ (UIControl.isTracking không bật khi gọi sendActions).
     var debugShiftTrackingOverride: Bool?
-    /// Test (tạm, tìm lỗi): các lần shiftDown.
-    var debugShiftTrace: [String] = []
     #endif
     /// Gõ ký tự phụ của giữ ⇧ trên phím `b` (thay cho action chữ của nút).
     private func typeShiftSymbol(_ sym: String, on b: KeyButton) {
@@ -7136,7 +7134,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         shiftKeys.append(b)
         // Toggle ở TOUCH-DOWN: roll shift+chữ nhanh phải ra chữ hoa —
         // touch-up thì chữ đã kịp chốt trước khi shift bật.
-        b.addTarget(self, action: #selector(shiftTouchDown(_:event:)), for: .touchDown)
+        b.addAction(UIAction { [weak self, weak b] _ in
+            if let self, let b { self.shiftTouchDown(b) }
+        }, for: .touchDown)
         b.addAction(UIAction { [weak self] _ in
             self?.shiftUp()   // đã giữ ⇧ gõ ký tự phụ ⇒ không để lại viết hoa một lần
         }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -9878,10 +9878,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let registered = live.map { l in shiftKeys.contains { $0 === l } } ?? false
         return "shiftKeys=\(shiftKeys.count) live=\(live != nil) registered=\(registered) "
             + "owner=\(live?.gateOwner != nil) pending=\(live?.gate.pending ?? false) "
-            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane) "
-            + "targets=\(live?.allTargets.count ?? -1) "
-            + "sel=\(live?.actions(forTarget: self, forControlEvent: .touchDown) ?? []) "
-            + "lastKey=\(lastKeyActivity.map { "\($0)" } ?? "nil") snap=\(snapState) torn=\(isTornDown)"
+            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane)"
     }
     /// Test: ngón chạm / nhấc phím ⇧ lúc `time` (đường ShiftHold thật, không cần nút).
     func debugShiftDown(at time: TimeInterval) { debugShiftTrackingOverride = true; shiftDown(now: time) }

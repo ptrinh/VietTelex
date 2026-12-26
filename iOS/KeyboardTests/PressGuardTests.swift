@@ -384,53 +384,6 @@ final class PressGuardTests: XCTestCase {
         }
     }
 
-    /// Tạm (tìm lỗi): sendActions thẳng vào nút ⇧ có đổi shift không, theo từng biến thể dựng bàn phím thử.
-    @MainActor private func shiftProbe(_ name: String, _ kb: KeyboardView) {
-        let before = kb.debugShiftGateInfo
-        let was = kb.suggestionShift
-        kb.debugControl("Shift")?.sendActions(for: .touchDown)
-        let mid = kb.debugShiftGateInfo
-        kb.debugControl("Shift")?.sendActions(for: .touchUpInside)
-        XCTAssertNotEqual(kb.suggestionShift, was, "\(name): \(before) | \(mid) trace=\(kb.debugShiftTrace)")
-    }
-    @MainActor private func plainRig(_ body: (KeyboardBenchTests.Rig, KeyboardView) -> Void) {
-        let saved = UserDefaultsProvider.shared
-        UserDefaultsProvider.shared = KeyboardBenchTests.makeDefaults("PROBE")
-        defer { UserDefaultsProvider.shared = saved }
-        let rig = KeyboardBenchTests.Rig()
-        defer { rig.close() }
-        body(rig, rig.vc.debugKeyboard)
-    }
-    @MainActor func testProbe1PlainNoTyping() { plainRig { _, kb in shiftProbe("plain", kb) } }
-    @MainActor func testProbe2PlainRealTap() {
-        plainRig { _, kb in
-            if let f = kb.debugLetterFrame("x") { kb.benchTap(at: CGPoint(x: f.midX, y: f.midY), time: CACurrentMediaTime()) }
-            shiftProbe("plain+realTap", kb)
-        }
-    }
-    @MainActor func testProbe3PlainFakeTap() {
-        plainRig { _, kb in
-            if let f = kb.debugLetterFrame("x") { kb.benchTap(at: CGPoint(x: f.midX, y: f.midY), time: 1_000) }
-            shiftProbe("plain+fakeTap", kb)
-        }
-    }
-    @MainActor func testProbe4PlainRealTapSpin() {
-        plainRig { _, kb in
-            if let f = kb.debugLetterFrame("x") { kb.benchTap(at: CGPoint(x: f.midX, y: f.midY), time: CACurrentMediaTime()) }
-            KeyboardBenchTests.spin(0.1)
-            shiftProbe("plain+realTap+spin", kb)
-        }
-    }
-    @MainActor func testProbe5ClipRigNoTyping() { withRig { _, kb in shiftProbe("clipRig", kb) } }
-    @MainActor func testProbe6ClipRigTap() {
-        withRig { _, kb in
-            tap("x", on: kb, at: 1_000)
-            shiftProbe("clipRig+tap", kb)
-            KeyboardBenchTests.spin(0.1)
-            shiftProbe("clipRig+tap+spin", kb)
-        }
-    }
-
     /// ⇧ qua cổng: chạm phớt không đổi gì; bấm thật đổi; giữ ⇧ + phím chữ ra chữ hoa; chạm đôi ra Caps Lock.
     @MainActor func testShiftGateEndToEnd() {
         withRig { rig, kb in
@@ -454,7 +407,7 @@ final class PressGuardTests: XCTestCase {
             let pendingInfo = kb.debugShiftGateInfo
             XCTAssertTrue(pendingInfo.contains("pending=true"), pendingInfo)
             kb.debugShiftPressEnded(at: t0 + 2.02, size: 22)
-            XCTAssertEqual(kb.suggestionShift, .once, "\(pendingInfo) → \(kb.debugShiftGateInfo) trace=\(kb.debugShiftTrace)")
+            XCTAssertEqual(kb.suggestionShift, .once, "\(pendingInfo) → \(kb.debugShiftGateInfo)")
             // 90 ms, nhẹ ⇒ nhận: hết giờ chờ (40 ms) là bật, nhấc không đổi thêm.
             kb.debugShiftPressBegan(at: t0 + 4, size: 10)
             kb.debugShiftPressHeld()
