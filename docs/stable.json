@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.3",
   "build": 183,
   "windows": {
-    "version": "2.0.2",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-arm64.msi",
-    "notes": "- Xoá lùi rồi gõ tiếp không còn làm hỏng từ đứng sau \"_\" hoặc số (my_var, 100W). - Sang dòng mới, xoá lùi vào chữ cũ hoặc bấm chuột sang chỗ khác: từ tiếng Anh gõ trước đó không còn ảnh hưởng tới từ sau. - Notepad cổ điển: chữ cái đầu tiên sau khi đổi Việt/Anh không còn bị mất. - Công tắc \"Chạy với quyền Administrator khi khởi động\" báo đúng trạng thái; thông báo không còn bị cắt chữ.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.2/VietTelex-2.0.2-portable-arm64.zip"
+    "version": "2.0.3",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-arm64.msi",
+    "notes": "- Ctrl+Shift đổi được Việt/Anh trong Edge (trước đây bấm không có tác dụng ở bản cài); các ứng dụng cùng nhân Chromium cũng được xử lý cùng cách. - Cửa sổ Cài đặt làm lại cho gọn và dễ tìm: mỗi nhóm một thẻ, mỗi mục một dòng. - Trang Chung có nhóm \"Khởi động\": Khởi động cùng Windows, Chạy với quyền Administrator, Không hiện cửa sổ này khi mở VietTelex. - Ô \"Tìm cài đặt\" ở đầu cột trái (Ctrl+F). - Telex | VNI là nút gạt hai phía ngay đầu trang Gõ phím. - Lăn chuột qua một ô chọn đang đóng trong Cài đặt không còn tự đổi kiểu gõ hay phím chuyển Việt/Anh. - Cài bản mới không tự bật lại \"Khởi động cùng Windows\" nếu bạn đã tắt.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.1",
