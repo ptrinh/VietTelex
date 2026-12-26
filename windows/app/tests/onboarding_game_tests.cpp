@@ -252,7 +252,7 @@ TEST(onboarding_start_english_snapshot_bit) {
     // A snapshot from a version before the bit existed (bool count one lower) reads as
     // "start in Vietnamese", whatever the stray high bit says.
     std::vector<uint8_t> ob = serialize(s);
-    ob[6] = static_cast<uint8_t>(n - 6);  // u32 magic, u16 version, u16 bool count (LE)
+    ob[6] = static_cast<uint8_t>(n - 7);  // u32 magic, u16 version, u16 bool count (LE): startEnglish's index
     ob[7] = 0;
     Settings ro;
     CHECK(deserialize(ob.data(), ob.size(), ro) && !ro.startEnglish);
