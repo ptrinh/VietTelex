@@ -20,6 +20,8 @@ final class SuggestionEmojiTiles {
 
     /// Số ô giữ sẵn (bar hiện ≤ 3 emoji; gõ qua lại vài từ vẫn trúng cache). 12 × ~14 KB.
     static let capacity = 12
+    /// Của riêng đối tượng này (dải kết quả tìm emoji giữ nhiều ô hơn thanh gợi ý).
+    let capacity: Int
     /// Emoji chắc chắn không có ảnh (không có trong atlas) — nhớ ít, khỏi hỏi lại mỗi phím.
     static let missingCapacity = 32
 
@@ -52,7 +54,9 @@ final class SuggestionEmojiTiles {
     #endif
 
     /// `open` chạy trên hàng đợi nền (một lần cho tới `reset`) — mở atlas hợp lệ hoặc nil.
-    init(fontSize: CGFloat, scale: CGFloat, open: @escaping () -> EmojiAtlasStore?) {
+    init(fontSize: CGFloat, scale: CGFloat, capacity: Int = SuggestionEmojiTiles.capacity,
+         open: @escaping () -> EmojiAtlasStore?) {
+        self.capacity = capacity
         self.fontSize = fontSize
         self.scale = max(scale, 1)
         self.open = open
@@ -120,7 +124,7 @@ final class SuggestionEmojiTiles {
             if let cg = images[e] {
                 lru.removeAll { $0.emoji == e }
                 lru.append((e, UIImage(cgImage: cg, scale: scale, orientation: .up)))
-                if lru.count > Self.capacity { lru.removeFirst(lru.count - Self.capacity) }
+                if lru.count > capacity { lru.removeFirst(lru.count - capacity) }
             } else {
                 missing.append(e)
                 if missing.count > Self.missingCapacity { missing.removeFirst(missing.count - Self.missingCapacity) }

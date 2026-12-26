@@ -4386,12 +4386,37 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         refreshSearchBar()
     }
 
-    private func refreshSearchBar() {
+    /// Chữ trong ô tìm đổi NGAY; kết quả tìm gộp theo nhịp gõ (#229): gõ nhanh nhiều phím ⇒ một
+    /// lượt tìm sau phím cuối. Ô rỗng (Recents) và `now` chạy ngay.
+    private func refreshSearchBar(now: Bool = false) {
+        let q = emojiSearch.query
+        searchBar?.setQuery(q)
+        if now || q.trimmingCharacters(in: .whitespaces).isEmpty {
+            emojiSearchDebounce.cancel()
+            runEmojiSearch()
+        } else {
+            emojiSearchDebounce.schedule(after: Self.emojiSearchDelay)
+        }
+    }
+
+    private func runEmojiSearch() {
+        guard plane == .emojiSearch, let bar = searchBar else { return }
         let q = emojiSearch.query
         let list = q.trimmingCharacters(in: .whitespaces).isEmpty
             ? EmojiPlane.recents : EmojiSearch.search(q)
-        searchBar?.update(query: q, results: list)
+        emojiSearchRuns += 1
+        bar.setResults(list, query: q)
     }
+
+    /// Dưới ngưỡng mắt thấy trễ, đủ để hai phím gõ liền nhau gộp làm một lượt tìm.
+    static let emojiSearchDelay: TimeInterval = 0.04
+    private lazy var emojiSearchDebounce: MainDebouncer = {
+        let d = MainDebouncer()
+        d.action = { [weak self] in self?.runEmojiSearch() }
+        return d
+    }()
+    /// Số lượt tìm emoji đã chạy (test).
+    private(set) var emojiSearchRuns = 0
 
     /// Phím trong chế độ tìm: vào ô tìm thay vì ô nhập. true = đã xử lý.
     private func handleSearchKey(_ key: Key) -> Bool {
@@ -9278,12 +9303,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     /// Test hook: vào chế độ tìm emoji (như bấm 🔍), gõ từng phím chữ/space qua
     /// đường tapped thật; trả (query, kết quả đang hiện).
-    func debugEmojiSearch(_ keys: [Key]) -> (query: String, results: [String]) {
+    func debugEmojiSearch(_ keys: [Key], settle: Bool = true) -> (query: String, results: [String]) {
         emojiSearch.clear()
         plane = .emojiSearch; rebuild()
         for k in keys { tapped(k) }
+        if settle, plane == .emojiSearch { refreshSearchBar(now: true) }   // không chờ nhịp gộp
         return (emojiSearch.query, searchBar?.shownResults ?? [])
     }
+    /// Test hook: gõ tiếp trong ô tìm đang mở (không xoá, không dựng lại).
+    func debugEmojiSearchType(_ keys: [Key]) { for k in keys { tapped(k) } }
+    func debugEmojiSearchSettle() { refreshSearchBar(now: true) }
+    var debugEmojiSearchBar: EmojiSearchBar? { searchBar }
+    var debugEmojiSearchQueryShown: String { emojiSearch.query }
     var debugInEmojiSearch: Bool { plane == .emojiSearch }
     /// Test hook: màn hình giả (máy gập mở 951×669…) cho KeyLayout.phoneForm khi view chưa có window.
     var debugScreenSize: CGSize? { didSet { phoneFormCache = nil; lastLayoutWidth = -1; setNeedsLayout() } }
