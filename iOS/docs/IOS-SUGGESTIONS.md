@@ -558,6 +558,48 @@ Người dùng báo bar 30pt thấp, hay chạm nhầm. Cài đặt ở **Tính 
 - Đọc một lần mỗi lần hiện bàn phím (`applyAppearance`) — 0 chi phí mỗi phím.
 - Android song sinh: strip 35 / 42 (mặc định, như cũ) / 51 dp — cùng tỉ lệ 30/36/44.
 
+## Bấm có chủ đích: nút 📋 và phím ⇧ (`PressGuard`, 26/12/2026)
+
+Nút 📋 nằm ngay trên phím o / p: ngón cái phải đang gõ chạm nhầm là bảng clipboard che cả bàn phím. Quyết định
+nằm trong một hàm THUẦN, hai nền tảng cùng luật, cùng hằng số, cùng bộ test (`PressGuard` trong
+`Keyboard/TouchGeometry.swift` ↔ `android/keyboard/.../PressGuard.kt`). Không có công tắc.
+
+**Nút 📋** (bảng đang đóng) chỉ mở khi đủ cả bốn:
+
+- **Không đang gõ** — không phím nào chạm xuống / nhấc trong `typingWindow` = 500 ms trước lúc ngón chạm nút, và
+  không còn ngón nào đè phím. Quyết ở lúc chạm xuống: bắt đầu trong cửa sổ thì nhấc muộn mấy cũng bỏ. Có phím
+  chạm xuống giữa lúc đang bấm nút cũng bỏ. (Khoảng giữa hai phím lúc gõ ~100–350 ms; chủ động với tay lên nút
+  lâu hơn thế.)
+- **Chạm gọn** — chạm xuống và nhấc đều trong nút, trôi không quá `maxSlide` = 10 pt/dp. Trượt từ nút xuống hàng
+  phím, hoặc từ phím lên nút, không mở.
+- **Trong vùng icon** — vùng chạm dừng ở đáy icon + `keySideMargin` = 2 pt/dp, không tới mép dưới thanh sát hàng
+  phím. Android (thanh 42 dp, icon canh dòng chữ): bỏ ~9,5 dp sát hàng phím. iOS: icon nằm sát đáy thanh nên chỉ
+  bỏ được ~0–1,5 pt. Phần bỏ đi là chỗ trống của thanh — không chuyển chạm xuống phím.
+- **Không phải chạm phớt** — xem dưới.
+
+Cú chạm bị bỏ không làm gì: không bảng, không âm / rung, không đổi màu icon. **Bảng đang mở** thì nút là nút đóng:
+cả ô, không luật nào ở trên. VoiceOver / Switch Control / TalkBack (và chạm không phải ngón tay: bút, chuột) không
+bao giờ bị lọc.
+
+**Chạm phớt** (nút 📋 và phím ⇧): cú chạm ngắn hơn `grazeDuration` = 40 ms **và** nhẹ. "Nhẹ" là tương đối: vùng
+tiếp xúc lớn nhất của cú chạm (iOS `UITouch.majorRadius`, Android `touchMajor` / `size`) < `lightRatio` = 0,7 ×
+trung bình trượt của ~16 lần chạm phím gần nhất của chính người dùng. Chạm ngắn mà tiếp xúc bình thường vẫn
+nhận (người gõ nhanh, dứt khoát). Chưa đủ `baselineMinSamples` = 8 mẫu, hoặc máy báo một hằng số cho mọi chạm ⇒
+không có số đo dùng được ⇒ chỉ xét thời lượng (ngắn hơn 40 ms là bỏ). Không dùng lực nhấn. Chạm 0 ms (do máy /
+công cụ tự động bơm vào) không bị lọc.
+
+**Phím ⇧** chỉ áp luật chạm phớt (không có cửa sổ "đang gõ"). Trước đây ⇧ đổi ngay lúc chạm xuống; giờ cú chạm
+của ngón tay chờ (`PressGuard.Gate`) và bật ở mốc sớm nhất trong ba: (a) đã đè đủ 40 ms (hẹn giờ, trừ phần touch
+tới trễ), (b) một phím khác chạm xuống — ⇧ bật TRƯỚC phím đó nên lăn ⇧ + chữ vẫn ra chữ hoa, (c) nhấc mà không
+phải chạm phớt. `ShiftHold` luôn nhận giờ chạm THẬT ⇒ chạm đôi Caps Lock, giữ ⇧ gõ ký tự phụ / chọn chữ không
+đổi. Chạm phớt: shift nguyên, không âm / rung / sáng phím, không tính vào chạm đôi.
+
+**Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên hai đích này ghi một dòng
+`press <clip|shift> dur=… size=… base=… since=… <accepted|ignored:luật>` (thời lượng, vùng tiếp xúc, mức quen, từ
+phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng trên là giá trị khởi đầu.
+
+Chi phí đường phím: ghi một mốc giờ và cộng một số vào trung bình trượt; không cấp phát.
+
 ## Tiếng Anh giữa câu Việt (`EnglishAssist`, 19/10/2026)
 
 Góp ý người dùng: từ tiếng Anh dài hay không nhớ cách viết. Chế độ tiếng Việt, theo PHÍM THÔ của từ đang gõ

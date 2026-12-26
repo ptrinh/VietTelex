@@ -123,8 +123,12 @@ tới trong lúc `applyingEdit`.
   tới đầu từ.
 - **Giữ space 0.4 s = trackpad**: kéo ngang 9 dp = 1 ký tự; nhả ra **không** chèn space;
   mọi phím mờ keycap (alpha 0.2) + nền phẳng. Reset engine khi con trỏ dời.
-- **Shift**: bật ở **touch-down**; 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ.
-  Không bao giờ dựng lại view khi đổi shift — chỉ retitle.
+- **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ. Không bao giờ dựng lại view khi đổi
+  shift — chỉ retitle. Chạm của ngón tay qua cổng lọc **chạm phớt** (`PressGuard`, 12/2026): bật khi
+  đã đè 40 ms, khi phím khác chạm xuống (⇧ bật trước phím đó — lăn ⇧ + chữ vẫn ra chữ hoa), hoặc khi
+  nhấc mà không phải chạm phớt (< 40 ms **và** vùng tiếp xúc < 0,7 × mức quen; máy không báo vùng
+  tiếp xúc ⇒ chỉ xét thời lượng). `ShiftHold` nhận giờ chạm thật. TalkBack / bút / chuột: ngay lúc
+  chạm như cũ. Chi tiết: `iOS/docs/IOS-SUGGESTIONS.md` mục "Bấm có chủ đích".
 - **Badge ngôn ngữ**: mỗi lần hiện, chữ "ViệtTelex" giữa phím space 0.7 s rồi fade 0.3 s
   (logo Vᴛ ẩn trong lúc đó).
 
@@ -249,6 +253,12 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   `suggestionBarCollapsed`. Khi thu gọn **ngừng toàn bộ pipeline gợi ý**.
 - Bỏ qua ghi UI khi nội dung không đổi (so chữ ký).
 - Tắt bar tự động ở ô mật khẩu và ô passthrough.
+- Nút 📋 (lịch sử clipboard, trên phím o / p) chỉ mở khi **bấm có chủ đích** (`PressGuard`, cùng luật
+  và hằng số với iOS): không phím nào chạm / nhấc trong 500 ms trước đó và không ngón nào còn đè phím;
+  chạm xuống + nhấc trong nút, trôi ≤ 10 dp; vùng chạm chỉ tới đáy icon + 2 dp (phần còn lại sát hàng
+  Q–P là chỗ trống của dải); không phải chạm phớt. Bị bỏ ⇒ không âm, không gì cả. Bảng đang mở ⇒ nút
+  là nút đóng, không luật nào áp. TalkBack không bị lọc. Chi tiết: `iOS/docs/IOS-SUGGESTIONS.md` mục
+  "Bấm có chủ đích".
 
 ## 7. Gợi ý (port nguyên `docs/IOS-SUGGESTIONS.md`)
 

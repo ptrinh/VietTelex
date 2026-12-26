@@ -13,6 +13,7 @@ import android.view.animation.DecelerateInterpolator
 import com.viettelex.android.R
 import com.viettelex.keyboard.CommaPopup
 import com.viettelex.keyboard.PixelKeys
+import com.viettelex.keyboard.PressGuard
 import com.viettelex.keyboard.Soundhole
 import com.viettelex.keyboard.SpaceSideKey
 import com.viettelex.keyboard.SymbolReturn
@@ -499,6 +500,83 @@ class KeyboardView(
     private var keyCmdAlt: String? = null
     /** Giữ ⇧ (ngón đang đè phím shift) — trackpad thành chọn chữ. */
     private var shiftPtr = -1
+
+    // --- bấm có chủ đích: nút 📋 trên thanh gợi ý và phím ⇧ ([PressGuard]) ---
+    /**
+     * Lần gần nhất một phím (chữ, số, dấu, cách, ⌫, phím chức năng) chạm xuống hoặc nhấc — uptimeMillis; đường phím
+     * chỉ ghi mốc giờ này. [StripView] đọc để nút 📋 không mở khi đang gõ. [NEVER_KEY] = chưa gõ phím nào.
+     */
+    var lastKeyT = NEVER_KEY; private set
+    /** Còn ngón đang đè một phím. */
+    val keyTouchDown: Boolean get() = activeCount() > 0
+    /** Vùng tiếp xúc quen của người dùng (lúc chạm phím) — "nhẹ" là so với số này. */
+    val contact = PressGuard.Contact()
+    /** TalkBack (chạm khám phá) đang bật — IME đặt: không lọc chạm nào. */
+    var assistiveTouch = false
+    /** ⇧ đang chờ ([PressGuard.Gate]): chưa đổi shift, chưa âm / rung / sáng phím. */
+    private val shiftGate = PressGuard.Gate()
+    private var shiftGatePid = -1
+    private var shiftGateKey: LaidKey? = null
+    private var shiftGateSince: Long? = null
+    private val shiftGateRun = Runnable { activateShiftGate() }
+
+    /** Vùng tiếp xúc của ngón [i] trong [e]: touchMajor (px), máy không báo ⇒ size (0…1); cả hai 0 ⇒ 0. */
+    private fun contactSize(e: MotionEvent, i: Int): Double {
+        val major = e.getTouchMajor(i)
+        return (if (major > 0f) major else e.getSize(i)).toDouble()
+    }
+    /** Chạm của ngón tay thật trên màn hình (không phải TalkBack, bút, chuột, phím ảo do trợ năng bấm). */
+    private fun fingerTouch(e: MotionEvent, i: Int, forced: LaidKey?): Boolean =
+        forced == null && !assistiveTouch && e.getToolType(i) == MotionEvent.TOOL_TYPE_FINGER
+
+    /** Bật ⇧ đang chờ: đè đủ [PressGuard.GRAZE_MS], phím khác chạm xuống, hoặc nhấc mà không phải chạm phớt. */
+    private fun activateShiftGate() {
+        removeCallbacks(shiftGateRun)
+        if (!shiftGate.activate()) return
+        val k = shiftGateKey ?: return
+        shiftGateKey = null
+        if (shiftGatePid !in 0 until MAX_PTR || ptrKey[shiftGatePid] !== k) return   // bố cục đã đổi / chạm đã huỷ
+        if (effects != null || spotlight != null) fxMark(k)
+        pressShift(k, shiftGatePid, shiftGate.downAt)
+    }
+    /**
+     * ⇧ (ngón [pid]) nhấc lúc [t] khi còn chờ: [PressGuard] quyết. true = chạm phớt / bị huỷ ⇒ đã bỏ, [up] không
+     * làm gì thêm; false = đã bật ⇧, [up] nhả như một chạm thường.
+     */
+    private fun releaseShiftGate(pid: Int, t: Long, cancelled: Boolean): Boolean {
+        removeCallbacks(shiftGateRun)
+        val k = shiftGateKey
+        shiftGateKey = null
+        val verdict = if (cancelled || k == null) null else shiftGate.release(t, contact)
+        if (verdict == null) shiftGate.cancel()
+        if (verdict?.accepted == true && k != null) {
+            if (effects != null || spotlight != null) fxMark(k)
+            pressShift(k, pid, shiftGate.downAt)
+            return false
+        }
+        if (verdict != null) logShiftPress(t, verdict)
+        if (TouchLog.enabled) TouchLog.touchEnded(cancelled, false)
+        shiftGatePid = -1
+        ptrKey[pid] = null; ptrEdge[pid] = false
+        return true
+    }
+    private fun logShiftPress(t: Long, verdict: PressGuard.Verdict) {
+        if (TouchLog.enabled) TouchLog.write(PressGuard.logLine("shift", t - shiftGate.downAt, shiftGate.size, contact, shiftGateSince, verdict))
+    }
+    private fun dropShiftGate() {
+        removeCallbacks(shiftGateRun)
+        shiftGate.cancel(); shiftGatePid = -1; shiftGateKey = null
+    }
+    /** ⇧ chạm xuống lúc [downT] (giờ chạm THẬT — chạm đôi Caps Lock / lăn ngón tính theo giờ này). */
+    private fun pressShift(k: LaidKey, pid: Int, downT: Long) {
+        lastKeyT = downT
+        shift = fromCase(shiftHold.down(toCase(shift), downT))
+        // Sau khi đổi: Piano cần biết Shift một-lần hay Caps (pedal); kiểu khác = tiếng chức năng.
+        feedback.shiftPressed(pedalShift(shift), this)
+        shiftPtr = pid
+        k.pressed = true
+        invalidate()   // mọi nhãn chữ đổi hoa/thường
+    }
     private fun toCase(s: Shift) = when (s) {
         Shift.OFF -> SuggestionCase.Shift.OFF; Shift.ON -> SuggestionCase.Shift.ONCE; Shift.CAPS -> SuggestionCase.Shift.CAPS_LOCK
     }
@@ -1371,6 +1449,9 @@ class KeyboardView(
         keys.firstOrNull { it.label == label }?.let { android.graphics.PointF(it.centerX, it.centerY) }
     /** Test: tâm phím cách (toạ độ view này). */
     internal fun spaceCenter(): android.graphics.PointF? = spaceKey?.let { android.graphics.PointF(it.centerX, it.centerY) }
+    /** Test: tâm phím ⇧ (toạ độ view này). */
+    internal fun shiftCenter(): android.graphics.PointF? =
+        keys.firstOrNull { it.kind == KeyKind.SHIFT }?.let { android.graphics.PointF(it.centerX, it.centerY) }
 
     /** Test: khung nhìn thấy của phím chữ [label] / phím cách (null = phím cách). */
     internal fun keyFace(label: String?): android.graphics.RectF? =
@@ -1797,6 +1878,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_MOVE -> for (i in 0 until e.pointerCount) {
                 val pid = e.getPointerId(i)
+                if (pid == shiftGatePid) shiftGate.grow(contactSize(e, i))
                 if (pid == altPid) altMove(e.getX(i), e.getY(i))
                 if (pid == flickPid) flickMove(pid, e.getX(i), e.getY(i))
                 if (pid == keyCmdPid) keyCmdMove(e.getX(i), e.getY(i))
@@ -1804,6 +1886,7 @@ class KeyboardView(
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_POINTER_UP -> {
                 val i = e.actionIndex
+                if (e.getPointerId(i) == shiftGatePid) shiftGate.grow(contactSize(e, i))
                 // API 33+: hệ thống có thể huỷ MỘT ngón bằng UP mang FLAG_CANCELED thay vì CANCEL.
                 up(e.getPointerId(i), e.getX(i), e.getY(i), cancelled = EdgeTouch.upCancelled(e.flags), t = e.eventTime)
             }
@@ -1833,6 +1916,8 @@ class KeyboardView(
 
     private fun down(pid: Int, x: Float, y: Float, e: MotionEvent) {
         if (pid !in 0 until MAX_PTR) return
+        // ⇧ đang chờ mà ngón khác chạm xuống ⇒ bật ⇧ TRƯỚC (lăn ⇧ + chữ nhanh ra chữ hoa như cũ).
+        if (shiftGate.pending && pid != shiftGatePid) activateShiftGate()
         if (planeSlidePid >= 0 && pid != planeSlidePid) endPlaneSlide(0f, 0f, cancelled = true)   // ngón thứ hai: bỏ trượt 123
         ptrEdge[pid] = false; ptrEdgeShiftOn[pid] = false
         // Trackpad (giữ phím cách): ngón THỨ HAI chạm bất kỳ đâu ⇒ chuyển sang chọn chữ như bàn
@@ -1874,6 +1959,7 @@ class KeyboardView(
                 hit?.let { if (it.kind == KeyKind.LETTER) it.label else null })
         }
         if (hit == null) return
+        val finger = fingerTouch(e, e.actionIndex, forced)
         // Chọn phím theo ngữ cảnh (thử nghiệm) — SAU flush để prior thấy từ đang gõ mới nhất.
         // Giữ ⇧ + phím có ký tự phụ ⇒ gõ ký tự phụ: không chọn phím theo ngữ cảnh chữ.
         val shiftSym = if (shiftPtr >= 0 && hit.kind == KeyKind.LETTER && shiftAlts.isNotEmpty())
@@ -1886,11 +1972,18 @@ class KeyboardView(
         val k = if (ends != null && shiftSym == null && forced == null && plane == Plane.LETTERS && !keyCommands &&
             (!swipeTyping || splitNow)) SmartTouch.spaceInGap(keys, picked, x, y, ends) ?: picked else picked
         ptrKey[pid] = k
+        // PressGuard: ⇧ của ngón tay chờ qua cổng lọc chạm phớt (chưa tính là một phím đã gõ); phím khác ghi mốc
+        // giờ + vùng tiếp xúc quen.
+        val gateShift = finger && k.kind == KeyKind.SHIFT
+        if (!gateShift) {
+            lastKeyT = e.eventTime
+            if (finger) contact.add(contactSize(e, e.actionIndex))
+        }
         // Chạm ở dải mép cử chỉ hệ thống ⇒ tạm: chữ / ⌫ chờ nhấc; chữ, ⌫, space, return bị huỷ ⇒ bỏ.
         val edge = forced == null && (k.kind == KeyKind.LETTER || k.kind == KeyKind.BACKSPACE ||
             k.kind == KeyKind.SPACE || k.kind == KeyKind.RETURN) && inSystemGestureEdge(x)
         ptrEdge[pid] = edge
-        if (effects != null || spotlight != null) fxMark(k)
+        if (!gateShift && (effects != null || spotlight != null)) fxMark(k)
         eyeLook?.let { look ->   // Mắt AI: nhìn về tâm phím (toạ độ view cha) — nhân vật khác ⇒ null
             if (k.kind == KeyKind.LETTER || k.kind == KeyKind.CHAR || k.kind == KeyKind.PAD || k.kind == KeyKind.PUNCT ||
                 k.kind == KeyKind.SPACE) look((k.left + k.right) / 2f + left, (k.top + k.bottom) / 2f + top)
@@ -2009,14 +2102,14 @@ class KeyboardView(
                     postDelayed(returnHoldRun, RETURN_HOLD_MS)
                 }
             }
-            KeyKind.SHIFT -> {
-                shift = fromCase(shiftHold.down(toCase(shift), e.eventTime))
-                // Sau khi đổi: Piano cần biết Shift một-lần hay Caps (pedal); kiểu khác = tiếng chức năng.
-                feedback.shiftPressed(pedalShift(shift), this)
-                shiftPtr = pid
-                k.pressed = true
-                invalidate()   // mọi nhãn chữ đổi hoa/thường
-            }
+            KeyKind.SHIFT -> if (gateShift) {
+                // Ngón tay: chờ ([PressGuard.Gate]) — chạm phớt thì bỏ, không gì đổi. Muộn nhất GRAZE_MS là bật.
+                shiftGate.begin(e.eventTime, contactSize(e, e.actionIndex))
+                shiftGatePid = pid; shiftGateKey = k
+                shiftGateSince = if (lastKeyT == NEVER_KEY) null else e.eventTime - lastKeyT
+                removeCallbacks(shiftGateRun)
+                postDelayed(shiftGateRun, (PressGuard.GRAZE_MS - (SystemClock.uptimeMillis() - e.eventTime)).coerceIn(0L, PressGuard.GRAZE_MS))
+            } else pressShift(k, pid, e.eventTime)   // TalkBack / bút / chuột: ngay lúc chạm như cũ
             KeyKind.BACKSPACE -> {
                 feedback.click(Feedback.DELETE, this)
                 press(k)
@@ -2109,6 +2202,7 @@ class KeyboardView(
     private fun up(pid: Int, x: Float, y: Float, cancelled: Boolean, t: Long = SystemClock.uptimeMillis()) {
         if (pid !in 0 until MAX_PTR) return
         if (pid == planeSlidePid) { endPlaneSlide(x, y, cancelled); return }
+        if (pid == shiftGatePid && shiftGate.pending && releaseShiftGate(pid, t, cancelled)) return
         if (ptrPane[pid]) {
             ptrPane[pid] = false
             if (plane == Plane.EMOJI) emojiPane.up(pid, x, y, cancelled)
@@ -2133,6 +2227,7 @@ class KeyboardView(
         }
         val k = ptrKey[pid] ?: run { if (TouchLog.enabled) TouchLog.touchEnded(cancelled, false); return }
         ptrKey[pid] = null
+        lastKeyT = t
         val edge = ptrEdge[pid]
         ptrEdge[pid] = false
         if (TouchLog.enabled) TouchLog.touchEnded(cancelled, true)
@@ -2205,6 +2300,7 @@ class KeyboardView(
                 } else if (!globeFired && !cancelled) controlAction(k)
             }
             KeyKind.SHIFT -> if (pid == shiftPtr) {
+                if (pid == shiftGatePid) { shiftGatePid = -1; logShiftPress(t, PressGuard.Verdict.ACCEPTED) }
                 shiftPtr = -1
                 // ⇧ vừa làm phím bổ trợ: chọn chữ ⇒ trả shift như trước khi chạm; ký tự phụ ⇒ không
                 // để lại một-lần (Caps Lock giữ nguyên) — ShiftHold.up.
@@ -2321,6 +2417,7 @@ class KeyboardView(
         abortSwipe()
         endKeyCmd()
         shiftPtr = -1; shiftHold.cancel()
+        dropShiftGate()
         dropAlt()
         // Bàn phím ẩn / đổi một tay giữa lúc popup mở: không chèn đuôi đang chọn (flush dưới).
         popKey?.let { if (popHold?.fired == true) commits.disarm(it) }
@@ -3004,6 +3101,8 @@ class KeyboardView(
         /** Phím Enter (Sút!: sút bóng từ phím này) — iOS KeyboardView.isReturnKey. */
         fun isReturnKey(k: Key): Boolean = k == Key.Newline || k == Key.LineBreak
         private const val MAX_PTR = 32
+        /** [lastKeyT] khi chưa gõ phím nào. */
+        const val NEVER_KEY = Long.MIN_VALUE / 2
         /** Số chữ ký bố cục giữ trong [layoutCache]. */
         private const val LAYOUT_SIGS = 4
         /** Cỡ nhãn phím chuẩn (sp, "Cỡ chữ trên phím" = Vừa) — Lớn nhân [KeyLabelSize]. */
