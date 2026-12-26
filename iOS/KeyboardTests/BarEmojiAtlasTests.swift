@@ -18,6 +18,7 @@ final class BarEmojiAtlasTests: XCTestCase {
 
     override func tearDown() {
         KeyboardView.barEmojiOpener = nil
+        EmojiSearchBar.tileOpener = nil
         EmojiAtlasStore.release()
         try? FileManager.default.removeItem(at: tmp)
         super.tearDown()
@@ -252,6 +253,84 @@ final class BarEmojiAtlasTests: XCTestCase {
         XCTAssertNotNil(kb.debugBarEmojiCells().first?.image, "ô đang hiện giữ ảnh của nó")
         kb.tearDown()
         XCTAssertNil(kb.debugBarEmojiTiles)
+    }
+
+    // MARK: dải kết quả tìm emoji (#229: gõ tìm bị khựng)
+
+    private func faces(_ n: Int, from: Int = 0) -> [String] {
+        (from..<from + n).map { String(UnicodeScalar(UInt32(0x1F600 + $0))!) }
+    }
+
+    private func makeSearchBar(atlas emojis: [String]) throws -> EmojiSearchBar {
+        try EmojiAtlasBuilder.build(groups: [("smileys", emojis)], root: tmp, key: phoneKey)
+        let root = tmp!, key = phoneKey
+        EmojiSearchBar.tileOpener = { EmojiAtlasStore(root: root, expected: key) }
+        let bar = EmojiSearchBar(dark: false)
+        bar.frame = CGRect(x: 0, y: 0, width: w, height: 44)
+        bar.layoutIfNeeded()
+        return bar
+    }
+
+    /// 60 kết quả không còn là 60 nút mới mỗi phím: chỉ phần đang thấy được dựng, ô được dùng lại.
+    func testSearchResultsBuildOnlyVisibleCellsAndReuseThem() throws {
+        let bar = try makeSearchBar(atlas: faces(70))
+        bar.update(query: "a", results: faces(60))
+        let first = bar.debugBuiltCells
+        XCTAssertGreaterThan(first, 0)
+        XCTAssertLessThan(first, 20, "chỉ dựng ô đang thấy + vài ô đệm")
+        XCTAssertEqual(bar.debugCellsCreated, first)
+        XCTAssertEqual(bar.shownResults.count, 60, "danh sách đầy đủ vẫn cuộn tới được")
+
+        bar.update(query: "ab", results: faces(60, from: 5))       // phím kế: danh sách khác
+        XCTAssertEqual(bar.debugCellsCreated, first, "ô cũ được dùng lại")
+        XCTAssertEqual(bar.debugShownCells.map(\.emoji), Array(faces(60, from: 5).prefix(first)))
+
+        bar.update(query: "ab", results: faces(60, from: 5))       // cùng kết quả ⇒ không đụng gì
+        XCTAssertEqual(bar.debugCellsCreated, first)
+
+        bar.debugScrollResults(x: 40 * 30)                         // vuốt tới giữa dải
+        XCTAssertGreaterThan(bar.debugBuiltCells, first)
+        XCTAssertLessThanOrEqual(bar.debugBuiltCells, 60)
+
+        bar.update(query: "abc", results: faces(3))                // ít kết quả hơn số ô đã có
+        XCTAssertEqual(bar.debugBuiltCells, 3)
+        XCTAssertEqual(bar.debugShownCells.map(\.emoji), faces(3))
+    }
+
+    /// Ảnh giải mã ở nền: ô trống một nhịp rồi có ảnh; kết quả cũ không bao giờ đè lên ô mới.
+    func testSearchResultImagesArriveOffMainAndNeverMismatch() throws {
+        let bar = try makeSearchBar(atlas: faces(40))
+        bar.update(query: "a", results: faces(8))
+        XCTAssertTrue(bar.debugShownCells.allSatisfy { !$0.hasImage && $0.text == nil }, "chưa có ảnh thì để trống")
+        bar.update(query: "ab", results: faces(8, from: 20))       // gõ tiếp trước khi ảnh về
+        bar.debugDrainTiles()
+        let shown = bar.debugShownCells
+        XCTAssertEqual(shown.map(\.emoji), faces(8, from: 20))
+        XCTAssertTrue(shown.allSatisfy { $0.hasImage && $0.text == nil })
+
+        bar.update(query: "abc", results: ["🦄"])                   // không có trong atlas ⇒ chữ
+        bar.debugDrainTiles()
+        XCTAssertEqual(bar.debugShownCells.first?.text, "🦄")
+        XCTAssertEqual(bar.debugShownCells.first?.hasImage, false)
+    }
+
+    /// Chữ trong ô tìm hiện ngay ở mỗi phím; gõ liền bốn phím chỉ tìm MỘT lần sau phím cuối.
+    func testTypingBurstInEmojiSearchRunsOneSearch() {
+        let (kb, host) = makeKeyboard()
+        _ = host
+        _ = kb.debugEmojiSearch([])
+        let before = kb.emojiSearchRuns
+        kb.debugEmojiSearchType([.letter("c"), .letter("h"), .letter("o"), .letter("s")])
+        XCTAssertEqual(kb.debugEmojiSearchBar?.debugQueryText, "chó", "chữ không chờ kết quả")
+        XCTAssertEqual(kb.emojiSearchRuns, before, "chưa tìm khi tay còn gõ")
+        RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+        XCTAssertEqual(kb.emojiSearchRuns, before + 1)
+        let found = kb.debugEmojiSearchBar?.shownResults ?? []
+        XCTAssertTrue(found.contains("🐶") || found.contains("🐕"), "\(found.prefix(5))")
+
+        kb.debugEmojiSearchType([.backspace, .backspace, .backspace])   // xoá hết ⇒ Recents ngay, không chờ
+        XCTAssertEqual(kb.debugEmojiSearchBar?.debugQueryText, L("Tìm emoji"))
+        XCTAssertEqual(kb.debugEmojiSearchBar?.shownResults ?? ["x"], EmojiPlane.recents)
     }
 }
 
