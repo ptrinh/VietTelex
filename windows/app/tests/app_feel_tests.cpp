@@ -421,7 +421,7 @@ TEST(portable_settings_pages_hide_keyboard_rows) {
         CHECK(!has(port, pc));
     }
     // Everything else stays: the switch key, tray, updates check, links.
-    for (app::PageControl pc : {app::PageControl::SwitchHotkey, app::PageControl::CheckNow,
+    for (app::PageControl pc : {app::PageControl::SwitchHotkey, app::PageControl::About,
                                 app::PageControl::Links, app::PageControl::TrayStyle})
         CHECK(has(port, pc));
 }

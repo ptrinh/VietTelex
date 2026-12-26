@@ -12,7 +12,7 @@
 //
 // Naming rule: the name starts with the text drawn ON the control (so voice-control users
 // can say what they see), then the card title when that is something else:
-// "Chọn" is never the whole name of a button.
+// a button's bare "Xoá…" is never the whole name of a button.
 #pragma once
 #include <string>
 
@@ -35,6 +35,9 @@ enum class Element : int {
     Table,         // a list of rows (shortcuts, per-app modes)
     TextField,     // a text box under a table
     TableButton,   // Add / Remove / Import / Export under a table
+    // New kinds go at the end: the number is part of the automation id (settings_uia.cpp).
+    Segment,       // one side of a segmented control (Telex | VNI; one is chosen)
+    SearchResult,  // a setting the search box found: pressing it goes there
     Count
 };
 
@@ -61,9 +64,11 @@ constexpr A11yTraits traitsOf(Element e) {
         case Element::Toggle: return {A11yRole::Switch, true, false, true, false, false, false};
         case Element::Combo: return {A11yRole::ComboBox, true, false, false, false, false, true};
         case Element::ActionButton:
+        case Element::SearchResult:
         case Element::TableButton: return {A11yRole::Button, true, true, false, false, false, false};
         case Element::LinkButton: return {A11yRole::Link, true, true, false, false, false, false};
         case Element::ProfileRow:
+        case Element::Segment:
         case Element::IconTile: return {A11yRole::Radio, true, false, false, false, true, false};
         case Element::Expander: return {A11yRole::Expander, true, true, false, true, false, false};
         case Element::Table: return {A11yRole::List, true, false, false, false, false, true};
@@ -87,18 +92,18 @@ constexpr Element elementOf(RowKind kind, int id) {
             switch (static_cast<PageControl>(id)) {
                 case PageControl::ConflictCard:
                 case PageControl::MixedCard:
-                case PageControl::PerAppWin:
                 case PageControl::DefaultInput:
                 case PageControl::ClearLearned:
-                case PageControl::CheckNow:
                 case PageControl::Uninstall: return Element::ActionButton;
-                case PageControl::InputMethod:
                 case PageControl::SwitchHotkey:
                 case PageControl::SwitchIndicator:
                 case PageControl::AddTonesHotkey:
                 case PageControl::GameHotkey:
                 case PageControl::UiLanguage:
                 case PageControl::TrayStyle: return Element::Combo;
+                case PageControl::PerAppWin:
+                case PageControl::StartWithWindows: return Element::Toggle;
+                case PageControl::InputMethod: return Element::Segment;
                 case PageControl::ProfileRows: return Element::ProfileRow;
                 case PageControl::TextPredictionLink:
                 case PageControl::Links: return Element::LinkButton;
@@ -119,9 +124,9 @@ constexpr Element elementOf(const PageRow& r) { return elementOf(r.kind, r.id); 
 struct A11yState {
     bool on = false;        // Toggle
     bool expanded = false;  // Expander
-    bool selected = false;  // NavItem, ProfileRow, IconTile
+    bool selected = false;  // NavItem, ProfileRow, IconTile, Segment
     bool enabled = true;
-    int position = 0;       // 1-based place in its set (NavItem, ProfileRow, IconTile), 0 = none
+    int position = 0;       // 1-based place in its set (NavItem, ProfileRow, IconTile, Segment), 0 = none
     int setSize = 0;
 };
 

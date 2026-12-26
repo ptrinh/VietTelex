@@ -14,6 +14,9 @@
 #include "settings_look.h"
 #include "settings_pages.h"
 #include "settings_scroll.h"
+#include "settings_search.h"
+#include "settings_text.h"
+#include "startup.h"
 #include "strings.h"
 #include "test.h"
 
@@ -23,7 +26,7 @@ using namespace vtx::app;
 namespace {
 using Field = bool Settings::*;
 
-// Every switch the window shows (settings_window.cpp kToggles).
+// Every switch the window shows (settings_text.cpp kToggles).
 const Field kAllToggles[] = {
     &Settings::simpleTelex,      &Settings::freeMarking,        &Settings::quickTelex,
     &Settings::modernOrthography, &Settings::bracketVowels,     &Settings::autoRestore,
@@ -95,32 +98,33 @@ TEST(settings_pages_every_switch_once) {
 
 // §4 desktop structure: Gõ phím · Gợi ý & công cụ · Gõ tắt · Ứng dụng · Chung.
 TEST(settings_pages_structure) {
-    // Kiểu gõ → Nâng cao, teencode included (it was on the Chính tả page).
+    // Kiểu gõ → Tuỳ chọn thêm, teencode included (it was on the Chính tả page).
     for (Field f : {&Settings::simpleTelex, &Settings::freeMarking, &Settings::quickTelex, &Settings::consonantShorthand,
                     &Settings::modernOrthography, &Settings::teencode, &Settings::bracketVowels, &Settings::autoCircumflex, &Settings::reEditWord})
         CHECK(placed(f, SettingsPage::Typing, ex(Expander::TypingAdvanced)));
-    // Gõ lẫn tiếng Anh → Nâng cao: English detection.
+    // Bạn thường gõ thế nào? → Tuỳ chỉnh chi tiết: English detection.
     for (Field f : {&Settings::autoRestore, &Settings::collisionPrefersVietnamese, &Settings::contextualEnglish,
                     &Settings::retroactiveEnglish, &Settings::englishByFrequency})
         CHECK(placed(f, SettingsPage::Typing, ex(Expander::MixedAdvanced)));
     CHECK(placed(&Settings::startEnglish, SettingsPage::Typing, ex(Expander::SwitchAdvanced)));
     CHECK(placed(&Settings::switchSound, SettingsPage::Typing, ex(Expander::SwitchAdvanced)));
     CHECK(placed(&Settings::liveSpellCheck, SettingsPage::Typing, -1));
-    CHECK(placed(&Settings::underlineMisspelled, SettingsPage::Typing, -1));
+    CHECK(placed(&Settings::underlineMisspelled, SettingsPage::Typing, ex(Expander::TypingAdvanced)));
     CHECK(placed(&Settings::numberChips, SettingsPage::Suggestions, -1));
     CHECK(placed(&Settings::learnWords, SettingsPage::Suggestions, -1));
     CHECK(placed(&Settings::textToolsInMenu, SettingsPage::Suggestions, ex(Expander::TextTools)));
     CHECK(placed(&Settings::gameMode, SettingsPage::Apps, ex(Expander::Games)));
     CHECK(placed(&Settings::autoOffFullscreen, SettingsPage::Apps, ex(Expander::Games)));
-    // #225: the "apps running as administrator" switch, off by default.
-    CHECK(placed(&Settings::adminAtStartup, SettingsPage::Apps, ex(Expander::ElevatedApps)));
+    // #225: "Chạy với quyền Administrator", off by default, at the top level of Chung.
+    CHECK(placed(&Settings::adminAtStartup, SettingsPage::General, -1));
     CHECK(!Settings().adminAtStartup);
-    CHECK(placed(&Settings::showTrayIcon, SettingsPage::General, ex(Expander::Appearance)));
-    CHECK(placed(&Settings::startHidden, SettingsPage::General, ex(Expander::Appearance)));
+    CHECK(placed(&Settings::showTrayIcon, SettingsPage::General, -1));
+    CHECK(placed(&Settings::startHidden, SettingsPage::General, -1));
+    CHECK(placed(&Settings::autoUpdateCheck, SettingsPage::General, -1));
     CHECK(placed(&Settings::debugLogging, SettingsPage::General, -1));
 
     // Collapsed (the default): the Typing page's top level is short — sections, the method,
-    // the profile rows, the switch key, three expanders and the two spelling switches.
+    // the profile rows, the switch key, three expanders and the spelling switch.
     const PageContext closed;
     const std::vector<PageRow> top = settingsPageRows(SettingsPage::Typing, Settings(), closed);
     int expanders = 0, toggles = 0;
@@ -130,16 +134,14 @@ TEST(settings_pages_structure) {
         CHECK_EQ(r.indent, 0);
     }
     CHECK_EQ(expanders, 3);
-    CHECK_EQ(toggles, 2);
+    CHECK_EQ(toggles, 1);
     CHECK(top.size() <= 12);
-    // The switch key is the main control of "Chuyển Việt/Anh", outside the expander.
-    bool sawSwitchSection = false, hotkeyTop = false;
-    for (const PageRow& r : top) {
-        if (r.kind == RowKind::Section && r.id == static_cast<int>(PageSection::Switch)) sawSwitchSection = true;
-        if (sawSwitchSection && r.kind == RowKind::Control && r.id == static_cast<int>(PageControl::SwitchHotkey))
-            hotkeyTop = true;
-    }
-    CHECK(hotkeyTop);
+    // First card: the method, the switch key, the spelling check, the expander — no header.
+    CHECK(top[0].kind == RowKind::Control && top[0].id == static_cast<int>(PageControl::InputMethod));
+    CHECK(top[1].kind == RowKind::Control && top[1].id == static_cast<int>(PageControl::SwitchHotkey));
+    CHECK(top[2].kind == RowKind::Toggle && top[2].field == &Settings::liveSpellCheck);
+    CHECK(top[3].kind == RowKind::Expander && top[3].id == ex(Expander::TypingAdvanced));
+    CHECK(hasControl(top, PageControl::PerAppWin));
     // The Windows word-prediction setting is a link row, not a switch.
     bool link = false;
     for (const PageRow& r : settingsPageRows(SettingsPage::Suggestions, Settings(), closed))
@@ -150,7 +152,7 @@ TEST(settings_pages_structure) {
         if (r.kind == RowKind::Expander) CHECK_EQ(r.indent, 0);
 }
 
-// The "Gõ lẫn tiếng Anh" group: hidden as a whole under VNI (SETTINGS-CLEANUP-SPEC §1).
+// The "Bạn thường gõ thế nào?" group: hidden as a whole under VNI (SETTINGS-CLEANUP-SPEC §1).
 static const Field kMixedToggles[] = {&Settings::autoRestore, &Settings::collisionPrefersVietnamese,
                                &Settings::contextualEnglish, &Settings::retroactiveEnglish,
                                &Settings::englishByFrequency};
@@ -160,7 +162,7 @@ static bool isMixedToggle(Field f) {
     return false;
 }
 
-// Telex-only switches under VNI are hidden (they sit in Kiểu gõ → Nâng cao, right under
+// Telex-only switches under VNI are hidden (they sit in Kiểu gõ → Tuỳ chọn thêm, right under
 // the Telex/VNI choice); teencode and bracket vowels work in VNI too and always show.
 TEST(settings_pages_vni_hides_telex_only) {
     Settings telex = allParentsOn(), vni = allParentsOn();
@@ -190,7 +192,7 @@ TEST(settings_pages_vni_hides_telex_only) {
     CHECK(vni.simpleTelex && vni.quickTelex && vni.vniMode);
 }
 
-// VNI hides the whole "Gõ lẫn tiếng Anh" group (profile rows + Nâng cao) and shows one
+// VNI hides the whole "Bạn thường gõ thế nào?" group (profile rows + its expander) and shows one
 // line in its place; "Chuyển Việt/Anh" stays. Switching back to Telex brings it back as it
 // was, and the page plan never writes a setting.
 TEST(settings_pages_vni_hides_mixed_group) {
@@ -221,8 +223,8 @@ TEST(settings_pages_vni_hides_mixed_group) {
             CHECK(rowOf(v, f) == nullptr);
             if (c.isExpanded(Expander::MixedAdvanced)) CHECK(rowOf(t, f) != nullptr);
         }
-        // The note sits right under the "Gõ lẫn tiếng Anh" header, at page level, and the
-        // next row is the "Chuyển Việt/Anh" header with its switch key.
+        // The note sits right under the "Bạn thường gõ thế nào?" header, at page level, and the
+        // next row is the "Chuyển Việt/Anh" header with its first row.
         size_t at = v.size();
         for (size_t i = 0; i < v.size(); ++i)
             if (v[i].kind == RowKind::Control && v[i].id == note) at = i;
@@ -231,7 +233,7 @@ TEST(settings_pages_vni_hides_mixed_group) {
             CHECK(v[at - 1].kind == RowKind::Section && v[at - 1].id == static_cast<int>(PageSection::Mixed));
             CHECK_EQ(v[at].indent, 0);
             CHECK(v[at + 1].kind == RowKind::Section && v[at + 1].id == static_cast<int>(PageSection::Switch));
-            CHECK(v[at + 2].kind == RowKind::Control && v[at + 2].id == static_cast<int>(PageControl::SwitchHotkey));
+            CHECK(v[at + 2].kind == RowKind::Control && v[at + 2].id == static_cast<int>(PageControl::PerAppWin));
         }
         CHECK(rowOf(v, &Settings::startEnglish) != nullptr || !c.isExpanded(Expander::SwitchAdvanced));
     }
@@ -299,10 +301,21 @@ TEST(settings_pages_tray_dependents_hidden) {
     CHECK(hasControl(gOn, PageControl::TrayStyle));
     CHECK(!hasControl(gOff, PageControl::TrayStyle));
     CHECK(rowOf(gOff, &Settings::showTrayIcon) != nullptr);
-    // Right under the tray switch.
-    for (size_t i = 0; i + 1 < gOn.size(); ++i)
-        if (gOn[i].kind == RowKind::Toggle && gOn[i].field == &Settings::showTrayIcon)
-            CHECK(gOn[i + 1].kind == RowKind::Control && gOn[i + 1].id == static_cast<int>(PageControl::TrayStyle));
+    // Installed: first row of "Kiểu biểu tượng", right under the tray switch. Portable (no
+    // keyboard icon): under the switch itself, no expander for a single row.
+    PageContext pc = allOpen();
+    pc.portable = true;
+    const std::vector<PageRow> gPort = settingsPageRows(SettingsPage::General, on, pc);
+    for (size_t i = 0; i + 2 < gOn.size(); ++i)
+        if (gOn[i].kind == RowKind::Toggle && gOn[i].field == &Settings::showTrayIcon) {
+            CHECK(gOn[i + 1].kind == RowKind::Expander && gOn[i + 1].id == ex(Expander::Icons));
+            CHECK(gOn[i + 2].kind == RowKind::Control && gOn[i + 2].id == static_cast<int>(PageControl::TrayStyle));
+        }
+    for (size_t i = 0; i + 1 < gPort.size(); ++i)
+        if (gPort[i].kind == RowKind::Toggle && gPort[i].field == &Settings::showTrayIcon)
+            CHECK(gPort[i + 1].kind == RowKind::Control && gPort[i + 1].id == static_cast<int>(PageControl::TrayStyle) &&
+                  gPort[i + 1].indent == 1);
+    CHECK(!hasControl(gPort, PageControl::IconPicker));
     CHECK(rowOf(settingsPageRows(SettingsPage::Suggestions, on, allOpen()), &Settings::textToolsInMenu) != nullptr);
     const std::vector<PageRow> sOff = settingsPageRows(SettingsPage::Suggestions, off, allOpen());
     CHECK(rowOf(sOff, &Settings::textToolsInMenu) == nullptr);
@@ -431,19 +444,24 @@ TEST(settings_strings_labels) {
     CHECK(std::wcscmp(tr(S::NumberChips), L"Gợi ý số tiền") == 0);
     CHECK(std::wcscmp(tr(S::AutoRestore), L"Tự khôi phục từ tiếng Anh") == 0);
     CHECK(std::wcsstr(tr(S::AutoRestoreDesc), L"google, github") != nullptr);
-    CHECK(std::wcscmp(tr(S::SecMixed), L"Gõ lẫn tiếng Anh") == 0);
+    CHECK(std::wcscmp(tr(S::ProfileTitle), L"Bạn thường gõ thế nào?") == 0);
     CHECK(std::wcscmp(tr(S::SecSwitch), L"Chuyển Việt/Anh") == 0);
-    CHECK(std::wcscmp(tr(S::Advanced), L"Nâng cao") == 0);
+    CHECK(std::wcscmp(tr(S::MoreOptions), L"Tuỳ chọn thêm") == 0);
+    CHECK(std::wcscmp(tr(S::MenuAutostart), L"Khởi động cùng Windows") == 0);
+    CHECK(std::wcscmp(tr(S::AdminAtStartup), L"Chạy với quyền Administrator") == 0);
+    CHECK(std::wcsstr(tr(S::ElevatedNoticeTurnOn), L"Cài đặt → Chung") != nullptr);
+    CHECK(std::wcsstr(tr(S::RaiseAdminFailed), L"Cài đặt → Chung") != nullptr);
     CHECK(std::wcsstr(tr(S::CollisionPrefersViDesc), L"lisst → list") != nullptr);
     CHECK(std::wcscmp(tr(S::TabTyping), L"Gõ phím") == 0);
     CHECK(std::wcscmp(tr(S::TabSpelling), L"Gợi ý & công cụ") == 0);
     CHECK(std::wcscmp(tr(S::TabShortcuts), L"Gõ tắt") == 0);
     CHECK(std::wcscmp(tr(S::TabApps), L"Ứng dụng") == 0);
     CHECK(std::wcscmp(tr(S::TabAbout), L"Chung") == 0);
-    CHECK(std::wcsstr(tr(S::ProfileIntro), L"Gõ phím → Gõ lẫn tiếng Anh") != nullptr);
-    CHECK(std::wcsstr(tr(S::MixedCardDesc), L"Gõ lẫn tiếng Anh") != nullptr);
+    CHECK(std::wcsstr(tr(S::ProfileIntro), L"Cài đặt → Gõ phím") != nullptr);
+    CHECK(std::wcsstr(tr(S::MixedCardDesc), tr(S::ProfileTitle)) != nullptr);
+    CHECK(std::wcsstr(tr(S::MixedCardDesc), tr(S::MixedAdvanced)) != nullptr);
     setEnglish(true);
-    CHECK(std::wcscmp(tr(S::SecMixed), L"Mixed Vietnamese/English typing") == 0);
+    CHECK(std::wcsstr(tr(S::MixedCardDesc), tr(S::ProfileTitle)) != nullptr);
     setEnglish(false);
 }
 
@@ -477,7 +495,7 @@ TEST(settings_strings_no_other_input_method_names) {
 // cramped"): <= 95 characters in both languages, same limit as macOS SettingsCleanupTests.
 TEST(settings_captions_are_short) {
     const S kCaptions[] = {
-        S::InputMethodDesc, S::SimpleTelexDesc, S::FreeMarkingDesc, S::QuickTelexDesc,
+        S::InputMethodTelexDesc, S::InputMethodVniDesc, S::StartupPortableDesc, S::StartupOffInWindows, S::StartupDesc, S::SimpleTelexDesc, S::FreeMarkingDesc, S::QuickTelexDesc,
         S::ModernOrthographyDesc, S::BracketVowelsDesc, S::AutoRestoreDesc, S::LiveSpellCheckDesc,
         S::ContextualEnglishDesc, S::CollisionPrefersViDesc, S::TeencodeDesc, S::ReEditWordDesc,
         S::SwitchHotkeyDesc, S::MenuIconDesc, S::ShowTrayDesc, S::UiLanguageDesc, S::AutoUpdateCheckDesc,
@@ -490,9 +508,9 @@ TEST(settings_captions_are_short) {
         S::GameModeHotkeyDesc, S::SwitchIndicatorDesc, S::ConflictDesc, S::WinHotkeyDesc,
         S::DefaultInputDesc, S::TextToolsNoTray, S::LearnWordsDesc, S::ClearLearnedDesc, S::TrayStyleDesc,
         S::RetroEnglishDesc, S::EnglishByFrequencyDesc, S::StartEnglishDesc, S::StartHiddenDesc, S::SwitchSoundDesc, S::AutoCircumflexDesc, S::ConsonantShorthandDesc, S::MixedCardDesc,
-        S::ProfilePickerIntro, S::ProfileCustomDesc, S::ProfileViEx, S::ProfileMixedEx, S::ProfileEnEx,
+        S::ProfileCustomDesc, S::ProfileViEx, S::ProfileMixedEx, S::ProfileEnEx,
         S::TypingAdvancedSummary, S::MixedAdvancedSummary, S::SwitchAdvancedSummary, S::GamesSummary,
-        S::AppearanceSummary, S::MixedVniNote, S::PortableHintsNote, S::ReEditWordPortableDesc,
+        S::IconStylesSummary, S::MixedVniNote, S::PortableHintsNote, S::ReEditWordPortableDesc,
         S::ModeComposition, S::ModeInPlace, S::ModeHook, S::ModeOff, S::ModeDirect,
     };
     for (int en = 0; en < 2; ++en) {
@@ -616,12 +634,15 @@ TEST(a11y_every_row_of_every_page_has_an_element) {
     }
     // The plan reaches every kind of card.
     for (Element e : {Element::SectionTitle, Element::Caption, Element::Toggle, Element::Combo, Element::ActionButton,
-                      Element::LinkButton, Element::ProfileRow, Element::Expander, Element::IconTile, Element::Table})
+                      Element::LinkButton, Element::ProfileRow, Element::Expander, Element::IconTile, Element::Table,
+                      Element::Segment})
         CHECK(seen[static_cast<int>(e)]);
     // Spot checks: the kind matters, not only "something".
     CHECK(elementOf(RowKind::Toggle, 0) == Element::Toggle);
     CHECK(elementOf(RowKind::Expander, static_cast<int>(Expander::Games)) == Element::Expander);
-    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::InputMethod)) == Element::Combo);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::InputMethod)) == Element::Segment);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::StartWithWindows)) == Element::Toggle);
+    CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::PerAppWin)) == Element::Toggle);
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::Uninstall)) == Element::ActionButton);
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::ProfileRows)) == Element::ProfileRow);
     CHECK(elementOf(RowKind::Control, static_cast<int>(PageControl::IconPicker)) == Element::IconTile);
@@ -664,6 +685,9 @@ TEST(a11y_every_element_has_a_role_and_every_control_can_be_operated) {
     CHECK(traitsOf(Element::NavItem).select);
     CHECK_EQ(uiaControlType(traitsOf(Element::ProfileRow).role), uia::kRadioButton);
     CHECK_EQ(uiaControlType(traitsOf(Element::IconTile).role), uia::kRadioButton);
+    CHECK_EQ(uiaControlType(traitsOf(Element::Segment).role), uia::kRadioButton);
+    CHECK(traitsOf(Element::Segment).select);
+    CHECK_EQ(uiaControlType(traitsOf(Element::SearchResult).role), uia::kButton);
     CHECK(traitsOf(Element::IconTile).select);
     CHECK_EQ(uiaControlType(traitsOf(Element::Combo).role), uia::kComboBox);
     // The numbers Windows defines (UIAutomationClient.h), checked against a live tree: a wrong
@@ -685,7 +709,7 @@ TEST(a11y_names_start_with_what_is_drawn_and_are_never_empty) {
     A11yNode n = makeA11yNode(Element::Toggle, tr(S::SimpleTelex), L"", tr(S::SimpleTelexDesc), A11yState());
     CHECK(n.name == tr(S::SimpleTelex));
     CHECK(n.help == tr(S::SimpleTelexDesc));
-    // A button whose caption says little ("Chọn", "Xoá…", "Mở cài đặt"): caption first (what
+    // A button whose caption says little ("Xoá…", "Mở cài đặt"): caption first (what
     // is on screen), then the card it belongs to — never the caption alone.
     n = makeA11yNode(Element::ActionButton, tr(S::ClearLearned), tr(S::ClearLearnedButton), tr(S::ClearLearnedDesc),
                      A11yState());
@@ -697,17 +721,17 @@ TEST(a11y_names_start_with_what_is_drawn_and_are_never_empty) {
     CHECK(a11yName(L"", L"Thêm") == L"Thêm");
     CHECK(a11yName(L"Gõ phím", L"") == L"Gõ phím");
     // Every title the window uses for the fixed parts is a non-empty string, in both languages.
-    const S titles[] = {S::TabTyping,   S::TabSpelling,  S::TabShortcuts, S::TabApps,     S::TabAbout,  S::SecInputStyle,
-                        S::SecMixed,    S::SecSwitch,    S::SecSpelling,  S::SecShortcuts, S::SecApps,  S::SecUpdates,
-                        S::SecDiagnostics, S::SecUninstall, S::Advanced,  S::SecTextTools, S::SecGames, S::SecAppearance,
+    const S titles[] = {S::TabTyping,   S::TabSpelling,  S::TabShortcuts, S::TabApps,     S::TabAbout,  S::SecStartup,
+                        S::ProfileTitle,    S::SecSwitch,    S::SecSupport,  S::SecShortcuts, S::SecApps,  S::MenuAutostart,
+                        S::IconStyles, S::MixedAdvanced, S::MoreOptions,  S::SecTextTools, S::SecGames, S::SecAppearance,
                         S::InputMethod, S::SwitchHotkey, S::SwitchIndicator, S::AddTonesHotkey, S::GameModeHotkey,
                         S::UiLanguage,  S::TrayStyle,    S::MenuIcon,     S::ProfileVi,   S::ProfileMixed, S::ProfileEn,
-                        S::ProfileCustom, S::ProfileInUse, S::ProfileUse, S::IconVt,      S::IconStar,  S::IconFlag,
-                        S::IconLogo,    S::IconVi,       S::LinkWebsite,  S::LinkSource,  S::LinkLearn, S::ShortcutKey,
+                        S::ProfileCustom, S::Telex, S::Vni, S::IconVt,      S::IconStar,  S::IconFlag,
+                        S::IconLogo,    S::IconVi,       S::LinkGuide,  S::LinkSource,  S::LinkReport,  S::LinkLearn, S::ShortcutKey,
                         S::ShortcutValue, S::AppExe,     S::AppModeLabel, S::Add,         S::Remove,    S::Import,
-                        S::Export,      S::CheckNow,     S::CheckButton,  S::Uninstall,   S::UninstallButton,
+                        S::Export,      S::CheckNow,     S::SearchHint,  S::Uninstall,   S::UninstallButton,
                         S::ClearLearned, S::ClearLearnedButton, S::TextPrediction, S::TextPredictionButton,
-                        S::PerAppWin,   S::PerAppEnableButton, S::PerAppOpenButton, S::DefaultInputTitle,
+                        S::PerAppWin,   S::AdminAtStartup, S::SearchTitle, S::DefaultInputTitle,
                         S::DefaultInputButton, S::ConflictTitle, S::ConflictButton, S::MixedCardTitle,
                         S::MixedCardButton, S::A11ySwitch, S::On, S::Off};
     for (int en = 0; en < 2; ++en) {
@@ -734,7 +758,7 @@ TEST(a11y_state_follows_the_model) {
     sel.selected = true;
     sel.position = 2;
     sel.setSize = 5;
-    for (Element e : {Element::NavItem, Element::ProfileRow, Element::IconTile}) {
+    for (Element e : {Element::NavItem, Element::ProfileRow, Element::IconTile, Element::Segment}) {
         const A11yNode n = makeA11yNode(e, L"t", L"", L"", sel);
         CHECK(n.state.selected);
         CHECK_EQ(n.state.position, 2);
@@ -900,4 +924,204 @@ TEST(window_size_scales_with_dpi_and_still_fits) {
     CHECK_EQ(r.width(), dipToPx(920, 144) + 24);
     CHECK_EQ(r.height(), dipToPx(660, 144) + 60);
     CHECK_EQ(r.left, 300);
+}
+
+// ---------------------------------------------------------------- Khởi động (core/startup.h)
+TEST(startup_switch_shows_what_windows_will_do) {
+    using Mark = std::vector<unsigned char>;
+    // Windows writes 12 bytes: 02… = on, 03… + a time = turned off by the user (06 / 07 also seen).
+    const Mark none, on = {2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, off = {3, 0, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8};
+    CHECK(startupState(true, none) == StartupState::On);
+    CHECK(startupState(true, on) == StartupState::On);
+    CHECK(startupState(true, {6}) == StartupState::On);
+    CHECK(startupState(true, off) == StartupState::OffInWindows);
+    CHECK(startupState(true, {7}) == StartupState::OffInWindows);
+    // No command, or another copy's: off, whatever mark was left behind.
+    for (const Mark& m : {none, on, off}) CHECK(startupState(false, m) == StartupState::Off);
+    CHECK(startsWithWindows(StartupState::On));
+    CHECK(!startsWithWindows(StartupState::Off) && !startsWithWindows(StartupState::OffInWindows));
+}
+
+// The administrator row: never hidden while it is on, nor when something points at it.
+TEST(startup_group_rows) {
+    Settings s;
+    PageContext c;
+    auto rows = [&] { return settingsPageRows(SettingsPage::General, s, c); };
+    auto at = [&](Field f) {
+        const std::vector<PageRow> v = rows();
+        for (size_t i = 0; i < v.size(); ++i)
+            if (v[i].kind == RowKind::Toggle && v[i].field == f) return static_cast<int>(i);
+        return -1;
+    };
+    // Autostart on: header, the switch, the administrator row under it, "Không hiện cửa sổ này".
+    std::vector<PageRow> v = rows();
+    const int admin = at(&Settings::adminAtStartup);
+    CHECK(admin >= 2);
+    if (admin >= 2) {
+        CHECK(v[admin - 2].kind == RowKind::Section && v[admin - 2].id == static_cast<int>(PageSection::Startup));
+        CHECK(v[admin - 1].kind == RowKind::Control &&
+              v[admin - 1].id == static_cast<int>(PageControl::StartWithWindows));
+        CHECK_EQ(v[admin].indent, 1);
+        CHECK(v[admin + 1].field == &Settings::startHidden && v[admin + 1].indent == 0);
+    }
+    // Off: gone with it — unless it is on (it still applies whenever VietTelex is opened) or asked for.
+    c.startsWithWindows = false;
+    CHECK_EQ(at(&Settings::adminAtStartup), -1);
+    CHECK(at(&Settings::startHidden) > 0);
+    s.adminAtStartup = true;
+    CHECK(at(&Settings::adminAtStartup) > 0);
+    s.adminAtStartup = false;
+    c.revealAdmin = true;
+    CHECK(at(&Settings::adminAtStartup) > 0);
+    // The switch itself is always there, installed and portable; nothing is written.
+    c = PageContext();
+    c.startsWithWindows = false;
+    for (bool portable : {false, true}) {
+        c.portable = portable;
+        CHECK(hasControl(rows(), PageControl::StartWithWindows));
+    }
+    CHECK(!s.adminAtStartup);
+}
+
+// ---------------------------------------------------------------- grouped cards
+TEST(settings_cards_join_rows_until_a_header_or_a_new_card) {
+    auto edges = [](const std::vector<PageRow>& rows) {
+        std::vector<CardItem> items;
+        for (const PageRow& r : rows) items.push_back({cardOf(r), r.newCard});
+        return cardEdges(items);
+    };
+    const std::vector<PageRow> g = settingsPageRows(SettingsPage::General, Settings(), allOpen());
+    const std::vector<CardEdge> e = edges(g);
+    CHECK_EQ(e.size(), g.size());
+    // About and "Tự kiểm tra cập nhật" are one card.
+    CHECK(e[0].first && !e[0].last && !e[1].first && e[1].last);
+    CHECK(g[1].field == &Settings::autoUpdateCheck);
+    for (size_t i = 0; i < g.size(); ++i) {
+        if (cardOf(g[i]) != RowCard::Grouped) {
+            CHECK(e[i].first && e[i].last);
+            continue;
+        }
+        if (i > 0) CHECK(e[i].first == (cardOf(g[i - 1]) != RowCard::Grouped || g[i].newCard));
+        if (i + 1 < g.size()) CHECK(e[i].last == e[i + 1].first || cardOf(g[i + 1]) != RowCard::Grouped);
+    }
+    // Công cụ văn bản is a card of its own under the hints although it has no header.
+    const std::vector<PageRow> h = settingsPageRows(SettingsPage::Suggestions, Settings(), PageContext());
+    const std::vector<CardEdge> he = edges(h);
+    CHECK(h.back().kind == RowKind::Expander && h.back().newCard && he.back().first && he.back().last);
+    CHECK(he[h.size() - 2].last);
+    // The warning cards stay apart from the first card.
+    PageContext warn;
+    warn.conflicts = warn.mixedCardPending = true;
+    const std::vector<PageRow> t = settingsPageRows(SettingsPage::Typing, Settings(), warn);
+    const std::vector<CardEdge> te = edges(t);
+    CHECK(te[0].first && te[0].last && te[1].first && te[1].last && te[2].first && !te[2].last);
+    CHECK(cardEdges({}).empty());
+}
+
+// A caption that is only a tooltip never belongs to a row that warns about something.
+TEST(settings_captions_kept_where_they_matter) {
+    for (const PageRow& r : allRows(allParentsOn(), allOpen())) {
+        if (!captionInTooltip(r)) continue;
+        CHECK(rowText(r).desc != S::Count);
+        CHECK(r.field == nullptr || r.field != &Settings::adminAtStartup);
+        CHECK(r.field == nullptr || r.field != &Settings::debugLogging);
+    }
+}
+
+// Every row has its words (settings_text.cpp): a new one without a title shows here.
+TEST(settings_every_row_has_words) {
+    for (const PageRow& r : everyRowEverShown()) {
+        if (r.kind == RowKind::Control && r.id == static_cast<int>(PageControl::Links)) continue;
+        CHECK(rowText(r).title != S::Count);
+        if (r.kind == RowKind::Toggle) CHECK(rowText(r).desc != S::Count);
+    }
+    CHECK_EQ(kToggleCount, static_cast<int>(sizeof(kAllToggles) / sizeof(kAllToggles[0])));
+}
+
+// ---------------------------------------------------------------- Tìm cài đặt
+TEST(settings_search_folds_tones_case_and_punctuation) {
+    CHECK(foldForSearch(L"Khởi động cùng Windows") == L"khoi dong cung windows");
+    CHECK(foldForSearch(L"  ĐƯỜNG — “Tắt”/Bật… ") == L"duong tat bat");
+    CHECK(foldForSearch(L"kho\u031B\u0309i") == L"khoi");  // decomposed
+    CHECK(foldForSearch(L" …") == L"");
+}
+
+TEST(settings_search_finds_settings_in_both_languages) {
+    auto first = [](const wchar_t* q, bool portable = false) {
+        PageContext c;
+        c.portable = portable;
+        const std::vector<SearchHit> h = searchSettings(q, c);
+        return h.empty() ? PageRow{RowKind::Section, -1, nullptr, 0, false, -1} : h.front().row;
+    };
+    auto isToggle = [](const PageRow& r, Field f) { return r.kind == RowKind::Toggle && r.field == f; };
+    auto isControl = [](const PageRow& r, PageControl c) {
+        return r.kind == RowKind::Control && r.id == static_cast<int>(c);
+    };
+    for (int en = 0; en < 2; ++en) {
+        setEnglish(en != 0);  // the window's language does not matter
+        for (const wchar_t* q : {L"admin", L"quản trị", L"quan tri", L"ADMINISTRATOR", L"uac"})
+            CHECK(isToggle(first(q), &Settings::adminAtStartup));
+        for (const wchar_t* q : {L"khởi động", L"khoi dong", L"Khởi động cùng", L"start with windows", L"autostart", L"tự chạy"})
+            CHECK(isControl(first(q), PageControl::StartWithWindows));
+        CHECK(isToggle(first(L"teencode"), &Settings::teencode));
+        CHECK(isControl(first(L"vni"), PageControl::InputMethod));
+        CHECK(isControl(first(L"ngôn ngữ"), PageControl::UiLanguage));
+        CHECK(isControl(first(L"language"), PageControl::UiLanguage));
+        CHECK(isControl(first(L"gõ tắt macro"), PageControl::ShortcutTable));
+        CHECK(isControl(first(L"cập nhật", false), PageControl::About));
+        CHECK(searchSettings(L"xyzzy", PageContext()).empty());
+        CHECK(searchSettings(L"", PageContext()).empty());
+        CHECK(searchSettings(L" … ", PageContext()).empty());
+        // Every word must match.
+        CHECK(searchSettings(L"teencode xyzzy", PageContext()).empty());
+    }
+    setEnglish(false);
+    // Portable: what that build does not have is not found.
+    PageContext p;
+    p.portable = true;
+    for (const SearchHit& h : searchSettings(L"g", p)) {
+        CHECK(!(h.row.kind == RowKind::Toggle && hiddenInPortable(h.row.field)));
+        CHECK(!isControl(h.row, PageControl::Uninstall));
+    }
+    CHECK(isControl(first(L"khoi dong", true), PageControl::StartWithWindows));
+    // Where it is: page and section.
+    const std::vector<SearchHit> h = searchSettings(L"admin", PageContext());
+    CHECK(!h.empty() && h[0].page == SettingsPage::General && h[0].section == S::SecStartup);
+}
+
+// A result always leads somewhere, whatever is switched off: the row, or the one that brings
+// it back.
+TEST(settings_search_jump_never_ends_on_nothing) {
+    for (int mask = 0; mask < 64; ++mask) {
+        Settings s;
+        s.vniMode = (mask & 1) != 0;
+        s.autoRestore = (mask & 2) != 0;
+        s.contextualEnglish = (mask & 4) != 0;
+        s.showTrayIcon = (mask & 8) != 0;
+        PageContext c;
+        c.portable = (mask & 16) != 0;
+        c.startsWithWindows = (mask & 32) != 0;
+        for (int p = 0; p < static_cast<int>(SettingsPage::Count); ++p)
+            for (const PageRow& r : everyRow(static_cast<SettingsPage>(p), c)) {
+                const RowPlace at = placeOf(r, s, c);
+                CHECK(at.page != SettingsPage::Count);
+                // Shown once its expander is open (and the administrator row asked for).
+                PageContext open = c;
+                open.revealAdmin = true;
+                if (at.row.expander >= 0) open.expanded[at.row.expander] = true;
+                bool shown = false;
+                for (const PageRow& x : settingsPageRows(at.page, s, open)) shown = shown || sameRow(x, at.row);
+                CHECK(shown);
+            }
+    }
+    // Spot checks.
+    Settings vni;
+    vni.vniMode = true;
+    const PageRow simple = {RowKind::Toggle, 0, &Settings::simpleTelex, 0, false, -1};
+    CHECK(placeOf(simple, vni, PageContext()).row.id == static_cast<int>(PageControl::InputMethod));
+    CHECK(placeOf(simple, Settings(), PageContext()).row.field == &Settings::simpleTelex);
+    Settings noTray;
+    noTray.showTrayIcon = false;
+    const PageRow style = {RowKind::Control, static_cast<int>(PageControl::TrayStyle), nullptr, 0, false, -1};
+    CHECK(placeOf(style, noTray, PageContext()).row.field == &Settings::showTrayIcon);
 }

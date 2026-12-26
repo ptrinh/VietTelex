@@ -911,10 +911,12 @@ TEST(windows_per_app_input_option) {
     CHECK(hotkeyNote(SwitchHotkey::WinSpace, PerAppInput::Off) == HotkeyNote::WindowsGlobal);
     CHECK(hotkeyNote(SwitchHotkey::Off, PerAppInput::Unknown) == HotkeyNote::WindowsUnknown);
     CHECK(perAppAction(PerAppInput::Off) == PerAppAction::Enable);
-    CHECK(perAppAction(PerAppInput::On) == PerAppAction::None);
+    CHECK(perAppAction(PerAppInput::On) == PerAppAction::Disable);
     CHECK(perAppAction(PerAppInput::Unknown) == PerAppAction::OpenSettings);
-    CHECK(enableNeedsSettingsPage(PerAppInput::Off));
-    CHECK(!enableNeedsSettingsPage(PerAppInput::On));
+    CHECK(perAppNeedsSettingsPage(true, PerAppInput::Off));
+    CHECK(perAppNeedsSettingsPage(true, PerAppInput::Unknown) && perAppNeedsSettingsPage(false, PerAppInput::Unknown));
+    CHECK(!perAppNeedsSettingsPage(true, PerAppInput::On));
+    CHECK(perAppNeedsSettingsPage(false, PerAppInput::On) && !perAppNeedsSettingsPage(false, PerAppInput::Off));
     CHECK(parseSwitchHotkey("win-space") == SwitchHotkey::WinSpace);
 }
 

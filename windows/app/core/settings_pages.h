@@ -4,17 +4,21 @@
 // expander. Only WHERE a setting is shown lives here: registry keys, defaults and what a
 // switch does are unchanged (settings.h).
 //
-//   Gõ phím          Kiểu gõ + › Nâng cao · Gõ lẫn tiếng Anh (hồ sơ + › Nâng cao) ·
-//                    Chuyển Việt/Anh (phím chuyển + › Nâng cao) · Chính tả
+//   Gõ phím          Kiểu gõ, phím chuyển, kiểm tra chính tả, › Tuỳ chọn thêm ·
+//                    Bạn thường gõ thế nào? (hồ sơ + › Tuỳ chỉnh chi tiết) ·
+//                    Chuyển Việt/Anh (nhớ theo ứng dụng + › Tuỳ chọn thêm)
 //   Gợi ý & công cụ  Gợi ý cạnh con trỏ (+ dòng link tới cài đặt gợi ý của Windows) ·
 //                    › Công cụ văn bản
 //   Gõ tắt           bảng gõ tắt
-//   Ứng dụng         bảng chế độ theo ứng dụng · › Chơi game / toàn màn hình ·
-//                    › Ứng dụng chạy quyền quản trị (chạy quyền Administrator khi khởi động)
-//   Chung            giới thiệu · ngôn ngữ · › Giao diện · cập nhật · gỡ lỗi · gỡ cài đặt
+//   Ứng dụng         bảng chế độ theo ứng dụng · › Chơi game / toàn màn hình
+//   Chung            giới thiệu + cập nhật · Khởi động (cùng Windows, quyền Administrator) ·
+//                    Giao diện (ngôn ngữ, khay, › Kiểu biểu tượng) · Hỗ trợ
+//
+// One card per group, one row per setting (cardOf / cardEdges): rows that follow each other
+// share a card until a section header or a row that starts a new card (PageRow::newCard).
 //
 // "›" = an expander (collapsed by default, one level: an expander never holds another).
-// VNI hides the whole "Gõ lẫn tiếng Anh" group (profile rows + its › Nâng cao): VNI puts
+// VNI hides the whole "Bạn thường gõ thế nào?" group (profile rows + its expander): VNI puts
 // tones on digit keys so English words come out as typed and none of those switches does
 // anything. One line (MixedVniNote) stands in for it; the keys keep their values (§1).
 // A row that depends on a switch right above it in the same group is HIDDEN while that
@@ -32,17 +36,16 @@ namespace vtx::app {
 enum class SettingsPage : int { Typing = 0, Suggestions, Shortcuts, Apps, General, Count };
 
 enum class Expander : int {
-    TypingAdvanced,  // Kiểu gõ → Nâng cao
-    MixedAdvanced,   // Gõ lẫn tiếng Anh → Nâng cao
-    SwitchAdvanced,  // Chuyển Việt/Anh → Nâng cao
+    TypingAdvanced,  // Kiểu gõ → Tuỳ chọn thêm
+    MixedAdvanced,   // Bạn thường gõ thế nào? → Tuỳ chỉnh chi tiết
+    SwitchAdvanced,  // Chuyển Việt/Anh → Tuỳ chọn thêm
     TextTools,       // Công cụ văn bản
     Games,           // Chơi game / toàn màn hình
-    Appearance,      // Giao diện
-    ElevatedApps,    // Ứng dụng chạy quyền quản trị (#225, core/raise.h)
+    Icons,           // Giao diện → Kiểu biểu tượng
     Count
 };
 
-enum class PageSection : int { InputStyle, Mixed, Switch, Spelling, Hints, Updates, Diagnostics, Uninstall };
+enum class PageSection : int { Mixed, Switch, Hints, Startup, Appearance, Support };
 
 // Everything that is not a plain switch.
 enum class PageControl : int {
@@ -50,8 +53,8 @@ enum class PageControl : int {
     MixedCard,           // one-time card for upgraded users (only while pending)
     InputMethod,         // Telex / VNI
     ProfileRows,         // the 3 profile rows (+ "Tuỳ chỉnh" while custom)
-    SwitchHotkey,        // the main control of "Chuyển Việt/Anh"
-    PerAppWin,           // Windows' "input method per app window"
+    SwitchHotkey,        // the Việt/Anh switch key
+    PerAppWin,           // Windows' "input method per app window": a switch on Windows' own value
     DefaultInput,        // make VietTelex Windows' default input method (only when advised)
     SwitchIndicator,     // V/E indicator when switching
     TextPredictionLink,  // word prediction is a Windows setting: one link row, no switch
@@ -60,11 +63,11 @@ enum class PageControl : int {
     ShortcutTable,
     AppTable,
     GameHotkey,
-    About,
+    About,               // icon, version, update state, "Kiểm tra cập nhật"
+    StartWithWindows,    // a switch on Windows' own state (core/startup.h), not a Settings key
     UiLanguage,
     IconPicker,
     TrayStyle,
-    CheckNow,
     Uninstall,
     Links,
     MixedVniNote,        // VNI: the one line shown instead of the "Gõ lẫn tiếng Anh" group
@@ -77,7 +80,9 @@ struct PageRow {
     RowKind kind = RowKind::Toggle;
     int id = 0;                          // PageSection / Expander / PageControl value
     bool Settings::*field = nullptr;     // Toggle
-    int indent = 0;                      // 0 page level, 1 inside an expander, 2 under its parent switch
+    int indent = 0;                      // +1 inside an expander, +1 under its parent switch
+    bool newCard = false;                // starts a card of its own although no section precedes it
+    int expander = -1;                   // the expander it is in (-1 = page level)
 };
 
 struct PageContext {
@@ -89,6 +94,11 @@ struct PageContext {
     // uninstaller (delete the folder). And no TIP: what only the TIP does is hidden too
     // (hiddenInPortable, the whole "Gợi ý cạnh con trỏ" group -> PortableHintsNote).
     bool portable = false;
+    // Windows starts this copy at sign-in (core/startup.h startsWithWindows).
+    bool startsWithWindows = true;
+    // The administrator row was asked for (a click on a notice, a search result): shown even
+    // when showsAdminSwitch would leave it out, until the window closes.
+    bool revealAdmin = false;
     bool expanded[static_cast<int>(Expander::Count)] = {};
     bool isExpanded(Expander e) const { return expanded[static_cast<int>(e)]; }
 };
@@ -118,7 +128,45 @@ bool hiddenInPortable(bool Settings::*field);
 // Changing this switch shows/hides other rows: the window rebuilds the page at once.
 bool affectsLayout(bool Settings::*field);
 
+// "Chạy với quyền Administrator" (core/startup.h explains the dependency): left out only while
+// VietTelex neither starts with Windows nor asks for the rights — never while it is on.
+bool showsAdminSwitch(const Settings& s, const PageContext& ctx);
+
 // Where a switch lives: its page and expander (-1 = page level). False if no page shows it.
 bool findToggle(bool Settings::*field, SettingsPage& page, int& expander);
+
+// Same row (kind, id, field), wherever it is.
+inline bool sameRow(const PageRow& a, const PageRow& b) {
+    return a.kind == b.kind && a.id == b.id && a.field == b.field;
+}
+// Every row the build (`ctx.portable`) can ever show on a page: all expanders open, every
+// parent on, no VNI. What the search box looks through.
+std::vector<PageRow> everyRow(SettingsPage page, const PageContext& ctx);
+// Where to go for `row` as the settings are now: itself while it is shown (its expander may
+// be closed), else the row that brings it back (the parent switch, Kiểu gõ for a Telex-only
+// switch), so a jump never ends on nothing.
+struct RowPlace {
+    SettingsPage page = SettingsPage::Count;
+    PageRow row;
+};
+RowPlace placeOf(const PageRow& row, const Settings& s, const PageContext& ctx);
+
+// ---- cards ------------------------------------------------------------------------------
+// Grouped: a row of the card it shares with its neighbours. Own: a card by itself (warning
+// cards, tables). None: no card (section headers, links, notes).
+enum class RowCard { None, Own, Grouped };
+RowCard cardOf(const PageRow& r);
+struct CardEdge {
+    bool first = true, last = true;  // rounded top / bottom; a hairline separates the others
+};
+struct CardItem {
+    RowCard card = RowCard::None;
+    bool newCard = false;
+};
+std::vector<CardEdge> cardEdges(const std::vector<CardItem>& items);
+
+// The caption of a row whose title says it all is not painted: it is the row's tooltip (and
+// still its help text for a screen reader). False = painted under the title.
+bool captionInTooltip(const PageRow& r);
 
 }  // namespace vtx::app

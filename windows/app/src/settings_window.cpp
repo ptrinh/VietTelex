@@ -2,14 +2,14 @@
 //
 //   ┌──────────────┬───────────────────────────────────────────┐
 //   │ [icon] Viet… │  Page title (28px)                        │
-//   │              │  Section header                           │
+//   │ [Tìm cài đặt]│  Section header                           │
 //   │ ▌Gõ phím     │  ┌─────────────────────────────────────┐  │
-//   │  Gợi ý & c…  │  │ Title                     Bật (●  ) │  │  setting card
-//   │  Gõ tắt      │  │ one-line description                │  │
-//   │  Ứng dụng    │  └─────────────────────────────────────┘  │
-//   │  Chung       │  ┌ Nâng cao ─────────────────────── v ┐  │  expander (collapsed)
-//   │              │  └ summary of what is inside ──────────┘  │
-//   └──────────────┴───────────────────────────────────────────┘
+//   │  Gợi ý & c…  │  │ Title                     Bật (●  ) │  │  one card per group,
+//   │  Gõ tắt      │  │─────────────────────────────────────│  │  one row per setting
+//   │  Ứng dụng    │  │ Title                      [combo v]│  │
+//   │  Chung       │  │─────────────────────────────────────│  │
+//   │              │  │ Tuỳ chọn thêm   what is inside     v│  │  expander (collapsed)
+//   └──────────────┴──└─────────────────────────────────────┘──┘
 //
 // What each page shows, and where, is core/settings_pages.h (docs/SETTINGS-CLEANUP-SPEC.md).
 // Everything visual is painted here (GDI+ for anti-aliased shapes, GDI for ClearType
@@ -52,8 +52,10 @@ using std::min;
 #include "settings_pages.h"
 #include "settings_scroll.h"
 #include "settings_store.h"
+#include "settings_text.h"
 #include "settings_uia.h"
 #include "shortcuts.h"
+#include "startup.h"
 #include "strings.h"
 #include "text_action_logic.h"
 #include "text_actions.h"
@@ -76,10 +78,14 @@ constexpr DWORD kWndStyle = WS_OVERLAPPED | WS_CAPTION | WS_SYSMENU | WS_MINIMIZ
 
 // ---------------------------------------------------------------- metrics (DIP)
 constexpr int kWinW = 920, kWinH = 660;   // client size
-constexpr int kNavW = 272;
-constexpr int kPad = 32;                  // page side padding
-constexpr int kCardPadX = 16, kCardPadY = 14, kCardGap = 4, kSectionGap = 24;
-constexpr int kControlW = 240;            // every combo is this wide
+constexpr int kNavW = 220;
+constexpr int kPad = 28;                  // page side padding
+constexpr int kTitleY = 16, kTitleH = 40, kContentY = 64;  // page title, first card
+constexpr int kCardPadX = 16, kCardPadY = 14;  // cards of their own (tables, the icon picker)
+constexpr int kRowPadY = 7, kRowH = 44;   // a row of a grouped card: 44 with one line, taller with a caption
+constexpr int kCardGap = 8, kSectionGap = 16, kSectionH = 28;
+constexpr int kControlW = 200, kControlMaxW = 280;  // combos: this wide, more only when a choice needs it
+constexpr int kButtonMinW = 96;           // buttons: as wide as their label, at least this
 constexpr int kToggleW = 40, kToggleH = 20;
 constexpr int kTileW = 96, kTileH = 84;  // icon picker tiles
 constexpr int kIndent = 24;               // inset per nesting level (expander content, dependent switch)
@@ -87,8 +93,7 @@ constexpr int kIndent = 24;               // inset per nesting level (expander c
 // ---------------------------------------------------------------- ids
 enum Id : int {
     IdToggleBase = 1000,
-    IdComboMethod = 2000,
-    IdComboHotkey,
+    IdComboHotkey = 2001,
     IdComboIcon,
     IdComboLang,
     IdComboAddTones,
@@ -115,53 +120,14 @@ enum Id : int {
     IdClearLearned,
     IdTextPrediction,
     IdMixedCard,
+    IdStartup,            // Khởi động cùng Windows (core/startup.h)
     IdProfileRow = 5100,  // + 0..2 (kPickerProfiles), 3 = "Tuỳ chỉnh"
+    IdMethod = 5200,      // + 0 Telex, 1 VNI (segmented control)
     IdIconTile = 6000,  // + IconChoice
     IdExpanderBase = 7000,  // + Expander
     IdNav = 8000,      // + page (navigation column, children of the window)
     IdWebLink = 8100,  // + link (Chung, bottom row)
 };
-
-struct ToggleDef {
-    bool Settings::*field;
-    S title, desc;
-};
-const ToggleDef kToggles[] = {
-    {&Settings::simpleTelex, S::SimpleTelex, S::SimpleTelexDesc},                      // 0
-    {&Settings::freeMarking, S::FreeMarking, S::FreeMarkingDesc},                      // 1
-    {&Settings::quickTelex, S::QuickTelex, S::QuickTelexDesc},                         // 2
-    {&Settings::modernOrthography, S::ModernOrthography, S::ModernOrthographyDesc},    // 3
-    {&Settings::bracketVowels, S::BracketVowels, S::BracketVowelsDesc},                // 4
-    {&Settings::autoRestore, S::AutoRestore, S::AutoRestoreDesc},                      // 5
-    {&Settings::liveSpellCheck, S::LiveSpellCheck, S::LiveSpellCheckDesc},             // 6
-    {&Settings::contextualEnglish, S::ContextualEnglish, S::ContextualEnglishDesc},    // 7
-    {&Settings::collisionPrefersVietnamese, S::CollisionPrefersVi, S::CollisionPrefersViDesc},  // 8
-    {&Settings::teencode, S::Teencode, S::TeencodeDesc},                               // 9
-    {&Settings::reEditWord, S::ReEditWord, S::ReEditWordDesc},                         // 10
-    {&Settings::autoUpdateCheck, S::AutoUpdateCheck, S::AutoUpdateCheckDesc},          // 11
-    {&Settings::debugLogging, S::DebugLogging, S::DebugLoggingDesc},                   // 12
-    {&Settings::showTrayIcon, S::ShowTray, S::ShowTrayDesc},                           // 13
-    {&Settings::textToolsInMenu, S::TextToolsInMenu, S::TextToolsInMenuDesc},          // 14
-    {&Settings::mathResults, S::MathResults, S::MathResultsDesc},                      // 15
-    {&Settings::numberChips, S::NumberChips, S::NumberChipsDesc},                      // 16
-    {&Settings::typoHints, S::TypoHints, S::TypoHintsDesc},                            // 17
-    {&Settings::toneHints, S::ToneHints, S::ToneHintsDesc},                            // 18
-    {&Settings::dateHints, S::DateHints, S::DateHintsDesc},                            // 19
-    {&Settings::underlineMisspelled, S::UnderlineMisspelled, S::UnderlineMisspelledDesc},  // 20
-    {&Settings::autoOffFullscreen, S::AutoOffFullscreen, S::AutoOffFullscreenDesc},    // 21
-    {&Settings::gameMode, S::GameMode, S::GameModeDesc},                               // 22
-    {&Settings::filterSensitive, S::FilterSensitive, S::FilterSensitiveDesc},          // 23
-    {&Settings::learnWords, S::LearnWords, S::LearnWordsDesc},                         // 24
-    {&Settings::retroactiveEnglish, S::RetroEnglish, S::RetroEnglishDesc},             // 25
-    {&Settings::englishByFrequency, S::EnglishByFrequency, S::EnglishByFrequencyDesc}, // 26
-    {&Settings::startEnglish, S::StartEnglish, S::StartEnglishDesc},                   // 27
-    {&Settings::startHidden, S::StartHidden, S::StartHiddenDesc},                      // 28
-    {&Settings::switchSound, S::SwitchSound, S::SwitchSoundDesc},                      // 29
-    {&Settings::autoCircumflex, S::AutoCircumflex, S::AutoCircumflexDesc},             // 30
-    {&Settings::consonantShorthand, S::ConsonantShorthand, S::ConsonantShorthandDesc}, // 31
-    {&Settings::adminAtStartup, S::AdminAtStartup, S::AdminAtStartupDesc},             // 32 (#225)
-};
-constexpr int kToggleCount = static_cast<int>(sizeof(kToggles) / sizeof(kToggles[0]));
 
 const char* const kHotkeys[] = {"ctrl-shift", "win-space", "alt-z", "off"};
 const S kHotkeyLabels[] = {S::HotkeyCtrlShift, S::HotkeyWinSpace, S::HotkeyAltZ, S::HotkeyOff};
@@ -180,7 +146,7 @@ bool g_hc = false;  // Windows contrast theme (high contrast) is on: system colo
 bool g_win11 = false;
 UINT g_dpi = 96;
 HFONT g_fBody = nullptr, g_fCaption = nullptr, g_fTitle = nullptr, g_fSection = nullptr, g_fIcon = nullptr,
-      g_fHeader = nullptr;
+      g_fHeader = nullptr, g_fExample = nullptr;
 HBRUSH g_brBg = nullptr, g_brCard = nullptr, g_brCtrl = nullptr;
 // GDI+ runs only while the window exists (started in showSettings, shut down at
 // WM_NCDESTROY): its background thread and heaps are not kept for the app's whole life.
@@ -290,16 +256,17 @@ bool fontExists(const wchar_t* face) {
 const wchar_t* g_iconFace = nullptr;  // Segoe Fluent Icons / Segoe MDL2 Assets, if present
 
 void makeFonts() {
-    for (HFONT* f : {&g_fBody, &g_fCaption, &g_fTitle, &g_fSection, &g_fIcon, &g_fHeader})
+    for (HFONT* f : {&g_fBody, &g_fCaption, &g_fTitle, &g_fSection, &g_fIcon, &g_fHeader, &g_fExample})
         if (*f) DeleteObject(*f), *f = nullptr;
     const wchar_t* face = fontExists(L"Segoe UI Variable Text") ? L"Segoe UI Variable Text" : L"Segoe UI";
     const wchar_t* display = fontExists(L"Segoe UI Variable Display") ? L"Segoe UI Variable Display" : face;
-    auto mk = [&](int dip, int weight, const wchar_t* f) {
-        return CreateFontW(-px(dip), 0, 0, 0, weight, FALSE, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
+    auto mk = [&](int dip, int weight, const wchar_t* f, BOOL italic = FALSE) {
+        return CreateFontW(-px(dip), 0, 0, 0, weight, italic, FALSE, FALSE, DEFAULT_CHARSET, OUT_DEFAULT_PRECIS,
                            CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, f);
     };
     g_fBody = mk(14, FW_NORMAL, face);
     g_fCaption = mk(12, FW_NORMAL, face);
+    g_fExample = mk(13, FW_NORMAL, face, TRUE);
     g_fSection = mk(14, FW_SEMIBOLD, face);
     g_fHeader = mk(15, FW_SEMIBOLD, face);
     g_fTitle = mk(28, FW_SEMIBOLD, display);
@@ -362,6 +329,16 @@ int textHeight(const std::wstring& s, int width, HFONT f) {
     return r.bottom - r.top;
 }
 
+int textWidth(const std::wstring& s, HFONT f) {
+    HDC dc = GetDC(nullptr);
+    HGDIOBJ old = SelectObject(dc, f);
+    SIZE sz = {0, 0};
+    GetTextExtentPoint32W(dc, s.c_str(), static_cast<int>(s.size()), &sz);
+    SelectObject(dc, old);
+    ReleaseDC(nullptr, dc);
+    return sz.cx;
+}
+
 // Undocumented but stable since 1809: uxtheme #133 AllowDarkModeForWindow. The
 // DarkMode_* visual styles only take effect on a window that was allowed dark mode first
 // (without it Windows 10 draws the light classic look — the 1.0.3/1.0.4 screenshots).
@@ -384,8 +361,9 @@ void applyControlTheme(HWND h, const wchar_t* darkClass) {
 // ---------------------------------------------------------------- page model
 // Expander: a Win11-style collapsible card (core/settings_pages.h Expander); its header is
 // one owner-drawn button (Tab-focusable, Space/Enter/click open or close it).
-enum class ItemKind { Section, Setting, Block, About, Links, IconPicker, Expander };
-enum class Ctl { None, Toggle, Combo, Button };
+// Radio: one of several choices, the whole row is the button (profiles).
+enum class ItemKind { Section, Setting, Block, About, Links, IconPicker, Expander, Radio };
+enum class Ctl { None, Toggle, Combo, Button, Segment };
 
 struct Item {
     ItemKind kind = ItemKind::Setting;
@@ -396,18 +374,32 @@ struct Item {
     int toggle = -1;           // index into kToggles
     int ctlId = 0;             // combo / button id
     int blockHeight = 0;       // Block: content height (DIP) below the title
-    int indent = 0;            // 0 page level, 1 inside an expander, 2 under its parent switch
+    int indent = 0;            // the text's inset inside the card (core/settings_pages.h)
+    PageRow row;               // where it comes from
+    CardItem card;             // which card it belongs to…
+    CardEdge edge;             // …and whether it starts / ends it
+    bool tip = false;          // the caption is the row's tooltip, not painted
+    S more = S::Count;         // extra tooltip text (S::Count = none)
+    int ctlW = 0;              // px, width of the control on the right
     bool dimmed = false;       // Setting: greyed, control disabled (§0.4 cross-page parent; none today)
-    bool plain = false;        // Setting: no card (the link row to a Windows setting)
+    bool plain = false;        // Setting: no card, one line of secondary text
     Element el = Element::Count;  // what it is for a screen reader (core/settings_a11y.h)
     HWND text = nullptr, text2 = nullptr;  // painted text exposed as text elements (title, caption)
     // layout results (px, page coordinates before scrolling)
     RECT rc = {0, 0, 0, 0};
-    HWND hwnd = nullptr;       // the control, if any
+    HWND hwnd = nullptr, hwnd2 = nullptr;  // the control(s), if any
 };
 
 bool hasDesc(const Item& it) { return !it.descText.empty() || it.desc != S::Count; }
 std::wstring descOf(const Item& it) { return it.descText.empty() ? std::wstring(tr(it.desc)) : it.descText; }
+
+// The caption as painted (one kept for the tooltip is not).
+bool paintsDesc(const Item& it) { return hasDesc(it) && !it.tip; }
+std::wstring tipOf(const Item& it) {
+    std::wstring s = it.tip && hasDesc(it) ? descOf(it) : std::wstring();
+    if (it.more != S::Count) s += (s.empty() ? L"" : L"\n") + std::wstring(tr(it.more));
+    return s;
+}
 
 HWND g_wnd = nullptr, g_page = nullptr;
 int g_tab = 0, g_hoverNav = -1;
@@ -420,10 +412,14 @@ struct WebLink {
     S label;
     const wchar_t* url;
 };
-const WebLink kWebLinks[] = {{S::LinkWebsite, L"https://viettelex.com"},
-                             {S::LinkSource, L"https://github.com/ptrinh/viettelex"},
-                             {S::LinkLearn, L"https://viettelex.com/hoc-go-telex"}};
-constexpr int kWebLinkCount = 3;
+const WebLink kWebLinks[] = {{S::LinkGuide, L"https://viettelex.com/hdsd"},
+                             {S::LinkLearn, L"https://viettelex.com/hoc-go-telex"},
+                             {S::LinkReport, L"https://github.com/ptrinh/viettelex/issues"},
+                             {S::LinkSource, L"https://github.com/ptrinh/viettelex"}};
+constexpr int kWebLinkCount = 4;
+const wchar_t* webLinkUrl(int i) {
+    return i == 0 && g_settings.uiLanguage == "en" ? L"https://viettelex.com/en/guide" : kWebLinks[i].url;
+}
 
 // ---- accessibility (core/settings_a11y.h, settings_uia.h): what every control is, for a
 // screen reader. Filled when a control is created; its state is read when asked.
@@ -534,17 +530,19 @@ void openTypingSettings() {
     shellOpenForUser(nullptr, kTypingSettingsUri);
 }
 
-void onPerAppButton() {
-    if (perAppAction(readPerAppInput()) == PerAppAction::Enable) {
-        // Documented per-user preference (Windows 8+); saved and broadcast like the
-        // checkbox in Windows Settings. If it did not take, show the Windows page.
-        SystemParametersInfoW(SPI_SETTHREADLOCALINPUTSETTINGS, 0, reinterpret_cast<PVOID>(static_cast<INT_PTR>(TRUE)),
+// Windows' own per-user preference (documented, Windows 8+), written as its checkbox does.
+// What Windows did not take, or could not be read, is changed on Windows' page.
+void onPerAppSwitch() {
+    const PerAppAction act = perAppAction(readPerAppInput());
+    if (act != PerAppAction::OpenSettings) {
+        const bool on = act == PerAppAction::Enable;
+        SystemParametersInfoW(SPI_SETTHREADLOCALINPUTSETTINGS, 0, reinterpret_cast<PVOID>(static_cast<INT_PTR>(on)),
                               SPIF_UPDATEINIFILE | SPIF_SENDCHANGE);
-        if (enableNeedsSettingsPage(readPerAppInput())) openTypingSettings();
+        if (perAppNeedsSettingsPage(on, readPerAppInput())) openTypingSettings();
     } else {
         openTypingSettings();
     }
-    PostMessageW(g_wnd, WM_APP + 1, 0, 0);  // re-read and redraw
+    PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // re-read and redraw
 }
 
 // "Make VietTelex the default input method" (input_switch.h defaultInputAdvice): only on
@@ -567,9 +565,9 @@ bool mixedCardPending() { return readFlag(L"mixedCardPending"); }
 void sync();
 void changed();
 
-// Quick profile picker at the top of "Gõ lẫn tiếng Anh" (ONBOARDING-SPEC §4, onboarding.h
-// matchProfile): three profile rows + "Tuỳ chỉnh", like iOS/Android. The row matching the
-// settings EXACTLY shows "✓ Đang dùng"; none matches -> "Tuỳ chỉnh" does.
+// "Bạn thường gõ thế nào?" (ONBOARDING-SPEC §4, onboarding.h matchProfile): three profile
+// rows, one of them chosen, like iOS/Android. None matches the settings EXACTLY -> a fourth
+// row, "Tuỳ chỉnh", is there and is the chosen one (it cannot be picked).
 constexpr TypingProfile kPickerProfiles[] = {TypingProfile::Vi, TypingProfile::Mixed, TypingProfile::En};
 const S kPickerTitles[] = {S::ProfileVi, S::ProfileMixed, S::ProfileEn};
 const S kPickerExamples[] = {S::ProfileViEx, S::ProfileMixedEx, S::ProfileEnEx};
@@ -591,9 +589,8 @@ void refreshPickerIfStale() {
 }
 
 S toggleTitle(bool Settings::*f) {
-    for (const ToggleDef& t : kToggles)
-        if (t.field == f) return t.title;
-    return S::AppName;
+    const int i = toggleIndex(f);
+    return i < 0 ? S::AppName : kToggles[i].title;
 }
 
 void applyPickedProfile(TypingProfile p) {
@@ -625,56 +622,62 @@ void onPickProfile(int row) {
 // "Gợi ý chữ khi gõ" card: the Windows value it shows (read when the Chính tả page is
 // built, and again on WM_ACTIVATE — one RegGetValue, never on the key path).
 bool g_shownTextPrediction = false;
+// Windows' own values the built page shows, read again when the window comes back.
+PerAppInput g_shownPerApp = PerAppInput::Unknown;
+StartupState g_shownStartup = StartupState::Off;
+bool g_revealAdmin = false;  // PageContext::revealAdmin, until the window closes
 
-// Expander (Win11-style "Nâng cao" card, one level): open state per Expander, remembered
+// ---- the update line of the About card
+UpdateNote g_updateNote = UpdateNote::None;
+std::wstring g_updateVersion;
+
+std::wstring updateLine() {
+    switch (updateFlow().phase()) {
+        case UpdateFlow::Phase::Checking: return tr(S::UpdateStateChecking);
+        case UpdateFlow::Phase::Downloading:
+        case UpdateFlow::Phase::Installing: return tr(S::UpdateStateBusy);
+        default: break;
+    }
+    switch (g_updateNote) {
+        case UpdateNote::Current: return tr(S::UpdateStateCurrent);
+        case UpdateNote::Failed: return tr(S::UpdateStateFailed);
+        case UpdateNote::New: {
+            std::wstring s = tr(S::UpdateStateNew);
+            const size_t at = s.find(L"%s");
+            if (at != std::wstring::npos) s.replace(at, 2, g_updateVersion);
+            return s;
+        }
+        default: return tr(S::AboutShort);
+    }
+}
+std::wstring appLine() { return L"VietTelex " + widen(versionForDisplay(VTX_VER_STRING)); }
+std::wstring aboutSpoken() { return appLine() + L". " + updateLine() + L" " + tr(S::AboutText); }
+
+// Expander (Win11-style, one level): open state per Expander, remembered
 // while the app runs; collapsed by default.
 bool g_expanded[static_cast<int>(Expander::Count)] = {};
 
-S expanderTitle(Expander e) {
-    switch (e) {
-        case Expander::TextTools: return S::SecTextTools;
-        case Expander::Games: return S::SecGames;
-        case Expander::Appearance: return S::SecAppearance;
-        case Expander::ElevatedApps: return S::SecElevatedApps;
-        default: return S::Advanced;
-    }
-}
-S expanderSummary(Expander e) {
-    switch (e) {
-        case Expander::TypingAdvanced: return S::TypingAdvancedSummary;
-        case Expander::MixedAdvanced: return S::MixedAdvancedSummary;
-        case Expander::SwitchAdvanced: return S::SwitchAdvancedSummary;
-        // With the tray icon off (the default) the Text tools menu does not exist: the
-        // summary says how to reach the tools instead.
-        case Expander::TextTools: return g_settings.showTrayIcon ? S::TextToolsSummary : S::TextToolsNoTray;
-        case Expander::Games: return S::GamesSummary;
-        case Expander::Appearance: return S::AppearanceSummary;
-        case Expander::ElevatedApps: return S::ElevatedAppsSummary;
-        default: return S::Count;
-    }
-}
-const S kSectionTitles[] = {S::SecInputStyle, S::SecMixed,   S::SecSwitch,      S::SecSpelling,
-                            S::SecHints,      S::SecUpdates, S::SecDiagnostics, S::SecUninstall};  // PageSection order
-
-int toggleIndex(bool Settings::*f) {
-    for (int i = 0; i < kToggleCount; ++i)
-        if (kToggles[i].field == f) return i;
-    return -1;
+PageContext pageContext() {
+    PageContext ctx;
+    for (int i = 0; i < static_cast<int>(Expander::Count); ++i) ctx.expanded[i] = g_expanded[i];
+    ctx.portable = portableMode();
+    ctx.startsWithWindows = startsWithWindows(g_shownStartup);
+    ctx.revealAdmin = g_revealAdmin;
+    return ctx;
 }
 
 // The page plan (core/settings_pages.h) -> cards.
 std::vector<Item> pageItems(int tab) {
     std::vector<Item> v;
     g_shownPickerRow = -2;
-    PageContext ctx;
-    for (int i = 0; i < static_cast<int>(Expander::Count); ++i) ctx.expanded[i] = g_expanded[i];
-    ctx.portable = portableMode();
+    g_shownStartup = startupNow();  // two registry reads
+    PageContext ctx = pageContext();
     PerAppInput win = PerAppInput::Unknown;
     if (tab == static_cast<int>(SettingsPage::Typing)) {
         // Another Vietnamese IME running / Microsoft Vietnamese keyboards in the list: a
         // warning card on top, with actions (never automatic).
         g_conflicts = detectConflicts();
-        win = readPerAppInput();
+        win = g_shownPerApp = readPerAppInput();
         ctx.conflicts = !g_conflicts.empty();
         ctx.mixedCardPending = mixedCardPending();
         // Ctrl+Shift / Alt+Z live in VietTelex: a window that starts on another keyboard
@@ -686,17 +689,12 @@ std::vector<Item> pageItems(int tab) {
     for (const PageRow& r : settingsPageRows(static_cast<SettingsPage>(tab), g_settings, ctx)) {
         const size_t first = v.size();
         switch (r.kind) {
-            case RowKind::Section: {
-                Item sec = section(kSectionTitles[r.id]);
-                if (r.id == static_cast<int>(PageSection::Mixed)) sec.desc = S::ProfilePickerIntro;
-                v.push_back(sec);
-                break;
-            }
+            case RowKind::Section: v.push_back(section(rowText(r).title)); break;
             case RowKind::Expander: {
                 Item e;
                 e.kind = ItemKind::Expander;
                 e.title = expanderTitle(static_cast<Expander>(r.id));
-                e.desc = expanderSummary(static_cast<Expander>(r.id));
+                e.desc = expanderSummary(static_cast<Expander>(r.id), g_settings.showTrayIcon);
                 e.ctlId = IdExpanderBase + r.id;
                 v.push_back(e);
                 break;
@@ -710,6 +708,7 @@ std::vector<Item> pageItems(int tab) {
                 if (ctx.portable && r.field == &Settings::reEditWord) t.desc = S::ReEditWordPortableDesc;
                 // #225: on, yet THIS instance runs normally — say so under the switch (the
                 // caption is also its accessible help text). The token is read only when on.
+                if (r.field == &Settings::adminAtStartup) t.more = S::AdminAtStartupTip;
                 if (r.field == &Settings::adminAtStartup && g_settings.adminAtStartup && !processElevated()) {
                     const RaiseGap gap = raiseGap(true, false, appInOtherSession());
                     t.descText = std::wstring(tr(S::AdminOnNotRaised)) + L" " +
@@ -730,31 +729,42 @@ std::vector<Item> pageItems(int tab) {
                     case PageControl::MixedCard:
                         v.push_back(buttonItem(S::MixedCardTitle, S::MixedCardDesc, IdMixedCard));
                         break;
-                    case PageControl::InputMethod:
-                        v.push_back(comboItem(S::InputMethod, S::InputMethodDesc, IdComboMethod));
+                    case PageControl::InputMethod: {
+                        // The line describes the method in use.
+                        Item m = comboItem(S::InputMethod,
+                                           g_settings.vniMode ? S::InputMethodVniDesc : S::InputMethodTelexDesc, IdMethod);
+                        m.ctl = Ctl::Segment;
+                        v.push_back(m);
                         break;
-                    case PageControl::ProfileRows:
-                        // Profile picker (ONBOARDING-SPEC §4): one of three rows, each with
-                        // "Chọn" / "✓ Đang dùng". "Tuỳ chỉnh" only appears while it is the
-                        // current state (cannot be picked).
+                    }
+                    case PageControl::ProfileRows: {
                         g_shownPickerRow = currentPickerRow();
-                        for (int i = 0; i < 3; ++i)
-                            v.push_back(buttonItem(kPickerTitles[i], kPickerExamples[i], IdProfileRow + i));
-                        if (g_shownPickerRow == -1)
-                            v.push_back(buttonItem(S::ProfileCustom, S::ProfileCustomDesc, IdProfileRow + 3));
+                        auto radio = [&](S title, S example, int i) {
+                            Item p = buttonItem(title, example, IdProfileRow + i);
+                            p.kind = ItemKind::Radio;
+                            v.push_back(p);
+                        };
+                        for (int i = 0; i < 3; ++i) radio(kPickerTitles[i], kPickerExamples[i], i);
+                        if (g_shownPickerRow == -1) radio(S::ProfileCustom, S::ProfileCustomDesc, 3);
                         break;
-                    case PageControl::SwitchHotkey:
-                        v.push_back(comboItem(S::SwitchHotkey,
-                                              hotkeyNoteString(hotkeyNote(parseSwitchHotkey(g_settings.switchHotkey), win)),
-                                              IdComboHotkey));
+                    }
+                    case PageControl::SwitchHotkey: {
+                        const HotkeyNote note = hotkeyNote(parseSwitchHotkey(g_settings.switchHotkey), win);
+                        Item h = comboItem(S::SwitchHotkey, hotkeyNoteString(note), IdComboHotkey);
+                        h.tip = note == HotkeyNote::TipRemembers;  // the others say what to watch for
+                        v.push_back(h);
                         break;
-                    case PageControl::PerAppWin:
-                        v.push_back(buttonItem(S::PerAppWin,
-                                               win == PerAppInput::On    ? S::PerAppWinOn
-                                               : win == PerAppInput::Off ? S::PerAppWinOff
-                                                                         : S::PerAppWinUnknown,
-                                               IdPerAppWin));
+                    }
+                    case PageControl::PerAppWin: {
+                        Item p = buttonItem(S::PerAppWin,
+                                            win == PerAppInput::On    ? S::PerAppWinOn
+                                            : win == PerAppInput::Off ? S::PerAppWinOff
+                                                                      : S::PerAppWinUnknown,
+                                            IdPerAppWin);
+                        p.ctl = Ctl::Toggle;
+                        v.push_back(p);
                         break;
+                    }
                     case PageControl::DefaultInput:
                         v.push_back(buttonItem(S::DefaultInputTitle, S::DefaultInputDesc, IdDefaultInput));
                         break;
@@ -762,12 +772,11 @@ std::vector<Item> pageItems(int tab) {
                         v.push_back(comboItem(S::SwitchIndicator, S::SwitchIndicatorDesc, IdComboIndicator));
                         break;
                     case PageControl::TextPredictionLink: {
-                        // Word prediction is Windows' setting, not VietTelex's: one plain link
-                        // row (state + where to change it), no card, no switch.
+                        // Word prediction is Windows' setting, not VietTelex's: one link
+                        // row (state + where to change it), no switch.
                         g_shownTextPrediction = readSystemTextPrediction();
                         Item c = buttonItem(S::TextPrediction, S::Count, IdTextPrediction);
                         c.descText = textPredictionDesc(g_shownTextPrediction);
-                        c.plain = true;
                         v.push_back(c);
                         break;
                     }
@@ -783,9 +792,20 @@ std::vector<Item> pageItems(int tab) {
                         v.push_back(comboItem(S::GameModeHotkey, S::GameModeHotkeyDesc, IdComboGameHotkey));
                         break;
                     case PageControl::About: {
-                        Item hero;
+                        Item hero = buttonItem(S::CheckNow, S::Count, IdCheckNow);
                         hero.kind = ItemKind::About;
+                        hero.more = S::AboutText;
                         v.push_back(hero);
+                        break;
+                    }
+                    case PageControl::StartWithWindows: {
+                        // On: nothing to say. Off: what is missing, in one sentence.
+                        Item w = buttonItem(S::MenuAutostart, ctx.portable ? S::StartupPortableDesc : S::StartupDesc,
+                                            IdStartup);
+                        w.ctl = Ctl::Toggle;
+                        w.tip = startsWithWindows(g_shownStartup);
+                        if (g_shownStartup == StartupState::OffInWindows) w.desc = S::StartupOffInWindows;
+                        v.push_back(w);
                         break;
                     }
                     case PageControl::UiLanguage:
@@ -802,12 +822,11 @@ std::vector<Item> pageItems(int tab) {
                     case PageControl::TrayStyle:
                         v.push_back(comboItem(S::TrayStyle, S::TrayStyleDesc, IdComboTrayStyle));
                         break;
-                    case PageControl::CheckNow: v.push_back(buttonItem(S::CheckNow, S::CheckNowDesc, IdCheckNow)); break;
                     case PageControl::Uninstall:
                         v.push_back(buttonItem(S::Uninstall, S::UninstallDesc, IdUninstall));
                         break;
                     case PageControl::MixedVniNote:
-                        // VNI: the "Gõ lẫn tiếng Anh" header keeps its place; its caption becomes
+                        // VNI: the "Bạn thường gõ thế nào?" header keeps its place; its caption becomes
                         // the one line that stands in for the hidden group (no card, no control).
                         if (!v.empty() && v.back().kind == ItemKind::Section) v.back().desc = S::MixedVniNote;
                         break;
@@ -828,8 +847,19 @@ std::vector<Item> pageItems(int tab) {
                 }
                 break;
         }
-        for (size_t i = first; i < v.size(); ++i) v[i].indent = r.indent, v[i].el = elementOf(r);
+        for (size_t i = first; i < v.size(); ++i) {
+            Item& it = v[i];
+            it.indent = r.indent;
+            it.el = elementOf(r);
+            it.row = r;
+            it.card = {cardOf(r), r.newCard && i == first};
+            if (captionInTooltip(r)) it.tip = true;
+        }
     }
+    std::vector<CardItem> cards;
+    for (const Item& it : v) cards.push_back(it.card);
+    const std::vector<CardEdge> edges = cardEdges(cards);
+    for (size_t i = 0; i < v.size(); ++i) v[i].edge = edges[i];
     return v;
 }
 
@@ -1017,15 +1047,30 @@ HWND makeCombo(int id, const S* labels, int n) {
     return h;
 }
 
+// As wide as its longest choice needs, kControlW at least.
+int comboWidth(HWND h) {
+    int need = px(kControlW);
+    const int n = static_cast<int>(SendMessageW(h, CB_GETCOUNT, 0, 0));
+    for (int i = 0; i < n; ++i) {
+        wchar_t buf[128] = {};
+        if (SendMessageW(h, CB_GETLBTEXTLEN, static_cast<WPARAM>(i), 0) >= 128) continue;
+        SendMessageW(h, CB_GETLBTEXT, static_cast<WPARAM>(i), reinterpret_cast<LPARAM>(buf));
+        need = std::max(need, textWidth(buf, g_fBody) + px(36));  // text margins + arrow
+    }
+    return std::min(need, px(kControlMaxW));
+}
+
 // ---- one shared set of themed controls for every page (lists, edits, buttons) ----
 enum ButtonKind : LONG_PTR {
     kBtnSecondary = 0,
     kBtnPrimary = 1,
     kBtnDanger = 2,
     kBtnLink = 3,      // accent text, no frame (link row to a Windows setting)
-    kBtnExpander = 4,  // a whole expander header card (title, summary, chevron)
+    kBtnExpander = 4,  // a whole expander row (title, summary, chevron)
     kBtnHyper = 5,     // a web link (left-aligned link text, no frame)
     kBtnNav = 6,       // one page in the navigation column (child of the window, not the page)
+    kBtnRadio = 7,     // a whole row: one of several choices (profile)
+    kBtnSegment = 8,   // one side of a segmented control
     kBtnTile = 10 /* + IconChoice */
 };
 const Item* itemByCtlId(int id) {
@@ -1058,6 +1103,7 @@ A11yNode a11yNodeOf(HWND h) {
         case Element::IconTile:
             st.selected = static_cast<int>(parseIconChoice(g_settings.menuIcon)) == id - IdIconTile;
             break;
+        case Element::Segment: st.selected = (id - IdMethod == 1) == g_settings.vniMode; break;
         case Element::ProfileRow: st.selected = id - IdProfileRow == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow); break;
         default: break;
     }
@@ -1126,6 +1172,110 @@ void focusRing(Gdiplus::Graphics& g, const RECT& rc, int inset, float radius, CO
     g.DrawPath(&pen, &p);
 }
 
+// The setting a jump just went to (search, a notice): a short accent bar beside its row.
+PageRow g_markRow;
+bool g_marked = false;
+
+// One row's part of its card in `r`: rounded only where the card starts / ends, a hairline
+// above the next row.
+void paintCardPart(HDC dc, const RECT& r, const Item& it, COLORREF fill) {
+    Gdiplus::Graphics g(dc);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetClip(Gdiplus::Rect(r.left, r.top, r.right - r.left, r.bottom - r.top));
+    RECT whole = r;
+    if (!it.edge.first) whole.top -= px(12);
+    if (!it.edge.last) whole.bottom += px(12);
+    fillRound(g, whole, g_win11 ? static_cast<float>(px(7)) : 0.0f, fill, g_pal.cardBorder, true);
+    if (!it.edge.last) {
+        Gdiplus::SolidBrush b(gc(g_pal.divider));
+        g.SetSmoothingMode(Gdiplus::SmoothingModeNone);
+        g.FillRectangle(&b, static_cast<INT>(r.left + 1), static_cast<INT>(r.bottom - 1),
+                        static_cast<INT>(r.right - r.left - 2), 1);
+    }
+    if (g_marked && sameRow(it.row, g_markRow)) {
+        RECT bar = {r.left + px(5), r.top + px(8), r.left + px(8), r.bottom - px(8)};
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        fillRound(g, bar, 1.5f * g_dpi / 96, g_pal.accent, 0, false);
+    }
+}
+
+// Where a row's text goes inside `r` (its whole rectangle): x only.
+int textLeft(const Item& it, const RECT& r) { return r.left + px(kCardPadX) + it.indent * px(kIndent); }
+int textRight(const Item& it, const RECT& r) {
+    return r.right - px(kCardPadX) - (it.ctlW ? it.ctlW + px(16) : 0);
+}
+constexpr int kRadioW = 28;     // the circle and its gap
+constexpr int kChevronW = 36;
+constexpr int kAboutIcon = 40;
+
+// Radio row: the example at the right end of the title's line while both fit.
+bool exampleFits(const Item& it, int width) {
+    return textWidth(tr(it.title), g_fBody) + px(24) + textWidth(descOf(it), g_fExample) <= width;
+}
+// Title and, under it, the painted caption.
+int textBlockH(const Item& it, int width) {
+    int h = textHeight(tr(it.title), width, g_fBody);
+    if (paintsDesc(it)) h += px(1) + textHeight(descOf(it), width, g_fCaption);
+    return h;
+}
+void paintTextBlock(HDC dc, const Item& it, int left, int right, int top, int bottom) {
+    const int w = right - left, th = textHeight(tr(it.title), w, g_fBody);
+    const int y = (top + bottom - textBlockH(it, w)) / 2;
+    text(dc, tr(it.title), {left, y, right, y + th}, g_fBody, it.dimmed ? g_pal.subtext : g_pal.text, DT_WORDBREAK);
+    if (paintsDesc(it))
+        text(dc, descOf(it), {left, y + th + px(1), right, bottom}, g_fCaption, g_pal.subtext, DT_WORDBREAK);
+}
+
+// A profile row: circle, title, example sentence.
+void paintRadioRow(HDC mem, const RECT& rc, const Item& it, bool selected) {
+    const int left = textLeft(it, rc), right = textRight(it, rc), cy = (rc.top + rc.bottom) / 2;
+    {
+        Gdiplus::Graphics g(mem);
+        g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+        const float d = static_cast<float>(px(18)), x = static_cast<float>(left), y = cy - d / 2;
+        if (selected) {
+            Gdiplus::SolidBrush a(gc(g_pal.accent)), dot(gc(g_pal.accentText));
+            g.FillEllipse(&a, x, y, d, d);
+            const float k = d * 0.44f;
+            g.FillEllipse(&dot, x + (d - k) / 2, y + (d - k) / 2, k, k);
+        } else {
+            Gdiplus::Pen pen(gc(g_pal.toggleOffBorder), g_dpi / 96.0f);
+            g.DrawEllipse(&pen, x + 0.5f, y + 0.5f, d - 1, d - 1);
+        }
+    }
+    const int tx = left + px(kRadioW);
+    if (exampleFits(it, right - tx)) {
+        text(mem, tr(it.title), {tx, rc.top, right, rc.bottom}, g_fBody, g_pal.text, DT_SINGLELINE | DT_VCENTER);
+        text(mem, descOf(it), {tx, rc.top, right, rc.bottom}, g_fExample, g_pal.subtext,
+             DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
+    } else {
+        paintTextBlock(mem, it, tx, right, rc.top, rc.bottom);
+    }
+}
+
+// One side of "Telex | VNI": half of a rounded track, the chosen side raised.
+void paintSegment(HDC mem, const RECT& rc, const wchar_t* label, bool firstSide, bool selected, bool pressed) {
+    Gdiplus::Graphics g(mem);
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    RECT track = rc;
+    if (firstSide) track.right += px(12);
+    else track.left -= px(12);
+    fillRound(g, track, static_cast<float>(px(5)), g_dark ? g_pal.bg : g_pal.navHover, g_pal.ctrlBorder, true);
+    COLORREF fg = g_pal.subtext;
+    if (selected) {
+        RECT body = rc;
+        InflateRect(&body, -px(3), -px(3));
+        fillRound(g, body, static_cast<float>(px(4)), g_hc ? g_pal.navSelected : g_pal.ctrlBg, g_pal.ctrlBorder, true);
+        fg = g_hc ? g_pal.navSelectedText : g_pal.text;
+        const int mid = (rc.left + rc.right) / 2;
+        RECT mark = {mid - px(8), body.bottom - px(4), mid + px(8), body.bottom - px(2)};
+        fillRound(g, mark, static_cast<float>(px(1)), g_hc ? fg : g_pal.accent, 0, false);
+    } else if (pressed) {
+        fg = g_pal.text;
+    }
+    text(mem, label, rc, selected ? g_fSection : g_fBody, fg, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+}
+
 void drawButton(const DRAWITEMSTRUCT* di) {
     const LONG_PTR kind = GetWindowLongPtrW(di->hwndItem, GWLP_USERDATA);
     const bool pressed = (di->itemState & ODS_SELECTED) != 0;
@@ -1141,36 +1291,35 @@ void drawButton(const DRAWITEMSTRUCT* di) {
     RECT rc = {0, 0, w, h};
     wchar_t buf[128];
     GetWindowTextW(di->hwndItem, buf, 128);
-    if (kind == kBtnExpander || kind == kBtnLink || kind == kBtnHyper || kind == kBtnNav) {
-        FillRect(mem, &rc, g_brBg);
+    if (kind == kBtnExpander || kind == kBtnRadio || kind == kBtnSegment || kind == kBtnLink || kind == kBtnHyper ||
+        kind == kBtnNav) {
+        FillRect(mem, &rc, kind == kBtnLink || kind == kBtnSegment ? g_brCard : g_brBg);
         Gdiplus::Graphics g(mem);
         g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
         COLORREF ring = g_pal.focus;
         if (kind == kBtnExpander) {
             const Item* it = itemByCtlId(static_cast<int>(di->CtlID));
             const bool open = isExpanderOpen(static_cast<int>(di->CtlID));
-            const float radius = g_win11 ? static_cast<float>(px(6)) : 0.0f;
-            fillRound(g, rc, radius, pressed ? g_pal.navHover : g_pal.card, g_pal.cardBorder, true);
-            const int textW = w - 2 * px(kCardPadX) - px(40);
             if (it) {
-                const std::wstring title = tr(it->title), desc = hasDesc(*it) ? descOf(*it) : std::wstring();
-                const int th = textHeight(title, textW, g_fBody);
-                const int dh = desc.empty() ? 0 : px(2) + textHeight(desc, textW, g_fCaption);
-                const int ty = (h - th - dh) / 2;
-                RECT t1 = {px(kCardPadX), ty, px(kCardPadX) + textW, ty + th};
-                text(mem, title, t1, g_fBody, g_pal.text, DT_WORDBREAK);
-                if (dh) {
-                    RECT t2 = {t1.left, t1.bottom + px(2), t1.right, t1.bottom + dh};
-                    text(mem, desc, t2, g_fCaption, g_pal.subtext, DT_WORDBREAK);
-                }
+                paintCardPart(mem, rc, *it, pressed ? g_pal.navHover : g_pal.card);
+                paintTextBlock(mem, *it, textLeft(*it, rc), rc.right - px(kCardPadX + kChevronW), 0, h);
             }
             // Chevron down (closed) / up (open), like Win11 Settings expanders.
-            RECT cr = {w - px(kCardPadX) - px(32), 0, w - px(kCardPadX), h};
+            RECT cr = {w - px(kCardPadX) - px(24), 0, w - px(kCardPadX), h};
             if (g_fIcon)
                 text(mem, std::wstring(1, open ? wchar_t(0xE70E) : wchar_t(0xE70D)), cr, g_fIcon, g_pal.text,
                      DT_SINGLELINE | DT_VCENTER | DT_CENTER);
             else
                 text(mem, open ? L"\u25B4" : L"\u25BE", cr, g_fBody, g_pal.text, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
+        } else if (kind == kBtnRadio) {
+            if (const Item* it = itemByCtlId(static_cast<int>(di->CtlID))) {
+                paintCardPart(mem, rc, *it, pressed ? g_pal.navHover : g_pal.card);
+                paintRadioRow(mem, rc, *it,
+                              it->ctlId - IdProfileRow == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow));
+            }
+        } else if (kind == kBtnSegment) {
+            const bool second = di->CtlID == static_cast<UINT>(IdMethod + 1);
+            paintSegment(mem, rc, buf, !second, g_settings.vniMode == second, pressed);
         } else if (kind == kBtnNav) {
             const int i = static_cast<int>(di->CtlID) - IdNav;
             const bool sel = i == g_tab;
@@ -1196,7 +1345,7 @@ void drawButton(const DRAWITEMSTRUCT* di) {
             text(mem, buf, lr, g_fBody, g_pal.link,
                  DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS | (kind == kBtnLink ? DT_RIGHT : DT_LEFT));
         }
-        if (focus) focusRing(g, rc, kind == kBtnExpander ? px(2) : 0, static_cast<float>(px(4)), ring);
+        if (focus) focusRing(g, rc, kind == kBtnExpander || kind == kBtnRadio ? px(3) : 0, static_cast<float>(px(4)), ring);
         BitBlt(di->hDC, di->rcItem.left, di->rcItem.top, w, h, mem, 0, 0, SRCCOPY);
         SelectObject(mem, oldBmp);
         DeleteObject(bmp);
@@ -1378,8 +1527,9 @@ void createControls() {
             it.text = makeText(Element::SectionTitle, title);
             it.text2 = makeText(Element::Caption, help);
         } else if (it.kind == ItemKind::About) {
-            it.text = makeText(Element::Caption, std::wstring(L"VietTelex, ") + tr(S::Version) + L" " +
-                                                     widen(versionForDisplay(VTX_VER_STRING)) + L". " + tr(S::AboutText));
+            it.text = makeText(Element::Caption, aboutSpoken());
+            it.hwnd = makeButton(title.c_str(), it.ctlId);
+            describeCtl(it.hwnd, Element::ActionButton, title, L"", tr(S::CheckNowDesc));
         } else if (it.kind == ItemKind::Setting && it.ctl == Ctl::None) {
             it.text = makeText(Element::Caption, help.empty() ? title : title + L". " + help);
         }
@@ -1387,17 +1537,13 @@ void createControls() {
             if (it.ctl == Ctl::Toggle) {
                 it.hwnd = CreateWindowExW(0, kToggleClass, tr(it.title), WS_CHILD | WS_VISIBLE | WS_TABSTOP, 0, 0,
                                           10, 10, g_page,
-                                          reinterpret_cast<HMENU>(static_cast<INT_PTR>(IdToggleBase + it.toggle)),
+                                          reinterpret_cast<HMENU>(
+                                              static_cast<INT_PTR>(it.toggle < 0 ? it.ctlId : IdToggleBase + it.toggle)),
                                           g_inst, nullptr);
                 if (it.dimmed) EnableWindow(it.hwnd, FALSE);
                 describeCtl(it.hwnd, it.el, title, L"", help);
             } else if (it.ctl == Ctl::Combo) {
                 switch (it.ctlId) {
-                    case IdComboMethod: {
-                        const S m[] = {S::Telex, S::Vni};
-                        it.hwnd = makeCombo(it.ctlId, m, 2);
-                        break;
-                    }
                     case IdComboHotkey: it.hwnd = makeCombo(it.ctlId, kHotkeyLabels, 4); break;
                     case IdComboLang: {
                         it.hwnd = makeCtl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, it.ctlId);
@@ -1438,35 +1584,29 @@ void createControls() {
                     default: break;
                 }
                 describeCtl(it.hwnd, it.el, title, L"", help);
+            } else if (it.ctl == Ctl::Segment) {
+                it.hwnd = makeButton(tr(S::Telex), IdMethod, kBtnSegment);
+                it.hwnd2 = makeButton(tr(S::Vni), IdMethod + 1, kBtnSegment);
+                // "Telex, Kiểu gõ"; the help text is that method's own line.
+                describeCtl(it.hwnd, it.el, title, tr(S::Telex), tr(S::InputMethodTelexDesc), 1, 2);
+                describeCtl(it.hwnd2, it.el, title, tr(S::Vni), tr(S::InputMethodVniDesc), 2, 2);
             } else if (it.ctl == Ctl::Button) {
                 if (it.ctlId == IdUninstall) it.hwnd = makeButton(tr(S::UninstallButton), it.ctlId, kBtnDanger);
                 else if (it.ctlId == IdConflicts) it.hwnd = makeButton(tr(S::ConflictButton), it.ctlId, kBtnPrimary);
                 else if (it.ctlId == IdDefaultInput)
                     it.hwnd = makeButton(tr(S::DefaultInputButton), it.ctlId, kBtnPrimary);
-                else if (it.ctlId == IdPerAppWin)
-                    it.hwnd = makeButton(tr(perAppAction(readPerAppInput()) == PerAppAction::Enable ? S::PerAppEnableButton
-                                                                                                   : S::PerAppOpenButton),
-                                         it.ctlId, perAppAction(readPerAppInput()) == PerAppAction::Enable ? kBtnPrimary : kBtnSecondary);
                 else if (it.ctlId == IdClearLearned) it.hwnd = makeButton(tr(S::ClearLearnedButton), it.ctlId);
                 else if (it.ctlId == IdTextPrediction)
                     it.hwnd = makeButton(tr(S::TextPredictionButton), it.ctlId, kBtnLink);
                 else if (it.ctlId == IdMixedCard) it.hwnd = makeButton(tr(S::MixedCardButton), it.ctlId, kBtnPrimary);
-                else if (it.ctlId >= IdProfileRow && it.ctlId <= IdProfileRow + 3) {
-                    // Current row: "✓ Đang dùng" (accent; pressing it changes nothing — it stays
-                    // focusable so the keyboard and a screen reader can find which row is in
-                    // use); others: "Chọn".
-                    const int row = it.ctlId - IdProfileRow;
-                    const bool current = row == (g_shownPickerRow < 0 ? 3 : g_shownPickerRow);
-                    it.hwnd = makeButton(tr(current ? S::ProfileInUse : S::ProfileUse), it.ctlId,
-                                         current ? kBtnPrimary : kBtnSecondary);
-                }
-                else it.hwnd = makeButton(tr(it.ctlId == IdCheckNow ? S::CheckButton : it.title), it.ctlId);
-                if (it.el == Element::ProfileRow)  // named by the profile; "selected" says which is in use
-                    describeCtl(it.hwnd, it.el, title, L"", help, it.ctlId - IdProfileRow + 1,
-                                g_shownPickerRow < 0 ? 4 : 3);
-                else
-                    describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help);
+                else it.hwnd = makeButton(tr(it.title), it.ctlId);
+                describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help);
             }
+        } else if (it.kind == ItemKind::Radio) {
+            // Pressing the chosen row changes nothing; it stays focusable so the keyboard and a
+            // screen reader can find which one is in use.
+            it.hwnd = makeButton(title.c_str(), it.ctlId, kBtnRadio);
+            describeCtl(it.hwnd, it.el, title, L"", help, it.ctlId - IdProfileRow + 1, g_shownPickerRow < 0 ? 4 : 3);
         } else if (it.kind == ItemKind::Expander) {
             it.hwnd = makeButton(tr(it.title), it.ctlId, kBtnExpander);
             describeCtl(it.hwnd, it.el, title, L"", help);
@@ -1481,7 +1621,7 @@ void createControls() {
         } else if (it.kind == ItemKind::Links) {
             for (int i = 0; i < kWebLinkCount; ++i) {
                 HWND b = makeButton(tr(kWebLinks[i].label), IdWebLink + i, kBtnHyper);
-                describeCtl(b, it.el, tr(kWebLinks[i].label), L"", kWebLinks[i].url);
+                describeCtl(b, it.el, tr(kWebLinks[i].label), L"", webLinkUrl(i));
                 g_linkButtons.push_back(b);
             }
         } else if (it.kind == ItemKind::Block) {
@@ -1504,6 +1644,66 @@ void createControls() {
             if (g_combo) describeCtl(g_combo, Element::Combo, tr(S::AppModeLabel));
             for (HWND b : g_blockButtons) describeCtl(b, Element::TableButton, windowText(b));
         }
+        if (it.ctl == Ctl::Toggle) it.ctlW = px(kToggleW + 56);  // "Bật"/"Tắt" + the switch
+        else if (it.ctl == Ctl::Combo) it.ctlW = comboWidth(it.hwnd);
+        else if (it.ctl == Ctl::Segment) it.ctlW = px(176);
+        else if (it.ctl == Ctl::Button && it.kind != ItemKind::Radio)
+            it.ctlW = std::max(px(kButtonMinW), textWidth(windowText(it.hwnd), g_fBody) + px(it.ctlId == IdTextPrediction ? 8 : 28));
+    }
+}
+
+// ---- tooltips: the captions of rows whose title says it all, and the longer notes. One
+// tooltip window per built page; a rectangle of the page per row plus the row's control.
+HWND g_tips = nullptr;
+
+TTTOOLINFOW tipTool(size_t item, HWND control) {
+    TTTOOLINFOW t = {};
+    t.cbSize = sizeof t;
+    t.hwnd = g_page;
+    t.uFlags = TTF_SUBCLASS;
+    t.uId = control ? reinterpret_cast<UINT_PTR>(control) : item + 1;
+    if (control) t.uFlags |= TTF_IDISHWND;
+    return t;
+}
+
+void destroyTips() {
+    if (g_tips) DestroyWindow(g_tips);
+    g_tips = nullptr;
+}
+
+void createTips() {
+    for (size_t i = 0; i < g_items.size(); ++i) {
+        std::wstring s = tipOf(g_items[i]);
+        if (s.empty()) continue;
+        if (!g_tips) {
+            g_tips = CreateWindowExW(WS_EX_TOPMOST, TOOLTIPS_CLASSW, nullptr, WS_POPUP | TTS_NOPREFIX | TTS_ALWAYSTIP, 0, 0,
+                                     0, 0, g_wnd, nullptr, g_inst, nullptr);
+            if (!g_tips) return;
+            SendMessageW(g_tips, WM_SETFONT, reinterpret_cast<WPARAM>(g_fCaption), FALSE);
+            SendMessageW(g_tips, TTM_SETMAXTIPWIDTH, 0, px(360));
+            SendMessageW(g_tips, TTM_SETDELAYTIME, TTDT_AUTOPOP, 20000);
+            allowDark(g_tips);
+            SetWindowTheme(g_tips, g_dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+        }
+        for (HWND control : {static_cast<HWND>(nullptr), g_items[i].hwnd}) {
+            if (!control && g_items[i].kind == ItemKind::Expander) continue;
+            TTTOOLINFOW t = tipTool(i, control);
+            t.lpszText = &s[0];
+            SendMessageW(g_tips, TTM_ADDTOOLW, 0, reinterpret_cast<LPARAM>(&t));
+            if (!g_items[i].hwnd) break;
+        }
+    }
+}
+
+// After a layout or a scroll: the rows moved.
+void placeTips() {
+    if (!g_tips) return;
+    for (size_t i = 0; i < g_items.size(); ++i) {
+        if (tipOf(g_items[i]).empty()) continue;
+        TTTOOLINFOW t = tipTool(i, nullptr);
+        t.rect = g_items[i].rc;
+        OffsetRect(&t.rect, 0, -g_scroll);
+        SendMessageW(g_tips, TTM_NEWTOOLRECTW, 0, reinterpret_cast<LPARAM>(&t));
     }
 }
 
@@ -1512,66 +1712,49 @@ void layout() {
     RECT client;
     GetClientRect(g_page, &client);
     const int x0 = px(kPad), x1 = client.right - px(kPad);
-    int y = px(24) + px(40) + px(16);  // page title block
+    int y = px(kContentY);
     for (Item& it : g_items) {
-        // Cards inside an expander (and a dependent switch under its parent) are inset.
-        const int xi = x0 + it.indent * px(kIndent);
-        const int cardW = x1 - xi;
+        const bool top = &it == &g_items.front();
+        if (it.card.card != RowCard::None && it.edge.first && !top && (&it - 1)->card.card != RowCard::None)
+            y += px(kCardGap);  // a card right after another card
+        RECT row = {x0, y, x1, y};
         switch (it.kind) {
             case ItemKind::Section:
-                y += (&it == &g_items.front()) ? 0 : px(kSectionGap - kCardGap);
-                it.rc = {x0, y, x1, y + px(32)};
-                if (it.desc != S::Count) it.rc.bottom += textHeight(tr(it.desc), cardW - px(32), g_fCaption) + px(8);
-                y = it.rc.bottom;
+                if (!top) row.top = y += px(kSectionGap);
+                row.bottom = y + px(kSectionH);
+                if (hasDesc(it)) row.bottom += textHeight(tr(it.desc), x1 - x0 - px(32), g_fCaption) + px(6);
                 break;
-            case ItemKind::Setting: {
-                const int ctlW = it.ctl == Ctl::Toggle ? px(kToggleW + 56) : it.ctl == Ctl::None ? 0 : px(kControlW);
-                const int textW = cardW - 2 * px(kCardPadX) - ctlW - px(24);
-                int h = textHeight(tr(it.title), textW, g_fBody);
-                if (hasDesc(it)) h += px(2) + textHeight(descOf(it), textW, g_fCaption);
-                h = std::max(h + 2 * px(kCardPadY), px(it.plain ? 48 : 68));
-                it.rc = {xi, y, x1, y + h};
-                y = it.rc.bottom + px(kCardGap);
+            case ItemKind::Setting:
+                row.bottom = y + std::max(px(kRowH), textBlockH(it, textRight(it, row) - textLeft(it, row)) + 2 * px(kRowPadY));
                 break;
-            }
-            case ItemKind::Expander: {
-                const int textW = cardW - 2 * px(kCardPadX) - px(40);
-                int h = textHeight(tr(it.title), textW, g_fBody);
-                if (hasDesc(it)) h += px(2) + textHeight(descOf(it), textW, g_fCaption);
-                h = std::max(h + 2 * px(kCardPadY), px(68));
-                it.rc = {xi, y, x1, y + h};
-                y = it.rc.bottom + px(kCardGap);
+            case ItemKind::Expander:
+                row.bottom = y + std::max(px(kRowH), textBlockH(it, row.right - px(kCardPadX + kChevronW) - textLeft(it, row)) +
+                                                         2 * px(kRowPadY));
+                break;
+            case ItemKind::Radio: {
+                const int w = textRight(it, row) - textLeft(it, row) - px(kRadioW);
+                row.bottom = y + (exampleFits(it, w) ? px(kRowH) : textBlockH(it, w) + 2 * px(kRowPadY));
                 break;
             }
             case ItemKind::Block: {
-                const int textW = cardW - 2 * px(kCardPadX);
-                int head = textHeight(tr(it.title), textW, g_fSection) + px(4) + textHeight(tr(it.desc), textW, g_fCaption);
-                it.rc = {x0, y, x1, y + 2 * px(kCardPadY) + head + px(16) + px(it.blockHeight)};
-                y = it.rc.bottom + px(kCardGap);
+                const int textW = x1 - x0 - 2 * px(kCardPadX);
+                const int head = textHeight(tr(it.title), textW, g_fSection) + px(4) + textHeight(tr(it.desc), textW, g_fCaption);
+                row.bottom = y + 2 * px(kCardPadY) + head + px(16) + px(it.blockHeight);
                 break;
             }
-            case ItemKind::IconPicker: {
-                const int textW = cardW - 2 * px(kCardPadX);
-                const int head = textHeight(tr(it.title), textW, g_fBody) + px(2) + textHeight(tr(it.desc), textW, g_fCaption);
-                it.rc = {xi, y, x1, y + 2 * px(kCardPadY) + head + px(12) + px(kTileH)};
-                y = it.rc.bottom + px(kCardGap);
+            case ItemKind::IconPicker:
+                row.bottom = y + textBlockH(it, textRight(it, row) - textLeft(it, row)) + 2 * px(kCardPadY) + px(12) + px(kTileH);
                 break;
-            }
-            case ItemKind::About: {
-                const int textW = cardW - px(24 + 64 + 20 + 24);
-                const int h = px(20) + px(28) + px(20) + px(4) + textHeight(tr(S::AboutText), textW, g_fCaption) + px(20);
-                it.rc = {x0, y, x1, y + std::max(h, px(112))};
-                y = it.rc.bottom + px(kCardGap);
-                break;
-            }
+            case ItemKind::About: row.bottom = y + px(kAboutIcon + 24); break;
             case ItemKind::Links:
-                y += px(16);
-                it.rc = {x0, y, x1, y + px(24)};
-                y = it.rc.bottom;
+                row.top = y += px(16);
+                row.bottom = y + px(24);
                 break;
         }
+        it.rc = row;
+        y = row.bottom;
     }
-    g_contentH = y + px(32);
+    g_contentH = y + px(24);
 }
 
 void placeControls() {
@@ -1582,15 +1765,15 @@ void placeControls() {
     {  // the page title's text element (same rectangle as paintPage)
         RECT client;
         GetClientRect(g_page, &client);
-        put(g_titleText, px(kPad), px(24), client.right - 2 * px(kPad), px(40));
+        put(g_titleText, px(kPad), px(kTitleY), client.right - 2 * px(kPad), px(kTitleH));
     }
     for (Item& it : g_items) {
         const RECT& r = it.rc;
         const int midY = (r.top + r.bottom) / 2;
         // Text elements over the painted text (they paint nothing: see textProc).
         if (it.kind == ItemKind::Section) {
-            put(it.text, r.left, r.top, r.right - r.left, px(32));
-            put(it.text2, r.left, r.top + px(32), r.right - r.left, r.bottom - r.top - px(32));
+            put(it.text, r.left, r.top, r.right - r.left, px(kSectionH));
+            put(it.text2, r.left, r.top + px(kSectionH), r.right - r.left, r.bottom - r.top - px(kSectionH));
         } else if (it.kind == ItemKind::IconPicker) {
             const int headH = (r.bottom - r.top) - 2 * px(kCardPadY) - px(12) - px(kTileH);
             put(it.text, r.left + px(kCardPadX), r.top + px(kCardPadY), r.right - r.left - 2 * px(kCardPadX), headH / 2);
@@ -1614,19 +1797,23 @@ void placeControls() {
             SelectObject(dc, old);
             ReleaseDC(g_page, dc);
         }
-        if (it.kind == ItemKind::Setting && it.hwnd) {
+        if ((it.kind == ItemKind::Setting || it.kind == ItemKind::About) && it.hwnd) {
+            const int right = r.right - px(kCardPadX);
             if (it.ctl == Ctl::Toggle) {
                 const int w = px(kToggleW + 8), h = px(kToggleH + 8);
-                put(it.hwnd, r.right - px(kCardPadX) - w, midY - h / 2, w, h);
+                put(it.hwnd, right - w, midY - h / 2, w, h);
             } else if (it.ctl == Ctl::Combo) {
-                put(it.hwnd, r.right - px(kCardPadX) - px(kControlW), midY - px(16), px(kControlW), px(320));
+                put(it.hwnd, right - it.ctlW, midY - px(16), it.ctlW, px(320));
+            } else if (it.ctl == Ctl::Segment) {
+                put(it.hwnd, right - it.ctlW, midY - px(16), it.ctlW / 2, px(32));
+                put(it.hwnd2, right - it.ctlW + it.ctlW / 2, midY - px(16), it.ctlW - it.ctlW / 2, px(32));
             } else if (it.ctl == Ctl::Button) {
-                put(it.hwnd, r.right - px(kCardPadX) - px(kControlW), midY - px(16), px(kControlW), px(32));
+                put(it.hwnd, right - it.ctlW, midY - px(15), it.ctlW, px(30));
             }
-        } else if (it.kind == ItemKind::Expander && it.hwnd) {
+        } else if (it.kind == ItemKind::Expander || it.kind == ItemKind::Radio) {
             put(it.hwnd, r.left, r.top, r.right - r.left, r.bottom - r.top);
         } else if (it.kind == ItemKind::IconPicker) {
-            int x = r.left + px(kCardPadX);
+            int x = textLeft(it, r);
             const int y = r.bottom - px(kCardPadY) - px(kTileH);
             for (HWND t : g_blockButtons) {
                 put(t, x, y, px(kTileW), px(kTileH));
@@ -1654,6 +1841,7 @@ void placeControls() {
     }
     EndDeferWindowPos(dwp);
     fitColumns();
+    placeTips();
 }
 
 void updateScrollbar() {
@@ -1697,7 +1885,7 @@ void addRow(HWND list, int row, const std::wstring& a, const std::wstring& b) {
     ListView_SetItemText(list, row, 1, const_cast<LPWSTR>(b.c_str()));
 }
 
-std::wstring rowText(HWND list, int row, int col) {
+std::wstring listText(HWND list, int row, int col) {
     wchar_t buf[1024] = {};
     ListView_GetItemText(list, row, col, buf, 1024);
     return buf;
@@ -1721,13 +1909,22 @@ void sync() {
     g_syncing = true;
     for (const Item& it : g_items) {
         if (!it.hwnd) continue;
+        if (it.ctl == Ctl::Toggle && it.toggle < 0) {  // Windows' own values
+            const bool on = it.ctlId == IdStartup ? startsWithWindows(startupNow()) : readPerAppInput() == PerAppInput::On;
+            SendMessageW(it.hwnd, BM_SETCHECK, on ? BST_CHECKED : BST_UNCHECKED, 0);
+            continue;
+        }
+        if (it.ctl == Ctl::Segment) {
+            InvalidateRect(it.hwnd, nullptr, FALSE);
+            InvalidateRect(it.hwnd2, nullptr, FALSE);
+            continue;
+        }
         if (it.ctl == Ctl::Toggle) {
             SendMessageW(it.hwnd, BM_SETCHECK, (g_settings.*kToggles[it.toggle].field) ? BST_CHECKED : BST_UNCHECKED, 0);
             continue;
         }
         int sel = 0;
         switch (it.ctlId) {
-            case IdComboMethod: sel = g_settings.vniMode ? 1 : 0; break;
             case IdComboHotkey:
                 for (int i = 0; i < 4; ++i)
                     if (g_settings.switchHotkey == kHotkeys[i]) sel = i;
@@ -1750,6 +1947,7 @@ void sync() {
 
 void buildPage() {
     if (!g_page) return;
+    destroyTips();  // first: it is hooked into the controls below
     // Destroy the previous page's controls.
     for (const A11yInfo& i : g_a11yPage)
         if (traitsOf(i.el).native) uiaClearAnnotation(i.h);
@@ -1769,6 +1967,7 @@ void buildPage() {
     g_items = pageItems(g_tab);
     g_scroll = 0;
     createControls();
+    createTips();
     layout();
     placeControls();
     updateScrollbar();
@@ -1783,38 +1982,28 @@ void paintPage(HDC dc, const RECT& client) {
     FillRect(dc, &client, g_brBg);
     Gdiplus::Graphics g(dc);
     g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
-    const float radius = g_win11 ? static_cast<float>(px(6)) : 0.0f;
     const int off = -g_scroll;
-    RECT title = {px(kPad), px(24) + off, client.right - px(kPad), px(24 + 40) + off};
+    RECT title = {px(kPad), px(kTitleY) + off, client.right - px(kPad), px(kTitleY + kTitleH) + off};
     text(dc, tr(kPageTitles[g_tab]), title, g_fTitle, g_pal.text, DT_SINGLELINE | DT_VCENTER);
     for (const Item& it : g_items) {
         RECT r = it.rc;
         OffsetRect(&r, 0, off);
         if (r.bottom < 0 || r.top > client.bottom) continue;
+        const int left = textLeft(it, r), right = textRight(it, r);
         switch (it.kind) {
             case ItemKind::Section: {
-                RECT head = {r.left, r.top, r.right, r.top + px(32)};
+                RECT head = {r.left, r.top, r.right, r.top + px(kSectionH)};
                 text(dc, tr(it.title), head, g_fSection, g_pal.text, DT_SINGLELINE | DT_VCENTER);
-                if (it.desc != S::Count) {
-                    RECT dr = {r.left, head.bottom, r.right - px(32), r.bottom};
-                    text(dc, tr(it.desc), dr, g_fCaption, g_pal.subtext, DT_WORDBREAK);
-                }
+                if (hasDesc(it))
+                    text(dc, tr(it.desc), {r.left, head.bottom, r.right - px(32), r.bottom}, g_fCaption, g_pal.subtext,
+                         DT_WORDBREAK);
                 break;
             }
-            case ItemKind::Expander: break;  // the header button paints the whole card
-            case ItemKind::Setting: {
-                if (!it.plain) fillRound(g, r, radius, g_pal.card, g_pal.cardBorder, true);
-                const int ctlW = it.ctl == Ctl::Toggle ? px(kToggleW + 56) : it.ctl == Ctl::None ? 0 : px(kControlW);
-                const int textW = (r.right - r.left) - 2 * px(kCardPadX) - ctlW - px(24);
-                const int th = textHeight(tr(it.title), textW, g_fBody);
-                const int dh = hasDesc(it) ? px(2) + textHeight(descOf(it), textW, g_fCaption) : 0;
-                int ty = (r.top + r.bottom - th - dh) / 2;
-                RECT tr1 = {r.left + px(kCardPadX), ty, r.left + px(kCardPadX) + textW, ty + th};
-                text(dc, tr(it.title), tr1, g_fBody, it.dimmed ? g_pal.subtext : g_pal.text, DT_WORDBREAK);
-                if (dh) {
-                    RECT tr2 = {tr1.left, tr1.bottom + px(2), tr1.right, tr1.bottom + dh};
-                    text(dc, descOf(it), tr2, g_fCaption, g_pal.subtext, DT_WORDBREAK);
-                }
+            case ItemKind::Expander:
+            case ItemKind::Radio: break;  // the row is one button and paints itself
+            case ItemKind::Setting:
+                if (!it.plain) paintCardPart(dc, r, it, g_pal.card);
+                paintTextBlock(dc, it, left, right, r.top, r.bottom);
                 if (it.ctl == Ctl::Toggle && it.hwnd) {  // "Bật"/"Tắt" left of the switch
                     const bool on = SendMessageW(it.hwnd, BM_GETCHECK, 0, 0) == BST_CHECKED;
                     RECT lr = {r.right - px(kCardPadX) - px(kToggleW + 8) - px(56), r.top,
@@ -1823,44 +2012,34 @@ void paintPage(HDC dc, const RECT& client) {
                          DT_SINGLELINE | DT_VCENTER | DT_RIGHT);
                 }
                 break;
-            }
             case ItemKind::Block: {
-                fillRound(g, r, radius, g_pal.card, g_pal.cardBorder, true);
-                const int textW = (r.right - r.left) - 2 * px(kCardPadX);
-                RECT tr1 = {r.left + px(kCardPadX), r.top + px(kCardPadY), r.left + px(kCardPadX) + textW, r.bottom};
-                const int th = textHeight(tr(it.title), textW, g_fSection);
+                paintCardPart(dc, r, it, g_pal.card);
+                RECT tr1 = {left, r.top + px(kCardPadY), right, r.bottom};
+                const int th = textHeight(tr(it.title), right - left, g_fSection);
                 text(dc, tr(it.title), tr1, g_fSection, g_pal.text, DT_WORDBREAK);
                 tr1.top += th + px(4);
                 text(dc, tr(it.desc), tr1, g_fCaption, g_pal.subtext, DT_WORDBREAK);
                 break;
             }
-            case ItemKind::IconPicker: {
-                fillRound(g, r, radius, g_pal.card, g_pal.cardBorder, true);
-                const int textW = (r.right - r.left) - 2 * px(kCardPadX);
-                RECT tr1 = {r.left + px(kCardPadX), r.top + px(kCardPadY), r.left + px(kCardPadX) + textW, r.bottom};
-                const int th = textHeight(tr(it.title), textW, g_fBody);
-                text(dc, tr(it.title), tr1, g_fBody, g_pal.text, DT_WORDBREAK);
-                tr1.top += th + px(2);
-                text(dc, tr(it.desc), tr1, g_fCaption, g_pal.subtext, DT_WORDBREAK);
+            case ItemKind::IconPicker:
+                paintCardPart(dc, r, it, g_pal.card);
+                paintTextBlock(dc, it, left, right, r.top + px(kCardPadY), r.bottom - px(kCardPadY + 12 + kTileH));
                 break;
-            }
             case ItemKind::About: {
-                fillRound(g, r, radius, g_pal.card, g_pal.cardBorder, true);
-                const int icon = px(64);
-                if (g_bigIcon)
-                    DrawIconEx(dc, r.left + px(24), (r.top + r.bottom - icon) / 2, g_bigIcon, icon, icon, 0, nullptr,
-                               DI_NORMAL);
-                RECT tr1 = {r.left + px(24) + icon + px(20), r.top + px(20), r.right - px(24), r.top + px(48)};
-                text(dc, L"VietTelex", tr1, g_fHeader, g_pal.text, DT_SINGLELINE | DT_VCENTER);
-                RECT tr2 = {tr1.left, tr1.bottom, tr1.right, tr1.bottom + px(20)};
-                text(dc, std::wstring(tr(S::Version)) + L" " + widen(versionForDisplay(VTX_VER_STRING)), tr2,
-                     g_fCaption, g_pal.subtext,
-                     DT_SINGLELINE | DT_VCENTER);
-                RECT tr3 = {tr1.left, tr2.bottom + px(4), tr1.right, r.bottom - px(12)};
-                text(dc, tr(S::AboutText), tr3, g_fCaption, g_pal.subtext, DT_WORDBREAK);
+                paintCardPart(dc, r, it, g_pal.card);
+                const int icon = px(kAboutIcon), mid = (r.top + r.bottom) / 2, x = left + icon + px(14);
+                if (g_bigIcon) DrawIconEx(dc, left, mid - icon / 2, g_bigIcon, icon, icon, 0, nullptr, DI_NORMAL);
+                text(dc, appLine(), {x, mid - px(20), right, mid}, g_fHeader, g_pal.text, DT_SINGLELINE | DT_VCENTER);
+                const bool idle = updateFlow().phase() == UpdateFlow::Phase::Idle;
+                const COLORREF c = !idle || g_hc                             ? g_pal.subtext
+                                   : g_updateNote == UpdateNote::Current ? (g_dark ? RGB(0x6C, 0xCB, 0x5F) : RGB(0x0F, 0x7B, 0x0F))
+                                   : g_updateNote == UpdateNote::New     ? g_pal.accent
+                                                                         : g_pal.subtext;
+                text(dc, updateLine(), {x, mid, right, mid + px(18)}, g_fCaption, c,
+                     DT_SINGLELINE | DT_VCENTER | DT_END_ELLIPSIS);
                 break;
             }
-            case ItemKind::Links: break;  // three link buttons (createControls)
+            case ItemKind::Links: break;  // link buttons (createControls)
         }
     }
     paintControlFrames(dc, g);
@@ -2070,9 +2249,10 @@ void applyProfileIcon(const std::string& name) {
     ShellExecuteExW(&sei);  // declined UAC = only the profile icon stays as it was
 }
 
-// #225 (core/raise.h): "Chạy với quyền Administrator khi khởi động" was clicked.
+// #225 (core/raise.h): "Chạy với quyền Administrator" was clicked.
 // Returns false when it cannot be turned on here (the reason was shown): the switch stays off.
 bool onAdminSwitch(bool on) {
+    g_revealAdmin = true;  // just used: it stays on the page even when now off (startup.h)
     // The knob already moved: the "Bật"/"Tắt" label next to it follows before any dialog
     // opens (2.0.1: "Bật" beside a switch that was off while the notice was up).
     // Turned off, the note "on, but this session runs normally" goes at once too: it stayed
@@ -2118,14 +2298,14 @@ bool onAdminSwitch(bool on) {
             case RaiseOffNote::Plain: text = S::RaiseOffPlain; break;
             case RaiseOffNote::PlainOtherSession: text = S::RaiseOffOtherSession; break;
         }
-        MessageBoxW(g_wnd, tr(text), tr(S::SecElevatedApps), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
+        MessageBoxW(g_wnd, tr(text), tr(S::AdminAtStartup), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND);
         return true;
     }
     // On: run the task now and let the elevated instance take over (it waits for this one to leave).
     if (!raiseRunsTask(raiseStateNow(true, false, false, false))) return true;  // already elevated
     DWORD err = 0;
     HANDLE signal = raisedSignalCreate();
-    raisedFromSettingsMark();  // the elevated instance re-opens Settings on this section
+    raisedFromSettingsMark();  // the elevated instance re-opens Settings on this switch
     bool ok = adminTaskRun(err);
     // This instance leaves only when the elevated one is up in this session; else it stays.
     if (ok) {
@@ -2140,7 +2320,7 @@ bool onAdminSwitch(bool on) {
     } else {
         const RaiseGap gap = raiseGap(true, false, appInOtherSession());
         MessageBoxW(g_wnd, tr(gap == RaiseGap::OtherSession ? S::RaiseOtherSession : S::RaiseAdminFailed),
-                    tr(S::SecElevatedApps), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+                    tr(S::AdminAtStartup), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
     }
     return true;
 }
@@ -2186,16 +2366,18 @@ void onCommand(int id, int code, HWND ctl) {
         return;
     }
     if (id >= IdWebLink && id < IdWebLink + kWebLinkCount && code == BN_CLICKED) {
-        shellOpenForUser(nullptr, kWebLinks[id - IdWebLink].url);
+        shellOpenForUser(nullptr, webLinkUrl(id - IdWebLink));
         return;
     }
     const auto sel = [&]() { return static_cast<int>(SendMessageW(ctl, CB_GETCURSEL, 0, 0)); };
     switch (id) {
-        case IdComboMethod:
-            if (code == CBN_SELCHANGE) {
-                g_settings.vniMode = sel() == 1;
+        case IdMethod:
+        case IdMethod + 1:
+            if (code == BN_CLICKED && g_settings.vniMode != (id == IdMethod + 1)) {
+                g_settings.vniMode = id == IdMethod + 1;
                 changed();
-                PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // Telex-only switches dim; mixed group hides / shows
+                uiaNotifySelected(ctl);
+                PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // its line, the Telex-only switches, the profile group
             }
             break;
         case IdComboHotkey:
@@ -2257,7 +2439,7 @@ void onCommand(int id, int code, HWND ctl) {
         case IdScRemove: {
             int s = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
             if (s < 0) break;
-            g_settings.shortcuts.erase(wu16(rowText(g_list, s, 0)));
+            g_settings.shortcuts.erase(wu16(listText(g_list, s, 0)));
             changed();
             fillList();
             break;
@@ -2290,19 +2472,29 @@ void onCommand(int id, int code, HWND ctl) {
         case IdAppRemove: {
             int s = ListView_GetNextItem(g_list, -1, LVNI_SELECTED);
             if (s < 0) break;
-            g_settings.appModes.erase(narrow(rowText(g_list, s, 0)));
+            g_settings.appModes.erase(narrow(listText(g_list, s, 0)));
             changed();
             fillList();
             break;
         }
-        case IdCheckNow: startUpdateCheck(g_mainWnd, true); break;
+        case IdCheckNow:
+            startUpdateCheck(g_mainWnd, true);
+            refreshUpdateCard();
+            break;
+        case IdStartup: {
+            const bool on = SendMessageW(ctl, BM_GETCHECK, 0, 0) == BST_CHECKED;
+            if (!setStartupByUser(on))
+                MessageBoxW(g_wnd, tr(S::StartupFailed), tr(S::MenuAutostart), MB_OK | MB_ICONWARNING);
+            PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the switch and the rows under it: Windows' real state
+            break;
+        }
         case IdUninstall: uninstallVietTelex(); break;
         case IdClearLearned:
             if (MessageBoxW(g_wnd, tr(S::ClearLearnedConfirm), tr(S::AppName), MB_YESNO | MB_ICONWARNING | MB_DEFBUTTON2) ==
                 IDYES)
                 learnedClear();
             break;
-        case IdPerAppWin: onPerAppButton(); break;
+        case IdPerAppWin: onPerAppSwitch(); break;
         case IdDefaultInput: onDefaultInputButton(); break;
         case IdTextPrediction: openTypingSettings(); break;  // ms-settings:typing
         case IdMixedCard:  // "Xem": never shown again
@@ -2324,10 +2516,10 @@ LRESULT onNotify(NMHDR* n) {
     auto* lv = reinterpret_cast<NMLISTVIEW*>(n);
     if (!(lv->uNewState & LVIS_SELECTED)) return 0;
     if (n->idFrom == IdScList) {
-        SetWindowTextW(g_edit1, rowText(g_list, lv->iItem, 0).c_str());
-        SetWindowTextW(g_edit2, rowText(g_list, lv->iItem, 1).c_str());
+        SetWindowTextW(g_edit1, listText(g_list, lv->iItem, 0).c_str());
+        SetWindowTextW(g_edit2, listText(g_list, lv->iItem, 1).c_str());
     } else if (n->idFrom == IdAppList) {
-        std::wstring exe = rowText(g_list, lv->iItem, 0);
+        std::wstring exe = listText(g_list, lv->iItem, 0);
         SetWindowTextW(g_edit1, exe.c_str());
         auto it = g_settings.appModes.find(narrow(exe));
         if (it != g_settings.appModes.end())
@@ -2391,6 +2583,8 @@ LRESULT CALLBACK pageProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return DefWindowProcW(h, msg, wp, lp);
 }
+
+constexpr UINT_PTR kMarkTimer = 1;
 
 void selectTab(int i) {
     if (i < 0 || i >= kPageCount) return;
@@ -2484,7 +2678,7 @@ void rebuildAll() {
     if (g_appIcon) DestroyIcon(g_appIcon);
     if (g_bigIcon) DestroyIcon(g_bigIcon);
     g_appIcon = static_cast<HICON>(LoadImageW(g_inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, px(32), px(32), 0));
-    g_bigIcon = static_cast<HICON>(LoadImageW(g_inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, px(64), px(64), 0));
+    g_bigIcon = static_cast<HICON>(LoadImageW(g_inst, MAKEINTRESOURCEW(IDI_APP), IMAGE_ICON, px(kAboutIcon), px(kAboutIcon), 0));
     RECT rc;
     GetClientRect(g_wnd, &rc);
     MoveWindow(g_page, px(kNavW), 0, rc.right - px(kNavW), rc.bottom, FALSE);
@@ -2574,10 +2768,10 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 if (HWND again = GetDlgItem(g_page, focusId)) SetFocus(again);
             return 0;
         }
-        case WM_APP + 3:  // the upgrade card was dismissed: rebuild and bring "Gõ lẫn tiếng Anh" up
+        case WM_APP + 3:  // the upgrade card was dismissed: rebuild and bring "Bạn thường gõ thế nào?" up
             buildPage();
             for (const Item& it : g_items)
-                if (it.kind == ItemKind::Section && it.title == S::SecMixed) {
+                if (it.kind == ItemKind::Section && it.title == S::ProfileTitle) {
                     scrollTo(it.rc.top - px(16));
                     break;
                 }
@@ -2593,16 +2787,26 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 HWND f = GetFocus();
                 g_lastFocus = f && IsChild(h, f) ? f : nullptr;
             }
-            // Back from Windows Settings: refresh the "Gợi ý chữ khi gõ" state if it changed.
-            if (LOWORD(wp) != WA_INACTIVE && g_tab == 1 && readSystemTextPrediction() != g_shownTextPrediction) {
-                const int keep = g_scroll;
-                buildPage();
-                scrollTo(keep);
+            // Back from Windows Settings (or Task Manager): show Windows' values as they are now.
+            if (LOWORD(wp) != WA_INACTIVE &&
+                ((g_tab == static_cast<int>(SettingsPage::Suggestions) && readSystemTextPrediction() != g_shownTextPrediction) ||
+                 (g_tab == static_cast<int>(SettingsPage::Typing) && readPerAppInput() != g_shownPerApp) ||
+                 (g_tab == static_cast<int>(SettingsPage::General) && startupNow() != g_shownStartup)))
+                PostMessageW(h, WM_APP + 2, 0, 0);
+            break;
+        case WM_TIMER:
+            if (wp == kMarkTimer) {  // the bar beside the setting a jump went to
+                KillTimer(h, kMarkTimer);
+                g_marked = false;
+                if (g_page) RedrawWindow(g_page, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+                return 0;
             }
             break;
         case WM_CLOSE: DestroyWindow(h); return 0;
         case WM_DESTROY:
             g_wnd = g_page = nullptr;
+            g_tips = nullptr;  // owned by this window: gone with it
+            g_marked = g_revealAdmin = false;
             g_titleText = nullptr;
             g_lastFocus = nullptr;
             g_rebuildPending = false;
@@ -2656,6 +2860,33 @@ void registerClasses() {
     RegisterClassExW(&wc);
 }
 
+// Opens `target` (or the row that brings it back, placeOf): its page, its expander, scrolled
+// into view, the keyboard on it.
+void jumpTo(const PageRow& target) {
+    if (!g_wnd) return;
+    if (target.kind == RowKind::Toggle && target.field == &Settings::adminAtStartup) g_revealAdmin = true;
+    const RowPlace at = placeOf(target, g_settings, pageContext());
+    if (at.page == SettingsPage::Count) return;
+    if (at.row.expander >= 0) g_expanded[at.row.expander] = true;
+    selectTab(static_cast<int>(at.page));
+    const Item* found = nullptr;
+    for (const Item& it : g_items)
+        if (sameRow(it.row, at.row) && (!found || it.ctlId - IdProfileRow == g_shownPickerRow)) found = &it;
+    if (!found) return;
+    RECT view;
+    GetClientRect(g_page, &view);
+    if (found->rc.bottom > view.bottom - px(24)) scrollTo(found->rc.top - view.bottom / 3);
+    g_markRow = at.row;
+    g_marked = true;
+    SetTimer(g_wnd, kMarkTimer, 2000, nullptr);
+    RedrawWindow(g_page, nullptr, nullptr, RDW_INVALIDATE | RDW_ALLCHILDREN);
+    HWND focus = found->kind == ItemKind::Block        ? g_list
+                 : found->kind == ItemKind::IconPicker && !g_blockButtons.empty() ? g_blockButtons[0]
+                 : found->ctl == Ctl::Segment && g_settings.vniMode               ? found->hwnd2
+                                                                                  : found->hwnd;
+    if (focus) SetFocus(focus);
+}
+
 }  // namespace
 
 bool systemUsesDarkApps() { return readDark(); }
@@ -2685,24 +2916,36 @@ void showSettings(Tab tab) {
     SetForegroundWindow(w);
 }
 
-void showSettingsElevatedApps() {
-    g_expanded[static_cast<int>(Expander::ElevatedApps)] = true;
-    const bool open = g_wnd != nullptr;
-    showSettings(Tab::Apps);
-    if (!g_wnd) return;
-    if (open) buildPage();  // already on that page: the expander may still be closed
-    for (const Item& it : g_items)
-        if (it.kind == ItemKind::Expander && it.title == S::SecElevatedApps) {
-            scrollTo(it.rc.top - px(16));
-            if (it.hwnd) SetFocus(it.hwnd);
-            break;
-        }
+void showSettingsAdminSwitch() {
+    showSettings(Tab::About);
+    jumpTo({RowKind::Toggle, 0, &Settings::adminAtStartup, 0, false, -1});
+}
+
+void refreshUpdateCard() {
+    if (!g_page || g_tab != static_cast<int>(SettingsPage::General)) return;
+    for (const Item& it : g_items) {
+        if (it.kind != ItemKind::About) continue;
+        for (A11yInfo& i : g_a11yPage)
+            if (i.h == it.text) i.title = aboutSpoken();
+        SetWindowTextW(it.text, aboutSpoken().c_str());
+        RECT r = it.rc;
+        OffsetRect(&r, 0, -g_scroll);
+        InvalidateRect(g_page, &r, FALSE);
+    }
+}
+
+void setUpdateNote(UpdateNote note, const std::wstring& version) {
+    g_updateNote = note;
+    g_updateVersion = version;
+    refreshUpdateCard();
 }
 
 HWND settingsWindow() { return g_wnd; }
 
 void refreshSettingsWindow() {
     sync();
+    if (g_wnd && g_tab == static_cast<int>(SettingsPage::General) && startupNow() != g_shownStartup)
+        PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the portable tray menu has the same switch
     refreshPickerIfStale();  // e.g. the welcome window just applied a profile
 }
 
