@@ -9878,7 +9878,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         let registered = live.map { l in shiftKeys.contains { $0 === l } } ?? false
         return "shiftKeys=\(shiftKeys.count) live=\(live != nil) registered=\(registered) "
             + "owner=\(live?.gateOwner != nil) pending=\(live?.gate.pending ?? false) "
-            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane)"
+            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane) "
+            + "targets=\(live?.allTargets.count ?? -1) "
+            + "sel=\(live?.actions(forTarget: self, forControlEvent: .touchDown) ?? []) "
+            + "lastKey=\(lastKeyActivity.map { "\($0)" } ?? "nil") snap=\(snapState) torn=\(isTornDown)"
     }
     /// Test: ngón chạm / nhấc phím ⇧ lúc `time` (đường ShiftHold thật, không cần nút).
     func debugShiftDown(at time: TimeInterval) { debugShiftTrackingOverride = true; shiftDown(now: time) }
