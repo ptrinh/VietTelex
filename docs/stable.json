@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.3",
   "build": 183,
   "windows": {
-    "version": "2.0.3",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-arm64.msi",
-    "notes": "- Ctrl+Shift đổi được Việt/Anh trong Edge (trước đây bấm không có tác dụng ở bản cài); các ứng dụng cùng nhân Chromium cũng được xử lý cùng cách. - Cửa sổ Cài đặt làm lại cho gọn và dễ tìm: mỗi nhóm một thẻ, mỗi mục một dòng. - Trang Chung có nhóm \"Khởi động\": Khởi động cùng Windows, Chạy với quyền Administrator, Không hiện cửa sổ này khi mở VietTelex. - Ô \"Tìm cài đặt\" ở đầu cột trái (Ctrl+F). - Telex | VNI là nút gạt hai phía ngay đầu trang Gõ phím. - Lăn chuột qua một ô chọn đang đóng trong Cài đặt không còn tự đổi kiểu gõ hay phím chuyển Việt/Anh. - Cài bản mới không tự bật lại \"Khởi động cùng Windows\" nếu bạn đã tắt.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.3/VietTelex-2.0.3-portable-arm64.zip"
+    "version": "2.0.4",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-arm64.msi",
+    "notes": "- Thêm bảng mã TCVN3 (ABC) cho phần mềm và game cũ dùng phông .Vn: Cài đặt → Gõ phím → Tuỳ chọn thêm → Bảng mã. Mặc định vẫn là Unicode. - Kiểu gõ VNI khi bật Teencode: \"f\" ở đầu từ thay cho \"ph\" (fa1 → fá, fai3 → fải). - Trong trình duyệt, bấm chuột sang chỗ khác rồi gõ tiếp không còn làm mất khả năng đổi dấu cho từ vừa gõ. - Bản portable: gõ ở thanh địa chỉ của trình duyệt nhân Chromium không còn lặp chữ khi trình duyệt đang gợi ý sẵn địa chỉ.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.2",
