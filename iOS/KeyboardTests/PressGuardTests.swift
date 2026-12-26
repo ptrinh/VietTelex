@@ -384,6 +384,18 @@ final class PressGuardTests: XCTestCase {
         }
     }
 
+    /// Tạm (tìm lỗi): trong cùng bàn phím thử, sendActions thẳng vào nút ⇧ sau khi gõ một chữ có đổi shift không.
+    @MainActor func testShiftControlExperiment() {
+        withRig { rig, kb in
+            tap("x", on: kb, at: 1_000)
+            let before = kb.debugShiftGateInfo
+            kb.debugControl("Shift")?.sendActions(for: .touchDown)
+            let mid = kb.debugShiftGateInfo
+            kb.debugControl("Shift")?.sendActions(for: .touchUpInside)
+            XCTAssertEqual(kb.suggestionShift, .once, "\(before) | \(mid) | \(kb.debugShiftGateInfo) trace=\(kb.debugShiftTrace)")
+        }
+    }
+
     /// ⇧ qua cổng: chạm phớt không đổi gì; bấm thật đổi; giữ ⇧ + phím chữ ra chữ hoa; chạm đôi ra Caps Lock.
     @MainActor func testShiftGateEndToEnd() {
         withRig { rig, kb in
@@ -407,7 +419,7 @@ final class PressGuardTests: XCTestCase {
             let pendingInfo = kb.debugShiftGateInfo
             XCTAssertTrue(pendingInfo.contains("pending=true"), pendingInfo)
             kb.debugShiftPressEnded(at: t0 + 2.02, size: 22)
-            XCTAssertEqual(kb.suggestionShift, .once, "\(pendingInfo) → \(kb.debugShiftGateInfo)")
+            XCTAssertEqual(kb.suggestionShift, .once, "\(pendingInfo) → \(kb.debugShiftGateInfo) trace=\(kb.debugShiftTrace)")
             // 90 ms, nhẹ ⇒ nhận: hết giờ chờ (40 ms) là bật, nhấc không đổi thêm.
             kb.debugShiftPressBegan(at: t0 + 4, size: 10)
             kb.debugShiftPressHeld()

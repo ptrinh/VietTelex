@@ -896,6 +896,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         Self.clickShift(shift == .caps ? .caps : (shift == .on ? .on : .off))
     }
     private func shiftDown(now: TimeInterval) {
+        #if DEBUG
+        let debugBefore = shift
+        defer { debugShiftTrace.append("down \(debugBefore)→\(shift) now=\(now)") }
+        #endif
         shift = Self.fromCase(shiftHold.down(Self.toCase(shift), now: now))
         shiftByHand = shift == .on
         shiftTouchedByHand = true
@@ -933,6 +937,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     #if DEBUG
     /// Test: giả lập ngón đang đè ⇧ (UIControl.isTracking không bật khi gọi sendActions).
     var debugShiftTrackingOverride: Bool?
+    /// Test (tạm, tìm lỗi): các lần shiftDown.
+    var debugShiftTrace: [String] = []
     #endif
     /// Gõ ký tự phụ của giữ ⇧ trên phím `b` (thay cho action chữ của nút).
     private func typeShiftSymbol(_ sym: String, on b: KeyButton) {
