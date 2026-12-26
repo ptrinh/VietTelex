@@ -2155,8 +2155,9 @@ public struct TelexEngine {
     /// (rendering keeps the literal letters): w→qu ("wá"=quá, "wó"), z→d/gi/v-class
     /// ("zô", "zị", "zậy"), dz→d ("dzô", "dzị"). The informal onset is swapped and
     /// the REST of the syllable still has to pass the normal rime+tone rules, so
-    /// English/garbage stays restorable. f→ph was considered and dropped: it makes
-    /// the common English "fair" a valid syllable (fải).
+    /// English/garbage stays restorable. f→ph ("fá"=phá, "fải") is VNI ONLY: in Telex
+    /// it makes the common English "fair" a valid syllable (fải); in VNI the tone keys
+    /// are digits, so no English word reaches a toned "f…" syllable.
     /// Returns the canonical onset's ascii letters + how many leading letters it
     /// replaces, or nil when the word has no informal onset.
     private func teencodeOnset() -> (canonical: [UInt8], skip: Int)? {
@@ -2164,6 +2165,8 @@ public struct TelexEngine {
         switch renderLetters[0].base {
         case UInt8(ascii: "w"): return ([UInt8(ascii: "q"), UInt8(ascii: "u")], 1)
         case UInt8(ascii: "z"): return ([UInt8(ascii: "d")], 1)
+        case UInt8(ascii: "f") where vniMode:
+            return ([UInt8(ascii: "p"), UInt8(ascii: "h")], 1)
         case UInt8(ascii: "d")
             where pCount >= 3 && renderLetters[1].base == UInt8(ascii: "z")
                && renderLetters[1].mark == .none:
@@ -2707,7 +2710,7 @@ public struct TelexEngine {
     /// bases (bit 7 = carries a mark) — no String, no hashing, no allocation.
     private mutating func prefixIsValid(_ n: Int) -> Bool {
         // Teencode onsets validate as their canonical spelling ("w…" as "qu…",
-        // "z…"/"dz…" as "d…") so live spell-check doesn't freeze "wá"/"zô"-class
+        // "z…"/"dz…" as "d…", VNI "f…" as "ph…") so live spell-check doesn't freeze "wá"/"zô"-class
         // words at their very first key. Mirrors teencodeOnset() on the PARSE
         // letters (render hasn't happened yet on this path).
         // A word-initial w that may still turn into the onset "qu" (consonant shorthand):
@@ -2722,6 +2725,9 @@ public struct TelexEngine {
                 out = 2; start = 1
             case UInt8(ascii: "z"):
                 basesScratch[0] = UInt8(ascii: "d"); out = 1; start = 1
+            case UInt8(ascii: "f") where vniMode:
+                basesScratch[0] = UInt8(ascii: "p"); basesScratch[1] = UInt8(ascii: "h")
+                out = 2; start = 1
             case UInt8(ascii: "d")
                 where n >= 2 && letters[1].base == UInt8(ascii: "z") && letters[1].mark == .none:
                 basesScratch[0] = UInt8(ascii: "d"); out = 1; start = 2
