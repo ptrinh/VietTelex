@@ -376,6 +376,8 @@ void TelexEngine::backspace(Action& out) {
             if (rawLetter_[r] != last) raw_[w++] = raw_[r];
         rawCount_ = w;
     }
+    // The word is gone, what it was glued to is still on screen ("my_v" ⌫ car -> "my_car").
+    if (rawCount_ == 0) pendingGlue_ = wordGlue_;
 
     recomputeFreeze();
     rebuildFrozenAware();
@@ -475,6 +477,8 @@ void TelexEngine::captureReopen(bool restored) {
     reopenPrevEnglish_ = previousWordEnglish_;
     reopenCandidate_ = englishCandidate_;
     reopenGateBits_ = previousGateBits_;
+    reopenGlue_ = wordGlue_;
+    reopenPrevVietnamese_ = previousWordVietnamese_;
 }
 
 int TelexEngine::reopenLastCommit(char16_t* buf, int cap) {
@@ -489,6 +493,8 @@ int TelexEngine::reopenLastCommit(char16_t* buf, int cap) {
     for (int i = 0; i < n; ++i) keys[i] = reopenRaw_[i];
     for (int i = 0; i < expected; ++i) want[i] = reopenOut_[i];
     reset();
+    pendingGlue_ = reopenGlue_;   // the first replayed key takes it
+    previousWordVietnamese_ = reopenPrevVietnamese_;
     previousWordEnglish_ = prevEnglish;
     englishCandidate_ = prevCandidate;
     previousGateBits_ = prevGateBits;
@@ -983,6 +989,7 @@ void TelexEngine::reset() {
 void TelexEngine::resetContext() {
     clearEnglishContext();
     previousWordVietnamese_ = false;
+    clearGlue();   // "_" ⌫ vaf: the separator is gone too -> "và"
     if (retroCount_ > 0 || retroHasPending_) retroClear();
 }
 

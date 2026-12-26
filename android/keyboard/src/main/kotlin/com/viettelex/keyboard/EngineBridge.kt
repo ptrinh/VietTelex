@@ -643,7 +643,8 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
         if (engine.isEmpty) {
             if (emailActive) email.deletedOne()
             val reopened = reEdit && engine.canReopenLastCommit && tryReopen(proxy)
-            if (!reopened) { engine.forgetLastCommit(); proxy.deleteBackward() }
+            // ⌫ vào chữ đã chốt: không còn biết từ nào đứng trước ⇒ hết ngữ cảnh tiếng Anh (như macOS).
+            if (!reopened) { engine.forgetLastCommit(); engine.resetContext(); proxy.deleteBackward() }
             return reopened
         }
         val before = engine.composed
@@ -707,6 +708,9 @@ class EngineBridge(settings: KeyboardSettings = KeyboardSettings()) {
 
     /** Bỏ snapshot mở lại (Enter có thể đã gửi tin / xuống dòng mà ⌫ không đảo được). */
     fun forgetLastCommit() { engine.forgetLastCommit(); expansionUndo = null }
+
+    /** Enter / phím đi thẳng tới app: thêm là dòng mới không có từ đứng trước ("he⏎is" → "í" như macOS). */
+    fun endLine() { forgetLastCommit(); engine.resetContext() }
 
     /** Đổi ô / con trỏ dời / ẩn bàn phím → quên từ + ngữ cảnh tiếng Anh. */
     fun reset() {

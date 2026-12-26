@@ -8,6 +8,43 @@ bool raiseRunsTask(const RaiseState& s) {
 
 bool raiseNotElevated(const RaiseState& s) { return s.on && s.raisedArg && !s.elevated; }
 
+RaiseGap raiseGap(bool on, bool elevated, bool otherSession) {
+    if (!on || elevated) return RaiseGap::None;
+    return otherSession ? RaiseGap::OtherSession : RaiseGap::Unknown;
+}
+
+bool procNamed(const std::wstring& a, const std::wstring& b) {
+    auto lower = [](wchar_t c) { return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c + 32) : c; };
+    if (a.size() != b.size()) return false;
+    for (size_t i = 0; i < a.size(); ++i)
+        if (lower(a[i]) != lower(b[i])) return false;
+    return true;
+}
+
+bool procOfSameUser(bool sidKnown, bool sidEqual, bool sessionAccountIsMine) {
+    return sidKnown ? sidEqual : sessionAccountIsMine;
+}
+
+bool runsInOtherSession(const std::vector<SessionProc>& procs, const std::wstring& exe, unsigned long mine) {
+    for (const SessionProc& p : procs)
+        if (p.sameUser && p.session != mine && procNamed(p.exe, exe)) return true;
+    return false;
+}
+
+RaiseOffNote raiseOffNote(bool elevated, bool otherSession) {
+    if (elevated) return RaiseOffNote::NextStart;
+    return otherSession ? RaiseOffNote::PlainOtherSession : RaiseOffNote::Plain;
+}
+
+bool raiseReopensSettings(bool raisedArg, bool markedBySettings) { return raisedArg && markedBySettings; }
+
+std::wstring balloonText(const std::wstring& text, const std::wstring& exe) {
+    if (exe.empty()) return text;
+    std::wstring name = exe;
+    if (name.size() > kBalloonExeChars) name = name.substr(0, kBalloonExeChars - 1) + L"\u2026";
+    return text + L" (" + name + L")";
+}
+
 namespace {
 void xmlEscape(std::wstring& out, const std::wstring& s) {
     for (wchar_t c : s) {

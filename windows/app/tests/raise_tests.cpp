@@ -3,6 +3,7 @@
 
 #include "raise.h"
 #include "settings.h"
+#include "strings.h"
 #include "test.h"
 
 using namespace vtx;
@@ -104,4 +105,85 @@ TEST(raise_admin_tasks_found_in_schtasks_csv) {
     }
     CHECK(adminTasksInCsv(L"").empty());
     CHECK(adminTasksInCsv(L"INFO: There are no scheduled tasks presently available.\r\n").empty());
+}
+
+// ---- 2.0.1 follow-ups: honest state with two sign-in sessions, notices that fit ----------
+
+TEST(raise_gap_when_on_but_not_elevated) {
+    CHECK(raiseGap(false, false, false) == RaiseGap::None);   // off: nothing to say
+    CHECK(raiseGap(false, false, true) == RaiseGap::None);
+    CHECK(raiseGap(true, true, false) == RaiseGap::None);     // on and elevated: as it says
+    CHECK(raiseGap(true, true, true) == RaiseGap::None);
+    CHECK(raiseGap(true, false, true) == RaiseGap::OtherSession);
+    CHECK(raiseGap(true, false, false) == RaiseGap::Unknown);
+}
+
+TEST(raise_other_session_instance) {
+    std::vector<SessionProc> procs = {{L"explorer.exe", 1, true}, {L"VietTelex.exe", 2, true}};
+    CHECK(runsInOtherSession(procs, L"VietTelex.exe", 1));   // console + Remote Desktop, one user
+    CHECK(runsInOtherSession(procs, L"viettelex.EXE", 1));   // image names compare without case
+    CHECK(!runsInOtherSession(procs, L"VietTelex.exe", 2));  // that one is this session's own
+    CHECK(!runsInOtherSession(procs, L"VietTelex", 1));
+    // Another user's VietTelex (fast user switching) has its own task: not a reason.
+    procs = {{L"VietTelex.exe", 3, false}};
+    CHECK(!runsInOtherSession(procs, L"VietTelex.exe", 1));
+    CHECK(!runsInOtherSession({}, L"VietTelex.exe", 1));
+}
+
+// Seen live: the other session's instance was the ELEVATED one, a normal process got no owner
+// for it, and the reason shown was "unknown". The session's account decides then.
+TEST(raise_other_session_instance_owner_unreadable) {
+    CHECK(procOfSameUser(true, true, false));    // owner readable: it decides alone
+    CHECK(!procOfSameUser(true, false, true));   // another user's process in a session listed as mine
+    CHECK(procOfSameUser(false, false, true));   // elevated instance, same account's session
+    CHECK(!procOfSameUser(false, false, false)); // elevated instance of another account
+    CHECK(procNamed(L"VietTelex.exe", L"viettelex.EXE"));
+    CHECK(!procNamed(L"VietTelex.exe", L"VietTelex"));
+    const std::vector<SessionProc> procs = {{L"VietTelex.exe", 1, procOfSameUser(false, false, true)}};
+    CHECK(runsInOtherSession(procs, L"VietTelex.exe", 2));
+    CHECK(raiseGap(true, false, runsInOtherSession(procs, L"VietTelex.exe", 2)) == RaiseGap::OtherSession);
+}
+
+TEST(raise_off_confirmation_fits_the_instance) {
+    CHECK(raiseOffNote(true, false) == RaiseOffNote::NextStart);
+    CHECK(raiseOffNote(true, true) == RaiseOffNote::NextStart);  // this one is elevated: it keeps its rights
+    CHECK(raiseOffNote(false, false) == RaiseOffNote::Plain);
+    CHECK(raiseOffNote(false, true) == RaiseOffNote::PlainOtherSession);
+}
+
+TEST(raise_settings_reopens_after_the_switch_started_the_elevated_instance) {
+    CHECK(raiseReopensSettings(true, true));
+    CHECK(!raiseReopensSettings(true, false));   // started at sign-in: stays in the background
+    CHECK(!raiseReopensSettings(false, true));
+}
+
+TEST(balloon_notices_fit_the_windows_banner) {
+    // The API's own limits (NOTIFYICONDATAW szInfoTitle[64], szInfo[256]) and, well inside
+    // them, what the Windows 11 banner shows without cutting (raise.h kBalloon*Budget).
+    CHECK(kBalloonTitleBudget <= kBalloonTitleApiMax);
+    CHECK(kBalloonTextBudget <= kBalloonTextApiMax);
+    CHECK(balloonText(L"abc", L"") == L"abc");
+    CHECK(balloonText(L"abc", L"app.exe") == L"abc (app.exe)");
+    const std::wstring longExe(60, L'x');
+    const std::wstring cut = balloonText(L"abc", longExe);
+    CHECK_EQ(cut.size(), 3 + 3 + kBalloonExeChars);
+    CHECK(cut.find(L'\u2026') != std::wstring::npos);
+    const S titles[] = {S::ElevatedHookTitle, S::ElevatedComposeTitle, S::RaiseFailedTitle};
+    const S withExe[] = {S::ElevatedNoticeTurnOn, S::ElevatedNoticeNotRaised};
+    const S plain[] = {S::RaiseAdminFailed, S::RaiseOtherSession};
+    for (bool en : {false, true}) {
+        setEnglish(en);
+        for (S t : titles) {
+            CHECK(std::wstring(tr(t)).size() <= kBalloonTitleBudget);
+            CHECK(!std::wstring(tr(t)).empty());
+        }
+        for (S t : withExe) CHECK(balloonText(tr(t), longExe).size() <= kBalloonTextBudget);
+        for (S t : plain) CHECK(std::wstring(tr(t)).size() <= kBalloonTextBudget);
+        // What to do comes first: the notice opens with the switch, not with the reason.
+        const std::wstring turnOn = tr(S::ElevatedNoticeTurnOn);
+        const std::wstring name = tr(S::AdminAtStartup);
+        CHECK(turnOn.find(name) != std::wstring::npos);
+        CHECK(turnOn.find(name) < 12);
+    }
+    setEnglish(false);
 }

@@ -3443,6 +3443,7 @@ final class TerminalTapController {
 
         if type == .leftMouseDown || type == .rightMouseDown {
             engine.reset()
+            engine.resetContext()   // con trỏ ở chỗ khác: "he" ở chỗ cũ không được giữ "is" ở đây
             shortcutTail.caretMoved(); shortcutUndo = nil; retroUndo = nil   // con trỏ đã dời (neo khi AX mù, #99)
             autoCappedWord = false; suppressAutoCap = false; lastEmDashOurs = false; periodSpaceNs = 0
             toneRun.reset()
@@ -3639,6 +3640,7 @@ final class TerminalTapController {
                 shortcutTail.append(t)
             } else {
                 shortcutTail.caretMoved()   // ⌘V/⌘←/⌘Tab…: con trỏ ở chỗ mới (#99)
+                engine.resetContext()
             }
             if !engine.isEmpty || engine.canReopenLastCommit { engine.reset() }
             // ALWAYS notify: the IMKit controller's engine state is invisible from here,
@@ -4011,6 +4013,7 @@ final class TerminalTapController {
             tapLastKeyWasNav = ReEditTapGate.navigationRearms(keyCode: keyCode)
             let rewrote = emitBoundary(suppressAutoRestore: false, allowShortcuts: false)
             engine.forgetLastCommit()      // navigation: the caret left the word behind
+            engine.resetContext()          // …and the word before it now is unknown
             shortcutTail.caretMoved()
             if Self.navigationBoundaryNeedsRepost(
                 rewrote: rewrote, queueDrained: SyntheticKeyboard.queueDrained()
@@ -4269,6 +4272,7 @@ final class TerminalTapController {
     /// Không đụng neo re-edit (FocusAnchor) hay TapHandoff. TAP thread.
     private func abandonWordForNewContext() {
         engine.reset()
+        engine.resetContext()
         shortcutTail.caretMoved(); shortcutUndo = nil; retroUndo = nil
         autoCappedWord = false; suppressAutoCap = false; lastEmDashOurs = false; periodSpaceNs = 0
         toneRun.reset()

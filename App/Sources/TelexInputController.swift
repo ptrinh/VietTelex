@@ -84,7 +84,7 @@ final class TelexInputController: IMKInputController {
     private var tracking = false  // is anchor/onLen valid for the current word?
     private var selToClear = 0    // selection length to overwrite on the first insert
     private var anchorVerified = false  // one-shot re-anchor done for this word?
-    // THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định TẮT).
+    // THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định BẬT).
     // Công tắc tắt ⇒ caretMemo luôn nil và anchorPredicted luôn false: mọi chỗ dùng bên
     // dưới chỉ là một phép thử nil/bool, đường phím y như trước.
     /// Con trỏ đoán cho chữ đầu từ kế tiếp — đặt ở dấu cách vừa đi qua, bị TIÊU bởi phím
@@ -580,6 +580,7 @@ final class TelexInputController: IMKInputController {
             logDecision("nav key swallowed by app → composition dropped before this key")
             wordStartMemo = nil   // con trỏ đã dời mà handle() không thấy
             dropComposition(cause: "nav-key-swallowed")
+            engine.resetContext()
             shortcutTail.reset()
             onLen = 0
         }
@@ -1212,6 +1213,7 @@ final class TelexInputController: IMKInputController {
             // ⌫-ed back into it (issue #40). Arrow/function keys land here too — they
             // move the caret and insert nothing, so the word is no longer adjacent.
             if !Self.insertsOneCharacter(effectiveCharacters(event)) { engine.forgetLastCommit() }
+            if Self.movesCaret(effectiveCharacters(event)) { engine.resetContext() }
             // Edge word rewritten at the boundary (shortcut/auto-restore): the
             // rewrite is a synthetic burst still in the session queue — a native
             // boundary key would overtake it. Same cure as Return below: swallow
@@ -1662,6 +1664,13 @@ final class TelexInputController: IMKInputController {
             engine.forgetLastCommit()
             return nil
         }
+    }
+
+    /// Mũi tên / Home / End / Delete…: không chèn chữ, từ đứng trước con trỏ sau đó là từ khác ⇒
+    /// ngữ cảnh tiếng Anh hết hiệu lực. AppKit cho các phím này một scalar U+F700–F8FF hoặc ký tự điều khiển.
+    static func movesCaret(_ characters: String?) -> Bool {
+        guard let u = characters?.unicodeScalars.first?.value else { return false }
+        return u < 0x20 || (0xF700...0xF8FF).contains(u)
     }
 
     static func insertsOneCharacter(_ characters: String?) -> Bool {
@@ -3401,6 +3410,7 @@ final class TelexInputController: IMKInputController {
                 // con trỏ nên cụm gõ tắt được giữ (tap đánh dấu trong userInfo).
                 let keepTail = (note.userInfo?[TerminalTapController.keepsShortcutTailKey] as? Bool) == true
                 self?.dropComposition(cause: "resetComposition-notification", keepShortcutTail: keepTail)
+                if !keepTail { self?.engine.resetContext() }   // click / ⌘-tổ hợp: từ đứng trước con trỏ đã khác
                 self?.acceptedSpace = nil; self?.carriedSpace = nil   // click / điều hướng: hết hiệu lực
                 self?.fieldVerified = false
                 self?.fieldForcedMarked = false

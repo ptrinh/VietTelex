@@ -2,7 +2,7 @@ import XCTest
 import InputMethodKit
 @testable import VietTelex
 
-/// THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định TẮT).
+/// THỬ NGHIỆM "bỏ lượt hỏi con trỏ ở chữ đầu từ" (WordStartCaret.swift, mặc định BẬT).
 /// Phần 1: kiểu quyết định thuần — từng nhánh. Phần 2 (WordStartCaretHarnessTests):
 /// đầu-cuối qua handle() với app giả.
 final class WordStartCaretTests: XCTestCase {
@@ -343,12 +343,11 @@ final class WordStartCaretHarnessTests: XCTestCase {
 
     // MARK: Tắt = như cũ
 
-    func testFlagDefaultsToOff() throws {
-        let suite = "test.viettelex.wordstart.\(UUID().uuidString)"
-        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { d.removePersistentDomain(forName: suite) }
-        // Cùng biểu thức đọc như AppState.init.
-        XCTAssertFalse((d.object(forKey: "skipWordStartCaret") as? Bool) ?? false)
+    /// Mặc định bật (26/12/2026); ai đã tự bấm công tắc thì giữ lựa chọn đó.
+    func testFlagDefaultsToOnAndKeepsAStoredChoice() {
+        XCTAssertTrue(AppState.skipWordStartCaret(stored: nil))
+        XCTAssertFalse(AppState.skipWordStartCaret(stored: false))
+        XCTAssertTrue(AppState.skipWordStartCaret(stored: true))
     }
 
     func testFlagRoundTripsThroughAppStateAndSettingsModel() {

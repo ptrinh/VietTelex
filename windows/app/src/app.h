@@ -16,6 +16,10 @@ void settingsChanged();
 // Settings window (settings_window.cpp).
 enum class Tab : int { Typing = 0, Spelling, Shortcuts, Apps, About };
 void showSettings(Tab tab = Tab::Typing);
+// Ứng dụng → "Ứng dụng chạy quyền quản trị", opened and scrolled into view (#225: a click on
+// a notice about an elevated app; the elevated instance the switch just started).
+void showSettingsElevatedApps();
+HWND settingsWindow();  // nullptr when closed (owner for prompts the app shows unasked)
 void refreshSettingsWindow();  // settings changed elsewhere (e.g. TIP menu)
 bool settingsDialogMessage(MSG* msg);
 bool settingsWindowOpen();

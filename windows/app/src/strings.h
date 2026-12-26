@@ -75,11 +75,16 @@ enum class S {
     UpdateUnverified,      // signature not checkable (offline / proxy) + "open the download page?"
     UpdateBusy,            // "Kiểm tra cập nhật" while the update is downloading
     ImportFailed,
-    ElevatedHookNotice,
-    ElevatedComposeNotice,  // #225: the TIP composes in an elevated Java app (hook blocked)
+    // #225 notices (tray balloons: title + text, held to core/raise.h kBalloon*Budget).
+    ElevatedHookTitle,     // the hook cannot type into an elevated app
+    ElevatedComposeTitle,  // the TIP composes in an elevated Java app (hook blocked)
+    ElevatedNoticeTurnOn,  // text: where the switch is (click opens it)
+    ElevatedNoticeNotRaised,  // text: the switch is on, this instance runs normally
+    RaiseFailedTitle, RaiseOtherSession,
     // #225: Cài đặt → Ứng dụng → "Ứng dụng chạy quyền quản trị" (core/raise.h)
     SecElevatedApps, ElevatedAppsSummary, AdminAtStartup, AdminAtStartupDesc,
     RaiseAdminNotAdmin, RaiseAdminDeclined, RaiseOffNextStart, RaiseAdminFailed,
+    RaiseOffPlain, RaiseOffOtherSession, AdminOnNotRaised, AdminOnNotRaisedFix,
     // 1.1.5: per-app Việt/Anh — who remembers depends on how you switch
     HotkeyNoteWinPerApp, HotkeyNoteWinGlobal, HotkeyNoteWinUnknown,
     PerAppWin, PerAppWinOn, PerAppWinOff, PerAppWinUnknown, PerAppEnableButton, PerAppOpenButton,

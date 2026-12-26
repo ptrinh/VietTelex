@@ -100,13 +100,11 @@ public struct TypingField {
     public private(set) var caret = 0
     public private(set) var vietnamese = true
     public private(set) var violation: Violation?
-    /// LỖI đã biết (PersonTypingTests): từ đầu tiên gõ sau khi con trỏ nhảy vẫn được quyết Anh/Việt
-    /// theo từ đứng trước vị trí CŨ. Ghi lại riêng để các quy tắc khác vẫn được kiểm tới hết câu.
+    /// Từ đầu tiên gõ sau khi con trỏ nhảy vẫn được quyết Anh/Việt theo từ đứng trước vị trí CŨ.
+    /// Ghi lại riêng để các quy tắc khác vẫn được kiểm tới hết câu.
     public private(set) var staleContext: Violation?
     /// Số lần engine quên những gì đứng trước con trỏ (con trỏ nhảy, ⌫ vào chữ đã chốt, hoàn tác).
     private(set) var forgets = 0
-    /// Lần quên gần nhất có xoá cả ngữ cảnh Anh/Việt không (⌫, hoàn tác: có; con trỏ nhảy: không).
-    private(set) var forgotContext = false
     /// Số lần từng tính năng viết lại / mở lại chữ đã chốt (để biết bài test có chạm tới nó).
     public private(set) var restores = 0, retros = 0, undos = 0, reopens = 0, reEdits = 0
 
@@ -154,7 +152,7 @@ public struct TypingField {
         case let .left(n): navigate(to: max(0, caret - n))
         case let .right(n): navigate(to: min(text.count, caret + n))
         case let .click(n):
-            if vietnamese { engine.reset() }
+            if vietnamese { engine.reset(); engine.resetContext() }
             jump(to: max(0, text.count - n))
         case .toggle:
             if vietnamese { commit(nil, lineEnd: true); engine.forgetLastCommit() } else { engine.reset(); engine.resetContext() }
@@ -300,7 +298,6 @@ public struct TypingField {
             editFloor = min(editFloor, caret - u.current.count)
             replace(u.current.count, u.previous)
             forgets += 1
-            forgotContext = true
             if u.restore { engine.restoreUndoApplied() } else { engine.reset() }
             undos += 1
             return
@@ -311,7 +308,7 @@ public struct TypingField {
         } else if case .ready = was, engine.canReopenParkedCommit {
             word = engine.reopenParkedCommit()
         }
-        guard let word else { engine.resetContext(); forgets += 1; forgotContext = true; deleteNative(); return }
+        guard let word else { engine.resetContext(); forgets += 1; deleteNative(); return }
         // Engine nói "từ này nằm ngay trước ký tự ranh giới sắp bị xoá".
         let w = Array(word)
         guard caret > 0, endsWith(w, at: caret - 1), caret - 1 - w.count >= floor else {
@@ -451,7 +448,7 @@ public struct TypingField {
 
     private mutating func navigate(to target: Int) {
         let from = caret
-        if vietnamese { commit(nil); engine.forgetLastCommit() }
+        if vietnamese { commit(nil); engine.forgetLastCommit(); engine.resetContext() }
         // Chốt có thể đổi độ dài từ: đi đúng số bước từ con trỏ mới.
         jump(to: min(text.count, max(0, caret + target - from)))
     }
@@ -473,10 +470,10 @@ public struct TypingField {
     mutating func forgetPhrase() { engine.forgetLastCommit() }
 
     /// Ô này sau khi quên MỌI thứ đứng trước con trỏ, chỉ còn từ đang gõ dở (nếu có).
-    func forgetting(context: Bool) -> TypingField {
+    func forgetting() -> TypingField {
         var f = self
         f.engine.reset()
-        if context { f.engine.resetContext() }
+        f.engine.resetContext()
         f.jump(to: caret)
         for c in engine.rawKeystrokes { _ = f.engine.feed(c) }
         f.wordStart = caret - f.engine.composed.count
@@ -485,7 +482,6 @@ public struct TypingField {
 
     private mutating func jump(to position: Int) {
         forgets += 1
-        forgotContext = false
         if leftFrom == nil { leftFrom = Array(text[..<caret]) }
         caret = position
         floor = position

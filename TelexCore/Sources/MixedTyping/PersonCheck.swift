@@ -34,15 +34,13 @@ public enum CleanDifference: String, CaseIterable, Sendable {
     /// Đúng thiết kế: ⌫ xoá theo KÝ TỰ trên màn hình nên phím thô được viết lại ("did" → "đi", ⌫ rồi
     /// `i` ⇒ phím "ddi"); màn hình như cũ nhưng không còn đọc ra từ tiếng Anh để khôi phục.
     case keysRewritten
-    /// LỖI đã biết: ⌫ làm engine đánh rơi trạng thái của từ (PersonTypingTests.testKnownBug…).
-    case backspaceLosesState
 }
 
 public enum PersonCheck {
     public struct Outcome {
         public var failure: TypingFailure?
         public var difference: CleanDifference?
-        /// Từ đầu sau khi con trỏ nhảy chốt theo ngữ cảnh cũ (lỗi đã biết, không dừng kịch bản).
+        /// Từ đầu sau khi con trỏ nhảy chốt theo ngữ cảnh cũ (không dừng kịch bản).
         public var staleContext: TypingFailure?
         public var field: TypingField
     }
@@ -69,7 +67,7 @@ public enum PersonCheck {
         guard !s.isWild else { return Outcome(failure: nil, difference: nil, field: dirty) }
         switch compare(s.steps, s, cfg) {
         case .same, .notADetour: return Outcome(failure: nil, difference: nil, field: dirty)
-        case let .explained(d) where d != .backspaceLosesState:
+        case let .explained(d):
             return Outcome(failure: nil, difference: d, field: dirty)
         case let verdict:
             // Bỏ bước nào thì bỏ ở cả hai bản: bản sạch vẫn là cùng câu, không đi vòng.
@@ -86,11 +84,9 @@ public enum PersonCheck {
             }
             let clean = replay(steps.filter { $0.kind == .common }.flatMap(\.events), s, cfg)
             let after = replay(steps.flatMap(\.events), s, cfg)
-            var why: CleanDifference?
-            if case let .explained(d) = verdict { why = d }
             return Outcome(failure: failure("sửa sạch rồi mà văn bản cuối khác bản gõ sạch", s, cfg,
                                             steps.flatMap(\.events), "(gõ sạch) " + clean.string, after.string),
-                           difference: why, field: dirty)
+                           difference: nil, field: dirty)
         }
     }
 
@@ -114,12 +110,10 @@ public enum PersonCheck {
         let clean = replay(steps.filter { $0.kind == .common }.flatMap(\.events), s, cfg)
         // `forgetful`: gõ sạch, nhưng ở mỗi đường vòng làm engine quên thì quên thật sạch ngay chỗ đó
         // (rồi gõ nốt phần còn lại của đường vòng). `phraseless`: thêm quên cụm từ ở mỗi lần mở lại từ.
-        // `ideal`: gõ y hệt, nhưng ⌫ không đánh rơi gì (TypingField.idealBackspace).
-        var typed = TypingField(cfg, category: s.sentence.category), forgetful = typed, phraseless = typed, ideal = typed
-        ideal.idealBackspace = true
+        var typed = TypingField(cfg, category: s.sentence.category), forgetful = typed, phraseless = typed
         for step in steps {
             guard step.kind == .detour else {
-                typed.apply(step.events); forgetful.apply(step.events); phraseless.apply(step.events); ideal.apply(step.events)
+                typed.apply(step.events); forgetful.apply(step.events); phraseless.apply(step.events)
                 continue
             }
             if typed.composing, step.what == "xem từ trước" { return .notADetour }
@@ -128,7 +122,7 @@ public enum PersonCheck {
             for e in step.events {
                 let forgets = typed.forgets
                 typed.apply(e)
-                if typed.forgets != forgets { fresh = typed.forgetting(context: typed.forgotContext) }
+                if typed.forgets != forgets { fresh = typed.forgetting() }
                 else { fresh?.apply(e) }
             }
             if typed.text != start.text || typed.caret != start.caret { return .notADetour }
@@ -137,7 +131,6 @@ public enum PersonCheck {
                 // Từ mở lại đã chốt lại ngay trong đường vòng ⇒ nó mở đầu cụm mới: gõ lại đúng đoạn đó.
                 if typed.composing || !phraseless.detour(step.events, ideal: true) { phraseless.forgetPhrase() }
             }
-            ideal.detour(step.events, ideal: true)
         }
         func explain(_ f: TypingField) -> CleanDifference? {
             if f.text == forgetful.text { return .contextForgotten }
@@ -146,20 +139,7 @@ public enum PersonCheck {
             return nil
         }
         if typed.text == clean.text { return .same }
-        if let why = explain(typed) { return .explained(why) }
-        let fixed = ideal.text == clean.text || explain(ideal) != nil
-        return fixed && isKnownLoss(typed, ideal, cfg) ? .explained(.backspaceLosesState) : .unexplained
-    }
-
-    /// Chỉ hai trạng thái ĐÃ BIẾT là bị rơi khi ⌫: từ đang dính sau "_" / số / "." / "/", và từ mở đầu
-    /// cụm (chỉ luật tần suất đọc). Rơi thứ khác là lỗi mới.
-    private static func isKnownLoss(_ a: TypingField, _ b: TypingField, _ cfg: SimConfig) -> Bool {
-        if cfg.englishByFrequency { return true }
-        let x = MixedCorpus.tokenize(a.string), y = MixedCorpus.tokenize(b.string)
-        guard x.words.count == y.words.count, x.gaps == y.gaps else { return false }
-        return x.words.indices.allSatisfy { i in
-            x.words[i] == y.words[i] || x.gaps[i].last.map { "_./0123456789".contains($0) } == true
-        }
+        return explain(typed).map { .explained($0) } ?? .unexplained
     }
 
     /// Mỗi chỗ khác nhau là một từ gõ ra CÙNG chữ soạn nhưng bằng phím thô khác, và chỉ khác ở chỗ

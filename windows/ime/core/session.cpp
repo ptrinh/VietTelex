@@ -142,10 +142,24 @@ bool TypingSession::isWordKey(char32_t c) const {
 
 void TypingSession::reset() {
     if (engine_) vtx_reset(engine_);
+    clearWord();
+}
+
+void TypingSession::caretMoved() {
+    reset();
+    // The word before the caret is not the one we committed last: "he" there must not keep
+    // "is" English here.
+    if (engine_) vtx_reset_context(engine_);
+    contextWord_.clear();
+}
+
+void TypingSession::clearWord() {
     shown_.clear();
     droppedSig_.clear();
     undoneSig_.clear();
     wordStartCtx_.clear();
+    passed_ = 0;
+    lastPassed_ = false;
     rewritePending_ = false;
     overflow_ = false;
     reopenArmed_ = false;
@@ -288,6 +302,7 @@ void TypingSession::resetContext() {
     asyncStore_ = false;
     dropsPassedKeys_ = false;
     passedKeysReachApp_ = false;
+    passProven_ = false;
     notTextField_ = false;
     compositionMustShow_ = false;
     emptyStoreHits_ = 0;
@@ -295,6 +310,31 @@ void TypingSession::resetContext() {
     passingWord_ = false;
     focusSettled_ = false;  // the TIP re-arms it after a focus change (setSettledAfterFocus)
     if (engine_) vtx_reset_context(engine_);
+    contextWord_.clear();
+}
+
+// An English run is open, but the caret may have been moved by a click the session never hears
+// of (no word in progress = nothing to drop): the last committed word must still be the one
+// right before the caret. Read only then — a Vietnamese sentence costs nothing — and, in a store
+// that trails the page, only when nothing is in flight.
+void TypingSession::checkContextWord(TextSink& sink) {
+    if (contextWord_.empty() || !vtx_previous_word_english(engine_)) return;
+    if (sink.blind() || compositionOnly_ || dropsPassedKeys_ || (asyncStore_ && !settledKey_) || !sink.canReadContext())
+        return;
+    constexpr size_t kMaxGap = 8;  // spaces and punctuation after the word
+    const std::u16string before = sink.textBeforeCaret(static_cast<int>(contextWord_.size() + kMaxGap));
+    size_t end = before.size();
+    while (end > 0 && !isWordCharForReEdit(before[end - 1])) --end;
+    if (end == 0 && before.size() >= contextWord_.size() + kMaxGap) return;  // a long gap: cannot tell
+    // Editors capitalize a sentence's first word themselves: letter case does not count.
+    auto lower = [](char16_t c) { return c >= u'A' && c <= u'Z' ? static_cast<char16_t>(c + 32) : c; };
+    bool same = end >= contextWord_.size();
+    for (size_t i = 0; same && i < contextWord_.size(); ++i)
+        same = lower(before[end - contextWord_.size() + i]) == lower(contextWord_[i]);
+    contextWord_.clear();
+    if (same) return;
+    vtx_reset_context(engine_);
+    note("context: another word stands before the caret now -> English context dropped");
 }
 
 void TypingSession::swapEngine(vtx_engine* e) {
@@ -337,6 +377,7 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
     lastText_.clear();
     lastWord_.clear();
     lastRetroWords_ = 0;
+    keyUnsure_ = false;
     retroOffer_.clear();
     // A rewrite can be reverted by the very next key only.
     const retro::Undo undo = std::move(retroUndo_);
@@ -375,12 +416,14 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
                 }
                 return r;
             }
+            rescueLostLetter(sink);
             return commitWord(sink, KeyKind::Char, k.ch);
         case KeyKind::Backspace: {
             runBreak();
             if (undo.armed() && vtx_is_empty(engine_) && tryRetroUndo(undo, sink)) return true;
             const bool counting = (was == Stray::Typing || was == Stray::Deleting) && wordActive() && !overflow_;
             const size_t shownBefore = shown_.size();
+            lastPassed_ = false;
             const bool r = handleBackspace(sink);
             // #227: ⌫ on the stray word. Eaten with the word still open: one character less.
             // Eaten with no word left: only when it removed the last character on screen (the
@@ -395,6 +438,9 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
         case KeyKind::Boundary:
         case KeyKind::Navigation:
         case KeyKind::Chord:
+            // Same doubt as boundaryViaStore (commitWordInner) for a key that is no character.
+            keyUnsure_ = passed_ == 0 && !overflow_ && !passingWord_ && !vtx_is_empty(engine_) && hostUnproven(sink);
+            rescueLostLetter(sink);
             return commitWord(sink, k.kind);
         case KeyKind::Modifier:
         case KeyKind::Other:
@@ -404,6 +450,50 @@ bool TypingSession::handleKey(const KeyInput& k, TextSink& sink) {
 }
 
 void TypingSession::flush(TextSink& sink) { commitWord(sink, KeyKind::Navigation); }
+
+bool TypingSession::lastLetterLost(const std::u16string& startCtx, const std::u16string& read,
+                                   const std::u16string& shown, size_t ctxMax, AppView app) {
+    if (shown.empty()) return false;
+    // What stands before the caret if the letter never arrived: the text the word started
+    // after, then the word without its last letter.
+    const std::u16string without = startCtx + shown.substr(0, shown.size() - 1);
+    if (read != without) return false;  // it arrived, or something else changed
+    // A full window: the same read with the letter there (one unit further on). Equal only
+    // for a run of one letter — cannot tell one more from none, so nothing is concluded.
+    if (startCtx.size() >= ctxMax && (startCtx + shown).substr(1) == without) return false;
+    // The store shows nothing at all: the app's own window decides (a store that misreads the
+    // field shows nothing either, although the letter is there — storeMisreads()).
+    if (read.empty() && app == AppView::Shows) return false;
+    return true;
+}
+
+bool TypingSession::hostUnproven(TextSink& sink) const {
+    return wordMode_ == OutputMode::InPlace && !sink.blind() && !dropsPassedKeys_ && !passedKeysReachApp_ &&
+           !asyncStore_ && !notTextField_ && !passProven_;
+}
+
+bool TypingSession::firstPassedLetterLost(TextSink& sink) {
+    if (passed_ != 1 || !lastPassed_ || shown_.empty()) return false;
+    const std::u16string read = sink.textBeforeCaret(kWordStartCtx + static_cast<int>(shown_.size()) - 1);
+    const AppView app = read.empty() ? sink.appTextEndsWith(shown_) : AppView::Unknown;
+    return lastLetterLost(wordStartCtx_, read, shown_, kWordStartCtx, app);
+}
+
+void TypingSession::rescueLostLetter(TextSink& sink) {
+    if (!hostUnproven(sink) || overflow_ || passingWord_ || rewritePending_ || vtx_is_empty(engine_) ||
+        !firstPassedLetterLost(sink))
+        return;
+    fallBack("in-place: the letter before this key never reached the field -> composition for this field");
+    if (opt_.log) opt_.log("in-place: letters let through never reached the app (IMM host) -> composing them");
+    setHostDropsPassedKeys(true);
+    // The letters before it went in through the store: they are on screen, pulled in.
+    if (!sink.setComposition(shown_, static_cast<int>(shown_.size()) - 1, misspelled(engine_))) {
+        note("composition: the field refused it -> word dropped, key as typed");
+        reset();
+        return;
+    }
+    wordMode_ = OutputMode::Composition;
+}
 
 void TypingSession::noteKeyPassedBy(const KeyInput& k) {
     if (passingWord_) {
@@ -438,6 +528,9 @@ void TypingSession::noteKeyPassedBy(const KeyInput& k) {
         case KeyKind::Navigation:
         case KeyKind::Chord:
             vtx_note_boundary(engine_, U'\n');  // ends the phrase (the text may change)
+            // A new line, a caret move, or committed text being deleted: no known word stands
+            // before the next one (macOS resetContext at the same keys).
+            vtx_reset_context(engine_);
             runBreak();
             break;
         case KeyKind::Modifier:
@@ -474,6 +567,10 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
             const bool afterRewrite = rewritePending_;
             rewritePending_ = false;
             if (!stale) emptyStoreHits_ = 0;  // the store shows our word: a text field after all
+            // The letter let through last is on screen (and no run of one letter, which would
+            // read the same without it): claimed keys reach this app — no more IMM-host reads.
+            if (!stale && lastPassed_ && shown_.size() >= 2 && shown_[shown_.size() - 1] != shown_[shown_.size() - 2])
+                passProven_ = true;
             // Real damage (Chromium omnibox dropping the deletion of our replace), not lag.
             const bool dropped = stale && !droppedSig_.empty() && before.size() >= droppedSig_.size() &&
                                  before.compare(before.size() - droppedSig_.size(), droppedSig_.size(),
@@ -588,13 +685,16 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
             // what it showed before that letter. Not empty, so the branch above never saw it;
             // each next key dropped the word and was lost the same way. Same answer: keep the
             // word and compose all of it, this field composes from now on.
-            if (stale && !afterRewrite && !before.empty() && shown_.size() == 1 && !dropsPassedKeys_ &&
-                !passedKeysReachApp_ && !wordStartCtx_.empty() &&
-                sink.textBeforeCaret(kWordStartCtx) == wordStartCtx_) {
+            //   Also when that letter is not the word's first key (2.0.1: "wo" — "ư" goes in
+            // through the store, "o" is the first letter let through): the letters before it
+            // are on screen and are pulled into the composition.
+            if (stale && !afterRewrite && !before.empty() && !dropsPassedKeys_ && !passedKeysReachApp_ &&
+                !passProven_ && firstPassedLetterLost(sink)) {
                 fallBack("in-place: the first letter never reached the field -> composition for this field");
                 if (opt_.log)
                     opt_.log("in-place: letters let through never reached the app (IMM host) -> composing them");
                 setHostDropsPassedKeys(true);
+                absorb = static_cast<int>(shown_.size()) - 1;
                 wordMode_ = OutputMode::Composition;
                 stale = false;
             }
@@ -608,14 +708,15 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
     droppedSig_.clear();
     if (vtx_is_empty(engine_)) {
         undoneSig_.clear();
+        checkContextWord(sink);
         wordMode_ = effectiveMode();
         // What stands before the caret as this word starts — only where a letter let
         // through may be lost (an IMM host not yet proven, see "the first letter never
         // reached the field" above): one short read per word there, none elsewhere.
         wordStartCtx_.clear();
-        if (wordMode_ == OutputMode::InPlace && !sink.blind() && !dropsPassedKeys_ && !passedKeysReachApp_ &&
-            !asyncStore_ && !notTextField_)
-            wordStartCtx_ = sink.textBeforeCaret(kWordStartCtx);
+        passed_ = 0;
+        lastPassed_ = false;
+        if (hostUnproven(sink)) wordStartCtx_ = sink.textBeforeCaret(kWordStartCtx);
         if (wordMode_ == OutputMode::InPlace && !sink.blind() && !sink.canReadContext()) {
             fallBack("in-place: cannot read the text around the caret -> composition for this field", false);
             wordMode_ = OutputMode::Composition;
@@ -679,8 +780,11 @@ bool TypingSession::handleWordKey(char32_t c, TextSink& sink) {
     if (a.kind == VTX_PASSTHROUGH) {
         shown_ = now;  // the app inserts the key itself
         if (!undoneSig_.empty()) undoneSig_ += static_cast<char16_t>(c);
+        if (passed_ < 2) ++passed_;
+        lastPassed_ = true;
         return false;
     }
+    lastPassed_ = false;
     if (a.kind == VTX_NONE) {
         shown_ = now;
         return true;
@@ -819,6 +923,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
                                       : "⌫ re-open: skipped (IMM host: text not readable)");
         }
         reopenArmed_ = false;
+        vtx_reset_context(engine_);  // see noteKeyPassedBy: the app deletes committed text
         return false;
     }
     reopenArmed_ = false;
@@ -839,7 +944,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
         }
         if (now.empty()) {
             sink.endComposition(std::u16string());
-            reset();
+            clearWord();  // the engine emptied itself; it still knows what stands before the word
             return true;
         }
         if (!sink.setComposition(now, 0, misspelled(engine_))) {
@@ -867,7 +972,7 @@ bool TypingSession::handleBackspace(TextSink& sink) {
     }
     noteReplace(shown_, expect, insert);
     shown_ = now;
-    if (shown_.empty()) reset();
+    if (shown_.empty()) clearWord();
     return true;
 }
 
@@ -877,6 +982,7 @@ bool TypingSession::tryReopen(TextSink& sink) {
     auto refuse = [&](vtx_engine* t, const char* why) {
         if (t) vtx_destroy(t);
         vtx_forget_last_commit(engine_);
+        vtx_reset_context(engine_);  // the ⌫ goes on to the app: see noteKeyPassedBy
         note(why);
         return false;
     };
@@ -907,6 +1013,7 @@ bool TypingSession::tryReopen(TextSink& sink) {
     }
     swapEngine(t);
     shown_ = word;
+    contextWord_.clear();  // the context is the word before this one again
     if (opt_.verboseLog)
         note(("⌫ re-open: " + std::to_string(n) + " chars back in the engine").c_str());
     return true;
@@ -1021,6 +1128,7 @@ void TypingSession::finishRetro(TextSink& sink, KeyKind kind, char32_t ch) {
             lastRetroWords_ = c.words;
             if (printable) retroUndo_ = retro::makeUndo(expected, insert, static_cast<char16_t>(ch));
             reopenArmed_ = false;  // ⌫ next reverts the rewrite, never re-opens a word
+            contextWord_.clear();  // its spelling on screen changed
             vtx_forget_last_commit(engine_);
         } else {
             // The engine already recorded those words as English: its history no longer
@@ -1069,6 +1177,7 @@ bool TypingSession::commitWord(TextSink& sink, KeyKind kind, char32_t ch) {
         vtx_forget_last_commit(engine_);
     }
     armRestoreUndo(printable ? static_cast<char16_t>(ch) : 0);
+    if (kind != KeyKind::Char) vtx_reset_context(engine_);  // see noteKeyPassedBy
     // #227: the boundary a stray word may follow (async stores) — W is on screen as committed
     // (the engine kept its re-open record: no restore, no expansion, no retro rewrite, no
     // overflow — finishRetro above disarms reopenArmed_ when it rewrote), then this ONE
@@ -1190,6 +1299,12 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
     }
     const bool comp = wordMode_ == OutputMode::Composition;
     const bool printable = kind == KeyKind::Char;
+    // A word typed wholly through the store ("w" -> ư, "[" -> ơ: no letter was let through)
+    // in a host not yet known to keep claimed keys: nothing can tell whether the key ending
+    // it would arrive (2.0.1, classic Notepad: "ư" then the Space lost). A printable one is
+    // inserted through the store too, as the word was, and eaten.
+    const bool boundaryViaStore = !comp && printable && ch != 0 && ch <= 0xFFFF && passed_ == 0 && !overflow_ &&
+                                  !vtx_is_empty(engine_) && hostUnproven(sink);
     // #134: a host that drops claimed keys gets the printable boundary inside the result
     // string ("word␣", one WM_IME_COMPOSITION) and the key is eaten — no retyped key that
     // could land after keys already queued behind it.
@@ -1275,6 +1390,7 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
     if (printable && committed) {
         lastRaw_ = raw;
         lastText_ = finalText;
+        contextWord_ = finalText;
     }
     if (committed) runAppendText(finalText);
     else runBreak();
@@ -1289,6 +1405,9 @@ bool TypingSession::commitWordInner(TextSink& sink, KeyKind kind, char32_t ch) {
         if (kind == KeyKind::Boundary) forgetAfterRetro_ = true;
         else vtx_forget_last_commit(engine_);
     }
+    if (boundaryViaStore && committed &&
+        sink.replaceBeforeCaret(std::u16string(), std::u16string(1, static_cast<char16_t>(ch))))
+        return true;
     return boundaryInResult;
 }
 

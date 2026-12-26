@@ -822,7 +822,7 @@ class KeyboardSession(
         clearSwipe()
         if (literal != null) settleLiteral(literal)
         else if (bridge.isComposing) commitAndLearn(bridge.boundary("", proxy))
-        bridge.forgetLastCommit()
+        bridge.endLine()
         lastWord = null; lastWord2 = null; clearUndo()
         lastInsertWasSpace = false
         generation++
@@ -1024,7 +1024,7 @@ class KeyboardSession(
                 commitAndLearn(committed)
                 typedCommit = committed to "\n"
                 // Enter có thể là "gửi"/performEditorAction: ⌫ sau đó không mở lại từ cũ.
-                bridge.forgetLastCommit()
+                bridge.endLine()
                 lastWord = null; lastWord2 = null; clearUndo()
             }
             Key.ClearField -> {

@@ -415,6 +415,10 @@ public struct TelexEngine {
     private var reopenPrevEnglish = false
     private var reopenCandidate = false
     private var reopenGateBits: UInt8 = 0
+    // …and what the word was glued to ("my_va" ␣ ⌫ r → "my_var") and whether a Vietnamese
+    // word stood before it: both decide at the next boundary, like the English context.
+    private var reopenGlue: UInt8 = 0
+    private var reopenPrevVietnamese = false
 
     // MARK: Undo of a boundary restore-to-English (⌫ right after the commit)
     //
@@ -826,6 +830,8 @@ public struct TelexEngine {
             }
             rawCount = w
         }
+        // The word is gone, what it was glued to is still on screen ("my_v" ⌫ car → "my_car").
+        if rawCount == 0 { pendingGlue = wordGlue }
 
         // Re-freeze exactly as forward typing would have computed it over the
         // SHORTENED word. Lifting the freeze permanently re-applied transforms
@@ -986,6 +992,8 @@ public struct TelexEngine {
         reopenPrevEnglish = previousWordEnglish
         reopenCandidate = englishCandidate
         reopenGateBits = previousGateBits
+        reopenGlue = wordGlue
+        reopenPrevVietnamese = previousWordVietnamese
     }
 
     /// Discard the re-open snapshot: the boundary character the caller inserted after
@@ -1044,6 +1052,8 @@ public struct TelexEngine {
         let prevCandidate = reopenCandidate
         let prevGateBits = reopenGateBits
         reset()                                   // consume the snapshot before replaying
+        pendingGlue = reopenGlue                  // the first replayed key takes it
+        previousWordVietnamese = reopenPrevVietnamese
         previousWordEnglish = prevEnglish         // compose against the word BEFORE this one
         englishCandidate = prevCandidate
         previousGateBits = prevGateBits
@@ -1829,6 +1839,7 @@ public struct TelexEngine {
     public mutating func resetContext() {
         clearEnglishContext()
         previousWordVietnamese = false
+        clearGlue()          // "_" ⌫ vaf: the separator is gone too → "và"
         if !retroHistory.isEmpty || retroPending != nil { retroClear() }
     }
 

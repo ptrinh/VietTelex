@@ -176,8 +176,8 @@ final class AppState: @unchecked Sendable {
         _collisionPrefersVietnamese = (defaults.object(forKey: Key.collisionPrefersVietnamese) as? Bool) ?? true
         _reEditWord = Self.storedReEditWord(defaults)
         tapNativeFastPath = (defaults.object(forKey: "tapNativeFastPath") as? Bool) ?? true
-        // THỬ NGHIỆM (25/12/2026): mặc định TẮT.
-        skipWordStartCaret = (defaults.object(forKey: Key.skipWordStartCaret) as? Bool) ?? false
+        // THỬ NGHIỆM (25/12/2026): mặc định BẬT từ 26/12/2026.
+        skipWordStartCaret = Self.skipWordStartCaret(stored: defaults.object(forKey: Key.skipWordStartCaret))
         _tapModifyEventInPlace = (defaults.object(forKey: "tapModifyEventInPlace") as? Bool) ?? true
         _tapSkipSyntheticKeyUp = (defaults.object(forKey: "tapSkipSyntheticKeyUp") as? Bool) ?? true
         // D1 default ON since 2026-07-21 (was opt-in after the v1.2.1 hang scare):
@@ -573,11 +573,13 @@ final class AppState: @unchecked Sendable {
     /// Read once at launch (per-key hot path).
     let tapNativeFastPath: Bool
 
-    /// THỬ NGHIỆM, mặc định TẮT — "Bỏ lượt hỏi vị trí con trỏ ở đầu từ" (WordStartCaret.swift):
+    /// THỬ NGHIỆM, mặc định BẬT từ 26/12/2026 — "Bỏ lượt hỏi vị trí con trỏ ở đầu từ" (WordStartCaret.swift):
     /// in-place mode không hỏi client `selectedRange()` ở chữ đầu của từ đứng ngay sau một
     /// dấu cách mà mình vừa xử lý. Chỉ máy này (không đồng bộ iCloud).
     /// MAIN-thread only: chỉ TelexInputController.handle (main) và Cài đặt (main) đọc/ghi,
     /// nên là biến thường — đọc ở đường phím không qua khoá nào.
+    /// Chưa từng bấm công tắc ⇒ bật; đã chọn thì giữ lựa chọn đó.
+    static func skipWordStartCaret(stored: Any?) -> Bool { stored as? Bool ?? true }
     var skipWordStartCaret: Bool {
         didSet { defaults.set(skipWordStartCaret, forKey: Key.skipWordStartCaret) }
     }

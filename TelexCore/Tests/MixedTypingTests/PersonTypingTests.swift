@@ -45,7 +45,7 @@ final class PersonTypingTests: XCTestCase {
         let corpus = try MixedCorpus.load()
         let extraSeeds = ProcessInfo.processInfo.environment["VTX_PERSON_SEEDS"].flatMap(UInt64.init)
         var failures: [String] = [], scripts = 0, events = 0, whats: [String: Int] = [:]
-        var differences: [CleanDifference: Int] = [:], stale = 0, clean = 0
+        var differences: [CleanDifference: Int] = [:], clean = 0
         var restores = 0, retros = 0, undos = 0, reopens = 0, reEdits = 0
 
         func run(_ s: MixedSentence, _ cfg: SimConfig, _ seed: UInt64) {
@@ -59,9 +59,7 @@ final class PersonTypingTests: XCTestCase {
             restores += o.field.restores; retros += o.field.retros; undos += o.field.undos
             reopens += o.field.reopens; reEdits += o.field.reEdits
             if let d = o.difference { differences[d, default: 0] += 1 }
-            if o.staleContext != nil { stale += 1 }
-            // Hai lỗi đã biết (testKnownBug… bên dưới) chỉ đếm, không fail. Sửa xong thì bỏ hai ngoại lệ này.
-            if let f = o.failure, o.difference != .backspaceLosesState { failures.append(f.report) }
+            for f in [o.staleContext, o.failure].compactMap({ $0 }) { failures.append(f.report) }
         }
 
         for (n, cfg) in Self.configs.enumerated() {
@@ -76,7 +74,7 @@ final class PersonTypingTests: XCTestCase {
         }
         print("PERSON \(scripts) kịch bản, \(events) thao tác, \(clean) so với bản gõ sạch; \(whats.sorted { $0.key < $1.key })")
         print("PERSON khôi phục \(restores) · sửa ngược \(retros) · hoàn tác \(undos) · mở lại từ \(reopens) · sửa từ đã gõ \(reEdits)")
-        print("PERSON khác bản sạch có lý do: \(differences.map { "\($0.key.rawValue) \($0.value)" }.sorted()); ngữ cảnh cũ (lỗi đã biết) \(stale)")
+        print("PERSON khác bản sạch có lý do: \(differences.map { "\($0.key.rawValue) \($0.value)" }.sorted())")
         XCTAssertTrue(failures.isEmpty, "\(failures.count) kịch bản lỗi:\n" + failures.prefix(10).joined(separator: "\n"))
 
         // Bài test chỉ có nghĩa khi người gõ thật sự làm đủ chuyện.
@@ -90,44 +88,43 @@ final class PersonTypingTests: XCTestCase {
         }
     }
 
-    // MARK: Lỗi đã biết — hết lỗi thì XCTExpectFailure tự fail: bỏ nó đi, giữ XCTAssertEqual.
+    // MARK: Lỗi bộ mô phỏng này tìm ra, đã sửa (26/12/2026)
 
-    /// ⌫ qua dấu cách mở lại từ thì từ quên mình đang dính sau "_" / số ⇒ khoảng trắng kế tiếp chốt
-    /// nó như từ Việt. Mọi cài đặt mặc định.
-    func testKnownBugReopenedWordForgetsItIsGlued() {
+    /// ⌫ qua dấu cách mở lại từ: từ vẫn nhớ mình đang dính sau "_" / số.
+    func testReopenedWordStaysGlued() {
         XCTAssertEqual(Self.screen("my_var "), "my_var ")
-        XCTExpectFailure("captureReopen/reopenLastCommit không giữ wordGlue") {
-            XCTAssertEqual(Self.screen("my_va {bs}r "), "my_var ")
-        }
+        XCTAssertEqual(Self.screen("my_va {bs}r "), "my_var ")
+        XCTAssertEqual(Self.screen("my_va sd{bs}{bs}{bs}r "), "my_var ")   // qua cả phím thừa (#227)
+        XCTAssertEqual(Self.screen("va {bs}r "), "vả ")                    // không dính gì thì vẫn là chữ Việt
     }
 
     /// Như trên, khi ⌫ xoá hết chữ của từ (gõ nhầm ngay chữ đầu sau "_" / số).
-    func testKnownBugEmptiedWordForgetsItIsGlued() {
-        XCTAssertEqual(Self.screen("my_car "), "my_car ")
-        XCTAssertEqual(Self.screen("100W "), "100W ")
-        XCTExpectFailure("phím đầu tiêu thụ pendingGlue, ⌫ hết từ không trả lại") {
-            XCTAssertEqual(Self.screen("my_v{bs}car "), "my_car ")
-            XCTAssertEqual(Self.screen("100e{bs}W "), "100W ")
-        }
+    func testEmptiedWordStaysGlued() {
+        XCTAssertEqual(Self.screen("my_v{bs}car "), "my_car ")
+        XCTAssertEqual(Self.screen("100e{bs}W "), "100W ")
+        XCTAssertEqual(Self.screen("my v{bs}car "), "my cả ")
     }
 
-    /// "Đoán từ trùng theo tần suất" (thử nghiệm, mặc định TẮT): ⌫ mở lại từ ĐẦU cụm thì nó bị coi là
-    /// đứng sau một từ Việt ⇒ luật tần suất không chạy.
-    func testKnownBugReopenedWordForgetsItStartsThePhrase() {
+    /// "_" / số gõ nhầm rồi xoá đi thì từ sau không còn dính vào đâu.
+    func testDeletedSeparatorLeavesNothingGlued() {
+        XCTAssertEqual(Self.screen("_{bs}vaf "), "và ")
+        XCTAssertEqual(Self.screen("a _v{bs}{bs}vaf "), "a và ")
+        XCTAssertEqual(Self.screen("5{bs}tw "), "tư ")
+        XCTAssertEqual(Self.screen("5{bs}6W "), "6W ")
+    }
+
+    /// "Đoán từ trùng theo tần suất": từ mở lại ở ĐẦU cụm vẫn là từ đầu cụm.
+    func testReopenedWordStillStartsThePhrase() {
         XCTAssertEqual(Self.screen("This ", .frequency), "This ")
-        XCTExpectFailure("captureReopen/reopenLastCommit không giữ previousWordVietnamese") {
-            XCTAssertEqual(Self.screen("Thi {bs}s ", .frequency), "This ")
-        }
+        XCTAssertEqual(Self.screen("Thi {bs}s ", .frequency), "This ")
     }
 
-    /// Con trỏ rời đi khi không có từ dở: engine.reset() giữ previousWordEnglish ⇒ từ đầu tiên ở chỗ
-    /// MỚI bị quyết theo từ đứng trước chỗ CŨ.
-    func testKnownBugEnglishContextFollowsTheCaretElsewhere() {
+    /// Con trỏ rời đi khi không có từ dở: từ đứng trước chỗ CŨ không quyết từ gõ ở chỗ MỚI.
+    func testEnglishContextDoesNotFollowTheCaret() {
         XCTAssertEqual(Self.screen("tooi is "), "tôi í ")
-        XCTExpectFailure("reset() với bộ đệm rỗng không xoá ngữ cảnh tiếng Anh") {
-            XCTAssertEqual(Self.screen("tooi he {click 3}is "), "tôi í he ")
-            XCTAssertEqual(Self.screen("tooi he {left 3}is "), "tôi í he ")
-        }
+        XCTAssertEqual(Self.screen("tooi he is "), "tôi he is ")
+        XCTAssertEqual(Self.screen("tooi he {click 3}is "), "tôi í he ")
+        XCTAssertEqual(Self.screen("tooi he {left 3}is "), "tôi í he ")
     }
 
     // MARK: Chính bộ mô phỏng
@@ -157,10 +154,10 @@ final class PersonTypingTests: XCTestCase {
         let phrase = run([(.common, "How are"), (.detour, " {bs}"), (.common, " you?")], .retro)
         XCTAssertNil(phrase.failure)
         XCTAssertEqual(phrase.difference, .phraseForgotten)
-        // Lỗi thật thì được báo, kèm phím đã rút gọn.
-        let bug = run([(.common, "xin chaof my_va"), (.detour, " {bs}"), (.common, "r nhes ")], .appDefault)
-        XCTAssertEqual(bug.difference, .backspaceLosesState)
-        XCTAssertEqual(bug.failure.map { TypingEvent.text($0.events) }, "_a {bs}r ")
+        // Đường vòng qua một từ dính sau "_" không đổi gì (từng ra "my_vả").
+        let glued = run([(.common, "xin chaof my_va"), (.detour, " {bs}"), (.common, "r nhes ")], .appDefault)
+        XCTAssertNil(glued.failure)
+        XCTAssertNil(glued.difference)
     }
 
     func testScriptsAreDeterministicAndReadable() throws {

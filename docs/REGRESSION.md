@@ -303,5 +303,7 @@ Fail in ra seed, cấu hình, chuỗi phím ngắn nhất (`tooi {bs}s {click 3}
 **Phiên gõ C++ của Windows** phát lại `TelexCore/Corpus/typing-scripts.tsv` ở cả hai chế độ xuất chữ
 (`windows/ime/tests/person_typing_tests.cpp`) và phải ra đúng văn bản của engine Swift.
 
-**Lỗi đã biết** nằm trong các test `testKnownBug…` / `session_known_bug…`: còn lỗi thì xanh, sửa xong
-thì test tự đỏ để bỏ nhãn (và bỏ ngoại lệ tương ứng ở bài chạy cả corpus).
+**Năm lỗi bộ này tìm ra** đã sửa ngày 26/12/2026 trên mọi nền tảng: từ mở lại bằng ⌫ quên mình dính sau
+"_" / số (`my_va {bs}r`), từ bị ⌫ hết chữ cũng vậy (`my_v{bs}car`), quên mình đứng đầu cụm (`Thi {bs}s`,
+luật tần suất); ngữ cảnh tiếng Anh đi theo con trỏ sang chỗ khác (`he {click 3}is`) và, ở Windows / iOS /
+Android, sống qua ⌫ vào chữ đã chốt và Enter. Lỗi mới thì ghi bằng `XCTExpectFailure` cho tới khi sửa.

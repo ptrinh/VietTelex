@@ -1996,7 +1996,7 @@ HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* ea
     if (!result && retypeAsUs(ctx, wp, true)) result = TRUE;
     // #134: an IMM32 host (CUAS) already turned this claimed key into VK_PROCESSKEY: letting
     // it through loses it (Enter / Tab / arrows after a word, a key past an overflow).
-    if (!result && session_.hostDropsPassedKeys() && retypeClaimedKey(k, wp, lp)) result = TRUE;
+    if (!result && session_.passedKeyMayBeLost() && retypeClaimedKey(k, wp, lp)) result = TRUE;
     // (#173) A browser page gets keydown 229 for the Enter / Tab / Esc that closed a composing
     // word (keymap.h retypeAfterComposition): the key is released, then typed again on its own.
     if (!result && hr == S_OK &&
