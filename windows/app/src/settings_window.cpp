@@ -2540,7 +2540,9 @@ void onCommand(int id, int code, HWND ctl) {
             if (code == CBN_SELCHANGE && sel() >= 0 && sel() < 2 && g_settings.outputTcvn3 != (sel() == 1)) {
                 g_settings.outputTcvn3 = sel() == 1;
                 changed();
-                PostMessageW(g_wnd, WM_APP + 1, 0, 0);  // the caption follows the choice: rebuild
+                // The caption follows the choice: rebuild, the row staying where it is (the last
+                // one of a long group — a rebuild from the top scrolled it out of sight).
+                PostMessageW(g_wnd, WM_APP + 2, 0, 0);
             }
             break;
         case IdConflicts:

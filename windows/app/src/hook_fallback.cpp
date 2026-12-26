@@ -5,6 +5,8 @@
 
 #include <windows.h>
 
+#include <cstdio>
+#include <cwchar>
 #include <memory>
 #include <set>
 #include <string>
@@ -271,11 +273,35 @@ void stopSplitTimer() {
     if (h->sink) KillTimer(h->sink, kSplitTimer);
 }
 
+// The language of the keyboard layout registered with this "Layout Id" (the Fxxx high word of
+// a keyboard handle: Dvorak, US-International…): the low word of its name under Keyboard
+// Layouts. 0 = not found.
+uint16_t specialLayoutLanguage(uint16_t layoutId) {
+    HKEY root;
+    if (RegOpenKeyExW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Keyboard Layouts", 0,
+                      KEY_READ, &root) != ERROR_SUCCESS)
+        return 0;
+    uint16_t lang = 0;
+    WCHAR name[16];
+    for (DWORD i = 0; !lang; ++i) {
+        DWORD n = 16;
+        if (RegEnumKeyExW(root, i, name, &n, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        WCHAR id[16] = {};
+        DWORD sz = sizeof id - sizeof(WCHAR);
+        if (RegGetValueW(root, name, L"Layout Id", RRF_RT_REG_SZ, nullptr, id, &sz) != ERROR_SUCCESS) continue;
+        if (wcstoul(id, nullptr, 16) == layoutId)
+            lang = static_cast<uint16_t>(wcstoul(name, nullptr, 16) & 0xFFFFu);
+    }
+    RegCloseKey(root);
+    return lang;
+}
+
 // "Bảng mã: TCVN3 (ABC)" and the focused window is not Unicode: the character to send for
 // each TCVN3 byte so that the window receives that byte (tcvn3.h AnsiMap). Windows converts a
-// typed character for an ANSI window with the code page of that thread's keyboard layout —
-// 1258 under a Vietnamese layout, where U+00E3 does not exist. Null = a Unicode window (or
-// the setting is off): characters go as they are. One table, rebuilt when the code page
+// typed character for an ANSI window with the code page of the LAYOUT that thread types with
+// (tcvn3.h ansiLanguageOfKeyboard: 1252 under VietTelex's own keyboard, whose layout is US;
+// 1258 under the Vietnamese layout, where U+00E3 does not exist). Null = a Unicode window (or
+// the setting is off): characters go as they are. One table, rebuilt when the keyboard
 // changes (hook thread only).
 const tcvn3::AnsiMap* ansiMapForFocus() {
     if (!h->settings.outputTcvn3) return nullptr;
@@ -283,24 +309,31 @@ const tcvn3::AnsiMap* ansiMapForFocus() {
     gi.cbSize = sizeof gi;
     HWND focus = h->fgThread && GetGUIThreadInfo(h->fgThread, &gi) && gi.hwndFocus ? gi.hwndFocus : h->fgHwnd;
     if (!focus || IsWindowUnicode(focus)) return nullptr;
-    const HKL hkl = GetKeyboardLayout(GetWindowThreadProcessId(focus, nullptr));
-    DWORD cp = 0;
-    if (!GetLocaleInfoW(MAKELCID(LOWORD(reinterpret_cast<uintptr_t>(hkl)), SORT_DEFAULT),
-                        LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER, reinterpret_cast<LPWSTR>(&cp),
-                        sizeof cp / sizeof(WCHAR)) ||
-        !cp)
-        cp = GetACP();
-    static DWORD builtFor = 0;
+    const uint32_t hkl = static_cast<uint32_t>(
+        reinterpret_cast<uintptr_t>(GetKeyboardLayout(GetWindowThreadProcessId(focus, nullptr))) & 0xFFFFFFFFu);
+    static bool built = false;
+    static uint32_t builtFor = 0;
     static tcvn3::AnsiMap map;
-    if (cp != builtFor) {
+    if (!built || hkl != builtFor) {
+        const uint16_t lang = tcvn3::ansiLanguageOfKeyboard(hkl, specialLayoutLanguage);
+        DWORD cp = 0;
+        if (!GetLocaleInfoW(MAKELCID(lang, SORT_DEFAULT), LOCALE_IDEFAULTANSICODEPAGE | LOCALE_RETURN_NUMBER,
+                            reinterpret_cast<LPWSTR>(&cp), sizeof cp / sizeof(WCHAR)) ||
+            !cp)
+            cp = GetACP();  // a language without an ANSI code page: Windows uses the system's
         map = tcvn3::makeAnsiMap([cp](uint8_t byte) -> char16_t {
             const char in = static_cast<char>(byte);
             WCHAR out[4] = {};
             return MultiByteToWideChar(cp, MB_ERR_INVALID_CHARS, &in, 1, out, 4) == 1 ? static_cast<char16_t>(out[0])
                                                                                      : char16_t(0);
         });
-        builtFor = cp;
-        if (appLogging()) hookLog("TCVN3: ANSI window, code page " + std::to_string(cp));
+        built = true;
+        builtFor = hkl;
+        if (appLogging()) {
+            char kbd[16];
+            snprintf(kbd, sizeof kbd, "%08X", hkl);
+            hookLog("TCVN3: ANSI window, keyboard " + std::string(kbd) + ", code page " + std::to_string(cp));
+        }
     }
     return &map;
 }

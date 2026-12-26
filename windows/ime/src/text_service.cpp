@@ -131,6 +131,20 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     if (config::logging())
         config::log(std::string("activated in ") + config::exeName() + (consoleHost_ ? " (console)" : "") +
                     " rule " + std::to_string(static_cast<int>(config::appMode())));
+    // This same object, activated again (Win+Space away and back): the handover it asked for
+    // before is void (app_policy.h handoverAskStands) — no focus change told it so meanwhile.
+    ++activation_;
+    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_)) {
+        directActive_ = false;
+        directWanted_ = false;
+        directFocus_ = nullptr;
+        directInWpf_ = false;
+        directAdopt_ = false;
+        directInlineAc_ = false;
+        keysPassAsTyped_ = false;
+        contextLogged_ = false;
+        config::log("activated again: the handover asked before is void -> asked afresh at the next word");
+    }
 
     if (!initThreadMgrSink() || !initKeySink()) {
         Deactivate();
@@ -534,6 +548,7 @@ bool TextService::requestDirect(const char* why, bool adoptTyped, bool inlineAut
         directAdopt_ = adoptTyped;
         directInlineAc_ = inlineAutocomplete;
         directAskTick_ = GetTickCount64();
+        directAskActivation_ = activation_;
         PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectMode),
                      kDirectOn | (adoptTyped ? kDirectAdoptTyped : 0) |
                          (inlineAutocomplete ? kDirectInlineAutocomplete : 0));

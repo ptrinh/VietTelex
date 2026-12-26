@@ -156,10 +156,14 @@ snapshot), áp dụng cho mọi ứng dụng.
   không chuyển mã** (không biết vùng chọn ở ứng dụng khác đang là bảng mã nào). Màn hình đăng
   nhập luôn Unicode.
 - **Cửa sổ ANSI** (`!IsWindowUnicode`): TIP vẫn không gõ ở đó; khi bật TCVN3 nó nhường ô cho
-  hook (`ansiWindowGoesToHook`). Windows đổi ký tự gõ vào cửa sổ ANSI theo code page của bàn
-  phím đang dùng (bàn phím tiếng Việt: 1258, sai 12 mã của TCVN3), nên hook gửi, với mỗi
-  byte, đúng ký tự mà code page đó giải ra byte ấy (`tcvn3::AnsiMap`) — cửa sổ nhận nguyên
-  byte TCVN3. Không kiểm tra chữ dội lại ở các cửa sổ này.
+  hook (`ansiWindowGoesToHook`). Windows đổi ký tự gõ vào cửa sổ ANSI theo code page của
+  **layout bàn phím** đang dùng, không theo ngôn ngữ nhập (đo trên Windows 11, 12/2026:
+  `04090409` và `0409042A` — bàn phím VietTelex, layout US — đều 1252; layout tiếng Việt
+  `042A042A` là 1258, sai 12 mã của TCVN3; tiếng Nga 1251). `tcvn3::ansiLanguageOfKeyboard`
+  lấy ngôn ngữ của layout từ handle bàn phím, hook gửi, với mỗi byte, đúng ký tự mà code page
+  đó giải ra byte ấy (`tcvn3::AnsiMap`) — cửa sổ nhận nguyên byte TCVN3. Không kiểm tra chữ
+  dội lại ở các cửa sổ này. Đổi bàn phím đi rồi về (Win+Space) thì TIP xin hook lại từ đầu
+  (`handoverAskStands`).
 - **Giới hạn**: game đọc phím thô (DirectInput, `GetAsyncKeyState`) không gõ được bằng bộ gõ
   nào; ứng dụng không có TSF cần chế độ hook theo app (§5.3) hoặc bản portable. Bật TCVN3 thì
   ứng dụng Unicode hiện chữ sai — đây là cài đặt chung, chưa có ngoại lệ theo app.

@@ -63,12 +63,38 @@ std::u16string fold(std::u16string s);
 bool resolveCase(std::u16string& word);
 
 // ---- ANSI windows -------------------------------------------------------------------------
-// A window that is not Unicode gets every typed character converted to the code page of its
-// thread's keyboard layout. Under a Vietnamese layout that is 1258, which has no U+00E3 (it
-// would arrive as "a"): twelve TCVN3 codes are lost. The hook therefore sends, for byte xx,
-// the character THAT code page decodes xx to — the window then receives exactly byte xx.
-// `to[xx]` = that character (0 = unknown: send U+00xx as it is). Filled by the caller from
+// A window that is not Unicode gets every typed character converted to an ANSI code page: the
+// one of the keyboard LAYOUT its thread types with — not of the input language, not the
+// system's. Measured on Windows 11 (2026-12, an ANSI Edit, the same eight characters sent as
+// Unicode packets under four keyboards):
+//   04090409  English, US layout                      -> 1252
+//   0409042A  Vietnamese, US layout (VietTelex's own) -> 1252 (U+01A0 arrives as "O")
+//   042A042A  Vietnamese, Vietnamese layout           -> 1258 (U+00E3 arrives as "?")
+//   04190419  Russian                                 -> 1251
+// A character that code page lacks is lost ("O", "a", "?"). The hook therefore sends, for
+// byte xx, the character THAT code page decodes xx to — the window then receives exactly byte
+// xx. `to[xx]` = that character (0 = unknown: send U+00xx as it is). Filled by the caller from
 // the code page (Win32 MultiByteToWideChar); only 0xA1…0xFE are ever looked up.
+//
+// The language of the layout behind a keyboard handle (`hkl`: its low 32 bits; the caller
+// takes that language's default ANSI code page):
+//   high word 0                    -> the low word (nothing else is known);
+//   high word Exxx (an IME)        -> the low word (an IME's handle is its own layout);
+//   high word Fxxx (a layout with a "Layout Id": Dvorak, US-International…)
+//                                  -> `specialLayoutLanguage(xxx)`, the language of the layout
+//                                     registered under that id, 0 = unknown -> the low word;
+//   any other high word            -> the high word (a plain layout: its language id).
+template <class F>
+inline uint16_t ansiLanguageOfKeyboard(uint32_t hkl, F specialLayoutLanguage) {
+    const uint16_t low = static_cast<uint16_t>(hkl & 0xFFFFu);
+    const uint16_t high = static_cast<uint16_t>(hkl >> 16);
+    if (high == 0 || (high & 0xF000u) == 0xE000u) return low;
+    if ((high & 0xF000u) == 0xF000u) {
+        const uint16_t lang = specialLayoutLanguage(static_cast<uint16_t>(high & 0x0FFFu));
+        return lang ? lang : low;
+    }
+    return high;
+}
 struct AnsiMap {
     char16_t to[256] = {};
 };

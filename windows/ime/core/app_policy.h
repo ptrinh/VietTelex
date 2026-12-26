@@ -231,6 +231,17 @@ bool wpfDefaultStore(const ContextInfo& c, HostText host);
 bool directSurvivesFocusChange(uintptr_t requestedFocus, bool requestedInWpf, uintptr_t newFocus,
                                bool newFocusInForeground);
 
+// (2026-12, TCVN3 in an ANSI Edit) Windows can activate the SAME text service object again:
+// the keyboard switched away and back (Win+Space). No focus change is reported to it while it
+// is deactivated, and the hook drops a handover at the window change in between ("a new
+// window: the TIP re-evaluates its field"). The object went on waiting for an ack that could
+// not come and asked nothing: raw keys in an ANSI window, where the TIP cannot compose
+// either. A handover asked in an earlier activation is void — the field is evaluated, and the
+// hook asked, afresh at the next word start.
+inline bool handoverAskStands(bool asked, uint32_t askedInActivation, uint32_t activation) {
+    return asked && askedInActivation == activation;
+}
+
 // One debug-log line describing a classified context (1.3.16, once per focus change):
 // "context: transitory 1 hasParent 1 parentTransitory 0 editControl 0 wpf 1 cuasEmulated 0
 // host 1 class HwndWrapper[...]". Non-ASCII class characters are written as '?'.

@@ -241,7 +241,7 @@ TEST(tcvn3_ansi_window_gets_the_byte) {
     const tcvn3::AnsiMap western = tcvn3::makeAnsiMap([](uint8_t b) { return static_cast<char16_t>(b); });
     for (const Entry& e : kTable)
         CHECK_EQ(int(tcvn3::unitForWindow(tcvn3::encodeUnit(e.letter), &western)), int(e.code));
-    // Code page 1258 (a Vietnamese keyboard layout): fourteen bytes are other characters there
+    // Code page 1258 (the Vietnamese keyboard layout): fourteen bytes are other characters there
     // — the window gets the TCVN3 byte only when THAT character is sent.
     struct Cp1258 {
         uint8_t byte;
@@ -267,6 +267,27 @@ TEST(tcvn3_ansi_window_gets_the_byte) {
     // A byte the code page does not define (0 in the map): the unit as it is.
     const tcvn3::AnsiMap holes = tcvn3::makeAnsiMap([](uint8_t) { return char16_t(0); });
     CHECK_EQ(int(tcvn3::unitForWindow(0x00D5, &holes)), 0x00D5);
+}
+
+// Which code page an ANSI window converts typed characters with: the one of the keyboard
+// LAYOUT, not of the input language. Hands-on, Windows 11 (2026-12): under VietTelex's own
+// keyboard (Vietnamese language, US layout: 0409042A) "tiếng" arrived as 74 69 4F 6E 67 when
+// the table was built for 1258 — U+01A0 has no place in 1252 and became "O".
+TEST(tcvn3_ansi_code_page_follows_the_layout) {
+    const auto none = [](uint16_t) { return uint16_t(0); };
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x04090409u, none)), 0x0409);  // English, US: 1252
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x0409042Au, none)), 0x0409);  // Vietnamese, US layout: 1252
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x042A042Au, none)), 0x042A);  // Vietnamese layout: 1258
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x04190419u, none)), 0x0419);  // Russian: 1251
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x040C042Au, none)), 0x040C);  // Vietnamese, French layout
+    // A layout with a "Layout Id" (high word Fxxx): the language it is registered under.
+    const auto dvorak = [](uint16_t id) { return uint16_t(id == 0x002 ? 0x0409 : 0); };
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0xF002042Au, dvorak)), 0x0409);
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0xF0020409u, dvorak)), 0x0409);
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0xF0C1042Au, dvorak)), 0x042A);  // unknown id: the language
+    // An IME's handle, or no layout word at all: the language.
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0xE0010411u, none)), 0x0411);
+    CHECK_EQ(int(tcvn3::ansiLanguageOfKeyboard(0x0000042Au, none)), 0x042A);
 }
 
 // An ANSI window types English only with Unicode output (as always); with TCVN3 the TIP hands
@@ -298,6 +319,16 @@ TEST(tcvn3_switches_off_what_reads_the_screen) {
     CHECK(unicode.caretHints && unicode.wordPrediction && unicode.retroEnglish);
     const tcvn3::Features legacy = tcvn3::featuresFor(true);
     CHECK(!legacy.caretHints && !legacy.wordPrediction && !legacy.retroEnglish);
+}
+
+// The same text service object activated again (Win+Space to another keyboard and back, the
+// window left in between): its old request no longer stands — hands-on (2026-12) the ANSI
+// window got raw keys ("nuwowcs") because nothing was asked again.
+TEST(tcvn3_handover_asked_again_after_reactivation) {
+    CHECK(handoverAskStands(true, 1, 1));    // asked in this activation: still waiting for the ack
+    CHECK(!handoverAskStands(true, 1, 2));   // asked before the keyboard was switched away
+    CHECK(!handoverAskStands(false, 1, 1));  // nothing asked
+    CHECK(!handoverAskStands(false, 0, 0));
 }
 
 // ---------------------------------------------------------------- the setting
