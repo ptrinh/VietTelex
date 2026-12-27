@@ -1,3 +1,13 @@
+viettelex (2.0.3) UNRELEASED; urgency=medium
+
+  * Teencode cho kiểu gõ VNI: bật Teencode thì "f" thay được "ph" ở đầu từ,
+    "fa1" ra "fá", "fai3" ra "fải".
+  * ---
+  * Teencode for VNI: with Teencode on, "f" can stand for "ph" at the start
+    of a word, "fa1" gives "fá", "fai3" gives "fải".
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Sun, 27 Dec 2026 15:00:00 +0700
+
 viettelex (2.0.2) UNRELEASED; urgency=medium
 
   * Ứng dụng Cài đặt làm lại cho dễ dùng: thẻ trạng thái và ô gõ thử ngay
