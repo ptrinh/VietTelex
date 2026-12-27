@@ -13,6 +13,8 @@ xcrun simctl install $U $B || exit 1
 setkb() { local P=com.apple.keyboard.preferences E="en_US@sw=QWERTY;hw=Automatic"
   s defaults write -g AppleKeyboards -array "$1" "$E"; s defaults write $P KeyboardLastUsed "$1"
   s defaults write $P KeyboardLastUsedForLanguage -dict NonASCII "$1" vi_VN "$1"; s defaults write $P KeyboardsCurrentAndNext -array "$1" "$1" "$E"; }
+s defaults write -g AppleKeyboardsExpanded -int 1
+setkb test.hostprobe.kb; sleep 2; xcrun simctl shutdown $U; xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null; sleep 30
 for v in "$@"; do
   case $v in viettelex*) setkb test.hostprobe.vt;; apple*) setkb "vi_VN-Telex@sw=QWERTY;hw=Automatic";; *) setkb test.hostprobe.kb;; esac
   echo $v > $V; xcrun simctl terminate $U test.hostprobe 2>/dev/null
@@ -20,6 +22,6 @@ for v in "$@"; do
   L=$(xcrun simctl get_app_container $U test.hostprobe data)/Documents/log.txt; rm -f $L
   xcrun simctl launch $U test.hostprobe >/dev/null; sleep 7; [ -n "$SHOTS" ] && xcrun simctl io $U screenshot $SHOTS/$v.png >/dev/null 2>&1
   for i in $(seq 40); do grep -q DONE $L 2>/dev/null && break; sleep 1; done
-  echo "######## $v"; grep -v "Hide" $L; s log show --last 25s --style compact --predicate 'eventMessage CONTAINS "KBPROBE"' 2>/dev/null | grep -o "KBPROBE.*" | head -14
+  echo "######## $v"; case $v in apple*) ;; *) grep -q "modes.*test.hostprobe" $L || { echo "error: bàn phím thử chưa bật"; cat $L | head -3; s defaults read -g AppleKeyboards; s pluginkit -m -p com.apple.keyboard-service; exit 1; };; esac; grep -v "Hide" $L; s log show --last 25s --style compact --predicate 'eventMessage CONTAINS "KBPROBE"' 2>/dev/null | grep -o "KBPROBE.*" | head -14
 done
 rm -f $V; rm -rf $W

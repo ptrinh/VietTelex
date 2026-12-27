@@ -25,12 +25,12 @@ jobs:
           xcrun simctl list devices available | grep -E "^--|Pro Max"
           mkdir -p "$RUNNER_TEMP/shots"; export SHOTS="$RUNNER_TEMP/shots"
           APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name VietTelexKeyboard.appex | head -1); echo "appex=$APP"
-          for os in 26.2 26.5; do
+          for os in 26.2; do
             U=$(xcrun simctl list devices available | sed -n "/^-- iOS $os/,/^-- /p" | grep "Pro Max" | grep -oE "[0-9A-F-]{36}" | head -1)
             [ -n "$U" ] || continue
             echo "================ iOS $os $U"
             xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null; sleep 30
-            mkdir -p "$RUNNER_TEMP/shots/$os"; SHOTS="$RUNNER_TEMP/shots/$os" bash iOS/tools/probe223/run.sh $U "$APP" plain apple viettelex-cold1 viettelex-warm viettelex-cold2 late nudge
+            mkdir -p "$RUNNER_TEMP/shots/$os"; SHOTS="$RUNNER_TEMP/shots/$os" bash iOS/tools/probe223/run.sh $U "$APP" plain viettelex-cold1 viettelex-warm nudge apple
             xcrun simctl shutdown $U
           done
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
