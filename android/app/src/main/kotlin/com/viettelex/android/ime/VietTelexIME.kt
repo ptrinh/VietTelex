@@ -489,6 +489,7 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         kb.letterPrior = ::smartTouchPrior
         kb.spaceGapEndsWord = if (smartTouchSetting) endsWordHook else null
         st.listener = this
+        st.keyboard = kb     // nút 📋 chỉ mở khi không đang gõ (PressGuard)
         st.onPasteOffer = { session.pasteOfferVisible(it) }
         val r = ImeRootView(this, th, kb, st, balloon, trail)
         keyboard = kb; strip = st; root = r
@@ -1574,6 +1575,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
         keyboard?.setShiftAlternates(KeyAlternates.shiftMap(st.holdShiftSymbols, st.longPressNumbers, st.longPressSymbols,
             st.numberRow, accessibility = accessibility?.isTouchExplorationEnabled == true))
         keyboard?.popoversEnabled = accessibility?.isTouchExplorationEnabled != true
+        // TalkBack: không lọc chạm phớt / "đang gõ" trên ⇧ và nút 📋 (PressGuard) — trình đọc tự bấm thay ngón tay.
+        keyboard?.assistiveTouch = accessibility?.isTouchExplorationEnabled == true
+        strip?.assistiveTouch = accessibility?.isTouchExplorationEnabled == true
         session.setLetterAlternates(m.isNotEmpty())
         // "Vuốt phím để sao chép/dán": tắt khi TalkBack (vuốt là cử chỉ của trình đọc).
         val kc = st.swipeKeyCommands && accessibility?.isTouchExplorationEnabled != true

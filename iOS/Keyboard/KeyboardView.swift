@@ -594,9 +594,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Phần chừa ở mép phải cho ⌄ (0 khi tắt / không hiện ⇒ mọi khung y như chưa có nút).
     private var dismissInset: CGFloat { KeyboardDismissButton.rightInset(shown: dismissShownNow) }
     private var dismissZoneMade = false
-    private lazy var dismissZone: UIButton = {
+    private lazy var dismissZone: GuardedStripButton = {
         dismissZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard): quệt nhầm là mất bàn phím
+        b.owner = self
+        b.logName = { "dismiss" }
         b.accessibilityLabel = L("Ẩn bàn phím")
         b.addAction(UIAction { [weak self] _ in
             Self.clickModifier()
@@ -646,9 +648,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// lối bật một tay trên bàn phím. Ô này vốn đã chừa chỗ (bar thụt stripZoneWidth) nên
     /// không thêm gì vào thanh gợi ý. iPad / bàn tách đôi: không có một tay ⇒ ẩn như cũ.
     private var burgerZoneMade = false
-    private lazy var burgerZone: UIButton = {
+    private lazy var burgerZone: GuardedStripButton = {
         burgerZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        b.owner = self
+        b.logName = { "menu" }
+        b.isExit = { [weak self] in self?.templatesActive ?? false }   // bảng mẫu câu / công cụ đang mở: nút là nút đóng
         b.addAction(UIAction { [weak self] _ in self?.leftZoneTapped() }, for: .touchUpInside)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(burgerHold(_:)))
         hold.minimumPressDuration = 0.45
@@ -705,7 +710,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     @objc private func burgerHold(_ g: UILongPressGestureRecognizer) {
-        guard g.state == .began else { return }
+        if g.state == .began { burgerHoldBegan() }
+    }
+    /// Giữ lâu ☰ vừa được nhận. PressGuard: có phím gõ từ lúc ngón chạm nút ⇒ bỏ (đang gõ, không phải giữ có chủ đích).
+    private func burgerHoldBegan() {
+        guard burgerZone.holdFires() else { return }
         toggleOneHandFromKeyboard()
     }
     /// Giữ lâu burger: bật/tắt một tay (iPad bỏ qua). Long-press đã nhận ⇒ UIButton huỷ
@@ -888,8 +897,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// touch (UITouch.timestamp), không phải lúc xử lý: ⇧ nằm sát mép trái, hệ thống có lúc giao
     /// touch trễ / dồn, hai lần chạm thong thả bị tính thành chạm đôi ⇒ dính Caps Lock (phản hồi
     /// 26/11/2026).
-    @objc private func shiftTouchDown(_ sender: UIControl, event: UIEvent?) {
-        let t = event?.allTouches?.first(where: { $0.view === sender && $0.phase == .began })?.timestamp
+    /// Gắn bằng UIAction (shiftButton), không target-action: cổng lọc chạm phớt gửi touchDown bằng sendActions,
+    /// và target-action đi vòng qua UIApplication — tiến trình test không có app chủ thì không tới nơi (UIAction
+    /// thì tới). Giờ chạm: cổng ghi sẵn (`gateDownTime`); đường UIControl cũ (trợ năng / không phải ngón tay)
+    /// lấy từ touch vừa bắt đầu trên nút.
+    private func shiftTouchDown(_ sender: KeyButton) {
+        let t = sender.gateDownTime   // ⇧ qua cổng PressGuard: giờ chạm thật, không phải lúc bật
+            ?? sender.lastBeganTouch.flatMap { $0.view === sender && $0.phase == .began ? $0.timestamp : nil }
         shiftDown(now: t ?? CACurrentMediaTime())
         // Sau khi đổi trạng thái: Piano cần biết Shift một-lần hay Caps (pedal); kiểu khác = tiếng chức năng.
         Self.clickShift(shift == .caps ? .caps : (shift == .on ? .on : .off))
@@ -927,7 +941,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         #if DEBUG
         if let t = debugShiftTrackingOverride { return t }
         #endif
-        return shiftKeys.contains { $0.isTracking }
+        return shiftKeys.contains { $0.isTracking || $0.gateActive }
     }
     #if DEBUG
     /// Test: giả lập ngón đang đè ⇧ (UIControl.isTracking không bật khi gọi sendActions).
@@ -2051,10 +2065,14 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var keyAreaFrame: CGRect { rowsContainer.frame }
 
     private var clipZoneMade = false
-    private lazy var clipZone: UIButton = {
+    private lazy var clipZone: GuardedStripButton = {
         clipZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)
         b.accessibilityLabel = L("Lịch sử clipboard")
+        b.owner = self
+        b.logName = { "clip" }
+        b.isExit = { [weak self] in self?.overlayPanel != nil }           // bảng đang mở: nút là nút đóng
+        b.guardedBottom = { [weak self] in self?.clipTargetBottom ?? 0 }  // vùng chạm dừng ở đáy icon
         b.addAction(UIAction { [weak self] _ in
             Self.clickModifier()
             self?.onOpenClipboard?()
@@ -2062,6 +2080,151 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         addSubview(b)
         return b
     }()
+
+    /// Nút trên thanh gợi ý (📋, ☰, 😊 / Dịch, ⌄, nhân vật) chỉ nhận cú bấm CÓ CHỦ ĐÍCH (PressGuard — không đang
+    /// gõ, chạm gọn trong nút, không phải chạm phớt): các nút này nằm sát hàng phím trên cùng, ngón đang gõ quệt
+    /// vào là mở bảng / ẩn bàn phím. Không dùng theo dõi của UIControl: cú chạm bị bỏ thì không sáng, không âm,
+    /// không rung; cú chạm được nhận gửi `.touchUpInside` lúc nhấc (việc của nút gắn bằng UIAction như cũ — test
+    /// và trợ năng gọi sendActions vẫn chạy). Nút đang là LỐI RA của thứ đang mở (`isExit`) ⇒ không lọc.
+    /// VoiceOver / Switch Control / chạm không phải ngón tay ⇒ không lọc. Giữ lâu (UILongPressGestureRecognizer
+    /// gắn trên nút): cú chạm bị bỏ lúc chạm xuống không tới bộ nhận; `holdFires` chặn nốt khi có phím vừa gõ.
+    fileprivate final class GuardedStripButton: UIButton {
+        weak var owner: KeyboardView?
+        /// Tên đích trong log Debug mode.
+        var logName: () -> String = { "strip" }
+        /// Nút đang là lối ra của thứ đang mở (đóng bảng) ⇒ không lọc.
+        var isExit: () -> Bool = { false }
+        /// Mép dưới vùng chạm khi lọc (toạ độ KeyboardView); nil = trọn ô.
+        var guardedBottom: (() -> CGFloat)?
+        /// Cú bấm đang diễn ra / vừa xong (giữ lại sau khi bộ nhận giữ lâu huỷ touch — `holdFires` đọc).
+        fileprivate var press: StripPress?
+        private var tracked: UITouch?
+
+        override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            guard super.point(inside: point, with: event), let owner else { return false }
+            return owner.stripPressStarts(self, at: convert(point, to: owner), event: event)
+        }
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let t = tracked, t.phase != .ended, t.phase != .cancelled { return }   // ngón thứ hai: bỏ qua
+            guard let t = touches.first, let owner else { return }
+            tracked = t
+            owner.stripPressBegan(self, at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius),
+                                  source: KeyboardView.pressSource(of: t))
+        }
+        override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let t = tracked, touches.contains(t), let owner else { return }
+            owner.stripPressMoved(self, to: t.location(in: owner), size: Double(t.majorRadius))
+        }
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let t = tracked, touches.contains(t) else { return }
+            tracked = nil
+            guard let owner else { return }
+            owner.stripPressEnded(self, at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius))
+        }
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            guard let t = tracked, touches.contains(t) else { return }
+            tracked = nil
+            press?.live = false              // giữ lâu đã nhận (hoặc hệ thống huỷ): nhấc không còn là một cú chạm
+        }
+        override func accessibilityActivate() -> Bool {
+            sendActions(for: .touchUpInside)
+            return true
+        }
+        /// Bộ nhận giữ lâu trên nút vừa `.began`: có làm việc giữ lâu không (ghi một dòng log).
+        func holdFires() -> Bool { owner?.stripHoldFires(self) ?? true }
+    }
+
+    /// Một cú bấm trên nút thanh gợi ý (đã qua PressGuard.stripDown lúc hit-test).
+    fileprivate struct StripPress {
+        var down: CGPoint
+        var downAt: TimeInterval
+        var travel: CGFloat = 0
+        var size: Double
+        var source: PressGuard.Source
+        var since: TimeInterval?
+        /// Còn chờ nhấc (false = đã nhấc / đã huỷ — chỉ còn để `holdFires` đọc).
+        var live = true
+    }
+    /// Mép dưới vùng chạm nút 📋 khi bảng đóng (PressGuard.clipboardBottom — layoutClipboardExtras tính).
+    private var clipTargetBottom: CGFloat = 0
+    /// Giờ của cú chạm đang hit-test (routedHitTest đặt quanh super.hitTest).
+    private var hitTestTime: TimeInterval?
+    /// Giờ của cú chạm bị từ chối đã ghi log (một chạm bị hit-test nhiều lần).
+    private var stripRejectLoggedAt: TimeInterval?
+    #if DEBUG
+    private(set) var debugLastStripVerdict: PressGuard.Verdict?
+    var debugLastClipVerdict: PressGuard.Verdict? { debugLastStripVerdict }
+    #endif
+
+    private func stripLog(_ b: GuardedStripButton, _ v: PressGuard.Verdict, duration: TimeInterval?, size: Double,
+                          since: TimeInterval?) {
+        #if DEBUG
+        debugLastStripVerdict = v
+        #endif
+        guard TouchLog.enabled else { return }
+        TouchLog.write(PressGuard.logLine(target: b.logName(), duration: duration, size: size,
+                                          baseline: self.contactBaseline, sinceKey: since, verdict: v))
+    }
+    /// `p` (toạ độ self) thuộc vùng chạm của nút `b`: trọn ô; nút có `guardedBottom` (📋) thì khi lọc chỉ tới đó.
+    private func stripContains(_ b: GuardedStripButton, _ p: CGPoint, open: Bool) -> Bool {
+        let zone = b.frame
+        guard zone.contains(p) else { return false }
+        if open { return true }
+        return b.guardedBottom.map { p.y < $0() } ?? true
+    }
+    /// Hit-test: điểm `p` (toạ độ self) có bắt đầu một cú bấm trên nút `b` không. Mọi chạm trên bàn phím đều hỏi
+    /// qua đây ⇒ điểm ngoài ô nút thoát ngay ở phép so khung; chỉ điểm TRONG ô mới xét phím đang đè / cửa sổ đang gõ.
+    fileprivate func stripPressStarts(_ b: GuardedStripButton, at p: CGPoint, event: UIEvent?) -> Bool {
+        guard b.frame.contains(p) else { return false }
+        let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
+        let exit = b.isExit()
+        let open = exit || assistive
+        let now = hitTestTime ?? event?.timestamp ?? Self.pressClock()
+        let v = PressGuard.stripDown(inside: stripContains(b, p, open: open), now: now, exit: exit,
+                                     lastKey: lastKeyActivity, keyDown: !open && keyTouchDown,
+                                     source: assistive ? .assistive : .finger)
+        if !v.accepted, event == nil || event?.type == .touches {
+            #if DEBUG
+            debugLastStripVerdict = v
+            #endif
+            if TouchLog.enabled, stripRejectLoggedAt != now {   // UIKit hit-test hai lần mỗi chạm: ghi một dòng
+                stripRejectLoggedAt = now
+                stripLog(b, v, duration: nil, size: 0, since: lastKeyActivity.map { now - $0 })
+            }
+        }
+        return v.accepted
+    }
+    fileprivate func stripPressBegan(_ b: GuardedStripButton, at p: CGPoint, time: TimeInterval, size: Double,
+                                     source: PressGuard.Source) {
+        b.press = StripPress(down: p, downAt: time, size: size, source: source,
+                             since: lastKeyActivity.map { time - $0 })
+    }
+    fileprivate func stripPressMoved(_ b: GuardedStripButton, to p: CGPoint, size: Double) {
+        guard var c = b.press, c.live else { return }
+        c.travel = max(c.travel, hypot(p.x - c.down.x, p.y - c.down.y))
+        c.size = max(c.size, size)
+        b.press = c
+    }
+    fileprivate func stripPressEnded(_ b: GuardedStripButton, at p: CGPoint, time: TimeInterval, size: Double) {
+        guard let c = b.press, c.live else { return }
+        b.press = nil
+        let exit = b.isExit()
+        let v = PressGuard.stripUp(downAt: c.downAt, inside: stripContains(b, p, open: exit || c.source == .assistive),
+                                   now: time, travel: max(c.travel, hypot(p.x - c.down.x, p.y - c.down.y)),
+                                   size: max(c.size, size), exit: exit, lastKey: lastKeyActivity,
+                                   baseline: contactBaseline, source: c.source)
+        stripLog(b, v, duration: time - c.downAt, size: max(c.size, size), since: c.since)
+        if v.accepted { b.sendActions(for: .touchUpInside) }
+    }
+    /// Giữ lâu trên nút `b` vừa được nhận: làm việc giữ lâu hay bỏ (có phím gõ từ lúc chạm xuống ⇒ bỏ). Bộ nhận
+    /// đã huỷ touch ⇒ nhấc không thành chạm trong cả hai trường hợp.
+    fileprivate func stripHoldFires(_ b: GuardedStripButton) -> Bool {
+        guard let c = b.press else { return true }   // không qua touch (trợ năng / test gọi thẳng): không lọc
+        b.press = nil
+        let v = PressGuard.stripHold(downAt: c.downAt, exit: b.isExit(), lastKey: lastKeyActivity, source: c.source)
+        stripLog(b, v, duration: Self.pressClock() - c.downAt, size: c.size, since: c.since)
+        return v.accepted
+    }
     /// Nút clipboard đang hiện trên thanh gợi ý (chạm lần nữa đóng bảng) ⇒ bảng clipboard bỏ hàng tiêu đề.
     var clipboardToggleOnStrip: Bool {
         stripChromeOn && plane != .emoji && plane != .emojiSearch && clipboardButtonVisible
@@ -2092,9 +2255,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         (clipboardButtonVisible ? Self.clipZoneWidth : 0) + (emojiInBar ? Self.emojiZoneWidth : 0) + buddyZone + dismissInset
     }
     private var emojiZoneMade = false
-    private lazy var emojiZone: UIButton = {
+    private lazy var emojiZone: GuardedStripButton = {
         emojiZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        b.owner = self
+        b.logName = { [weak self] in self?.stripButtonNow == .translate ? "translate" : "emoji" }
         b.accessibilityLabel = "Emoji"
         b.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -2120,7 +2285,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }()
     private weak var emojiZoneHold: UILongPressGestureRecognizer?
     @objc private func stripButtonHold(_ g: UILongPressGestureRecognizer) {
-        guard g.state == .began, stripButtonNow == .translate, !translateExtraChips.isEmpty else { return }
+        if g.state == .began { stripButtonHoldBegan() }
+    }
+    /// Giữ lâu nút Dịch vừa được nhận (PressGuard: có phím gõ từ lúc ngón chạm nút ⇒ bỏ).
+    private func stripButtonHoldBegan() {
+        guard emojiZone.holdFires(), stripButtonNow == .translate, !translateExtraChips.isEmpty else { return }
         showTranslatePopup()
     }
 
@@ -2253,6 +2422,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .regular)), for: .normal)
             clipZone.tintColor = palette.barInk.ui.withAlphaComponent(overlayPanel == nil ? 0.45 : 0.9)
             clipZone.contentEdgeInsets = barContentInsets(strip: strip)
+            // Vùng chạm dừng ở đáy icon (+ PressGuard.keySideMargin), không chạy tới mép dưới thanh sát hàng phím.
+            let row = suggestionRowSpan()
+            clipTargetBottom = PressGuard.clipboardBottom(
+                zoneBottom: strip, iconCenterY: row.y + row.h / 2,
+                iconHalfHeight: (clipZone.image(for: .normal)?.size.height ?? 0) / 2)
             bringSubviewToFront(clipZone)
         }
     }
@@ -5831,8 +6005,106 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         var slideInsert: String?
         /// Chỉ phím 123: moved / ended / cancelled của chạm trên nút (trượt từ 123 — #171). nil ⇒ 0 việc.
         var onTouchPhase: ((UITouch, UITouch.Phase) -> Void)?
+        // MARK: phím ⇧ — lọc chạm phớt (PressGuard.Gate)
+        /// Chỉ phím ⇧ (KeyboardView.shiftButton đặt); nil ⇒ mọi phím khác đi đường cũ, không thêm việc gì.
+        /// ⇧ đổi trạng thái ở touch-down, mà chạm phớt chỉ biết được khi đã đo thời lượng ⇒ cú chạm của NGÓN TAY
+        /// không vào UIControl ngay: chờ (`gate.pending`) rồi `gateFire` gửi touchDown khi (a) đè đủ
+        /// PressGuard.grazeDuration, (b) phím khác chạm xuống (KeyboardView.activatePendingShift), hoặc (c) nhấc
+        /// mà không phải chạm phớt. Chạm phớt ⇒ không gửi gì: shift, âm, rung, sáng phím đều nguyên.
+        /// VoiceOver / Switch Control / chạm không phải ngón tay ⇒ đường UIControl cũ, không lọc.
+        weak var gateOwner: KeyboardView?
+        private(set) var gate = PressGuard.Gate()
+        /// Đã gửi touchDown, ngón còn đè (thay UIControl.isTracking cho ⇧ đi qua cổng).
+        private(set) var gateActive = false
+        /// Có ngón trên ⇧ (đang chờ hoặc đã bật).
+        var gateDown: Bool { gate.pending || gateActive }
+        /// Giờ chạm THẬT của cú bấm đang gửi touchDown (shiftTouchDown đưa vào ShiftHold); nil ngoài lúc đó.
+        private(set) var gateDownTime: TimeInterval?
+        private var gateTouch: UITouch?
+        private var gateTimer: DispatchWorkItem?
+        private var gateSince: TimeInterval?
+
+        /// Ngón chạm ⇧ lúc `time` (giờ của touch), vùng tiếp xúc `size`. `lag` = touch tới trễ bao lâu (phím sát
+        /// mép: iOS giữ touch để phân xử cử chỉ hệ thống) — hẹn giờ trừ phần đã trôi.
+        func gateBegin(at time: TimeInterval, size: Double, lag: TimeInterval = 0, sinceKey: TimeInterval?) {
+            gateTimer?.cancel()
+            gate.begin(at: time, size: size)
+            gateSince = sinceKey
+            let w = DispatchWorkItem { [weak self] in self?.gateHeld() }
+            gateTimer = w
+            DispatchQueue.main.asyncAfter(deadline: .now() + max(PressGuard.grazeDuration - max(lag, 0), 0), execute: w)
+        }
+        /// Đè đủ lâu (hẹn giờ) / phím khác chạm xuống: bật ⇧ nếu còn chờ.
+        func gateHeld() {
+            gateTimer?.cancel(); gateTimer = nil
+            if let t = gateTouch, t.phase == .ended || t.phase == .cancelled {   // nút bị gỡ giữa chừng, không có nhấc
+                gateTouch = nil; gate.cancel(); gateActive = false
+                return
+            }
+            guard gate.activate() else { return }
+            if gateFire(), let t = gateTouch {
+                // Chốt phím đang đè làm đổi plane: chạm thuộc plane mới — các sự kiện sau đi đường chuyển tiếp cũ.
+                forwardedTouches.insert(ObjectIdentifier(t))
+                gateTouch = nil
+            }
+        }
+        /// Gửi touchDown như UIControl (chốt phím đang đè trước — preTouchDown — rồi sáng phím, đổi shift, âm).
+        /// true = chốt đã đổi plane và chạm được chuyển sang plane mới (nút này không làm gì nữa).
+        private func gateFire() -> Bool {
+            if let t = gateTouch, let pre = preTouchDown, pre(self, t, nil) { return true }
+            gateActive = true
+            isHighlighted = true
+            gateDownTime = gate.downAt
+            sendActions(for: .touchDown)
+            gateDownTime = nil
+            return false
+        }
+        /// Ngón nhấc (`cancelled`: hệ thống huỷ) lúc `time`. Còn chờ ⇒ PressGuard quyết: nhận ⇒ bật rồi nhả
+        /// như một chạm thường; chạm phớt ⇒ bỏ.
+        func gateEnd(at time: TimeInterval, size: Double, inside: Bool, cancelled: Bool) {
+            gateTimer?.cancel(); gateTimer = nil
+            gate.grow(size)
+            var verdict = PressGuard.Verdict.accepted
+            let touch = gateTouch
+            gateTouch = nil
+            if gate.pending {
+                if cancelled { gate.cancel(); return }
+                verdict = gate.release(at: time, baseline: gateOwner?.contactBaseline ?? PressGuard.Contact())
+                if verdict.accepted {
+                    gateTouch = touch
+                    let moved = gateFire()
+                    gateTouch = nil
+                    if moved, let touch { onForwardedTouches?(.ended, [touch], nil) }
+                }
+            }
+            if TouchLog.enabled {
+                let g = gate, since = gateSince
+                TouchLog.write(PressGuard.logLine(target: "shift", duration: time - g.downAt, size: g.size,
+                    baseline: self.gateOwner?.contactBaseline ?? PressGuard.Contact(), sinceKey: since, verdict: verdict))
+            }
+            guard gateActive else { return }
+            gateActive = false
+            isHighlighted = false
+            sendActions(for: cancelled ? .touchCancel : inside ? .touchUpInside : .touchUpOutside)
+        }
+        /// Chạm mới của ngón tay trên ⇧ có đi qua cổng không (true ⇒ đã nhận, không vào UIControl).
+        private func gateTakes(_ touches: Set<UITouch>) -> Bool {
+            guard let owner = gateOwner else { return false }
+            if let g = gateTouch {
+                if g.phase != .ended && g.phase != .cancelled { return true }   // ngón thứ hai trên ⇧: nuốt
+                gateTouch = nil; gate.cancel(); gateActive = false
+            }
+            guard !isTracking, touches.count == 1, let t = touches.first, KeyboardView.pressSource(of: t) == .finger
+            else { return false }
+            gateTouch = t
+            gateBegin(at: t.timestamp, size: Double(t.majorRadius), lag: CACurrentMediaTime() - t.timestamp,
+                      sinceKey: owner.lastKeyActivity.map { t.timestamp - $0 })
+            return true
+        }
+
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             lastBeganTouch = touches.first
+            if gateOwner != nil, gateTakes(touches) { return }
             guard let pre = preTouchDown else { return super.touchesBegan(touches, with: event) }
             var keep = touches
             for t in touches where pre(self, t, event) {
@@ -5856,16 +6128,31 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             return rest
         }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let g = gateTouch {
+                if touches.contains(g) { gate.grow(Double(g.majorRadius)) }
+                return
+            }
             let rest = splitForwarded(touches, .moved, event)
             if let f = onTouchPhase { for t in rest { f(t, .moved) } }
             if !rest.isEmpty { super.touchesMoved(rest, with: event) }
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let g = gateTouch {
+                if touches.contains(g) {
+                    gateEnd(at: g.timestamp, size: Double(g.majorRadius),
+                            inside: bounds.contains(g.location(in: self)), cancelled: false)
+                }
+                return
+            }
             let rest = splitForwarded(touches, .ended, event)
             if let f = onTouchPhase { for t in rest { f(t, .ended) } }
             if !rest.isEmpty { super.touchesEnded(rest, with: event) }
         }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            if let g = gateTouch {
+                if touches.contains(g) { gateEnd(at: g.timestamp, size: Double(g.majorRadius), inside: false, cancelled: true) }
+                return
+            }
             let rest = splitForwarded(touches, .cancelled, event)
             if let f = onTouchPhase { for t in rest { f(t, .cancelled) } }
             if !rest.isEmpty { super.touchesCancelled(rest, with: event) }
@@ -6099,6 +6386,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // các phím nhấc-mới-chốt đang đè TRƯỚC khi phím này làm gì — đúng thứ tự
         // khi gõ chồng ngón (KeyCommitQueue).
         b.addAction(UIAction { [weak self, weak b] _ in
+            self?.lastKeyActivity = Self.pressClock()   // PressGuard: nút 📋 không mở khi đang gõ
             self?.settleAltHold()                 // ký tự phụ đang giữ chốt TRƯỚC phím mới
             self?.commits.flush(except: b.map(ObjectIdentifier.init))
         }, for: .touchDown)
@@ -6129,10 +6417,40 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // Phím chữ / số / ký hiệu: pressedBackground chỉ gán khi công tắc "Phím sẫm khi bấm"
         // BẬT (lúc dựng plane) — TẮT ⇒ nil ⇒ hai closure này thoát ngay như trước.
         b.addAction(UIAction { [weak b] _ in b?.press() }, for: .touchDown)
-        b.addAction(UIAction { [weak b] _ in b?.release() },
-                    for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        b.addAction(UIAction { [weak self, weak b] _ in
+            self?.lastKeyActivity = Self.pressClock()
+            b?.release()
+        }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
         if themeAssets != nil { applySkin(b, role: special ? "special" : "default") }
         return b
+    }
+
+    // MARK: Bấm có chủ đích — nút 📋 trên thanh gợi ý và phím ⇧ (PressGuard)
+    /// Lần gần nhất một phím (chữ, số, dấu, cách, ⌫, phím chức năng) chạm xuống hoặc nhấc — đường phím chỉ ghi
+    /// mốc giờ này (baseButton), không cấp phát. nil = chưa gõ phím nào.
+    private(set) var lastKeyActivity: TimeInterval?
+    /// Đồng hồ của mốc trên (cùng trục với UITouch.timestamp). Test thay để giả lập thời gian.
+    nonisolated(unsafe) static var pressClock: () -> TimeInterval = { CACurrentMediaTime() }
+    /// Vùng tiếp xúc quen của người dùng (UITouch.majorRadius lúc chạm phím chữ) — "nhẹ" là so với số này.
+    private(set) var contactBaseline = PressGuard.Contact()
+    /// Chạm của ngón tay thật hay không: VoiceOver / Switch Control đang chạy, bút, hoặc touch không có vùng
+    /// tiếp xúc (do hệ thống / trợ năng tạo ra) ⇒ assistive, không bao giờ bị lọc.
+    static func pressSource(of t: UITouch) -> PressGuard.Source {
+        if UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning { return .assistive }
+        return t.type == .direct && t.majorRadius > 0 ? .finger : .assistive
+    }
+    /// Còn ngón đang đè một phím (router chữ, nút thật đang theo dõi, ⇧ qua cổng). Chỉ gọi khi có cú chạm
+    /// rơi vào nút 📋 — không nằm trên đường phím.
+    private var keyTouchDown: Bool {
+        if !routedTouches.isEmpty { return true }
+        for row in rowsContainer.arrangedSubviews {
+            for c in rowControls(row) where c.isTracking || ((c as? KeyButton)?.gateDown ?? false) { return true }
+        }
+        return false
+    }
+    /// ⇧ đang chờ (PressGuard.Gate) mà phím khác chạm xuống ⇒ bật ⇧ TRƯỚC phím đó: lăn ⇧ + chữ ra chữ hoa như cũ.
+    private func activatePendingShift(except b: KeyButton? = nil) {
+        for k in shiftKeys where k !== b && k.gate.pending { k.gateHeld() }
     }
 
     /// Skin theme cho vai `role` (đã giải thứ tự từng phím → nhóm trong ThemeAssetPlan). Không có ⇒ màu theme.
@@ -6896,10 +7214,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             b.tintColor = fnInk
         }
         b.normalBackground = b.backgroundColor
+        b.gateOwner = self   // lọc chạm phớt (PressGuard) — chỉ phím ⇧
         shiftKeys.append(b)
         // Toggle ở TOUCH-DOWN: roll shift+chữ nhanh phải ra chữ hoa —
         // touch-up thì chữ đã kịp chốt trước khi shift bật.
-        b.addTarget(self, action: #selector(shiftTouchDown(_:event:)), for: .touchDown)
+        b.addAction(UIAction { [weak self, weak b] _ in
+            if let self, let b { self.shiftTouchDown(b) }
+        }, for: .touchDown)
         b.addAction(UIAction { [weak self] _ in
             self?.shiftUp()   // đã giữ ⇧ gõ ký tự phụ ⇒ không để lại viết hoa một lần
         }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
@@ -7414,6 +7735,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func routedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
+        hitTestTime = time                       // nút thanh gợi ý (PressGuard) xét "đang gõ" theo giờ của chính cú chạm
+        defer { hitTestTime = nil }
         // Bảng ngôn ngữ Dịch đang mở (giữ nút Dịch): chạm thuộc bảng / lớp phủ, không qua router phím.
         if let c = translatePopupCatcher {
             return bounds.contains(point) ? (c.hitTest(convert(point, to: c), with: event) ?? c) : nil
@@ -7427,7 +7750,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                                            dismiss: dismissInset)
             if BuddyTap.tickles(x: Double(point.x), y: Double(point.y),
                                 zone: BuddyRect(x: Double(zone.minX), y: Double(zone.minY), w: Double(zone.width), h: Double(zone.height)),
-                                stripHeight: Double(strip), figure: BuddyRect(x: Double(buddy.frame.minX), y: Double(buddy.frame.minY), w: Double(buddy.frame.width), h: Double(buddy.frame.height))) { return buddyTickleZone }
+                                stripHeight: Double(strip), figure: BuddyRect(x: Double(buddy.frame.minX), y: Double(buddy.frame.minY), w: Double(buddy.frame.width), h: Double(buddy.frame.height))),
+               stripPressStarts(buddyTickleZone, at: point, event: event) { return buddyTickleZone }
+            // PressGuard bỏ cú chạm (đang gõ): coi như chỗ trống của thanh — rơi xuống hit-test thường.
         }
         let v = super.hitTest(point, with: event)
         if let p = overlayPanel, !p.isHidden, p.frame.contains(point) { return v }
@@ -7653,6 +7978,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// dấu kết vế ở 123/#+= có thể về ABC lúc chốt — nút `b` (plane cũ) không còn hiện ⇒ tra lại
     /// điểm chạm ở plane mới: vùng chữ ⇒ routeDown, nút thật ⇒ gửi touchDown cho nút đó.
     private func flushBeforeButtonDown(_ b: KeyButton, touch t: UITouch, event: UIEvent?) -> Bool {
+        activatePendingShift(except: b)
         if planeSlide != nil, t !== planeSlideTouch { planeSlideSecondTouch() }
         sweepReroutedTouches()
         settleAltHold()
@@ -7705,6 +8031,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
         sweepReroutedTouches()
         for t in touches {
+            // PressGuard: vùng tiếp xúc quen — chỉ chạm của ngón tay rơi trong vùng phím.
+            if t.type == .direct, t.location(in: self).y >= rowsContainer.frame.minY {
+                contactBaseline.add(Double(t.majorRadius))
+            }
             routeDown(ObjectIdentifier(t), at: t.location(in: self), time: t.timestamp,
                       batch: touches.count)
         }
@@ -7714,6 +8044,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// touch duy nhất được route bắt đầu phân loại chạm/vuốt (GestureClassifier) và chữ của
     /// nó HOÃN tới lúc nhấc (#172); phản hồi (balloon, rung, âm) vẫn ngay lúc chạm.
     private func routeDown(_ id: ObjectIdentifier, at raw: CGPoint, time: TimeInterval, batch: Int) {
+        activatePendingShift()
         // Ngón thứ hai lúc trackpad (bàn phím Apple: chuyển sang chọn chữ). iOS không cho bàn phím
         // bên thứ ba đặt vùng chọn (UITextDocumentProxy chỉ có adjustTextPosition) ⇒ nuốt ngón đó:
         // KHÔNG gõ phím dưới ngón (trước đây ra một chữ lạc giữa lúc di con trỏ).
@@ -8600,9 +8931,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     // MARK: Bạn đồng hành (KeyboardBuddy*.swift) — Tắt / chưa Plus ⇒ nil: không view, không layer, 0 chi phí.
     private(set) var buddy: BuddyView?
     private var buddyTickleZoneMade = false
-    private lazy var buddyTickleZone: UIControl = {
+    private lazy var buddyTickleZone: GuardedStripButton = {
         buddyTickleZoneMade = true
-        let v = UIControl(frame: .zero)
+        let v = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        v.owner = self
+        v.logName = { "buddy" }
         v.accessibilityLabel = L("Cù bạn đồng hành")
         v.addAction(UIAction { [weak self] _ in
             self?.buddy?.tickle()
@@ -9590,6 +9923,96 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
     var debugShiftOn: Bool { shift != .off }
     var debugShiftCaps: Bool { shift == .caps }
+    /// Test (PressGuard): khung ô nút 📋 và mép dưới vùng chạm khi bảng đóng (toạ độ self); nil = nút ẩn.
+    var debugClipboardZone: (frame: CGRect, bottom: CGFloat)? {
+        clipZoneMade && !clipZone.isHidden ? (clipZone.frame, clipTargetBottom) : nil
+    }
+    /// Test (PressGuard): các nút thanh gợi ý được lọc.
+    enum DebugStripButton { case clip, menu, emoji, dismiss, buddy }
+    private func debugStripButton(_ w: DebugStripButton) -> GuardedStripButton? {
+        switch w {
+        case .clip: return clipZoneMade && !clipZone.isHidden ? clipZone : nil
+        case .menu: return burgerZoneMade && !burgerZone.isHidden ? burgerZone : nil
+        case .emoji: return emojiZoneMade && !emojiZone.isHidden ? emojiZone : nil
+        case .dismiss: return dismissZoneMade && !dismissZone.isHidden ? dismissZone : nil
+        case .buddy: return buddyTickleZoneMade && !buddyTickleZone.isHidden ? buddyTickleZone : nil
+        }
+    }
+    /// Test (PressGuard): nút thanh gợi ý (toạ độ khung = self); nil = nút ẩn / chưa tạo.
+    func debugStripControl(_ w: DebugStripButton) -> UIControl? { debugStripButton(w) }
+    /// Test (PressGuard): ngón tay chạm xuống nút thanh gợi ý ở `down` (nil = giữa ô) lúc `t0` và GIỮ — đúng đường
+    /// thật (hit-test rồi theo dõi). `size` = vùng tiếp xúc (0 = máy không báo). false = cú chạm bị bỏ ngay lúc
+    /// chạm xuống (nút không nhận touch, bộ nhận giữ lâu cũng không).
+    @discardableResult
+    func debugStripPressBegan(_ w: DebugStripButton, down: CGPoint? = nil, at t0: TimeInterval, size: Double = 0) -> Bool {
+        debugLastStripVerdict = nil
+        guard let b = debugStripButton(w) else { return false }
+        let d = down ?? CGPoint(x: b.frame.midX, y: b.frame.midY)
+        guard routedHitTest(d, with: nil, time: t0) === b else {
+            if debugLastStripVerdict == nil { debugLastStripVerdict = .outside }
+            return false
+        }
+        stripPressBegan(b, at: d, time: t0, size: size, source: .finger)
+        return true
+    }
+    /// Test (PressGuard): ngón (sau `debugStripPressBegan`) trôi qua `via` (nếu có) rồi nhấc ở `up` (nil = chỗ chạm
+    /// xuống) lúc `t1`. true = cú bấm được nhận (nút đã làm việc của nó).
+    @discardableResult
+    func debugStripPressEnded(_ w: DebugStripButton, via: CGPoint? = nil, up: CGPoint? = nil, at t1: TimeInterval,
+                              size: Double = 0) -> Bool {
+        guard let b = debugStripButton(w), let c = b.press else { return false }
+        debugLastStripVerdict = nil
+        if let via { stripPressMoved(b, to: via, size: size) }
+        if let up { stripPressMoved(b, to: up, size: size) }
+        stripPressEnded(b, at: up ?? c.down, time: t1, size: size)
+        return debugLastStripVerdict == .accepted
+    }
+    /// Test (PressGuard): cả cú bấm (chạm xuống `t0`, nhấc `t1`).
+    @discardableResult
+    func debugStripPress(_ w: DebugStripButton, down: CGPoint? = nil, at t0: TimeInterval, via: CGPoint? = nil,
+                         up: CGPoint? = nil, at t1: TimeInterval, size: Double = 0) -> Bool {
+        guard debugStripPressBegan(w, down: down, at: t0, size: size) else { return false }
+        return debugStripPressEnded(w, via: via, up: up, at: t1, size: size)
+    }
+    /// Test (PressGuard): bộ nhận giữ lâu của nút vừa nhận (sau `debugStripPressBegan`) — đúng hàm bộ nhận gọi.
+    func debugStripHoldFired(_ w: DebugStripButton) {
+        switch w {
+        case .menu: burgerHoldBegan()
+        case .emoji: stripButtonHoldBegan()
+        default: break
+        }
+    }
+    /// Test (PressGuard): một cú bấm nút 📋 (xem `debugStripPress`).
+    @discardableResult
+    func debugClipboardPress(down: CGPoint, at t0: TimeInterval, up: CGPoint? = nil, at t1: TimeInterval,
+                             size: Double = 0) -> Bool {
+        debugStripPress(.clip, down: down, at: t0, up: up, at: t1, size: size)
+    }
+    /// Test: VoiceOver kích hoạt nút 📋 (accessibilityActivate).
+    @discardableResult
+    func debugClipboardAccessibilityActivate() -> Bool { clipZoneMade && clipZone.accessibilityActivate() }
+    /// Test (PressGuard): nạp mẫu vùng tiếp xúc như thể người dùng đã gõ các phím đó.
+    func debugAddContactSamples(_ sizes: [Double]) { for s in sizes { contactBaseline.add(s) } }
+    /// Test (PressGuard): ngón tay chạm ⇧ qua cổng lọc chạm phớt — `debugShiftPressHeld` = hết giờ chờ (ngón còn
+    /// đè), `debugShiftPressEnded` = nhấc. Phím chữ chạm giữa chừng: debugRouteDown như thường.
+    func debugShiftPressBegan(at time: TimeInterval, size: Double = 0) {
+        debugShiftGateKey?.gateBegin(at: time, size: size, sinceKey: lastKeyActivity.map { time - $0 })
+    }
+    func debugShiftPressHeld() { debugShiftGateKey?.gateHeld() }
+    func debugShiftPressEnded(at time: TimeInterval, size: Double = 0) {
+        debugShiftGateKey?.gateEnd(at: time, size: size, inside: true, cancelled: false)
+    }
+    /// Phím ⇧ đang hiện trong hàng phím (nút ngón tay thật sẽ chạm).
+    private var debugShiftGateKey: KeyButton? { (debugControl("Shift") as? KeyButton) ?? shiftKeys.first }
+    /// Test (PressGuard): trạng thái cổng ⇧ — `registered` = nút đang hiện có trong shiftKeys (activatePendingShift
+    /// và shiftKeyTracking duyệt danh sách đó).
+    var debugShiftGateInfo: String {
+        let live = debugControl("Shift") as? KeyButton
+        let registered = live.map { l in shiftKeys.contains { $0 === l } } ?? false
+        return "shiftKeys=\(shiftKeys.count) live=\(live != nil) registered=\(registered) "
+            + "owner=\(live?.gateOwner != nil) pending=\(live?.gate.pending ?? false) "
+            + "active=\(live?.gateActive ?? false) shift=\(shift) plane=\(plane)"
+    }
     /// Test: ngón chạm / nhấc phím ⇧ lúc `time` (đường ShiftHold thật, không cần nút).
     func debugShiftDown(at time: TimeInterval) { debugShiftTrackingOverride = true; shiftDown(now: time) }
     func debugShiftUp() { shiftUp(); debugShiftTrackingOverride = nil }
