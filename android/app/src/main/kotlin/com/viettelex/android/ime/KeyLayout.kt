@@ -1027,7 +1027,8 @@ object KeyLayout {
      * TouchGeometry.yOffset (4 dp) — điểm chọn phím chữ dời lên.
      *
      * Plane chữ (y iOS): phím chữ thắng trong footprint THẬT của nó (kể cả khi vùng
-     * nở của ⇧/⌫ đè lên); rồi tới phím chức năng theo vùng nở; rồi phím chữ gần
+     * nở của ⇧/⌫ đè lên); rồi tới phím chức năng theo vùng nở — riêng ⇧ không nở LÊN TRÊN khi
+     * hàng trên có phím chữ trong tầm ([letterAboveOwns], #234); rồi phím chữ gần
      * nhất trong 21 dp. Cuối cùng (Android, bịt khe chết giữa hàng 3 và hàng đáy):
      * phím bất kỳ gần nhất trong 21 dp. `sinceLetterMs` (ms từ lần chạm chữ trước) nới
      * dải ưu tiên mép của [HitBias] khi gõ cuộn.
@@ -1045,8 +1046,11 @@ object KeyLayout {
             for (i in keys.indices.reversed()) {
                 val k = keys[i]
                 // Mép chung (HitBias): "," sát space ⇒ space. ⇧/⌫ không nhường cho chữ.
-                if (k.kind != KeyKind.LETTER && expandedContains(k, x, y, d))
+                if (k.kind != KeyKind.LETTER && expandedContains(k, x, y, d)) {
+                    // Khe TRÊN ⇧ thuộc phím chữ hàng trên (#234) — để router chữ bên dưới quyết.
+                    if (k.kind == KeyKind.SHIFT && letterAboveOwns(keys, k, x, y, d)) continue
                     return HitBias.refine(keys, k, x, y, sinceLetterMs, d)
+                }
             }
             // Khe cạnh phím chức năng (m↔⌫, z↔⇧, mép màn hình) ⇒ phím chức năng.
             gutterOwner(keys, x, y, d)?.let { return it }
@@ -1071,7 +1075,8 @@ object KeyLayout {
      * Phím chức năng sở hữu khe quanh nó (song sinh iOS SpecialKeyGutter.owner — 10/10/2026, bug
      * "bấm ⌫ hay thành m / l"). Lõi phím chữ ⇒ null. Khe CÙNG HÀNG ≤ 16 dp cạnh phím chức năng
      * ⇒ phím đó, trừ 3 dp sát mép phím chữ (nửa khe chữ↔chữ). Khe trên/dưới trong khoảng x của
-     * nó ≤ 5.5 dp ⇒ phím đó. Nhiều phím ⇒ gần nhất.
+     * nó ≤ 5.5 dp ⇒ phím đó — riêng khe TRÊN ⇧ thuộc phím chữ hàng trên ([letterAboveOwns], #234;
+     * ⌫ giữ nguyên luật 5.5 dp). Nhiều phím ⇒ gần nhất.
      */
     fun gutterOwner(keys: List<LaidKey>, x: Float, y: Float, d: Float): LaidKey? {
         for (k in keys) if (k.kind == KeyKind.LETTER && k.contains(x, y)) return null
@@ -1085,6 +1090,7 @@ object KeyLayout {
             else if (x >= k.left && x <= k.right) {
                 dd = maxOf(k.top - y, y - k.bottom)
                 if (dd > rowReach) continue
+                if (k.kind == KeyKind.SHIFT && letterAboveOwns(keys, k, x, y, d)) continue
             } else {
                 if (y < k.top || y > k.bottom) continue
                 dd = maxOf(k.left - x, x - k.right)
@@ -1099,6 +1105,27 @@ object KeyLayout {
         return best
     }
 
+    /**
+     * Khe TRÊN phím ⇧ thuộc phím chữ ở hàng phía trên (#234 "chạm thấp phím a lại ra ⇧" — ngón cái trái
+     * che phím a, điểm chạm rơi xuống khe; song sinh iOS SpecialKeyGutter.letterAboveOwns, sửa cả hai).
+     * true ⇔ điểm THÔ ([x], [y]) nằm TRÊN mép trên nhìn thấy của [shift] và có phím chữ thuộc hàng phía
+     * trên (đáy ≤ mép trên ⇧) trong tầm router chữ ([LETTER_REACH_DP]) ⇒ ⇧ không nhận điểm này, router chữ
+     * chọn phím. Từ mép trên của ⇧ trở xuống luôn là ⇧. Không có phím chữ nào trong tầm (mép trái bàn
+     * phím ngang / máy bảng, cách a quá 21 dp) ⇒ false: ⇧ giữ 5.5 dp sát nó như cũ. ⌫ KHÔNG áp luật này
+     * (bug 10/10/2026 "bấm ⌫ hay thành m / l").
+     */
+    fun letterAboveOwns(keys: List<LaidKey>, shift: LaidKey, x: Float, y: Float, d: Float): Boolean {
+        if (y >= shift.top) return false
+        val lim = LETTER_REACH_DP * d
+        for (i in keys.indices) {
+            val l = keys[i]
+            if (l.kind == KeyKind.LETTER && l.bottom <= shift.top + 0.5f && dist2(l, x, y) <= lim * lim) return true
+        }
+        return false
+    }
+    /** Tầm với của router chữ (dp): phím chữ gần nhất nhận điểm chạm cách nó tới chừng này. */
+    const val LETTER_REACH_DP = 21f
+
     /** nearestLetterButton: footprint nở ⇒ phím đó; không thì gần nhất nếu ≤ 21 dp. */
     fun nearestLetter(keys: List<LaidKey>, x: Float, y: Float, d: Float): LaidKey? {
         var best: LaidKey? = null
@@ -1110,7 +1137,7 @@ object KeyLayout {
             val dd = dist2(k, x, y)
             if (dd < bestD) { bestD = dd; best = k }
         }
-        val lim = 21f * d
+        val lim = LETTER_REACH_DP * d
         return if (best != null && bestD <= lim * lim) best else null
     }
 }

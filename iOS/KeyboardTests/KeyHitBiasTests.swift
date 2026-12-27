@@ -395,9 +395,11 @@ final class KeyHitBiasTests: XCTestCase {
             }
             x = zf.minX - 3.5
             while x > sf.maxX { shiftPts.append(CGPoint(x: x, y: sf.midY)); x -= 1 }
-            // Khe trên ⌫ / ⇧: phần sát phím (≤ 5pt) vẫn là phím chức năng như trước 1.2.6.
+            // Khe trên ⌫: phần sát phím (≤ 5pt) vẫn là ⌫ như trước 1.2.6. Khe trên ⇧ thì thuộc phím chữ hàng
+            // trên (#234 — ShiftGapTests); trước 27/12/2026 điểm (sf.midX, sf.minY − 4.5) cũng phải ra ⇧.
             backPts.append(CGPoint(x: bf.midX, y: bf.minY - 4.5))
-            shiftPts.append(CGPoint(x: sf.midX, y: sf.minY - 4.5))
+            XCTAssertTrue(kb.debugHitTest(CGPoint(x: sf.midX, y: sf.minY - 4.5), time: 99) === kb,
+                          "\(f.name): khe trên ⇧ thuộc router chữ")
             var t: TimeInterval = 100
             for prev in ["m", "l", "z", "a", nil] as [String?] {
                 if let prev, let pf = kb.debugLetterFrames(prev).first {
@@ -480,5 +482,99 @@ final class KeyHitBiasTests: XCTestCase {
         let sf = kbO.convert(sp.bounds, from: sp)
         XCTAssertTrue(kbO.hitTest(CGPoint(x: sf.maxX - 1, y: sf.midY), with: nil) === sp)
         withExtendedLifetime(hostO) {}
+    }
+}
+
+/// #234 "chạm thấp phím a lại ra ⇧" (báo từ Android, iOS cùng hình học): khe giữa hàng a…l và phím ⇧ trước đây
+/// chia đôi — 5.5pt sát ⇧ thuộc ⇧. Giờ trọn khe thuộc phím chữ hàng trên; ⇧ chỉ nhận từ mép trên nhìn thấy của
+/// nó trở xuống. ⌫ không đổi. Song sinh Android HitBiasTest.letterAboveOwnsPure / gapAboveShiftBelongsToLetterAbove.
+/// (Lớp riêng: KeyHitBiasTests không chạy trên CI.)
+final class ShiftGapTests: XCTestCase {
+    /// Hàm thuần — hình học iPhone 402: ⇧ 6.5…49 (đỉnh 108), a 26.3…59.6 (đáy 98), z 61…94.
+    func testLetterAboveOwnsPure() {
+        let shift = CGRect(x: 6.5, y: 108, width: 42.5, height: 43)
+        let a = CGRect(x: 26.3, y: 54, width: 33.3, height: 44)
+        let z = CGRect(x: 61, y: 108, width: 33.3, height: 43)
+        let l = CGRect(x: 347.9, y: 54, width: 33.3, height: 44)
+        let letters = [a, l, z]
+        func owns(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            SpecialKeyGutter.letterAboveOwns(CGPoint(x: x, y: y), shift: shift, letters: letters)
+        }
+        // Trọn khe 98…108 ngay dưới a, kể cả sát mép trên ⇧ (trước: 5.5pt dưới thuộc ⇧).
+        for y in [98, 100, 102.5, 103, 105, 107.9] as [CGFloat] { XCTAssertTrue(owns(40, y), "y=\(y)") }
+        XCTAssertFalse(owns(40, 108), "mép trên ⇧ là của ⇧")
+        XCTAssertFalse(owns(40, 130))
+        // Trái của a (lề hàng thụt): a vẫn trong tầm ⇒ của a.
+        XCTAssertTrue(owns(10, 105))
+        XCTAssertTrue(owns(8.5, 107.9))
+        // Góc dưới-trái của khe cách a quá 21pt (dx 19.8, dy 9.9 ⇒ 22.1) ⇒ ⇧ giữ như cũ.
+        XCTAssertFalse(owns(6.5, 107.9))
+        // Không có phím chữ hàng trên trong tầm 21pt ⇒ ⇧ giữ như cũ. z cùng hàng không tính.
+        XCTAssertFalse(SpecialKeyGutter.letterAboveOwns(CGPoint(x: 40, y: 105), shift: shift, letters: [z]))
+        let far = CGRect(x: 80, y: 54, width: 33, height: 44)
+        XCTAssertFalse(SpecialKeyGutter.letterAboveOwns(CGPoint(x: 10, y: 105), shift: shift, letters: [far]))
+        XCTAssertEqual(SpecialKeyGutter.letterReachAbove, 21)
+        // SpecialKeyGutter.owner (dùng chung cho mọi phím chức năng) không đổi: ⌫ vẫn giữ 5.5pt khe trên nó.
+        let back = CGRect(x: 353, y: 108, width: 42.5, height: 43)
+        XCTAssertEqual(SpecialKeyGutter.owner(CGPoint(x: 365, y: 103), specials: [shift, back], letters: letters), 1)
+    }
+
+    /// Bàn phím thật (iPhone dọc, có và không có thanh gợi ý): mọi điểm trong khe ngay dưới a ra "a"; mép trên
+    /// và trong hình ⇧ vẫn là ⇧; lề thụt bên trái a cũng ra "a"; khe trên ⌫ vẫn là ⌫.
+    @MainActor func testGapAboveShiftTypesLetterAbove() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad)
+        for (width, height, bar) in [(375, 667, true), (390, 844, false), (402, 874, true), (430, 932, true)]
+            as [(CGFloat, CGFloat, Bool)] {
+            var typed = ""
+            let kb = KeyboardView(needsGlobe: false, inputController: nil) { k in
+                if case .letter(let c) = k { typed.append(Character(c.lowercased())) }
+            }
+            let host = UIView(frame: CGRect(x: 0, y: 0, width: width, height: 500))
+            host.addSubview(kb)
+            kb.frame = CGRect(x: 0, y: 0, width: width, height: 300)
+            kb.debugScreenSize = CGSize(width: width, height: height)
+            kb.configureInputKind(.normal)
+            kb.setSuggestionsEnabled(bar)
+            kb.layoutIfNeeded()
+            kb.frame.size.height = kb.debugRequestedHeight
+            kb.setNeedsLayout(); kb.layoutIfNeeded()
+            kb.setAutoShift(false)
+            let tag = "w=\(width) bar=\(bar)"
+            let shift = try XCTUnwrap(kb.debugControl("Shift"), tag)
+            let back = try XCTUnwrap(kb.debugControl("Xoá"), tag)
+            let sf = kb.convert(shift.bounds, from: shift), bf = kb.convert(back.bounds, from: back)
+            let af = try XCTUnwrap(kb.debugLetterFrame("a"), tag)
+            XCTAssertGreaterThan(sf.minY - af.maxY, 4, "\(tag): có khe giữa a và ⇧")
+            XCTAssertLessThan(af.minX, sf.maxX, "\(tag): a nằm trên ⇧")
+            var t: TimeInterval = 100
+            var expected = ""
+            let xs = [max(af.minX, sf.minX) + 0.5, (max(af.minX, sf.minX) + sf.maxX) / 2, sf.maxX - 0.5]
+            var y = af.maxY + 0.25
+            while y < sf.minY {
+                for x in xs {
+                    let p = CGPoint(x: x, y: y)
+                    XCTAssertTrue(kb.debugHitTest(p, time: t) === kb, "\(tag): khe dưới a tại \(p) phải về router chữ")
+                    kb.debugTouch(from: p, through: [], start: t); t += 1
+                    expected += "a"
+                }
+                y += 1
+            }
+            // Lề thụt bên trái a, sát mép trên ⇧: a trong tầm 21pt ⇒ vẫn "a".
+            let indent = CGPoint(x: max(sf.minX + 0.5, af.minX - 12), y: sf.minY - 1)
+            XCTAssertTrue(kb.debugHitTest(indent, time: t) === kb, "\(tag): lề thụt \(indent)")
+            kb.debugTouch(from: indent, through: [], start: t); t += 1
+            expected += "a"
+            XCTAssertEqual(typed, expected, tag)
+            XCTAssertGreaterThan(expected.count, 12, tag)
+            // Mép trên nhìn thấy của ⇧ trở xuống: ⇧. Khe trên ⌫: ⌫ như cũ.
+            for fx in [0.02, 0.5, 0.98] as [CGFloat] {
+                for dy in [0.25, 3, 20] as [CGFloat] {
+                    let p = CGPoint(x: sf.minX + fx * sf.width, y: sf.minY + dy)
+                    XCTAssertTrue(kb.debugHitTest(p, time: t) === shift, "\(tag): hình ⇧ tại \(p)")
+                }
+            }
+            XCTAssertTrue(kb.debugHitTest(CGPoint(x: bf.midX, y: bf.minY - 4.5), time: t) === back, "\(tag): khe trên ⌫")
+            withExtendedLifetime(host) {}
+        }
     }
 }

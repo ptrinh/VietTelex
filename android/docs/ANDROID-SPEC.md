@@ -149,6 +149,11 @@ tới trong lúc `applyingEdit`.
   `TouchGeometry.yOffset = 4dp`. Trong footprint phím nở (dx 3, dy 5.5) ⇒ phím đó; không
   thì phím gần nhất nếu khoảng cách ≤ 21 dp; phím chữ **thắng** vùng nở của shift/⌫.
   Touch ở strip gợi ý không bị router cướp.
+- **Khe quanh ⇧ / ⌫** (`KeyLayout.gutterOwner`, ≡ iOS `SpecialKeyGutter`): hình phím chức năng luôn là
+  của nó; khe cùng hàng (z↔⇧, m↔⌫, mép màn hình) thuộc phím chức năng trừ 3 dp sát phím chữ; khe trên ⌫
+  (dưới l): 5.5 dp sát ⌫ thuộc ⌫. **Khe trên ⇧ thuộc phím chữ hàng trên** (#234, `letterAboveOwns`): ⇧ chỉ
+  nhận từ mép trên nhìn thấy của nó trở xuống — chạm thấp phím a (kể cả lề thụt bên trái a) ra "a". Ngoại
+  lệ: điểm cách mọi phím chữ hàng trên quá 21 dp (mép trái bàn phím ngang / máy bảng) ⇒ ⇧ giữ 5.5 dp như cũ.
 - **Ngữ cảnh câu** (`TouchContext` / `SentenceContext`, chung logic + vector với iOS; theo công tắc Chọn
   phím thông minh): chạm vùng biên hai phím chữ xét thêm 1–2 từ trước ("mùa" + x ⇒ nghiêng về u). Lấy từ
   vnlm.bin nếu thanh gợi ý / gõ vuốt ĐÃ nạp (`SyllableLM.sharedIfLoaded`), không tự nạp. Soạn một lần mỗi

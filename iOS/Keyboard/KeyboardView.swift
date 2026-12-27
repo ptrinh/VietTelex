@@ -7748,6 +7748,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func routedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
+        let v = specialRoutedHitTest(point, with: event, time: time)
+        // #234: khe TRÊN phím ⇧ thuộc phím chữ hàng trên — ⇧ (vùng nở UIKit 5.5pt, SpecialKeyGutter, nút gần
+        // nhất) chỉ nhận từ mép trên nhìn thấy của nó trở xuống; router chữ chọn phím. ⌫ không đổi. Chỉ
+        // chạy khi đích là một KeyButton (phím chữ trả `self` ⇒ một phép ép kiểu hỏng).
+        if let b = v as? KeyButton, lettersLike, shiftKeys.contains(where: { $0 === b }),
+           SpecialKeyGutter.letterAboveOwns(point, shift: convert(b.bounds, from: b), letters: letterGeometry().rects) {
+            return self
+        }
+        return v
+    }
+
+    private func specialRoutedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
         hitTestTime = time                       // nút thanh gợi ý (PressGuard) xét "đang gõ" theo giờ của chính cú chạm
         defer { hitTestTime = nil }
         // Bảng ngôn ngữ Dịch đang mở (giữ nút Dịch): chạm thuộc bảng / lớp phủ, không qua router phím.

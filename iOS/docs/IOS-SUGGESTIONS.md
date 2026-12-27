@@ -686,6 +686,12 @@ xoá theo từ, 2 nhịp một từ (~5,6 từ/s). Trước đây chặng từ l
 chặng ngay trước nó, nên giữ lâu lại thấy khựng. Tốc độ không bao giờ giảm khi giữ tiếp; ô tìm emoji không xoá theo
 từ (giữ 2 ký tự/nhịp). ⌫ của bảng emoji dùng cùng thời gian chờ và nhịp.
 
+**Khe trên phím ⇧ (#234, ≡ Android)** — `SpecialKeyGutter.letterAboveOwns`: khe giữa hàng a…l và phím ⇧ trước
+đây chia đôi (5,5pt sát ⇧ thuộc ⇧ — vùng nở của nút), nên chạm thấp phím a hay ra ⇧. Giờ trọn khe thuộc phím chữ
+hàng trên, kể cả lề thụt bên trái a; ⇧ chỉ nhận từ mép trên nhìn thấy của nó trở xuống. Ngoại lệ: điểm cách mọi
+phím chữ hàng trên quá 21pt (mép trái bàn phím ngang / iPad, ⇧ phải của iPad dưới return) ⇒ như cũ. ⌫ không đổi
+(khe trên ⌫ vẫn giữ 5,5pt — lỗi "bấm ⌫ hay thành m / l").
+
 **Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
 `press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
 (thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng
