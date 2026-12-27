@@ -183,7 +183,7 @@ final class ClauseEndReturnTests: XCTestCase {
         return (kb, host)
     }
 
-    /// Đường thật (chốt của phím 123): "." sau chữ về chữ + viết hoa lại; "." sau số ở lại.
+    /// Đường thật (chốt của phím 123): "." sau số ở lại; "!" "?" ở lại; ";" sau chữ về chữ + viết hoa lại.
     @MainActor func testViewReturnsAndReevaluatesShift() {
         let (kb, host) = makeKeyboard()
         _ = host
@@ -199,8 +199,12 @@ final class ClauseEndReturnTests: XCTestCase {
         kb.contextBeforeProbe = { "k" }
         kb.autoShiftProbe = { true }
         kb.debugTapSymbol("!")
-        XCTAssertEqual(kb.debugPlaneName, "letters", "ok!")
-        XCTAssertTrue(kb.debugShiftOn, "về chữ sau \"!\" đánh giá lại viết hoa như chạm ABC")
+        XCTAssertEqual(kb.debugPlaneName, "numbers", "ok! — ! ở lại (27/12/2026)")
+        kb.debugTapSymbol("?")
+        XCTAssertEqual(kb.debugPlaneName, "numbers", "ok!? — ? ở lại")
+        kb.debugTapSymbol(";")
+        XCTAssertEqual(kb.debugPlaneName, "letters", "ok;")
+        XCTAssertTrue(kb.debugShiftOn, "về chữ sau \";\" đánh giá lại viết hoa như chạm ABC")
     }
 
     @MainActor func testViewNumericFieldStays() {
