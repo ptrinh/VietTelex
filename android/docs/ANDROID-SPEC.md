@@ -123,8 +123,12 @@ tới trong lúc `applyingEdit`.
   tới đầu từ.
 - **Giữ space 0.4 s = trackpad**: kéo ngang 9 dp = 1 ký tự; nhả ra **không** chèn space;
   mọi phím mờ keycap (alpha 0.2) + nền phẳng. Reset engine khi con trỏ dời.
-- **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ. Không bao giờ dựng lại view khi đổi
-  shift — chỉ retitle. Chạm của ngón tay qua cổng lọc **chạm phớt** (`PressGuard`, 12/2026): bật khi
+- **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ — trừ khi ngón **còn đè ⇧** (#233):
+  phím chữ chạm từ 150 ms sau khi chạm ⇧ mà không ra ký tự phụ ("Giữ Shift để gõ số và ký hiệu" tắt,
+  hoặc phím không có ký tự phụ) thì chữ nào cũng hoa; nhả ⇧ sau khi đã gõ chữ như vậy ⇒ tắt (Caps Lock
+  trước đó giữ nguyên), lần chạm ⇧ kế không tính chạm đôi; giữ mà không gõ gì ⇒ như chạm. Dưới 150 ms
+  là gõ chồng ngón: một-lần nhả như cũ (`ShiftHold.letter` / `holdsCapital`, ≡ iOS). Không bao giờ
+  dựng lại view khi đổi shift — chỉ retitle. Chạm của ngón tay qua cổng lọc **chạm phớt** (`PressGuard`, 12/2026): bật khi
   đã đè 40 ms, khi phím khác chạm xuống (⇧ bật trước phím đó — lăn ⇧ + chữ vẫn ra chữ hoa), hoặc khi
   nhấc mà không phải chạm phớt (< 40 ms **và** vùng tiếp xúc < 0,7 × mức quen; máy không báo vùng
   tiếp xúc ⇒ chỉ xét thời lượng). `ShiftHold` nhận giờ chạm thật. TalkBack / bút / chuột: ngay lúc

@@ -169,7 +169,11 @@ enum KeyAlternates {
 /// - Đã giữ ⇧ gõ ký tự phụ: nhả KHÔNG để lại viết hoa một-lần (Caps Lock trước đó giữ nguyên),
 ///   và lần chạm ⇧ kế tiếp không tính là chạm đôi. Chạm đôi rồi giữ: vẫn Caps Lock.
 /// - Gõ chồng ngón (phím chữ chạm < `rollover` sau ⇧, ⇧ chưa nhả) vẫn là chữ hoa.
-/// - Phím không có ký tự phụ / tắt cài đặt (bảng rỗng): `symbol` trả nil ⇒ chữ như cũ.
+/// - Phím không có ký tự phụ / tắt cài đặt (bảng rỗng) / iPad: `symbol` trả nil ⇒ CHỮ — và ngón còn
+///   đè ⇧ thì chữ nào cũng HOA (`letter`, #233; trước đây chỉ chữ đầu hoa vì Shift một-lần nhả sau chữ
+///   đó dù ngón chưa nhấc). Nhả sau khi đã gõ chữ như vậy: Shift tắt như phím Shift bàn phím cứng
+///   (Caps Lock trước đó giữ nguyên), lần chạm ⇧ kế tiếp không tính là chạm đôi. Giữ mà không gõ gì:
+///   như chạm. Gõ chồng ngón (< `rollover`): chưa phải giữ — Shift một-lần nhả như cũ.
 ///
 /// Đường phím chữ chỉ thêm một phép kiểm tra bool (`held`). Ký tự phụ vào controller là
 /// NGUYÊN VĂN (VNI không lấy số làm dấu — người dùng giữ ⇧ là muốn SỐ).
@@ -187,11 +191,16 @@ struct ShiftHold {
     private var lastTap: TimeInterval?
     private var downAt: TimeInterval = 0
     private var symbolsUsed = false
+    private var lettersUsed = false
+
+    /// Ngón đang đè ⇧ và đã gõ chữ hoa trong lúc giữ (`letter`): view KHÔNG nhả Shift một-lần sau phím
+    /// chữ, và viết hoa đầu câu tự động không hạ shift giữa chừng.
+    var holdsCapital: Bool { held && lettersUsed }
 
     /// Ngón chạm ⇧ lúc `now` (giây) khi shift đang là `cur`: trả shift mới.
     mutating func down(_ cur: Shift, now: TimeInterval) -> Shift {
         before = cur
-        held = true; symbolsUsed = false
+        held = true; symbolsUsed = false; lettersUsed = false
         let next: Shift
         // Chạm đôi ⇒ Caps Lock; lần chạm NGAY sau đó là chạm mới (tắt Caps), không phải chạm đôi
         // nữa — chạm ba nhanh trước đây vẫn kẹt ở Caps.
@@ -210,16 +219,25 @@ struct ShiftHold {
         return s
     }
 
+    /// Phím chữ (không ra ký tự phụ) vừa chạm lúc `now` khi shift đang là `cur`: trả shift phải áp cho
+    /// chữ này — gọi TRƯỚC khi lấy hoa/thường. Ngón còn đè ⇧ từ `rollover` trở lên ⇒ chữ HOA (off thành
+    /// once, Caps Lock giữ nguyên) và `holdsCapital` bật; chưa giữ / gõ chồng ngón ⇒ `cur`.
+    mutating func letter(_ cur: Shift, now: TimeInterval) -> Shift {
+        guard held, now - downAt >= Self.rollover else { return cur }
+        lettersUsed = true
+        return cur == .off ? .once : cur
+    }
+
     /// Nhấc ngón khỏi ⇧ khi shift đang là `cur`: trả shift mới.
     mutating func up(_ cur: Shift) -> Shift {
         guard held else { return cur }
         held = false
-        guard symbolsUsed else { return cur }
-        symbolsUsed = false
+        guard symbolsUsed || lettersUsed else { return cur }
+        symbolsUsed = false; lettersUsed = false
         lastTap = nil
         return (before == .capsLock || pressed == .capsLock) ? .capsLock : .off
     }
 
     /// Huỷ mọi chạm: bỏ trạng thái giữ, shift để nguyên.
-    mutating func cancel() { held = false; symbolsUsed = false }
+    mutating func cancel() { held = false; symbolsUsed = false; lettersUsed = false }
 }

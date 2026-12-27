@@ -1041,6 +1041,8 @@ class KeyboardView(
     /** Auto-shift đầu câu: chỉ nâng OFF→ON, không bao giờ hạ CAPS. */
     fun setAutoShift(on: Boolean) {
         if (shift == Shift.CAPS || plane == Plane.EMOJI_SEARCH) return
+        // Ngón còn đè ⇧ gõ chữ hoa (#233): IME hạ shift sau mỗi chữ giữa từ — không hạ giữa chừng.
+        if (!on && shiftHold.holdsCapital) return
         val want = if (on) Shift.ON else Shift.OFF
         if (shift != want) { shift = want; if (plane == Plane.LETTERS) invalidate() }
     }
@@ -2000,6 +2002,13 @@ class KeyboardView(
                 if (edge) { val sk = ShiftHold.key(shiftSym); commits.arm(k) { emit(sk) } } else emit(ShiftHold.key(shiftSym))
                 lastLetterDownT = e.eventTime
             } else {
+                // Ngón còn đè ⇧ mà phím không ra ký tự phụ ⇒ chữ nào cũng HOA, Shift một-lần không nhả
+                // sau chữ (#233) — [ShiftHold.letter]. Không giữ ⇧: một phép so int.
+                if (shiftPtr >= 0) {
+                    val held = fromCase(shiftHold.letter(toCase(shift), e.eventTime))
+                    if (held != shift) { shift = held; invalidate() }
+                }
+                val holdCap = shiftPtr >= 0 && shiftHold.holdsCapital
                 feedback.clickKey(k.label, Feedback.LETTER, this)
                 pressDown(pid, k)
                 if (keyPreview) showBalloon(k, if (shift == Shift.OFF) k.label else k.upper)
@@ -2029,7 +2038,7 @@ class KeyboardView(
                 // và chữ chèn-rồi-gỡ còn làm bẩn lịch sử hoàn tác của app.
                 val cmdDefer = cmdGesture != null && !selDefer
                 val defer = selDefer || edge || swipeDefer || cmdDefer
-                ptrEdgeShiftOn[pid] = shiftWas == Shift.ON
+                ptrEdgeShiftOn[pid] = shiftWas == Shift.ON && !holdCap
                 if (selDefer) {
                     val letter = Key.Letter(ch)
                     commits.arm(k) { emit(letter) }
@@ -2047,7 +2056,7 @@ class KeyboardView(
                         (y - TouchGeometry.yOffset * d - (k.top + k.bottom) / 2) / (k.bottom - k.top))
                     emit(Key.Letter(ch))
                 }
-                if (shift == Shift.ON) { shift = Shift.OFF; invalidate() }
+                if (shift == Shift.ON && !holdCap) { shift = Shift.OFF; invalidate() }
                 val since = e.eventTime - lastLetterDownT
                 lastLetterDownT = e.eventTime
                 if (cmdGesture != null) {
@@ -2305,8 +2314,8 @@ class KeyboardView(
             KeyKind.SHIFT -> if (pid == shiftPtr) {
                 if (pid == shiftGatePid) { shiftGatePid = -1; logShiftPress(t, PressGuard.Verdict.ACCEPTED) }
                 shiftPtr = -1
-                // ⇧ vừa làm phím bổ trợ: chọn chữ ⇒ trả shift như trước khi chạm; ký tự phụ ⇒ không
-                // để lại một-lần (Caps Lock giữ nguyên) — ShiftHold.up.
+                // ⇧ vừa làm phím bổ trợ: chọn chữ ⇒ trả shift như trước khi chạm; ký tự phụ / chữ hoa
+                // gõ lúc giữ (#233) ⇒ không để lại một-lần (Caps Lock giữ nguyên) — ShiftHold.up.
                 val s = fromCase(shiftHold.up(toCase(shift)))
                 if (s != shift) shift = s
             }

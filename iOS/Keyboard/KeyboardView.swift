@@ -937,6 +937,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         guard let base = letterKeys.first(where: { $0.button === b })?.base.first else { return nil }
         return shiftHold.symbol(base, map: shiftAlts, now: time)
     }
+    /// Phím chữ thường chạm lúc `time` khi ngón còn đè ⇧: bật hoa cho chữ này (ShiftHold.letter) — gọi
+    /// TRƯỚC action của phím chữ; action thấy `holdsCapital` thì không nhả Shift một-lần.
+    private func holdShiftForLetter(time: TimeInterval) {
+        guard shiftKeyTracking else { shiftHold.cancel(); return }
+        let s = Self.fromCase(shiftHold.letter(Self.toCase(shift), now: time))
+        if s != shift { shift = s; shiftByHand = true; applyShiftAppearance() }
+    }
     private var shiftKeyTracking: Bool {
         #if DEBUG
         if let t = debugShiftTrackingOverride { return t }
@@ -3237,6 +3244,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func setAutoShift(_ on: Bool) {
         shiftTouchedByHand = false
         guard shift != .caps, plane != .emojiSearch else { return }
+        // Ngón còn đè ⇧ gõ chữ hoa (#233): controller hạ shift sau mỗi chữ giữa từ — không hạ giữa chừng.
+        if !on, shiftHold.holdsCapital { return }
         let want: ShiftState = on ? .on : .off
         if shift != want { shift = want; applyShiftAppearance() }
     }
@@ -6656,7 +6665,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             } else {
                 self.tapped(.letter(cased))
             }
-            if self.shift == .on { self.shift = .off; self.applyShiftAppearance() }
+            // Ngón còn đè ⇧ (ShiftHold.holdsCapital, #233): một-lần KHÔNG nhả — chữ kế vẫn hoa.
+            if self.shift == .on, !self.shiftHold.holdsCapital { self.shift = .off; self.applyShiftAppearance() }
         }, for: .touchDown)
         b.addAction(UIAction { [weak self] _ in
             self?.hideBalloonAfterTap()
@@ -8109,6 +8119,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         } else {
             report?()
         }
+        // Ngón còn đè ⇧ mà phím không ra ký tự phụ ⇒ chữ nào cũng HOA, Shift một-lần không nhả sau chữ
+        // (#233) — ShiftHold.letter. Không giữ ⇧: một phép so bool.
+        if shiftHold.held, plane == .letters { holdShiftForLetter(time: time) }
         b.sendActions(for: .touchDown)
         deferredLetterID = nil
         deferredLetterReport = nil

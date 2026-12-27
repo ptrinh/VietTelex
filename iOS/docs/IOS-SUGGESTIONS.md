@@ -673,6 +673,13 @@ tới trễ), (b) một phím khác chạm xuống — ⇧ bật TRƯỚC phím 
 phải chạm phớt. `ShiftHold` luôn nhận giờ chạm THẬT ⇒ chạm đôi Caps Lock, giữ ⇧ gõ ký tự phụ / chọn chữ không
 đổi. Chạm phớt: shift nguyên, không âm / rung / sáng phím, không tính vào chạm đôi.
 
+**Giữ ⇧ gõ chữ hoa (#233, ≡ Android)**: ngón còn đè ⇧ mà phím chữ không ra ký tự phụ ("Giữ Shift để gõ số và ký
+hiệu" tắt, phím không có ký tự phụ, iPad) thì chữ nào cũng hoa — trước đây Shift một-lần nhả sau chữ đầu dù ngón
+chưa nhấc. Tính là giữ khi phím chữ chạm từ `ShiftHold.rollover` = 150 ms sau khi chạm ⇧; sớm hơn là gõ chồng
+ngón (một-lần nhả như cũ, nên đầu câu chạm ⇧ để bỏ viết hoa rồi gõ ngay vẫn ra chữ thường). Nhả ⇧ sau khi đã gõ
+chữ lúc giữ ⇒ Shift tắt (Caps Lock trước đó giữ nguyên), lần chạm ⇧ kế không tính chạm đôi; giữ mà không gõ gì ⇒
+như một lần chạm. Lúc đang giữ, viết hoa đầu câu tự động không hạ shift giữa chừng (`ShiftHold.holdsCapital`).
+
 **Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
 `press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
 (thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng

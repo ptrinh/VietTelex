@@ -104,6 +104,108 @@ class ShiftHoldTests {
         assertEquals("nhả trả nguyên trạng thái view", Shift.ONCE, h.up(Shift.ONCE))
     }
 
+    // MARK: #233 — ngón còn đè ⇧ thì chữ nào cũng hoa (trước đây chỉ chữ đầu)
+
+    /** Giữ ⇧ gõ "abc" ⇒ shift vẫn ONCE sau từng chữ; nhả ⇒ OFF; lần chạm ⇧ kế không thành chạm đôi. */
+    @Test fun heldShiftCapitalisesEveryLetter() {
+        val h = ShiftHold()
+        var s = h.down(Shift.OFF, 1_000)
+        assertFalse("chưa gõ gì: view nhả một-lần như cũ", h.holdsCapital)
+        for (i in 0 until 3) {
+            s = h.letter(s, 1_000 + H + i * 200L)
+            assertEquals("chữ thứ ${i + 1} vẫn hoa", Shift.ONCE, s)
+            assertTrue("view không nhả Shift một-lần", h.holdsCapital)
+        }
+        s = h.up(s)
+        assertEquals("nhả ⇧ sau khi đã gõ chữ: tắt như Shift bàn phím cứng", Shift.OFF, s)
+        assertFalse(h.holdsCapital)
+        s = h.down(s, 1_000 + H + 450); assertEquals("không tính chạm đôi", Shift.ONCE, s)
+    }
+
+    /** Giữ ⇧ mà KHÔNG gõ chữ nào: y như trước — một-lần còn nguyên, chạm đôi vẫn ra Caps Lock. */
+    @Test fun heldWithoutLettersBehavesLikeTap() {
+        val h = ShiftHold()
+        var s = h.down(Shift.OFF, 1_000)
+        s = h.up(s); assertEquals(Shift.ONCE, s)
+        s = h.down(s, 1_200); assertEquals(Shift.CAPS_LOCK, s)
+        assertEquals(Shift.CAPS_LOCK, h.up(s))
+    }
+
+    /** Gõ chồng ngón (< ROLLOVER_MS) chưa phải giữ: shift theo lúc đó, view nhả một-lần; giữ tiếp ⇒ hoa. */
+    @Test fun rolloverLetterIsNotAHold() {
+        val h = ShiftHold()
+        var s = h.down(Shift.OFF, 1_000)
+        assertEquals(Shift.ONCE, h.letter(s, 1_000 + ShiftHold.ROLLOVER_MS - 1))
+        assertFalse("chồng ngón: một-lần nhả như cũ", h.holdsCapital)
+        s = Shift.OFF                                  // view: chữ hoa đã dùng một-lần
+        assertEquals("⇧ nhả ngay sau đó: không đụng gì", Shift.OFF, h.up(s))
+        // Chạm đôi sau một cú chồng ngón vẫn tính như cũ (chưa hề "giữ").
+        assertEquals(Shift.CAPS_LOCK, h.down(Shift.OFF, 1_250))
+        h.up(Shift.CAPS_LOCK)
+
+        // Chồng ngón rồi vẫn giữ: chữ sau mốc ROLLOVER_MS hoa trở lại dù một-lần đã nhả.
+        s = h.down(Shift.OFF, 5_000)
+        assertEquals(Shift.ONCE, h.letter(s, 5_060)); s = Shift.OFF
+        s = h.letter(s, 5_000 + ShiftHold.ROLLOVER_MS); assertEquals("đúng mốc: đã là giữ", Shift.ONCE, s)
+        assertTrue(h.holdsCapital)
+        assertEquals(Shift.OFF, h.up(s))
+    }
+
+    /** Đầu câu (viết hoa tự động đang bật): chạm ⇧ rồi gõ ngay ⇒ chữ thường như cũ; GIỮ ⇧ ⇒ hoa. */
+    @Test fun heldFromAutoShift() {
+        val h = ShiftHold()
+        var s = h.down(Shift.ONCE, 0); assertEquals(Shift.OFF, s)
+        assertEquals("chồng ngón: bỏ viết hoa đầu câu như cũ", Shift.OFF, h.letter(s, 80))
+        assertEquals(Shift.OFF, h.up(s))
+        s = h.down(Shift.ONCE, 10_000); assertEquals(Shift.OFF, s)
+        s = h.letter(s, 10_000 + H); assertEquals("giữ ⇧: chữ hoa dù cú chạm đã tắt viết hoa đầu câu", Shift.ONCE, s)
+        s = h.letter(s, 10_200 + H); assertEquals(Shift.ONCE, s)
+        assertEquals(Shift.OFF, h.up(s))
+    }
+
+    /** Caps Lock: giữ ⇧ gõ chữ ⇒ hoa, nhả vẫn Caps Lock (như đường ký tự phụ); chạm đôi rồi giữ cũng vậy. */
+    @Test fun heldLettersKeepCapsLock() {
+        val h = ShiftHold()
+        var s = h.down(Shift.CAPS_LOCK, 10_000); assertEquals(Shift.OFF, s)
+        s = h.letter(s, 10_000 + H); assertEquals(Shift.ONCE, s)
+        assertEquals(Shift.CAPS_LOCK, h.up(s))
+        s = h.down(Shift.OFF, 20_000); s = h.up(s)
+        s = h.down(s, 20_100); assertEquals(Shift.CAPS_LOCK, s)
+        s = h.letter(s, 20_100 + H); assertEquals(Shift.CAPS_LOCK, s)
+        assertEquals(Shift.CAPS_LOCK, h.up(s))
+        // Caps Lock không giữ ⇧: letter không đụng gì.
+        assertEquals(Shift.CAPS_LOCK, h.letter(Shift.CAPS_LOCK, 30_000))
+        assertFalse(h.holdsCapital)
+    }
+
+    /** Cài đặt bật, chỉ có số: giữ ⇧ + q ra "1", + a (không ký tự phụ) ra chữ HOA — mọi lần, không chỉ lần đầu. */
+    @Test fun heldMixesSymbolsAndCapitals() {
+        val h = ShiftHold()
+        var s = h.down(Shift.OFF, 0)
+        assertEquals("1", h.symbol('q', digitsOnly, H))
+        for (i in 1..3) {
+            assertNull(h.symbol('a', digitsOnly, H + i * 100L))
+            s = h.letter(s, H + i * 100L); assertEquals(Shift.ONCE, s)
+        }
+        assertEquals(Shift.OFF, h.up(s))
+    }
+
+    /** Huỷ chạm / chọn chữ bằng phím cách xen giữa: không còn giữ ⇒ letter trả nguyên, một-lần nhả như cũ. */
+    @Test fun cancelAndSelectWithLetters() {
+        val h = ShiftHold()
+        var s = h.down(Shift.OFF, 0)
+        s = h.letter(s, H); assertTrue(h.holdsCapital)
+        h.cancel()
+        assertFalse(h.holdsCapital)
+        assertEquals(Shift.OFF, h.letter(Shift.OFF, 2 * H))
+        assertEquals(Shift.ONCE, h.up(Shift.ONCE))
+        // Vừa chọn chữ vừa gõ chữ trong cùng một lần giữ: chữ đã gõ thắng ⇒ tắt.
+        s = h.down(Shift.OFF, 10_000)
+        h.markSelect()
+        s = h.letter(s, 10_000 + H)
+        assertEquals(Shift.OFF, h.up(s))
+    }
+
     /** Phím không có ký tự phụ (chỉ bật số: a…m) ⇒ chữ như cũ. */
     @Test fun keyWithoutHintFallsBack() {
         val h = ShiftHold()
