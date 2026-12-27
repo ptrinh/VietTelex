@@ -15,13 +15,14 @@ jobs:
       - name: Build app
         run: |
           cd iOS && xcodegen generate
-          xcodebuild -project VietTelex-iOS.xcodeproj -scheme VietTelexApp -configuration Debug -sdk iphonesimulator \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD"
+          xcodebuild -project VietTelex-iOS.xcodeproj -scheme VietTelexKeyboard -configuration Debug -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD" || true
       - name: Probe
+        shell: bash {0}
         run: |
           xcrun simctl list devices available | grep -E "^--|Pro Max"
           mkdir -p "$RUNNER_TEMP/shots"; export SHOTS="$RUNNER_TEMP/shots"
-          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name VietTelexApp.app | head -1); codesign -s - -f --deep "$APP"
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name VietTelexKeyboard.appex | head -1); echo "appex=$APP"
           for os in 26.2 26.5; do
             U=$(xcrun simctl list devices available | sed -n "/^-- iOS $os/,/^-- /p" | grep "Pro Max" | grep -oE "[0-9A-F-]{36}" | head -1)
             [ -n "$U" ] || continue
