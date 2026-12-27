@@ -413,7 +413,9 @@ Tab: **Kiểu Gõ** (⌨) · **Tính Năng** · **Mẫu Câu** (chỉ khi `templ
 ### 11.2 Tính Năng — 3 section Chính tả / Gợi ý / Giao diện (§9).
 
 ### 11.3 Mẫu Câu
-Danh sách (label | text, vuốt để xoá), "Thêm mới" (ô label 44 dp + ô câu + nút ＋, chặn
+Danh sách (label | text, vuốt trái quá 40% bề ngang để xoá — không hỏi lại, thanh báo "Đã xoá mẫu
+câu · **Hoàn tác**" hiện ~10 s; thanh báo luôn nằm TRÊN nút nổi "Gõ thử" / ô gõ thử nên bấm Hoàn tác
+được ở mọi trạng thái, `BottomOverlays`, #232), "Thêm mới" (ô label 44 dp + ô câu + nút ＋, chặn
 trùng), section "Mẫu câu động (https://)", **Import…** / **Export ra YAML…** (SAF
 `OpenDocument`/`CreateDocument`, tên `viettelex-mau-cau.yaml`), thông báo
 "Đã thêm x/y mẫu (trùng bị bỏ qua)." Định dạng YAML phẳng giống hệt
