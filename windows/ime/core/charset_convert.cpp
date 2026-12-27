@@ -1,5 +1,7 @@
 #include "charset_convert.h"
 
+#include <viettelex/telex_engine.hpp>
+
 #include "tcvn3.h"
 
 namespace vtx::charset {
@@ -405,6 +407,365 @@ std::u16string convert(const std::u16string& text, Encoding from, Encoding to, S
     }
     if (stats) *stats = st;
     return out;
+}
+
+// ---- "Tự nhận" --------------------------------------------------------------------------------
+namespace {
+
+constexpr int kMaxSyllable = 8;     // letters; "nghiêng" is 7
+constexpr int kMaxWordUnits = 16;   // units; a longer run is no syllable in any encoding
+
+inline bool isAsciiLetter(char16_t c) { return (c >= u'a' && c <= u'z') || (c >= u'A' && c <= u'Z'); }
+// What a word is made of: ASCII letters and the characters a legacy code can be.
+inline bool isWordUnit(char16_t c) { return c < 0x0080 ? isAsciiLetter(c) : (c >= 0x00A1 && c <= 0x00FF); }
+
+// The engine's letter classes (SyllableValidator::isValidSyllable(classes…)): a…z = 0…25,
+// â 26, ă 27, ê 28, ô 29, ơ 30, ư 31, đ 32. charset_detect_tests checks this path against
+// the engine's own reading of the same word, letter by letter.
+constexpr uint8_t kClassOfForm[kFormCount] = {0, 27, 26, 4, 28, 8, 14, 29, 30, 20, 31, 24};
+constexpr uint8_t kClassDStroke = 32;
+inline ::vtx::Tone engineTone(uint8_t tone) {
+    switch (tone) {
+        case kGrave: return ::vtx::Tone::Grave;
+        case kHook: return ::vtx::Tone::Hook;
+        case kTilde: return ::vtx::Tone::Tilde;
+        case kAcute: return ::vtx::Tone::Acute;
+        case kDot: return ::vtx::Tone::Dot;
+        default: return ::vtx::Tone::None;
+    }
+}
+inline bool isShaped(int form) {
+    return form == kABreve || form == kACirc || form == kECirc || form == kOCirc || form == kOHorn || form == kUHorn;
+}
+
+// The tone mark is on the letter the spelling puts it on. `form[i]` = the vowel, -1 = a
+// consonant; `cls` = the engine classes; the syllable itself is valid already.
+bool toneIsInPlace(const int8_t* form, const uint8_t* cls, int n, int toneAt) {
+    int v0 = 0;
+    while (v0 < n && form[v0] < 0) ++v0;
+    int v1 = v0;
+    while (v1 < n && form[v1] >= 0) ++v1;
+    // "qu" and "gi" before another vowel: the u / i belongs to the onset.
+    int start = v0;
+    if (v1 - v0 >= 2) {
+        if (v0 >= 1 && cls[v0 - 1] == 'q' - 'a' && form[v0] == kU) start = v0 + 1;
+        else if (v0 == 1 && cls[0] == 'g' - 'a' && form[v0] == kI) start = v0 + 1;
+    }
+    if (toneAt < start || toneAt >= v1) return false;
+    const int k = v1 - start, pos = toneAt - start;
+    if (k == 1) return true;
+    // ă â ê ô ơ ư takes it; of ư + ơ, the ơ ("đường", "rượu").
+    int shaped = -1;
+    for (int j = start; j < v1; ++j)
+        if (isShaped(form[j])) shaped = j - start;
+    if (shaped >= 0) return pos == shaped;
+    if (v1 < n) return pos == k - 1;  // a final consonant: the last vowel ("toán", "huýt")
+    if (k == 2) {
+        if (pos == 0) return true;    // "mía", "của", "hòa", "thủy"
+        const int a = form[start], b = form[start + 1];
+        return (a == kO && (b == kA || b == kE)) || (a == kU && b == kY);  // "hoà", "khoẻ", "thuỷ"
+    }
+    return pos == 1;  // three vowels: the middle one ("ngoại", "khuỷu")
+}
+
+bool syllable(const char16_t* s, int n, bool tonedCaseless) {
+    if (n < 1 || n > kMaxSyllable) return false;
+    uint8_t cls[kMaxSyllable];
+    int8_t form[kMaxSyllable];
+    uint8_t tone = kNoTone;
+    int toneAt = -1;
+    bool any = false, firstUpper = false, laterUpper = false, laterLower = false;
+    for (int i = 0; i < n; ++i) {
+        const char16_t c = s[i];
+        Letter l;
+        bool upper = false, cased = true;
+        if (c == 0x0110 || c == 0x0111) {
+            cls[i] = kClassDStroke;
+            form[i] = -1;
+            upper = c == 0x0110;
+        } else if (letterOf(c, l)) {
+            cls[i] = kClassOfForm[l.form];
+            form[i] = static_cast<int8_t>(l.form);
+            upper = l.upper;
+            if (l.tone) {
+                if (tone) return false;  // two tone marks
+                tone = l.tone;
+                toneAt = i;
+                cased = !tonedCaseless;
+            }
+        } else if (c < 0x0080 && isAsciiLetter(c)) {
+            cls[i] = static_cast<uint8_t>((c | 0x20) - u'a');
+            form[i] = -1;
+            upper = c < u'a';
+        } else {
+            return false;
+        }
+        if (!cased) continue;
+        if (!any) {
+            any = true;
+            firstUpper = upper;
+        } else if (upper) {
+            laterUpper = true;
+        } else {
+            laterLower = true;
+        }
+    }
+    if (laterUpper && (laterLower || !firstUpper)) return false;  // "viỆt", "ViỆt"
+    if (!::vtx::SyllableValidator::isValidSyllable(cls, n, engineTone(tone), false)) return false;
+    return toneAt < 0 || toneIsInPlace(form, cls, n, toneAt);
+}
+
+// "ĐH", "QĐ", "HĐND", "TƯ": capitals only, and no letter with a tone mark. Not a syllable
+// and not evidence against the encoding that reads it so.
+bool isAbbreviation(const char16_t* s, int n) {
+    if (n < 2 || n > 6) return false;
+    for (int i = 0; i < n; ++i) {
+        const char16_t c = s[i];
+        if (c >= u'A' && c <= u'Z') continue;
+        if (c == 0x0110) continue;
+        Letter l;
+        if (c < 0x0080 || !letterOf(c, l) || !l.upper || l.tone) return false;
+    }
+    return true;
+}
+
+enum Verdict : uint8_t { kNeutral, kGood, kBad };
+struct Reading {
+    uint8_t verdict = kNeutral;
+    uint8_t length = 0;   // letters of the word as read
+    uint8_t letters = 0;  // of them, Vietnamese letters that are not ASCII
+    bool same = false;    // good, and read exactly as the text has it ("quý" in TCVN3, "kính" in VNI)
+};
+
+// A word as read (precomposed letters, `n` of them) -> the reading. `w` = it in the text.
+Reading judge(const char16_t* s, int n, const char16_t* w, int units, bool tonedCaseless) {
+    Reading r;
+    if (syllable(s, n, tonedCaseless)) {
+        r.verdict = kGood;
+        r.length = static_cast<uint8_t>(n);
+        r.same = n == units;
+        for (int i = 0; i < n; ++i) {
+            if (s[i] >= 0x0080) ++r.letters;
+            if (r.same && s[i] != w[i]) r.same = false;
+        }
+    } else if (!isAbbreviation(s, n)) {
+        r.verdict = kBad;
+    }
+    return r;
+}
+inline Reading notThisEncoding() {
+    Reading r;
+    r.verdict = kBad;
+    return r;
+}
+
+// Notation that Unicode text does write with a symbol against ASCII letters: a unit ("µm",
+// "°C", "m²", "N·m"), a dimension ("m×n"), a footnote mark ("to¹"). Exactly one such
+// character, where that notation has it. As Unicode it is neutral — and so never strong
+// evidence for TCVN3, where µ · × ¹ are the codes of à ã ì ạ ("µm" = "àm", "N·m" = "Nãm").
+bool isNotation(const char16_t* w, int n) {
+    int at = -1;
+    for (int i = 0; i < n; ++i) {
+        if (w[i] < 0x0080) continue;
+        if (at >= 0) return false;
+        at = i;
+    }
+    const char16_t c = w[at];
+    if (c == 0x00B5 || c == 0x00B0) return at == 0;                    // µ °
+    if (c == 0x00B9 || c == 0x00B2 || c == 0x00B3) return at == n - 1;  // ¹ ² ³
+    return (c == 0x00B7 || c == 0x00D7) && n == 3 && at == 1;           // · ×
+}
+
+Reading readUnicode(const char16_t* w, int n) {
+    if (isNotation(w, n)) return Reading();
+    for (int i = 0; i < n; ++i)
+        if (w[i] >= 0x0080 && !packedOf(w[i])) return notThisEncoding();  // a symbol, a letter of another language
+    return judge(w, n, w, n, false);
+}
+
+Reading readTcvn3(const char16_t* w, int n) {
+    char16_t s[kMaxWordUnits];
+    for (int i = 0; i < n; ++i) {
+        const char16_t c = w[i];
+        if (c < 0x0080) {
+            s[i] = c;
+            continue;
+        }
+        const char16_t l = tcvn3::letterOf(static_cast<uint8_t>(c));
+        if (!l) return notThisEncoding();  // not a TCVN3 code
+        s[i] = l;
+    }
+    return judge(s, n, w, n, true);
+}
+
+// Stricter than decodeVni(), which passes through what it cannot read: here a mark must
+// follow a vowel it can sit on, in the same case, and every other character must be one of
+// the letters VNI has a code of its own for.
+Reading readVni(const char16_t* w, int n) {
+    char16_t s[kMaxWordUnits];
+    int m = 0;
+    for (int i = 0; i < n;) {
+        const char16_t c = w[i];
+        bool upper = false;
+        const int base = vniBaseForm(c, upper);
+        VniMark mark;
+        if (base >= 0 && i + 1 < n && vniMarkOf(w[i + 1], mark)) {
+            const int form = withShape(base, static_cast<Shape>(mark.shape));
+            if (form < 0 || (w[i + 1] < 0x00E0) != upper) return notThisEncoding();
+            Letter l;
+            l.form = static_cast<uint8_t>(form);
+            l.tone = mark.tone;
+            l.upper = upper;
+            s[m++] = charOf(l);
+            i += 2;
+            continue;
+        }
+        if (c < 0x0080) {
+            s[m++] = c;
+            ++i;
+            continue;
+        }
+        const char16_t single = vniSingle(c);
+        // Ì Í ì í are their own Unicode letters; any other character left as it is has no
+        // VNI meaning here (a mark with nothing to sit on, a code VNI does not use).
+        if (single == c && c != 0x00CC && c != 0x00CD && c != 0x00EC && c != 0x00ED) return notThisEncoding();
+        s[m++] = single;
+        ++i;
+    }
+    return judge(s, m, w, n, false);
+}
+
+struct LegacyTally {
+    uint32_t strong = 0;      // good here, bad as Unicode
+    uint32_t support = 0;     // good here; as Unicode good too, or notation
+    uint32_t points = 0;      // letters beyond the first, over the strong words
+    bool multi = false;       // a strong word with two Vietnamese letters or more
+    uint64_t codes[2] = {};   // the codes U+00A1…U+00FF seen in strong and support words
+    uint32_t differs = 0;     // good here and read differently from the text as it is
+    uint32_t overOther = 0;   // good here, bad in the other legacy encoding
+    uint32_t otherOnly = 0;   // bad here, good in the other legacy encoding
+
+    void note(const Reading& me, const Reading& unicode, const Reading& other, const char16_t* w, int n) {
+        if (me.verdict != kGood) {
+            if (me.verdict == kBad && other.verdict == kGood) ++otherOnly;
+            return;
+        }
+        if (!me.same) ++differs;
+        if (other.verdict == kBad) ++overOther;
+        if (unicode.verdict == kBad) {
+            ++strong;
+            points += me.length - 1u;
+            if (me.letters >= 2) multi = true;
+        } else {
+            ++support;
+        }
+        for (int i = 0; i < n; ++i)
+            if (w[i] >= 0x00A1) codes[(w[i] - 0x00A0) >> 6] |= uint64_t{1} << ((w[i] - 0x00A0) & 63);
+    }
+    int distinctCodes() const {
+        int k = 0;
+        for (uint64_t v : codes)
+            for (; v; v &= v - 1) ++k;
+        return k;
+    }
+    bool sure(uint32_t good, uint32_t bad) const {
+        if (bad * 4 > good || otherOnly * 4 > good || overOther == 0) return false;
+        if (multi) return true;
+        return strong >= 1 && strong + support >= 2 && points >= 2 && distinctCodes() >= 2;
+    }
+    // The text could be this encoding as a whole, and would then read differently.
+    bool isAlternative(uint32_t bad) const { return differs > 0 && bad == 0; }
+};
+
+struct Tally {
+    LegacyTally tcvn3, vni;
+};
+
+void judgeWord(const char16_t* w, int n, Detection& d, Tally& t) {
+    Reading u, a, v;
+    if (n > kMaxWordUnits) {
+        u.verdict = a.verdict = v.verdict = kBad;
+    } else {
+        u = readUnicode(w, n);
+        a = readTcvn3(w, n);
+        v = readVni(w, n);
+    }
+    ++d.words;
+    const Reading* const all[kEncodingCount] = {&u, &a, &v};  // the order of Encoding
+    for (int i = 0; i < kEncodingCount; ++i) {
+        if (all[i]->verdict == kGood) ++d.good[i];
+        else if (all[i]->verdict == kBad) ++d.bad[i];
+    }
+    t.tcvn3.note(a, u, v, w, n);
+    t.vni.note(v, u, a, w, n);
+}
+
+}  // namespace
+
+bool isVietnameseSyllable(const char16_t* word, size_t length, bool tonedLettersCaseless) {
+    return length <= static_cast<size_t>(kMaxSyllable) && syllable(word, static_cast<int>(length), tonedLettersCaseless);
+}
+
+Detection detectEncoding(const char16_t* p, size_t length) {
+    Detection d;
+    size_t n = length;
+    if (n > kDetectMaxUnits) {
+        n = kDetectMaxUnits;
+        while (n > 0 && isWordUnit(p[n - 1])) --n;  // not half a word
+    }
+    Tally t;
+    for (size_t start = 0; start < n;) {
+        size_t end = start;
+        bool unicode = false;
+        for (; end < n && p[end] != u'\n'; ++end)
+            if (p[end] >= 0x0102 && isUnicodeOnlyVietnamese(p[end])) unicode = true;
+        if (unicode) {
+            ++d.unicodeLines;  // this line is Unicode whatever the others are
+        } else {
+            for (size_t i = start; i < end;) {
+                if (!isWordUnit(p[i])) {
+                    ++i;
+                    continue;
+                }
+                size_t j = i;
+                bool high = false;
+                for (; j < end && isWordUnit(p[j]); ++j)
+                    if (p[j] >= 0x00A1) high = true;
+                // An ASCII word is the same in every encoding, and one character standing
+                // alone is a symbol as often as a word ("Ø", "×", "°"): no evidence.
+                if (high && j - i > 1)
+                    judgeWord(p + i, j - i > kMaxWordUnits ? kMaxWordUnits + 1 : static_cast<int>(j - i), d, t);
+                i = j;
+            }
+        }
+        start = end < n ? end + 1 : end;
+    }
+    constexpr int iU = static_cast<int>(Encoding::Unicode), iT = static_cast<int>(Encoding::Tcvn3),
+                  iV = static_cast<int>(Encoding::VniWindows);
+    const bool tcvn3 = t.tcvn3.sure(d.good[iT], d.bad[iT]);
+    const bool vni = t.vni.sure(d.good[iV], d.bad[iV]);
+    if (tcvn3 != vni) {
+        d.encoding = tcvn3 ? Encoding::Tcvn3 : Encoding::VniWindows;
+        d.sure = true;
+        d.mixed = d.unicodeLines > 0;
+        return d;
+    }
+    if (!tcvn3) {
+        if (d.unicodeLines > 0 || (d.good[iU] > 0 && d.bad[iU] == 0 && !t.tcvn3.isAlternative(d.bad[iT]) &&
+                                   !t.vni.isAlternative(d.bad[iV]))) {
+            d.sure = true;  // Unicode
+            return d;
+        }
+    }
+    // Not sure. The likelier one, for the log: a legacy encoding only when Unicode has words
+    // it cannot be and that encoding reads more of them.
+    if (d.bad[iU] > 0) {
+        const long a = static_cast<long>(d.good[iT]) - static_cast<long>(d.bad[iT]);
+        const long v = static_cast<long>(d.good[iV]) - static_cast<long>(d.bad[iV]);
+        if (t.tcvn3.strong > 0 && a > 0 && a > v) d.encoding = Encoding::Tcvn3;
+        else if (t.vni.strong > 0 && v > 0 && v > a) d.encoding = Encoding::VniWindows;
+    }
+    return d;
 }
 
 }  // namespace vtx::charset
