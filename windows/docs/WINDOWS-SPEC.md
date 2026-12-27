@@ -172,8 +172,9 @@ snapshot), áp dụng cho mọi ứng dụng.
 ### 6.2 Chuyển mã clipboard — chỉ bản Windows (12/2026, GitHub #235)
 Cho người làm bản vẽ (AutoCAD, Tekla, MicroStation) với phông chữ cũ: đổi văn bản **đang ở
 clipboard** giữa **Unicode**, **TCVN3 (ABC)** và **VNI Windows**, cả sáu chiều (cũ ↔ cũ đi qua
-Unicode). Không liên quan tới đường gõ: không TIP nào đọc ba khoá bên dưới, không có gì chạy
-theo từng phím.
+Unicode). Bảng mã nguồn mặc định là **Tự nhận** (sau 2.0.5): đoán từ chính văn bản, không chắc thì
+không chuyển. Không liên quan tới đường gõ: không TIP nào đọc ba khoá bên dưới, không có gì
+chạy theo từng phím.
 
 - **Bộ chuyển** (`ime/core/charset_convert.h`, thuần, test `charset_*`): văn bản bảng mã cũ được
   giữ đúng như Windows giữ — mỗi byte là ký tự U+00xx (Windows-1252). Unicode vào ở dạng dựng
@@ -194,7 +195,77 @@ theo từng phím.
     ư, khối U+1EA0…U+1EF9, dấu rời) thì dòng đó đã là Unicode ⇒ để nguyên (xét từng dòng, nên văn
     bản lẫn hai loại vẫn chuyển được phần cũ). Dòng Unicode chỉ có chữ như `có`, `bà` thì không
     phân biệt được với bảng mã cũ ⇒ vẫn bị chuyển (ra chữ sai, không mất gì). Nhầm giữa TCVN3
-    và VNI: ra chữ sai, đủ ký tự, không treo.
+    và VNI: ra chữ sai, đủ ký tự, không treo. (Đây là khi tự chọn nguồn; Tự nhận thì không
+    chuyển những trường hợp này.)
+- **Tự nhận bảng mã nguồn** (`charset::detectEncoding`, thuần, test `charset_detect_*`). Hợp
+  đồng: **không bao giờ trả một bảng mã sai với mức "chắc"**; văn bản không đủ nói lên điều gì
+  thì trả "không chắc" và không có gì bị chuyển.
+  - *Cách đọc*: cắt văn bản thành từ (dãy chữ ASCII và ký tự U+00A1…U+00FF — chỉ những ký tự
+    đó mới có thể là mã cũ). Chỉ xét từ có ít nhất một ký tự U+00A1…U+00FF **và dài từ hai ký
+    tự**: từ toàn ASCII giống nhau ở mọi bảng mã; một ký tự đứng riêng thì là ký hiệu cũng
+    nhiều như là chữ (`Ø` trong `Ø100`, `×`, `°`). Mỗi từ được đọc ba lần — coi là Unicode, là
+    TCVN3, là VNI Windows — và mỗi lần đọc là **đúng** (hợp lệ ở bảng mã đó *và* ra đúng một âm
+    tiết tiếng Việt), **sai** (có mã bảng đó không có, dấu VNI không đứng sau nguyên âm nó đặt
+    được, hoặc không ra âm tiết), hay **trung tính** (chữ viết tắt toàn hoa có Đ như `QĐ`,
+    `HĐND`; với Unicode còn có ký hiệu kỹ thuật `µm`, `°C`, `m²`, `N·m`, `m×n`).
+  - *Âm tiết* (`isVietnameseSyllable`) chặt hơn bảng của bộ gõ ở ba điểm, vì chữ đọc nhầm bảng
+    mã rất hay "gần đúng": (1) phụ âm đầu + vần + thanh theo đúng bảng của bộ gõ
+    (`SyllableValidator`, gọi chỉ-đọc); (2) **dấu thanh đặt đúng chữ** theo chính tả, kiểu cũ
+    hay mới (`hòa`/`hoà`, `thủy`/`thuỷ`) — `má` ở VNI đọc như Unicode là `maù`, đủ vần đủ thanh
+    nhưng dấu nằm sai chữ; (3) chữ hoa có nghĩa: toàn thường, hoa chữ đầu, hoặc toàn hoa. Đọc
+    từ TCVN3 thì bỏ qua hoa/thường của chữ có dấu thanh (`VIệT` là `VIỆT`).
+  - *Phán quyết*, theo thứ tự:
+    1. **Bảng mã cũ, chắc** khi với bảng đó (và không với bảng cũ kia): số từ sai ≤ ¼ số từ
+       đúng; số từ "sai ở bảng này mà đúng ở bảng kia" cũng ≤ ¼; có ít nhất một từ đúng ở bảng
+       này mà sai ở bảng kia; và bằng chứng chống Unicode đủ mạnh — **một** từ sai với Unicode
+       mà có từ hai chữ Việt trở lên (`®­êng` = đường), hoặc **hai** từ đúng, ít nhất một từ sai
+       với Unicode, giữa chúng có hai mã khác nhau và các từ sai với Unicode dài tổng cộng từ
+       hai chữ sau chữ đầu (`Tû lÖ` = Tỷ lệ). Một chữ có dấu trong một từ (`ViÖt`, `où`) không
+       bao giờ đủ.
+    2. Dòng có ký tự chỉ Unicode mới có là Unicode, và không làm bằng chứng cho phần còn lại.
+       Phần còn lại đạt (1) ⇒ **văn bản lẫn**: trả bảng mã cũ kèm cờ `mixed`. Không đạt ⇒
+       **Unicode, chắc**.
+    3. **Unicode, chắc** khi mọi từ xét đều đúng/trung tính với Unicode, có ít nhất một từ
+       đúng, và không bảng cũ nào "đọc được cả văn bản mà ra chữ khác" (`bà`, `tôi là`,
+       `Bê tông mác 250`; `quý`, `kính` — ở bảng cũ vẫn là chính các ký tự đó).
+    4. Còn lại: **không chắc** — văn bản đọc ở bảng cũ cũng xuôi như ở Unicode (`có` = TCVN3
+       `cú` = VNI `cĩ`; `chó ý` = TCVN3 `chú ý`; `hoà bình` = VNI `hồ bình`), lẫn cả TCVN3 và
+       VNI, tiếng nước khác (`déjà vu`, `Größe`, `señor`), ký hiệu (`Ø100`, `45°`, `±0.00`,
+       `2×4`), toàn ASCII, rỗng.
+  - *Vì sao không chỉ đếm "âm tiết hợp lệ"* (cách đơn giản hơn): chữ VNI đọc như Unicode và
+    chữ Unicode Latin-1 đọc như TCVN3 rất hay ra âm tiết đủ vần đủ thanh (`maù`, `cú`), nên
+    chỉ đếm sẽ hoặc nhầm, hoặc phải đòi nhiều từ tới mức nhãn bản vẽ 2–3 từ không bao giờ nhận
+    được. Vị trí dấu thanh + hoa/thường + "từ này bảng kia có đọc được không" cho phép nhận
+    nhãn ngắn mà vẫn không nhầm.
+  - *Đo* (test in ra mỗi lần chạy; 280 cụm từ thật: nhãn bản vẽ, khung tên, tên riêng, tiêu đề
+    toàn hoa, số + đơn vị, câu thường — viết bằng Unicode rồi chuyển sang từng bảng mã):
+
+    | Độ dài | Số cụm | TCVN3 nhận chắc | VNI nhận chắc | Unicode nhận chắc |
+    |---|---|---|---|---|
+    | 1 từ | 58 | 29% | 29% | 86% |
+    | 2–3 từ | 92 | 72% | 71% | 92% |
+    | từ 4 từ | 130 | 100% | 99% | 100% |
+
+    Nhận **sai: 0** trên cả 840 lượt. Bộ âm (103 mẫu: tiếng Anh, Pháp, Đức, Tây Ban Nha, Bồ
+    Đào Nha, Ý, Bắc Âu, ký hiệu bản vẽ và đơn vị, rỗng, khoảng trắng): **0** mẫu bị nhận là
+    bảng mã cũ (101 không chắc, 2 là Unicode). Test giữ sàn 97% / 65% / 15% cho bảng cũ.
+  - *Giới hạn đã biết*: một từ chỉ có một chữ có dấu (`Việt`, `Việt Nam`, `Cột C1`) không bao
+    giờ đủ ⇒ "không chắc", người dùng tự chọn nguồn. Chữ TCVN3 một ký tự (`ë` = ở) không được
+    tính. Hai–ba từ tiếng nước khác mà **mọi** từ có dấu tình cờ đều là âm tiết TCVN3 với hai
+    mã khác nhau (ví dụ ghép từ Bắc Âu `män gå` = TCVN3 `mọn gồ`) thì bị nhận là TCVN3 —
+    không phân biệt được ở độ dài đó mà không bỏ luôn nhãn hai từ như `Tû lÖ`; câu thật có
+    thêm từ khác thì không bị.
+  - *Cỡ*: tuyến tính, không cấp phát, không bảng dựng lúc chạy, không biến toàn cục có hàm
+    dựng. Chỉ xem **262.144 ký tự đầu** (`kDetectMaxUnits`, lùi về ranh giới từ) — đủ để quyết
+    định cho cả văn bản; 1 triệu ký tự: dưới 10 ms.
+  - *Dùng thế nào* (`convertClipboardText(in, ConvertChoice, …)`): chắc ⇒ chuyển từ bảng mã
+    nhận được sang đích, dòng kết quả nêu tên nó. Nhận được đúng bảng mã đích ⇒ không làm gì,
+    báo "Văn bản đã là …, không cần chuyển." Không chắc ⇒ không đoán, không ghi, báo "Không
+    nhận ra bảng mã nguồn, hãy tự chọn." (toàn ASCII thì vẫn là "Không có chữ nào cần
+    chuyển."). **Văn bản lẫn** chỉ được quyết định trên cả văn bản: dòng Unicode + dòng bảng
+    cũ, đích là Unicode ⇒ chuyển các dòng cũ (dòng Unicode đã đúng, bộ chuyển vốn để nguyên
+    từng dòng như vậy); đích là bảng mã cũ ⇒ "không nhận ra" (không có một nguồn duy nhất
+    nào cho ra kết quả đúng cho mọi dòng). Không có chuyển "mỗi dòng một nguồn".
 - **Clipboard** (`app/src/convert_clipboard.cpp`; quyết định ở `app/core/convert_logic.h`, test
   `convert_*`): mở clipboard (bận thì thử lại 10 lần × 20 ms), đọc `CF_UNICODETEXT`, chuyển,
   rồi `EmptyClipboard` + ghi lại `CF_UNICODETEXT` — giữ clipboard mở từ lúc đọc tới lúc ghi.
@@ -214,18 +285,32 @@ theo từng phím.
   tự đổi ⇒ chuyển như thường. Windows trả 0 (không biết) ⇒ không chặn. Quyết định ở
   `convertClipboardText(in, dir, out, last, sequenceNow)`, test
   `convert_never_converts_its_own_result_again`. Không timer, không luồng, không lắng nghe
-  clipboard. *Không làm*: đoán "văn bản Unicode này thật ra đã là TCVN3/VNI" từ nội dung —
-  các mã đó trùng với ký hiệu có thật trong bản vẽ (µ © ® « » ° ± × Ø) nên không thể không
-  nhầm.
+  clipboard. **Với Tự nhận** (`convert_auto_never_converts_its_own_result_again`): clipboard
+  còn giữ kết quả của mình thì bảng mã của nó **đã biết** (đích của lần trước) ⇒ không đoán
+  lại: đích đang chọn vẫn là bảng đó ⇒ không ghi gì, báo "Clipboard đang chứa kết quả vừa
+  chuyển."; đích khác ⇒ chuyển từ bảng đó — Unicode → TCVN3, đổi đích sang Unicode, chuyển
+  lần nữa là ra lại văn bản gốc, kể cả đoạn ngắn mà nội dung không đủ để nhận (`chú ý` →
+  `chó ý` → `chú ý`). Lần chuyển được nhớ với nguồn là bảng mã đã nhận. *Không làm* (khi tự
+  chọn nguồn): nghi ngờ lựa chọn của người dùng từ nội dung — nguồn chọn tay luôn được làm
+  đúng như chọn.
 - **Giao diện**: Cài đặt → Gợi ý & công cụ → nhóm **Chuyển mã** (dưới Công cụ văn bản; có cả ở
-  bản portable): Bảng mã nguồn, Bảng mã đích (dòng chú thích theo chiều đang chọn: chữ hoa của
+  bản portable): Bảng mã nguồn (**Tự nhận** — mặc định — rồi Unicode, TCVN3 (ABC), VNI Windows;
+  khi đang Tự nhận có dòng chú thích "Nhận Unicode, TCVN3 hay VNI Windows từ chính văn bản.
+  Không chắc thì không chuyển."), Bảng mã đích (dòng chú thích theo chiều đang chọn: chữ hoa của
   TCVN3, phông VNI, hoặc Unicode — luôn nói về kết quả), Đảo chiều, **Chuyển văn bản trong clipboard** (dòng chú thích là kết quả
   lần vừa chạy: "Đã chuyển N ký tự." — N = số chữ tiếng Việt đã đổi mã, tách hàng nghìn theo
   ngôn ngữ (200.000 / 200,000), "Clipboard không có văn bản.", "Văn bản đã là Unicode, không
-  cần chuyển."…), Phím tắt chuyển mã. Hai ô chọn không
-  bao giờ cùng một bảng mã: chọn bảng mã của ô kia thì hai ô đổi chỗ. Tìm được bằng "chuyển
-  mã", "convert", "clipboard", "vni windows", "autocad".
-- **Menu khay**: mục **Chuyển mã clipboard: Unicode → TCVN3 (ABC)** (cùng điều kiện với Công cụ
+  cần chuyển."…; với Tự nhận: "Đã nhận TCVN3 (ABC), chuyển N ký tự.", "Văn bản đã là VNI
+  Windows, không cần chuyển.", "Không nhận ra bảng mã nguồn, hãy tự chọn."), Phím tắt chuyển
+  mã. Hai ô chọn không
+  bao giờ cùng một bảng mã: chọn bảng mã của ô kia thì hai ô đổi chỗ. **Khi nguồn là Tự nhận**
+  (`ConvertChoice`, test `convert_auto_pickers`, `convert_auto_settings_rows`): ô đích chọn
+  được cả ba bảng mã và chỉ đổi đích; **dòng Đảo chiều không hiện** (không có hai bảng mã để
+  đổi chỗ; tìm "đảo chiều" thì dẫn tới ô Bảng mã nguồn); đổi nguồn từ Tự nhận sang một bảng mã
+  thì đích giữ nguyên, trừ khi chọn đúng bảng mã đang là đích — khi đó đích về Unicode (nguồn
+  Unicode thì đích về TCVN3); đổi từ một bảng mã về Tự nhận thì đích giữ nguyên. Tìm được bằng
+  "chuyển mã", "convert", "clipboard", "vni windows", "autocad", "tự nhận", "auto-detect".
+- **Menu khay**: mục **Chuyển mã clipboard: Tự nhận → TCVN3 (ABC)** (cùng điều kiện với Công cụ
   văn bản: `textToolsInMenu`) chạy luôn chiều đang chọn — việc lặp lại là chép → chuyển → dán,
   còn Cài đặt đã có ngay trong menu đó.
 - **Phím tắt** (`convertHotkey`: `off` mặc định, `ctrl-alt-m`, `ctrl-alt-f9`; `RegisterHotKey`
@@ -236,9 +321,17 @@ theo từng phím.
   nhỏ sẵn có (`switch_toast.h`, không lấy focus), hiện 2 giây (`kConvertToastMs`; ô báo V/E vẫn
   1 giây); không hiện khi đang chơi game toàn
   màn hình độc quyền.
-- **Khoá** (chỉ registry / `settings.ini`, không nằm trong snapshot): `convertFrom`, `convertTo`
-  (`unicode` | `tcvn3` | `vni`; mặc định Unicode → TCVN3; giá trị hỏng hoặc trùng nhau ⇒ mặc
-  định), `convertHotkey`.
+- **Khoá** (chỉ registry / `settings.ini`, không nằm trong snapshot): `convertSource`
+  (`auto` | `unicode` | `tcvn3` | `vni`), `convertTo` (`unicode` | `tcvn3` | `vni`); mặc định
+  Tự nhận → TCVN3; giá trị hỏng, hoặc hai bảng mã trùng nhau ⇒ mặc định. `convertHotkey`.
+  **Chuyển từ 2.0.5**: bản đó ghi `convertFrom=unicode` cho mọi người ở mỗi lần lưu cài đặt,
+  nên giá trị ấy không nói lên là người dùng đã chọn — vì vậy nguồn được lưu dưới tên mới
+  `convertSource`. Chưa có `convertSource` thì đọc `convertFrom` một lần
+  (`migratedConvertSource`): `tcvn3` / `vni` (chỉ có thể do người dùng chọn) ⇒ giữ nguyên;
+  `unicode` hay không có ⇒ Tự nhận. Ai đã cố ý để nguồn Unicode ở 2.0.5 cũng thành Tự nhận —
+  với văn bản Unicode kết quả như cũ; khác biệt duy nhất là văn bản Unicode ngắn, mơ hồ
+  (`có`) nay báo "không nhận ra" thay vì chuyển, chọn lại Unicode một lần là xong. `convertFrom`
+  cũ không bị sửa hay xoá (hạ về 2.0.5 vẫn chạy như trước).
 
 ## 7. Tính năng (parity macOS 1.7.12, cùng mặc định)
 
