@@ -356,6 +356,7 @@ Toàn bộ thuật toán, trọng số, ngưỡng, hợp đồng seed giữ nguy
 | `showSuggestions` | true | Tính Năng › Gợi ý · Thanh gợi ý (kéo theo học từ) | |
 | `filterSensitive` | true | Tính Năng › Gợi ý · Lọc từ nhạy cảm khỏi gợi ý | |
 | `templatesEnabled` | true | Tính Năng › Gợi ý · Mẫu câu (ẩn/hiện tab Mẫu Câu) | |
+| `templatesSendLabel` | false | Tính Năng › Gõ tắt & mẫu câu · Gửi kèm biểu tượng (#231) | cùng khoá iOS |
 | nút "Xóa từ đã học" | — | Tính Năng › Gợi ý (destructive) | xoá userlm, seed lại |
 | `showSpaceLogo` | true | Tính Năng › Giao diện · Hiện logo Vᴛ | |
 | `hapticFeedback` | false | Tính Năng › Giao diện · Rung phím | |
@@ -388,6 +389,10 @@ Footer các section: "Cài đặt áp dụng ngay lần mở bàn phím kế ti�
 - Chạm chip ⇒ về plane chữ, xoá từ đang soạn, chèn nguyên văn, reset engine, không học.
 - Mẫu bắt đầu `https://` = **mẫu động**: fetch lúc chạm (timeout 4 s), chèn body đã trim
   (≤ 1000 byte); lỗi ⇒ chèn chính URL. Android cần quyền `INTERNET` (§12).
+- **Gửi kèm biểu tượng** (`templatesSendLabel`, mặc định tắt, #231; `Templates.insertText` ≡ iOS
+  `TemplateSend.text`): bật + nhãn chỉ gồm emoji (`isEmojiLabel`: ký tự hình, kể cả cờ / tông da / ZWJ /
+  phím số) ⇒ chèn "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ, nhãn lẫn chữ ("Ig😊"), không
+  nhãn, mẫu động ⇒ như tắt. Tắt ⇒ trả ngay câu, không duyệt nhãn.
 - 🗑: xoá toàn bộ nội dung ô (dời con trỏ về cuối rồi xoá lùi, có giới hạn an toàn
   20 000 ký tự).
 

@@ -60,6 +60,7 @@ enum BackupSettings {
         Spec(key: "filterSensitive", kind: .bool(true)),
         Spec(key: "templatesEnabled", kind: .bool(true)),
         Spec(key: "templatesAsList", kind: .bool(false)),
+        Spec(key: "templatesSendLabel", kind: .bool(false)),   // "Gửi kèm biểu tượng" — cùng khoá Android (#231)
         Spec(key: "showSpaceLogo", kind: .bool(true)),
         Spec(key: "hapticFeedback", kind: .bool(false)),
         Spec(key: "hapticStrength", kind: .int(KeyHaptics.defaultPercent, 10...100)),

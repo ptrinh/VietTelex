@@ -1927,7 +1927,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
 
     override fun onTemplate(item: TemplateItem) {
         val text = item.text
-        if (!Templates.isDynamic(text)) { insertTemplate(text); return }
+        // "Gửi kèm biểu tượng" (#231): tắt ⇒ [Templates.insertText] trả ngay text, y như cũ.
+        if (!Templates.isDynamic(text)) { insertTemplate(Templates.insertText(item, settings().templatesSendLabel)); return }
         // Mẫu động: fetch lúc chạm (timeout 4 s); HTTP ≠ 200 / lỗi / rỗng / kiểu nội dung không phải
         // văn bản thuần hay JSON (link tới tệp, trang web — #222) ⇒ chèn chính URL.
         // Đọc 1 byte quá giới hạn để [Templates.bodyFromResponse] biết bị cắt (lùi về ranh giới UTF-8).

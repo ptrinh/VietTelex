@@ -68,4 +68,93 @@ final class TemplatesToggleTests: XCTestCase {
         XCTAssertEqual(KeyboardView.templateCellText(label: "📍", text: "Số 1\nPhố A", list: true), "📍  Số 1 Phố A")
         XCTAssertEqual(BackupSettings.all.first { $0.key == "templatesAsList" }?.kind, .bool(false))
     }
+
+    // MARK: "Gửi kèm biểu tượng" (#231) — song sinh Android TemplateSendTests, cùng ca, cùng kết quả
+
+    private func send(_ label: String, _ text: String, on: Bool = true) -> String {
+        TemplateSend.text(label: label, text: text, sendLabel: on)
+    }
+
+    func testSendLabelEmojiGoesBeforeText() {
+        XCTAssertEqual(send("👋", "Chào buổi sáng"), "👋 Chào buổi sáng")
+        XCTAssertEqual(send("📍", "Số 1\nPhố A"), "📍 Số 1\nPhố A")           // câu nhiều dòng giữ nguyên
+        XCTAssertEqual(send("💵❓", "Tỷ giá"), "💵❓ Tỷ giá")                    // hai emoji liền nhau
+        XCTAssertEqual(send("🎉 🎂", "Chúc mừng"), "🎉 🎂 Chúc mừng")           // có dấu cách giữa hai emoji
+        XCTAssertEqual(send("  👋 ", "Xin chào"), "👋 Xin chào")                // khoảng trắng hai đầu nhãn bị bỏ
+    }
+
+    func testSendLabelTextOrEmptyLabelInsertsAsBefore() {
+        for label in ["", " ", "Chào", "Ig😊", "😊ok", "stk", "→", "1", "#", "*", "A1", "①", "ko 👋 nhé"] {
+            XCTAssertEqual(send(label, "Xin chào"), "Xin chào", "nhãn \"\(label)\"")
+        }
+    }
+
+    func testSendLabelSwitchOffChangesNothing() {
+        for label in ["👋", "", "Chào", "🇻🇳"] {
+            XCTAssertEqual(send(label, "Xin chào", on: false), "Xin chào", "nhãn \"\(label)\"")
+        }
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        let saved = UserDefaultsProvider.shared
+        UserDefaultsProvider.shared = d
+        defer { UserDefaultsProvider.shared = saved; d.removePersistentDomain(forName: suite) }
+        XCTAssertFalse(KeyboardSettings().templatesSendLabel)
+        XCTAssertFalse(KeyboardSettings.load().templatesSendLabel, "chưa đặt ⇒ tắt")
+        d.set(true, forKey: TemplateSend.key)
+        XCTAssertTrue(KeyboardSettings.load().templatesSendLabel)
+    }
+
+    /// Mẫu động (https://): chèn nội dung tải về hoặc chính URL như cũ — không kèm nhãn dù nhãn là emoji.
+    func testSendLabelDynamicSnippetNeverGetsLabel() {
+        XCTAssertEqual(send("💵❓", "https://viettelex.com/api/usd"), "https://viettelex.com/api/usd")
+        XCTAssertEqual(send("👋", "https://example.com/a"), "https://example.com/a")
+        XCTAssertEqual(send("👋", "http://example.com/a"), "👋 http://example.com/a")   // không phải mẫu động ⇒ câu thường
+    }
+
+    /// Emoji nhiều điểm mã: cờ, tông da, ZWJ, U+FE0F, phím số, cờ vùng (thẻ).
+    func testSendLabelMultiCodepointEmoji() {
+        let labels = [
+            "🇻🇳",                       // cờ = 2 regional indicator
+            "👍🏽",                       // tông da
+            "👨‍👩‍👧‍👦",               // gia đình ZWJ
+            "❤️",                        // U+2764 + U+FE0F
+            "\u{2764}",                  // U+2764 trần
+            "🏳️‍🌈",                    // cờ cầu vồng: FE0F + ZWJ
+            "1\u{FE0F}\u{20E3}",         // phím số: 1 + FE0F + 20E3
+            "#\u{20E3}",                 // phím # không FE0F
+            "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}",   // cờ vùng (thẻ)
+            "⭐", "☀️", "✅", "⌚", "▶️", "↩️", "🧑🏻‍💻",
+        ]
+        for l in labels {
+            XCTAssertTrue(TemplateSend.isEmojiLabel(l), "\"\(l)\" là emoji")
+            XCTAssertEqual(send(l, "Xin chào"), l + " Xin chào", "nhãn \"\(l)\"")
+        }
+        // Mảnh ghép đứng lẻ / chữ số chưa thành phím số ⇒ không phải emoji.
+        for l in ["", "\u{200D}", "\u{FE0F}", "\u{20E3}", " ", "1\u{FE0F}", "12", "a\u{20E3}"] {
+            XCTAssertFalse(TemplateSend.isEmojiLabel(l), "\"\(l)\" không phải emoji")
+        }
+    }
+
+    /// Khoá, mặc định sao lưu, mục tìm cài đặt, chú thích.
+    func testSendLabelWiring() {
+        XCTAssertEqual(TemplateSend.key, "templatesSendLabel")
+        XCTAssertEqual(BackupSettings.all.first { $0.key == TemplateSend.key }?.kind, .bool(false))
+        XCTAssertTrue(SettingCaption.all.contains(SettingCaption.templatesSendLabel))
+        XCTAssertNotNil(L10n.en["Gửi kèm biểu tượng"])
+    }
+
+    /// Chạm một mẫu trên bàn phím: lưới báo cả nhãn lẫn câu (controller quyết định chèn gì).
+    @MainActor func testChipTapReportsLabelAndText() {
+        var got: [(String, String)] = []
+        withKeyboard([DynamicSnippets.migrationKey: true,
+                      "userTemplates": [["label": "👋", "text": "Chào"], ["label": "", "text": "Mới"]]]) { kb in
+            kb.onTemplate = { got.append(($0, $1)) }
+            kb.debugTapBurger()
+            XCTAssertTrue(kb.debugSelectTemplateChip(0))
+            kb.debugTapBurger()
+            XCTAssertTrue(kb.debugSelectTemplateChip(1))
+        }
+        XCTAssertEqual(got.map { $0.0 }, ["👋", ""])
+        XCTAssertEqual(got.map { $0.1 }, ["Chào", "Mới"])
+    }
 }

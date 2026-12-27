@@ -692,6 +692,13 @@ hàng trên, kể cả lề thụt bên trái a; ⇧ chỉ nhận từ mép trê
 phím chữ hàng trên quá 21pt (mép trái bàn phím ngang / iPad, ⇧ phải của iPad dưới return) ⇒ như cũ. ⌫ không đổi
 (khe trên ⌫ vẫn giữ 5,5pt — lỗi "bấm ⌫ hay thành m / l").
 
+**Gửi kèm biểu tượng (#231, ≡ Android)** — công tắc ở Tính Năng → Gõ tắt & mẫu câu (App Group
+`templatesSendLabel`, mặc định tắt, có trong sao lưu và mục tìm cài đặt). Bật + nhãn của mẫu câu chỉ gồm emoji
+(`TemplateSend.isEmojiLabel`: ký tự hình, kể cả cờ / tông da / ZWJ / phím số; bảng dải cố định, giống hệt Android)
+⇒ chạm mẫu chèn "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ, nhãn lẫn chữ ("Ig😊"), không nhãn,
+mẫu động (https://) ⇒ chèn như cũ. Tắt ⇒ `TemplateSend.text` trả ngay câu, không duyệt nhãn. Lưới mẫu câu báo
+cả nhãn lẫn câu cho controller (`onTemplate(label, text)`).
+
 **Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
 `press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
 (thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng

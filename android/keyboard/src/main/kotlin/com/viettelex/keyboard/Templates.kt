@@ -136,6 +136,54 @@ object Templates {
 
     /** Mẫu động: fetch lúc chạm. */
     fun isDynamic(text: String) = text.startsWith("https://")
+
+    /**
+     * Chữ chèn khi chạm một mẫu câu — "Gửi kèm biểu tượng" (#231, [Keys.TEMPLATES_SEND_LABEL], mặc định TẮT).
+     * Bật + nhãn chỉ gồm emoji ([isEmojiLabel]) ⇒ "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ /
+     * nhãn lẫn chữ ("Ig😊") / không nhãn / mẫu động (https:// — chèn nội dung tải về hoặc chính URL) ⇒ y như tắt:
+     * đúng [TemplateItem.text]. Tắt ⇒ trả ngay text (một phép so, không duyệt nhãn, không tạo chuỗi).
+     * Song sinh iOS TemplateSend.text — sửa cả hai.
+     */
+    fun insertText(item: TemplateItem, sendLabel: Boolean): String {
+        if (!sendLabel || isDynamic(item.text)) return item.text
+        val label = item.label.trim()
+        return if (isEmojiLabel(label)) label + " " + item.text else item.text
+    }
+
+    /**
+     * Nhãn "chỉ gồm emoji": có ít nhất một ký tự hình ([isPictograph]) hoặc phím số emoji (1️⃣ = chữ số / # / *
+     * + U+FE0F? + U+20E3), còn lại chỉ là phần ghép của emoji — ZWJ U+200D (👨‍👩‍👧), U+FE0F (❤️), thẻ cờ vùng
+     * U+E0020…E007F (🏴󠁧󠁢󠁥󠁮󠁧󠁿) — hoặc dấu cách giữa hai emoji. Tông da và cờ quốc gia nằm sẵn trong dải hình.
+     * Bảng dải cố định (không hỏi bảng Unicode của máy) ⇒ Android và iOS trả lời giống hệt nhau.
+     */
+    fun isEmojiLabel(label: String): Boolean {
+        var bases = 0
+        var i = 0
+        val n = label.length
+        while (i < n) {
+            val cp = label.codePointAt(i)
+            i += Character.charCount(cp)
+            when {
+                isPictograph(cp) -> bases++
+                cp == 0x200D || cp == 0xFE0F || cp == 0x20 || cp in 0xE0020..0xE007F -> Unit
+                cp == 0x20E3 -> Unit                       // đã tính ở chữ số đứng trước; đứng lẻ ⇒ bases vẫn 0
+                isKeycapBase(cp) && keycapFollows(label, i) -> bases++
+                else -> return false
+            }
+        }
+        return bases > 0
+    }
+
+    /** Dải ký tự hình: emoji mặt phẳng 1 (kể cả cờ, tông da), ký hiệu & dingbat, hình khối, mũi tên emoji. */
+    fun isPictograph(cp: Int): Boolean =
+        cp in 0x1F000..0x1FAFF || cp in 0x2600..0x27BF || cp in 0x2B00..0x2BFF || cp in 0x2300..0x23FF ||
+            cp in 0x25A0..0x25FF || cp in 0x2194..0x2199 || cp == 0x21A9 || cp == 0x21AA || cp == 0x2934 || cp == 0x2935
+
+    private fun isKeycapBase(cp: Int) = cp in 0x30..0x39 || cp == 0x23 || cp == 0x2A
+    private fun keycapFollows(s: String, i: Int): Boolean {
+        val a = s.getOrNull(i) ?: return false
+        return a == '\u20E3' || (a == '\uFE0F' && s.getOrNull(i + 1) == '\u20E3')
+    }
     const val FETCH_TIMEOUT_MS = 4000
     const val FETCH_MAX_BYTES = 1000
 

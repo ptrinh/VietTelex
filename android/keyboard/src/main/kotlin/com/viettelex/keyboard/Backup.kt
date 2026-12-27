@@ -61,6 +61,7 @@ object BackupSettings {
         Spec(Keys.FILTER_SENSITIVE, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_ENABLED, SettingKind.Bool(true)),
         Spec(Keys.TEMPLATES_AS_LIST, SettingKind.Bool(false)),
+        Spec(Keys.TEMPLATES_SEND_LABEL, SettingKind.Bool(false)),   // "Gửi kèm biểu tượng" — cùng khoá iOS (#231)
         Spec(Keys.SHOW_SPACE_LOGO, SettingKind.Bool(true)),
         Spec(Keys.HAPTIC_FEEDBACK, SettingKind.Bool(false)),
         Spec(Keys.HAPTIC_STRENGTH, SettingKind.IntRange(HapticStrength.DEFAULT, HapticStrength.RANGE)),

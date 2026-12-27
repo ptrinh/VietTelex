@@ -160,6 +160,8 @@ object Keys {
     const val TEMPLATES_ENABLED = "templatesEnabled"
     /** #175: bảng ☰ hiện mẫu câu mỗi mẫu một dòng (nhãn + nội dung) thay lưới chỉ nhãn. Mặc định tắt. */
     const val TEMPLATES_AS_LIST = "templatesAsList"
+    /** #231 "Gửi kèm biểu tượng": chạm mẫu câu có nhãn emoji ⇒ chèn "nhãn + cách + câu". Mặc định tắt. Cùng khoá iOS. */
+    const val TEMPLATES_SEND_LABEL = "templatesSendLabel"
     const val SHOW_SPACE_LOGO = "showSpaceLogo"
     /** Bool — ô phóng to chữ khi bấm phím (balloon); tên như iOS App Group. Mặc định BẬT. */
     const val KEY_PREVIEW = "keyPreviewEnabled"

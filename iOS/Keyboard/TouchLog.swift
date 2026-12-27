@@ -226,7 +226,7 @@ enum TouchLogFormat {
                 + " haptic=\(b(s.hapticFeedback)):\(s.hapticStrength) sound=\(b(s.keySound)):\(s.keySoundStyle):\(s.keySoundVolume)",
             // Đếm thôi: cặp gõ tắt là nội dung người dùng.
             "shortcuts: \(s.shortcutsEnabled ? "on" : "off"):\(s.shortcuts.entries.count)\(s.shortcutsInAddressBar ? "+url" : "")"
-                + " systemReplacement=\(b(s.useSystemTextReplacement))",
+                + " systemReplacement=\(b(s.useSystemTextReplacement)) templatesIcon=\(b(s.templatesSendLabel))",
         ]
     }
 

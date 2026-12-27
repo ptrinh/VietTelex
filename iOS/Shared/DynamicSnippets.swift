@@ -2,6 +2,54 @@
 // app, bàn phím và test. Bản Android: android/keyboard/.../Templates.kt (cùng hành vi).
 import Foundation
 
+/// "Gửi kèm biểu tượng" (#231, App Group "templatesSendLabel", mặc định TẮT): chữ chèn khi chạm một mẫu câu.
+/// Song sinh Android Templates.insertText / isEmojiLabel — sửa cả hai.
+enum TemplateSend {
+    static let key = "templatesSendLabel"
+
+    /// Bật + nhãn chỉ gồm emoji (`isEmojiLabel`) ⇒ "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ /
+    /// nhãn lẫn chữ ("Ig😊") / không nhãn / mẫu động (https:// — chèn nội dung tải về hoặc chính URL) ⇒ y như tắt:
+    /// đúng `text`. Tắt ⇒ trả ngay text (một phép so, không duyệt nhãn, không tạo chuỗi).
+    static func text(label: String, text: String, sendLabel: Bool) -> String {
+        guard sendLabel, !text.hasPrefix("https://") else { return text }
+        let l = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        return isEmojiLabel(l) ? l + " " + text : text
+    }
+
+    /// Nhãn "chỉ gồm emoji": có ít nhất một ký tự hình (`isPictograph`) hoặc phím số emoji (1️⃣ = chữ số / # / *
+    /// + U+FE0F? + U+20E3), còn lại chỉ là phần ghép của emoji — ZWJ U+200D (👨‍👩‍👧), U+FE0F (❤️), thẻ cờ vùng
+    /// U+E0020…E007F — hoặc dấu cách giữa hai emoji. Tông da và cờ quốc gia nằm sẵn trong dải hình.
+    /// Bảng dải cố định (không hỏi bảng Unicode của máy) ⇒ iOS và Android trả lời giống hệt nhau.
+    static func isEmojiLabel(_ label: String) -> Bool {
+        let u = Array(label.unicodeScalars)
+        var bases = 0
+        for (i, s) in u.enumerated() {
+            let cp = s.value
+            if isPictograph(cp) { bases += 1; continue }
+            switch cp {
+            case 0x200D, 0xFE0F, 0x20, 0xE0020...0xE007F: continue
+            case 0x20E3: continue                      // đã tính ở chữ số đứng trước; đứng lẻ ⇒ bases vẫn 0
+            case 0x30...0x39, 0x23, 0x2A:              // phím số: chỉ tính khi theo sau là (FE0F) 20E3
+                let next: UInt32 = i + 1 < u.count ? u[i + 1].value : 0
+                let next2: UInt32 = i + 2 < u.count ? u[i + 2].value : 0
+                guard next == 0x20E3 || (next == 0xFE0F && next2 == 0x20E3) else { return false }
+                bases += 1
+            default: return false
+            }
+        }
+        return bases > 0
+    }
+
+    /// Dải ký tự hình: emoji mặt phẳng 1 (kể cả cờ, tông da), ký hiệu & dingbat, hình khối, mũi tên emoji.
+    static func isPictograph(_ cp: UInt32) -> Bool {
+        switch cp {
+        case 0x1F000...0x1FAFF, 0x2600...0x27BF, 0x2B00...0x2BFF, 0x2300...0x23FF, 0x25A0...0x25FF,
+             0x2194...0x2199, 0x21A9, 0x21AA, 0x2934, 0x2935: return true
+        default: return false
+        }
+    }
+}
+
 enum DynamicSnippets {
     /// Bốn mẫu động có sẵn — cùng thứ tự/nội dung với cuối ios-mau-cau.yml.
     static let builtins: [(label: String, text: String)] = [

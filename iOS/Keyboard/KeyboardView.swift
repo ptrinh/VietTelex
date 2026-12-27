@@ -1705,8 +1705,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// "Hiện mẫu câu theo dòng" (#175): bảng ☰ mỗi mẫu một dòng, nhãn + nội dung. Mặc định tắt.
     private var templatesAsList = false
     private var templatesActive: Bool { plane == .templates }
-    /// Chèn thẳng vào input, KHÔNG qua máy học từ (câu nhiều từ làm bẩn model).
-    var onTemplate: ((String) -> Void)?
+    /// Chèn thẳng vào input, KHÔNG qua máy học từ (câu nhiều từ làm bẩn model). Kèm nhãn của mẫu — controller
+    /// quyết định có chèn nhãn không ("Gửi kèm biểu tượng", TemplateSend).
+    var onTemplate: ((_ label: String, _ text: String) -> Void)?
     /// Bubble ⚙️ cuối lưới → controller mở tab Mẫu Câu của app.
     var onOpenTemplates: (() -> Void)?
     /// Ô "+" sau mẫu cuối: thêm mẫu từ chữ đang chọn / mục clipboard mới nhất, không mở app.
@@ -3972,13 +3973,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             else if let lang { self.onTranslateTo?(lang) }
             else { self.onTranslate?() }
         },
-                                      onTap: { [weak self] text in
+                                      onTap: { [weak self] label, text in
             guard let self else { return }
             Self.clickLetter()
             self.plane = .letters
             self.rebuild()
             self.styleBurger()
-            self.onTemplate?(text)
+            self.onTemplate?(label, text)
         }, onGear: { [weak self] in
             Self.clickModifier()
             self?.onOpenTemplates?()   // mở tab Mẫu Câu trong app
@@ -4062,7 +4063,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private let dark: Bool
         private let fill: UIColor
         private let ink: UIColor
-        private let onTap: (String) -> Void
+        private let onTap: (_ label: String, _ text: String) -> Void
         private let onGear: () -> Void
         private let onAdd: () -> Void
         private let onSegment: (Int) -> Void
@@ -4077,7 +4078,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
              dark: Bool, plainFill: UIColor, ink: UIColor,
              onSegment: @escaping (Int) -> Void = { _ in },
              onExtra: @escaping (String) -> Void = { _ in },
-             onTap: @escaping (String) -> Void, onGear: @escaping () -> Void,
+             onTap: @escaping (_ label: String, _ text: String) -> Void, onGear: @escaping () -> Void,
              onAdd: @escaping () -> Void = {}) {
             self.items = items
             self.extras = extras
@@ -4243,7 +4244,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
             if !extras.isEmpty { onExtra(extras[ip.item].id) }
             else if addCell, ip.item == items.count { onAdd() }
-            else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].text) }
+            else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].label, items[ip.item].text) }
         }
 
         private final class ChipCell: UICollectionViewCell {
