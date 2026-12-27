@@ -1,0 +1,37 @@
+name: Probe 223 (tạm)
+permissions:
+  contents: read
+on:
+  push:
+    branches: ["wip/223-ios-first-show-height"]
+    paths: ["iOS/tools/probe223/**", ".github/workflows/probe223.yml"]
+jobs:
+  probe:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - run: brew install xcodegen
+      - name: Build app
+        run: |
+          cd iOS && xcodegen generate
+          xcodebuild -project VietTelex-iOS.xcodeproj -scheme VietTelexApp -configuration Debug -sdk iphonesimulator \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD"
+      - name: Probe
+        run: |
+          xcrun simctl list devices available | grep -E "^--|Pro Max"
+          mkdir -p "$RUNNER_TEMP/shots"; export SHOTS="$RUNNER_TEMP/shots"
+          APP=$(find "$RUNNER_TEMP/dd/Build/Products" -maxdepth 2 -name VietTelexApp.app | head -1); codesign -s - -f --deep "$APP"
+          for os in 26.2 26.5; do
+            U=$(xcrun simctl list devices available | sed -n "/^-- iOS $os/,/^-- /p" | grep "Pro Max" | grep -oE "[0-9A-F-]{36}" | head -1)
+            [ -n "$U" ] || continue
+            echo "================ iOS $os $U"
+            xcrun simctl boot $U; xcrun simctl bootstatus $U >/dev/null; sleep 30
+            mkdir -p "$RUNNER_TEMP/shots/$os"; SHOTS="$RUNNER_TEMP/shots/$os" bash iOS/tools/probe223/run.sh $U "$APP" plain apple viettelex-cold1 viettelex-warm viettelex-cold2 late nudge
+            xcrun simctl shutdown $U
+          done
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: shots
+          path: ${{ runner.temp }}/shots
