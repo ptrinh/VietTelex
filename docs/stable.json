@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.4",
   "build": 184,
   "windows": {
-    "version": "2.0.4",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-arm64.msi",
-    "notes": "- Thêm bảng mã TCVN3 (ABC) cho phần mềm và game cũ dùng phông .Vn: Cài đặt → Gõ phím → Tuỳ chọn thêm → Bảng mã. Mặc định vẫn là Unicode. - Kiểu gõ VNI khi bật Teencode: \"f\" ở đầu từ thay cho \"ph\" (fa1 → fá, fai3 → fải). - Trong trình duyệt, bấm chuột sang chỗ khác rồi gõ tiếp không còn làm mất khả năng đổi dấu cho từ vừa gõ. - Bản portable: gõ ở thanh địa chỉ của trình duyệt nhân Chromium không còn lặp chữ khi trình duyệt đang gợi ý sẵn địa chỉ.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-portable-arm64.zip"
+    "version": "2.0.5",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.5/VietTelex-2.0.5-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.5/VietTelex-2.0.5-arm64.msi",
+    "notes": "- Công cụ chuyển mã mới: chuyển văn bản trong clipboard giữa Unicode, TCVN3 (ABC) và VNI Windows, theo cả hai chiều, cho bản vẽ và tài liệu dùng phông .Vn hoặc VNI. Mở ở Cài đặt → Gợi ý & công cụ → Chuyển mã, hoặc mục \"Chuyển mã clipboard\" trong menu ở khay hệ thống. - Có thể đặt phím tắt (Ctrl+Alt+M hoặc Ctrl+Alt+F9, mặc định tắt) để chuyển theo chiều vừa dùng.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.5/VietTelex-2.0.5-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.5/VietTelex-2.0.5-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.3",
