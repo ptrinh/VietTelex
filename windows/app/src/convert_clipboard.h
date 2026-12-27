@@ -7,8 +7,9 @@
 // other format of the same copy (rich text, HTML, a picture of the cells…) still describes
 // the old text and is dropped with it, so formatting is not kept. Legacy output is written
 // as the characters U+00xx of its codes, which is what a legacy font draws when it is pasted.
-// When nothing is converted (no text, nothing to change, the clipboard busy, too long) the
-// clipboard is not written at all.
+// When nothing is converted (no text, nothing to change, the clipboard busy, too long, or the
+// clipboard still holding the result of the last conversion — convert_logic.h ConvertMemory)
+// the clipboard is not written at all.
 //
 // Entry points: the "Chuyển" button of Settings, the tray menu item, and the optional global
 // hotkey (settings convertHotkey, default "off"). Off = nothing is registered: no hotkey, no
@@ -29,8 +30,8 @@ bool convertMessage(UINT msg, WPARAM wp, LPARAM lp, LRESULT& result);
 
 // Convert the clipboard's text in the direction of g_settings now.
 ConvertOutcome convertClipboardNow();
-// The same, then say how it ended in the floating indicator (hotkey, tray menu: there is no
-// window to say it in).
+// The same, then say how it ended in the floating indicator for kConvertToastMs (hotkey, tray
+// menu: there is no window to say it in).
 void convertClipboardWithToast();
 
 // Tray menu: "Chuyển mã clipboard: Unicode → TCVN3 (ABC)" (+ the hotkey).

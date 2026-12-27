@@ -6,7 +6,10 @@
 
 namespace vtx::app {
 
-void toastShow(const wchar_t* text);  // "V", "E", "Game: bật"…
+void toastShow(const wchar_t* text);  // "V", "E", "Game: bật"… (game_logic.h kSwitchToastMs)
+// The same window with a sentence in it, hidden after `hideAfterMs` (Chuyển mã: how the
+// conversion ended, convert_logic.h kConvertToastMs).
+void toastShow(const wchar_t* text, unsigned hideAfterMs);
 void toastShutdown();
 
 }  // namespace vtx::app

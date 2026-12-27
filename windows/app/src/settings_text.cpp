@@ -153,9 +153,10 @@ S convertCaption(ConvertDirection d) {
     switch (convertNote(d)) {
         case ConvertNote::ToTcvn3: return S::ConvertToTcvn3Desc;
         case ConvertNote::FromTcvn3: return S::ConvertFromTcvn3Desc;
-        case ConvertNote::Vni: break;
+        case ConvertNote::ToVni: return S::ConvertVniDesc;
+        case ConvertNote::ToUnicode: break;
     }
-    return S::ConvertVniDesc;
+    return S::ConvertToUnicodeDesc;
 }
 
 std::wstring convertDirectionText(ConvertDirection d) {
@@ -167,12 +168,13 @@ std::wstring convertOutcomeText(const ConvertOutcome& o) {
         case ConvertStatus::Converted: {
             std::wstring s = tr(S::ConvertDone);
             const size_t at = s.find(L"{n}");
-            if (at != std::wstring::npos) s.replace(at, 3, std::to_wstring(o.letters));
+            if (at != std::wstring::npos) s.replace(at, 3, groupDigits(o.letters, tr(S::DigitGroupSeparator)[0]));
             return s;
         }
         case ConvertStatus::NoText: return tr(S::ConvertNoText);
         case ConvertStatus::Unchanged: return tr(S::ConvertUnchanged);
         case ConvertStatus::AlreadyUnicode: return tr(S::ConvertAlreadyUnicode);
+        case ConvertStatus::OwnResult: return tr(S::ConvertOwnResult);
         case ConvertStatus::TooLarge: return tr(S::ConvertTooLarge);
         case ConvertStatus::Busy: return tr(S::ConvertBusy);
         case ConvertStatus::Failed: break;

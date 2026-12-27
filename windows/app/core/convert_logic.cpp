@@ -50,7 +50,7 @@ ConvertDirection withTarget(ConvertDirection d, Encoding to) {
 ConvertNote convertNote(ConvertDirection d) {
     if (d.to == Encoding::Tcvn3) return ConvertNote::ToTcvn3;
     if (d.from == Encoding::Tcvn3) return ConvertNote::FromTcvn3;
-    return ConvertNote::Vni;
+    return d.to == Encoding::VniWindows ? ConvertNote::ToVni : ConvertNote::ToUnicode;
 }
 
 size_t convertHotkeyIndex(const std::string& id) {
@@ -66,12 +66,54 @@ bool convertHotkeyKeys(const std::string& id, unsigned& mods, unsigned& vk) {
     return c.vk != 0;
 }
 
-ConvertOutcome convertClipboardText(const std::u16string& in, ConvertDirection d, std::u16string& out) {
+namespace {
+uint64_t hashOf(const std::u16string& s) {  // FNV-1a over the UTF-16 units
+    uint64_t h = 1469598103934665603ull;
+    for (const char16_t c : s) {
+        h ^= static_cast<uint8_t>(c & 0xFF);
+        h *= 1099511628211ull;
+        h ^= static_cast<uint8_t>(c >> 8);
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+}  // namespace
+
+ConvertMemory rememberConversion(uint32_t sequenceAfterWrite, ConvertDirection d, const std::u16string& written) {
+    ConvertMemory m;
+    m.sequence = sequenceAfterWrite;
+    m.dir = d;
+    m.length = written.size();
+    m.hash = hashOf(written);
+    return m;
+}
+
+bool holdsOwnResult(const ConvertMemory& last, uint32_t sequenceNow, const std::u16string& text) {
+    return last.sequence != 0 && sequenceNow == last.sequence && text.size() == last.length &&
+           hashOf(text) == last.hash;
+}
+
+std::wstring groupDigits(size_t n, wchar_t separator) {
+    std::wstring s = std::to_wstring(n);
+    for (size_t at = s.size(); at > 3;) {
+        at -= 3;
+        s.insert(at, 1, separator);
+    }
+    return s;
+}
+
+ConvertOutcome convertClipboardText(const std::u16string& in, ConvertDirection d, std::u16string& out,
+                                    const ConvertMemory* last, uint32_t sequenceNow) {
     out.clear();
     ConvertOutcome r;
     if (in.empty()) return r;  // NoText
     if (in.size() > kConvertMaxUnits) {
         r.status = ConvertStatus::TooLarge;
+        return r;
+    }
+    // Still our own result, and not asked to be read as what it is: not a second time.
+    if (last && d.from != last->dir.to && holdsOwnResult(*last, sequenceNow, in)) {
+        r.status = ConvertStatus::OwnResult;
         return r;
     }
     charset::Stats st;

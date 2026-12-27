@@ -202,11 +202,27 @@ theo từng phím.
   không giữ định dạng; giao diện và HDSD nói rõ. Không có chữ nào đổi (không có văn bản, toàn
   ASCII, đã là Unicode), clipboard bận, hoặc dài quá 8 triệu ký tự (từ chối, không cắt) ⇒
   **không ghi gì**, clipboard giữ nguyên. Bộ nhớ cho kết quả được cấp trước khi xoá clipboard.
+- **Không chuyển kết quả của chính mình lần nữa**: bấm phím tắt (hay nút Chuyển) hai lần thì lần
+  hai sẽ coi kết quả lần một là văn bản nguồn — `có` → TCVN3 `cã` → `c·` — mà vẫn báo thành
+  công. Nên sau mỗi lần ghi, nhớ lại (`ConvertMemory`, chỉ trong bộ nhớ): số thứ tự clipboard
+  ngay sau khi ghi (`GetClipboardSequenceNumber`, Windows tăng ở mọi thay đổi), chiều vừa
+  chuyển, độ dài + hash của văn bản đã ghi. Lần sau, đọc số thứ tự khi đang mở clipboard: nếu
+  vẫn đúng số đó và đúng văn bản đó thì clipboard chắc chắn đang ở bảng mã **đích** của lần
+  trước ⇒ chỉ chuyển khi bảng mã **nguồn** đang chọn chính là bảng mã đó (chuyển ngược lại sau
+  khi Đảo chiều, hoặc chuyển tiếp sang bảng mã thứ ba); nguồn khác ⇒ không ghi gì, báo
+  "Clipboard đang chứa kết quả vừa chuyển." Chép bất cứ thứ gì (kể cả đúng đoạn đó) là số thứ
+  tự đổi ⇒ chuyển như thường. Windows trả 0 (không biết) ⇒ không chặn. Quyết định ở
+  `convertClipboardText(in, dir, out, last, sequenceNow)`, test
+  `convert_never_converts_its_own_result_again`. Không timer, không luồng, không lắng nghe
+  clipboard. *Không làm*: đoán "văn bản Unicode này thật ra đã là TCVN3/VNI" từ nội dung —
+  các mã đó trùng với ký hiệu có thật trong bản vẽ (µ © ® « » ° ± × Ø) nên không thể không
+  nhầm.
 - **Giao diện**: Cài đặt → Gợi ý & công cụ → nhóm **Chuyển mã** (dưới Công cụ văn bản; có cả ở
   bản portable): Bảng mã nguồn, Bảng mã đích (dòng chú thích theo chiều đang chọn: chữ hoa của
-  TCVN3 / phông VNI), Đảo chiều, **Chuyển văn bản trong clipboard** (dòng chú thích là kết quả
-  lần vừa chạy: "Đã chuyển N ký tự." — N = số chữ tiếng Việt đã đổi mã, "Clipboard không có văn
-  bản.", "Văn bản đã là Unicode, không cần chuyển."…), Phím tắt chuyển mã. Hai ô chọn không
+  TCVN3, phông VNI, hoặc Unicode — luôn nói về kết quả), Đảo chiều, **Chuyển văn bản trong clipboard** (dòng chú thích là kết quả
+  lần vừa chạy: "Đã chuyển N ký tự." — N = số chữ tiếng Việt đã đổi mã, tách hàng nghìn theo
+  ngôn ngữ (200.000 / 200,000), "Clipboard không có văn bản.", "Văn bản đã là Unicode, không
+  cần chuyển."…), Phím tắt chuyển mã. Hai ô chọn không
   bao giờ cùng một bảng mã: chọn bảng mã của ô kia thì hai ô đổi chỗ. Tìm được bằng "chuyển
   mã", "convert", "clipboard", "vni windows", "autocad".
 - **Menu khay**: mục **Chuyển mã clipboard: Unicode → TCVN3 (ABC)** (cùng điều kiện với Công cụ
@@ -217,7 +233,8 @@ theo từng phím.
   nào chứa Shift (phím bị `RegisterHotKey` nuốt nên TIP sẽ thấy Ctrl+Shift bấm rồi nhả "sạch"
   = phím chuyển Việt/Anh) hay Win, và không trùng phím tắt Thêm dấu / Chế độ game (test
   `convert_hotkey_choices`). Sau khi chạy bằng phím tắt hoặc menu khay, kết quả hiện ở ô báo
-  nhỏ sẵn có (`switch_toast.h`, ~1 giây, không lấy focus); không hiện khi đang chơi game toàn
+  nhỏ sẵn có (`switch_toast.h`, không lấy focus), hiện 2 giây (`kConvertToastMs`; ô báo V/E vẫn
+  1 giây); không hiện khi đang chơi game toàn
   màn hình độc quyền.
 - **Khoá** (chỉ registry / `settings.ini`, không nằm trong snapshot): `convertFrom`, `convertTo`
   (`unicode` | `tcvn3` | `vni`; mặc định Unicode → TCVN3; giá trị hỏng hoặc trùng nhau ⇒ mặc

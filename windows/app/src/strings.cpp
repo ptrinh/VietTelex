@@ -543,6 +543,10 @@ const Pair kStrings[] = {
     {L"Clipboard đang bận, hãy thử lại.", L"The clipboard is busy. Try again."},
     {L"Không ghi được vào clipboard.", L"Could not write to the clipboard."},
     {L"Chuyển mã clipboard", L"Convert clipboard"},
+    {L"Unicode hiện đúng với mọi phông chữ hiện nay (Arial, Times New Roman…), giữ đủ hoa/thường.",
+     L"Unicode shows right in every current font (Arial, Times New Roman…); case is kept."},
+    {L"Clipboard đang chứa kết quả vừa chuyển.", L"The clipboard holds the text just converted."},
+    {L".", L","},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

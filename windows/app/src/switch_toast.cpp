@@ -97,7 +97,9 @@ bool foregroundCaret(RECT& out, HWND& where) {
 
 }  // namespace
 
-void toastShow(const wchar_t* text) {
+void toastShow(const wchar_t* text) { toastShow(text, kSwitchToastMs); }
+
+void toastShow(const wchar_t* text, unsigned hideAfterMs) {
     if (!text || !ensureWindow()) return;
     g_text = text;
     RECT caret = {};
@@ -132,7 +134,7 @@ void toastShow(const wchar_t* text) {
     SetWindowRgn(g_toast, rgn, FALSE);  // the window owns the region now
     SetWindowPos(g_toast, HWND_TOPMOST, p.x, p.y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW);
     InvalidateRect(g_toast, nullptr, TRUE);
-    SetTimer(g_toast, kTimerHide, kSwitchToastMs, nullptr);
+    SetTimer(g_toast, kTimerHide, hideAfterMs, nullptr);  // restarts a running one
 }
 
 void toastShutdown() {

@@ -18,6 +18,9 @@ namespace {
 
 constexpr int kConvertHotkeyId = 0x5656;  // text_actions.cpp 0x5654, game_mode.cpp 0x5655
 bool g_hotkeyOn = false;
+// What the last conversion wrote (convert_logic.h ConvertMemory): the same key or button again
+// must not convert that result as if it were the source. In memory only, gone with the app.
+ConvertMemory g_last;
 
 // Another program holds the clipboard for a moment (the one that just copied, a clipboard
 // manager reading the new content): try again briefly — ~200 ms in all, on the UI thread.
@@ -35,6 +38,7 @@ const char* statusName(ConvertStatus s) {
         case ConvertStatus::NoText: return "no text";
         case ConvertStatus::Unchanged: return "nothing to convert";
         case ConvertStatus::AlreadyUnicode: return "already Unicode";
+        case ConvertStatus::OwnResult: return "still the last result";
         case ConvertStatus::TooLarge: return "too long";
         case ConvertStatus::Busy: return "clipboard busy";
         case ConvertStatus::Failed: return "write failed";
@@ -51,7 +55,9 @@ ConvertOutcome convertClipboardNow() {
     if (!g_mainWnd || !openClipboardBriefly(g_mainWnd)) {
         r.status = ConvertStatus::Busy;
     } else {
-        // Open from the read to the write: no other program can change it in between.
+        // Open from the read to the write: no other program can change it in between — the
+        // sequence number read here is the one of the text read here.
+        const uint32_t sequence = GetClipboardSequenceNumber();
         std::u16string in, out;
         bool sized = true;
         if (HANDLE h = GetClipboardData(CF_UNICODETEXT)) {
@@ -66,7 +72,7 @@ ConvertOutcome convertClipboardNow() {
             }
         }
         if (!sized) r.status = ConvertStatus::TooLarge;
-        else r = convertClipboardText(in, dir, out);
+        else r = convertClipboardText(in, dir, out, &g_last, sequence);
         if (r.status == ConvertStatus::Converted) {
             bool ok = false;
             // Allocated before the clipboard is emptied: out of memory leaves it as it was.
@@ -85,6 +91,12 @@ ConvertOutcome convertClipboardNow() {
             }
         }
         CloseClipboard();
+        // The number counts our own EmptyClipboard / SetClipboardData too: the one to remember
+        // is the one after them. (Another program writing between CloseClipboard and this
+        // line would be remembered instead — the text is compared as well, so it is not
+        // taken for ours.) A write that failed may have emptied the clipboard: forget.
+        if (r.status == ConvertStatus::Converted) g_last = rememberConversion(GetClipboardSequenceNumber(), dir, out);
+        else if (r.status == ConvertStatus::Failed) g_last = ConvertMemory();
     }
     // Never the text itself: the direction, how it ended, how many letters.
     appLog("convert", std::string("clipboard ") + encodingId(dir.from) + " -> " + encodingId(dir.to) + ": " +
@@ -96,7 +108,7 @@ void convertClipboardWithToast() {
     const ConvertOutcome r = convertClipboardNow();
     // Not over an exclusive-fullscreen game (a window on top would minimise some of them).
     if (currentNotificationState() == static_cast<int>(Quns::D3DFullScreen)) return;
-    toastShow(convertOutcomeText(r).c_str());
+    toastShow(convertOutcomeText(r).c_str(), kConvertToastMs);  // a sentence: longer than "V" / "E"
 }
 
 void convertConfigure() {

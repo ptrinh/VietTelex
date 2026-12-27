@@ -2008,6 +2008,11 @@ void scrollTo(int pos) {
     placeControls();
     updateScrollbar();
     InvalidateRect(g_page, nullptr, TRUE);
+    // A moved child keeps its pixels. The native drop-downs draw a hover look of their own
+    // when the wheel carries them under the pointer, and one was seen keeping it after it
+    // had moved on (GitHub #235 test round): draw them again where they are now.
+    for (const Item& it : g_items)
+        if (it.ctl == Ctl::Combo && it.hwnd) InvalidateRect(it.hwnd, nullptr, TRUE);
 }
 
 // ---------------------------------------------------------------- state sync

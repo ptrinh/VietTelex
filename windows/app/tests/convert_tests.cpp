@@ -162,6 +162,85 @@ TEST(convert_clipboard_text) {
     CHECK(r.status == ConvertStatus::TooLarge && out.empty());
 }
 
+// Twice in a row (the hotkey pressed again, the button clicked again): the result of the
+// first conversion is not text in the source encoding — it is left alone and said so.
+TEST(convert_never_converts_its_own_result_again) {
+    const ConvertDirection toTcvn3 = dir(Encoding::Unicode, Encoding::Tcvn3);
+    const std::u16string text = u"có lẽ tôi đúng";
+    std::u16string first, out;
+    ConvertMemory none;
+    ConvertOutcome r = convertClipboardText(text, toTcvn3, first, &none, 41);
+    CHECK(r.status == ConvertStatus::Converted);
+    CHECK_EQ(first, codes({0x63, 0xE3, 0x20, 0x6C, 0xCF, 0x20, 0x74, 0xAB, 0x69, 0x20, 0xAE, 0xF3, 0x6E, 0x67}));
+    // What a second pass would do to it: other letters, and "converted".
+    r = convertClipboardText(first, toTcvn3, out);
+    CHECK(r.status == ConvertStatus::Converted && out != first);
+    CHECK_EQ(out, codes({0x63, 0xB7, 0x20, 0x6C, 0xCF, 0x20, 0x74, 0xAB, 0x69, 0x20, 0xAE, 0xE3, 0x6E, 0x67}));
+
+    // The clipboard after our write: sequence 44 (Windows counted our own changes).
+    const ConvertMemory last = rememberConversion(44, toTcvn3, first);
+    CHECK(holdsOwnResult(last, 44, first));
+    out = u"stale";
+    r = convertClipboardText(first, toTcvn3, out, &last, 44);
+    CHECK(r.status == ConvertStatus::OwnResult && out.empty() && r.letters == 0);
+    // …whatever the target now is: the source asked for is not what the clipboard holds.
+    r = convertClipboardText(first, dir(Encoding::Unicode, Encoding::VniWindows), out, &last, 44);
+    CHECK(r.status == ConvertStatus::OwnResult && out.empty());
+    r = convertClipboardText(first, dir(Encoding::VniWindows, Encoding::Unicode), out, &last, 44);
+    CHECK(r.status == ConvertStatus::OwnResult && out.empty());
+    // Back again after "Đảo chiều", or on to the third encoding: it is read as what it is.
+    r = convertClipboardText(first, swapped(toTcvn3), out, &last, 44);
+    CHECK(r.status == ConvertStatus::Converted && out == text);
+    r = convertClipboardText(first, dir(Encoding::Tcvn3, Encoding::VniWindows), out, &last, 44);
+    CHECK(r.status == ConvertStatus::Converted);
+    CHECK_EQ(out, charset::convert(text, Encoding::Unicode, Encoding::VniWindows));
+
+    // Anything copied since — the very same characters too — is somebody's text: converted.
+    CHECK(!holdsOwnResult(last, 45, first));
+    r = convertClipboardText(first, toTcvn3, out, &last, 45);
+    CHECK(r.status == ConvertStatus::Converted);
+    // The same number with another text (a change between our write and our reading of the
+    // number): not ours.
+    CHECK(!holdsOwnResult(last, 44, text));
+    CHECK(!holdsOwnResult(last, 44, first + u"x"));
+    std::u16string other = first;
+    other[1] = 0xE8;
+    CHECK(!holdsOwnResult(last, 44, other));
+    r = convertClipboardText(text, toTcvn3, out, &last, 44);
+    CHECK(r.status == ConvertStatus::Converted && out == first);
+    // Nothing remembered, or Windows could not tell the number (0): no guard, never a refusal.
+    CHECK(!holdsOwnResult(ConvertMemory(), 0, u""));
+    CHECK(!holdsOwnResult(ConvertMemory(), 44, first));
+    CHECK(!holdsOwnResult(rememberConversion(0, toTcvn3, first), 0, first));
+    r = convertClipboardText(first, toTcvn3, out, &none, 44);
+    CHECK(r.status == ConvertStatus::Converted);
+
+    // Every direction after every direction: refused exactly when the source asked for is
+    // not the encoding the last conversion wrote.
+    const std::u16string sample = u"Đường kính Ø16 ±0.5°, dày 200 × 300\nTRƯỜNG ĐẠI HỌC XÂY DỰNG";
+    for (Encoding from : kEncodingOrder)
+        for (Encoding to : kEncodingOrder) {
+            if (from == to) continue;
+            const std::u16string source = charset::convert(sample, Encoding::Unicode, from);
+            std::u16string written;
+            r = convertClipboardText(source, dir(from, to), written);
+            CHECK(r.status == ConvertStatus::Converted);
+            const ConvertMemory m = rememberConversion(7, dir(from, to), written);
+            for (Encoding f2 : kEncodingOrder)
+                for (Encoding t2 : kEncodingOrder) {
+                    if (f2 == t2) continue;
+                    r = convertClipboardText(written, dir(f2, t2), out, &m, 7);
+                    CHECK((r.status == ConvertStatus::OwnResult) == (f2 != to));
+                    if (r.status == ConvertStatus::OwnResult) CHECK(out.empty());
+                }
+        }
+}
+
+TEST(convert_result_stays_two_seconds) {
+    CHECK_EQ(kConvertToastMs, 2000u);
+    CHECK_EQ(kSwitchToastMs, 1000u);  // the Việt/Anh indicator keeps its own
+}
+
 TEST(convert_words) {
     for (int en = 0; en < 2; ++en) {
         setEnglish(en != 0);
@@ -177,17 +256,17 @@ TEST(convert_words) {
         o.status = ConvertStatus::Converted;
         o.letters = 1234;
         const std::wstring done = convertOutcomeText(o);
-        CHECK(done.find(L"1234") != std::wstring::npos);
+        CHECK(done.find(en ? L"1,234" : L"1.234") != std::wstring::npos);  // the language's digit grouping
         CHECK(done.find(L"{") == std::wstring::npos);
         for (ConvertStatus st : {ConvertStatus::Converted, ConvertStatus::NoText, ConvertStatus::Unchanged,
-                                 ConvertStatus::AlreadyUnicode, ConvertStatus::TooLarge, ConvertStatus::Busy,
-                                 ConvertStatus::Failed}) {
+                                 ConvertStatus::AlreadyUnicode, ConvertStatus::OwnResult, ConvertStatus::TooLarge,
+                                 ConvertStatus::Busy, ConvertStatus::Failed}) {
             o.status = st;
             const std::wstring line = convertOutcomeText(o);
             CHECK(!line.empty() && line.size() <= 48);  // it is also the toast after the hotkey
             for (ConvertStatus other : {ConvertStatus::Converted, ConvertStatus::NoText, ConvertStatus::Unchanged,
-                                        ConvertStatus::AlreadyUnicode, ConvertStatus::TooLarge, ConvertStatus::Busy,
-                                        ConvertStatus::Failed}) {
+                                        ConvertStatus::AlreadyUnicode, ConvertStatus::OwnResult, ConvertStatus::TooLarge,
+                                        ConvertStatus::Busy, ConvertStatus::Failed}) {
                 ConvertOutcome p = o;
                 p.status = other;
                 CHECK((convertOutcomeText(p) == line) == (other == st));
@@ -201,21 +280,43 @@ TEST(convert_words) {
     CHECK(convertOutcomeText(o) == L"Đã chuyển 152 ký tự.");
     o.status = ConvertStatus::NoText;
     CHECK(convertOutcomeText(o) == L"Clipboard không có văn bản.");
-    // The caption under the pickers: what THIS direction does to capitals.
+    o.status = ConvertStatus::OwnResult;
+    CHECK(convertOutcomeText(o) == L"Clipboard đang chứa kết quả vừa chuyển.");
+    // The count is grouped the way the language writes numbers; under a thousand it is bare.
+    o.status = ConvertStatus::Converted;
+    o.letters = 200000;
+    CHECK(convertOutcomeText(o) == L"Đã chuyển 200.000 ký tự.");
+    setEnglish(true);
+    CHECK(convertOutcomeText(o) == L"Characters converted: 200,000.");
+    setEnglish(false);
+    CHECK(groupDigits(0, L'.') == L"0");
+    CHECK(groupDigits(7, L'.') == L"7");
+    CHECK(groupDigits(999, L'.') == L"999");
+    CHECK(groupDigits(1000, L'.') == L"1.000");
+    CHECK(groupDigits(12345, L',') == L"12,345");
+    CHECK(groupDigits(123456, L',') == L"123,456");
+    CHECK(groupDigits(1234567, L'.') == L"1.234.567");
+    CHECK(groupDigits(kConvertMaxUnits, L'.') == L"8.388.608");
+    // The caption under "Bảng mã đích" describes the RESULT of this direction.
     CHECK(convertNote(dir(Encoding::Unicode, Encoding::Tcvn3)) == ConvertNote::ToTcvn3);
     CHECK(convertNote(dir(Encoding::VniWindows, Encoding::Tcvn3)) == ConvertNote::ToTcvn3);
     CHECK(convertNote(dir(Encoding::Tcvn3, Encoding::Unicode)) == ConvertNote::FromTcvn3);
     CHECK(convertNote(dir(Encoding::Tcvn3, Encoding::VniWindows)) == ConvertNote::FromTcvn3);
-    CHECK(convertNote(dir(Encoding::Unicode, Encoding::VniWindows)) == ConvertNote::Vni);
-    CHECK(convertNote(dir(Encoding::VniWindows, Encoding::Unicode)) == ConvertNote::Vni);
+    CHECK(convertNote(dir(Encoding::Unicode, Encoding::VniWindows)) == ConvertNote::ToVni);
+    CHECK(convertNote(dir(Encoding::VniWindows, Encoding::Unicode)) == ConvertNote::ToUnicode);
     CHECK(convertCaption(dir(Encoding::Unicode, Encoding::Tcvn3)) == S::ConvertToTcvn3Desc);
     CHECK(convertCaption(dir(Encoding::Tcvn3, Encoding::Unicode)) == S::ConvertFromTcvn3Desc);
-    CHECK(convertCaption(dir(Encoding::VniWindows, Encoding::Unicode)) == S::ConvertVniDesc);
+    CHECK(convertCaption(dir(Encoding::Unicode, Encoding::VniWindows)) == S::ConvertVniDesc);
+    CHECK(convertCaption(dir(Encoding::VniWindows, Encoding::Unicode)) == S::ConvertToUnicodeDesc);
     for (int en = 0; en < 2; ++en) {
         setEnglish(en != 0);
         CHECK(std::wcsstr(tr(S::ConvertToTcvn3Desc), L".VnTimeH") != nullptr);  // the capital font
         CHECK(std::wcsstr(tr(S::ConvertFromTcvn3Desc), L"TCVN3") != nullptr);
         CHECK(std::wcsstr(tr(S::ConvertVniDesc), L"VNI-Times") != nullptr);
+        // A Unicode target: about Unicode, not about the fonts of the source.
+        CHECK(std::wcsstr(tr(S::ConvertToUnicodeDesc), L"Unicode") != nullptr);
+        CHECK(std::wcsstr(tr(S::ConvertToUnicodeDesc), L"VNI") == nullptr);
+        CHECK(std::wcslen(tr(S::ConvertToUnicodeDesc)) <= 95);
         // Formatting is not kept: said where the group is always visible (its summary).
         CHECK(std::wcsstr(tr(S::ConvertSummary), en ? L"formatting is not kept" : L"định dạng không được giữ") != nullptr);
         CHECK(std::wcsstr(tr(S::ConvertSummary), L"clipboard") != nullptr);

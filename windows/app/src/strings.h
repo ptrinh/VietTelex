@@ -189,6 +189,9 @@ enum class S {
     ConvertHotkey, ConvertHotkeyDesc,
     ConvertDone, ConvertNoText, ConvertUnchanged, ConvertAlreadyUnicode, ConvertTooLarge, ConvertBusy, ConvertFailed,
     MenuConvert,
+    ConvertToUnicodeDesc,  // the note under "Bảng mã đích" for VNI Windows -> Unicode
+    ConvertOwnResult,      // the clipboard still holds the result of the last conversion
+    DigitGroupSeparator,   // 200.000 / 200,000
     Count
 };
 

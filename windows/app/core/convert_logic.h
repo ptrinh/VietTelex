@@ -5,6 +5,7 @@
 // convert_clipboard.cpp; the Settings rows are core/settings_pages.h (Expander::Convert).
 #pragma once
 #include <cstddef>
+#include <cstdint>
 #include <string>
 
 #include "charset_convert.h"
@@ -35,11 +36,12 @@ ConvertDirection swapped(ConvertDirection d);
 ConvertDirection withSource(ConvertDirection d, charset::Encoding from);
 ConvertDirection withTarget(ConvertDirection d, charset::Encoding to);
 
-// What the caption under the pickers has to say about this direction.
+// What the caption under "Bảng mã đích" says: what the RESULT of this direction is like.
 enum class ConvertNote {
     ToTcvn3,    // a capital with a tone mark is stored as its lowercase letter (.VnTimeH shows it)
-    FromTcvn3,  // …and comes back lowercase
-    Vni,        // Unicode <-> VNI Windows: nothing is lost; which fonts read it
+    FromTcvn3,  // TCVN3 -> Unicode / VNI Windows: those capitals come out lowercase
+    ToVni,      // Unicode -> VNI Windows: the fonts that show it
+    ToUnicode,  // VNI Windows -> Unicode: nothing is lost, any current font shows it
 };
 ConvertNote convertNote(ConvertDirection d);
 
@@ -72,6 +74,7 @@ enum class ConvertStatus {
     NoText,          // the clipboard holds no text (empty, a picture, files…)
     Unchanged,       // text, but no letter in it changes in this direction
     AlreadyUnicode,  // legacy source: every line that has Vietnamese is Unicode already
+    OwnResult,       // the clipboard still holds what the last conversion wrote, in another encoding than the source asked for
     TooLarge,        // over kConvertMaxUnits
     Busy,            // another program kept the clipboard open
     Failed,          // the result could not be put on the clipboard (the old content is kept)
@@ -80,8 +83,39 @@ struct ConvertOutcome {
     ConvertStatus status = ConvertStatus::NoText;
     size_t letters = 0;
 };
+
+// ---- never convert our own result a second time -------------------------------------------
+// Pressing the hotkey (or the button) twice would take the result of the first conversion
+// for text in the source encoding again: "có" -> TCVN3 "cã" -> "c·", and it reports success.
+// So the last write is remembered: the clipboard's sequence number right after it (Windows
+// counts every change of the clipboard), the direction, and the text (its length and a hash:
+// a change that slipped in between our write and our reading of the number is not ours).
+// While the clipboard is still exactly that, its text is known to be in `dir.to`, and only a
+// conversion FROM that encoding makes sense (back again after "Đảo chiều", or on to the third
+// encoding). Any other source is refused with ConvertStatus::OwnResult and the clipboard is
+// left alone. Copying anything — the same text too — changes the number: converted as usual.
+struct ConvertMemory {
+    uint32_t sequence = 0;  // 0 = nothing remembered (also what Windows answers when it cannot tell)
+    ConvertDirection dir;
+    size_t length = 0;
+    uint64_t hash = 0;
+};
+ConvertMemory rememberConversion(uint32_t sequenceAfterWrite, ConvertDirection d, const std::u16string& written);
+// The clipboard (sequence number `sequenceNow`, text `text`) is what `last` wrote.
+bool holdsOwnResult(const ConvertMemory& last, uint32_t sequenceNow, const std::u16string& text);
+
 // `in` = the clipboard's text. Converted: `out` is what to write back. Any other status:
 // nothing is to be written (`out` is empty) — the clipboard stays as it is.
-ConvertOutcome convertClipboardText(const std::u16string& in, ConvertDirection d, std::u16string& out);
+// `last` + `sequenceNow` (the clipboard's sequence number, read while it is open): the guard
+// above; without them every text is converted.
+ConvertOutcome convertClipboardText(const std::u16string& in, ConvertDirection d, std::u16string& out,
+                                    const ConvertMemory* last = nullptr, uint32_t sequenceNow = 0);
+
+// ---- saying how it ended ----------------------------------------------------------------------
+// The result after the hotkey / the tray item stays this long in the floating indicator: a
+// sentence, not the one letter of a Việt/Anh switch (game_logic.h kSwitchToastMs).
+constexpr unsigned kConvertToastMs = 2000;
+// 200000 -> "200.000" (separator '.', Vietnamese) / "200,000" (',').
+std::wstring groupDigits(size_t n, wchar_t separator);
 
 }  // namespace vtx
