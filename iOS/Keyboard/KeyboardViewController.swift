@@ -94,6 +94,8 @@ final class KeyboardViewController: UIInputViewController {
     private var autoCorrectSetting = false
     /// "Gõ tắt ở thanh địa chỉ" (KeyboardSettings.shortcutsInAddressBar, #196).
     private var shortcutsInAddressBarSetting = false
+    /// "Gửi kèm biểu tượng" (KeyboardSettings.templatesSendLabel, #231) — mặc định tắt.
+    private var templatesSendLabelSetting = false
     /// Tự sửa đang chạy ở ô này (công tắc + AutoCorrect.fieldAllows) — tắt ⇒ 0 việc mỗi phím.
     private var autoCorrectActive = false
     /// ONBOARDING-SPEC §8 — tô nền gợi ý sửa: thanh gợi ý chữ đang bật ở ô tự sửa được (không VNI).
@@ -260,7 +262,7 @@ final class KeyboardViewController: UIInputViewController {
         #if DEBUG
         Self.debugKeyboardInstalls += 1
         #endif
-        keyboard.onTemplate = { [weak self] in self?.insertTemplate($0) }
+        keyboard.onTemplate = { [weak self] label, text in self?.insertTemplate(label: label, text) }
         keyboard.onOpenTemplates = { [weak self] in self?.openTemplatesInApp() }
         keyboard.onAddTemplate = { [weak self] in self?.addTemplateFromKeyboard() }
         keyboard.onTextTool = { [weak self] in self?.applyTextTool($0) }
@@ -591,6 +593,7 @@ final class KeyboardViewController: UIInputViewController {
         properNamesSetting = settings.properNameSuggestions
         rawKeysSetting = settings.rawKeysSuggestion
         shortcutsInAddressBarSetting = settings.shortcutsInAddressBar
+        templatesSendLabelSetting = settings.templatesSendLabel
         mathResultsSetting = settings.mathResults
         mathArmed = false; mathChip = nil
         emojiSuggestSetting = settings.emojiSuggest
@@ -1982,7 +1985,9 @@ final class KeyboardViewController: UIInputViewController {
     /// kiểu nội dung không phải văn bản thuần hay JSON (link tới tệp, trang web — #222)
     /// → chèn chính URL. LƯU Ý: không Full Access thì iOS chặn network của
     /// keyboard extension → fetch fail → fallback chèn chính URL.
-    private func insertTemplate(_ s: String) {
+    /// "Gửi kèm biểu tượng" (#231) bật + nhãn chỉ gồm emoji ⇒ chèn "nhãn + cách + câu" (TemplateSend.text);
+    /// mẫu động không kèm nhãn. Tắt ⇒ một phép so, y như cũ.
+    private func insertTemplate(label: String, _ s: String) {
         if s.hasPrefix("https://"), let url = URL(string: s) {
             let req = URLRequest(url: url, timeoutInterval: DynamicSnippets.fetchTimeout)
             URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
@@ -1993,7 +1998,7 @@ final class KeyboardViewController: UIInputViewController {
             }.resume()
             return
         }
-        rawInsert(s)
+        rawInsert(TemplateSend.text(label: label, text: s, sendLabel: templatesSendLabelSetting))
     }
 
     private func rawInsert(_ s: String) {

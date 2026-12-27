@@ -673,6 +673,32 @@ tới trễ), (b) một phím khác chạm xuống — ⇧ bật TRƯỚC phím 
 phải chạm phớt. `ShiftHold` luôn nhận giờ chạm THẬT ⇒ chạm đôi Caps Lock, giữ ⇧ gõ ký tự phụ / chọn chữ không
 đổi. Chạm phớt: shift nguyên, không âm / rung / sáng phím, không tính vào chạm đôi.
 
+**Giữ ⇧ gõ chữ hoa (#233, ≡ Android)**: ngón còn đè ⇧ mà phím chữ không ra ký tự phụ ("Giữ Shift để gõ số và ký
+hiệu" tắt, phím không có ký tự phụ, iPad) thì chữ nào cũng hoa — trước đây Shift một-lần nhả sau chữ đầu dù ngón
+chưa nhấc. Tính là giữ khi phím chữ chạm từ `ShiftHold.rollover` = 150 ms sau khi chạm ⇧; sớm hơn là gõ chồng
+ngón (một-lần nhả như cũ, nên đầu câu chạm ⇧ để bỏ viết hoa rồi gõ ngay vẫn ra chữ thường). Nhả ⇧ sau khi đã gõ
+chữ lúc giữ ⇒ Shift tắt (Caps Lock trước đó giữ nguyên), lần chạm ⇧ kế không tính chạm đôi; giữ mà không gõ gì ⇒
+như một lần chạm. Lúc đang giữ, viết hoa đầu câu tự động không hạ shift giữa chừng (`ShiftHold.holdsCapital`).
+
+**Giữ ⌫ (#230, ≡ Android)** — lịch lặp thuần `BackspaceHold` (WordDelete.swift): chờ 0,4 s (trước 0,5) rồi mỗi
+0,09 s một nhịp. Tính từ lúc bắt đầu lặp: ≤ 1,6 s xoá 1 ký tự/nhịp (~11/s); ≤ 3 s xoá 2 ký tự/nhịp (~22/s); sau đó
+xoá theo từ, 2 nhịp một từ (~5,6 từ/s). Trước đây chặng từ là 4 nhịp một từ (~2,8 từ/s ≈ 12 ký tự/s) — chậm hơn
+chặng ngay trước nó, nên giữ lâu lại thấy khựng. Tốc độ không bao giờ giảm khi giữ tiếp; ô tìm emoji không xoá theo
+từ (giữ 2 ký tự/nhịp). ⌫ của bảng emoji dùng cùng thời gian chờ và nhịp.
+
+**Khe trên phím ⇧ (#234, ≡ Android)** — `SpecialKeyGutter.letterAboveOwns`: khe giữa hàng a…l và phím ⇧ trước
+đây chia đôi (5,5pt sát ⇧ thuộc ⇧ — vùng nở của nút), nên chạm thấp phím a hay ra ⇧. Giờ trọn khe thuộc phím chữ
+hàng trên, kể cả lề thụt bên trái a; ⇧ chỉ nhận từ mép trên nhìn thấy của nó trở xuống. Ngoại lệ: điểm cách mọi
+phím chữ hàng trên quá 21pt (mép trái bàn phím ngang / iPad, ⇧ phải của iPad dưới return) ⇒ như cũ. ⌫ không đổi
+(khe trên ⌫ vẫn giữ 5,5pt — lỗi "bấm ⌫ hay thành m / l").
+
+**Gửi kèm biểu tượng (#231, ≡ Android)** — công tắc ở Tính Năng → Gõ tắt & mẫu câu (App Group
+`templatesSendLabel`, mặc định tắt, có trong sao lưu và mục tìm cài đặt). Bật + nhãn của mẫu câu chỉ gồm emoji
+(`TemplateSend.isEmojiLabel`: ký tự hình, kể cả cờ / tông da / ZWJ / phím số; bảng dải cố định, giống hệt Android)
+⇒ chạm mẫu chèn "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ, nhãn lẫn chữ ("Ig😊"), không nhãn,
+mẫu động (https://) ⇒ chèn như cũ. Tắt ⇒ `TemplateSend.text` trả ngay câu, không duyệt nhãn. Lưới mẫu câu báo
+cả nhãn lẫn câu cho controller (`onTemplate(label, text)`).
+
 **Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
 `press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
 (thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng

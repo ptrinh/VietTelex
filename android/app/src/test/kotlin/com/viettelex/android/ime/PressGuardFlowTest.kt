@@ -281,6 +281,55 @@ class PressGuardFlowTest {
         assertEquals(KeyboardView.Shift.ON, kb.shift)
     }
 
+    /**
+     * #233: ngón còn đè ⇧ (cài đặt "Giữ Shift để gõ số và ký hiệu" tắt ⇒ không ra ký tự phụ) thì chữ nào cũng
+     * hoa — trước đây chỉ chữ đầu ("Ab"). Nhả ⇒ tắt, chữ kế thường; lần chạm ⇧ ngay sau không thành Caps Lock.
+     */
+    @Test fun heldShiftCapitalisesEveryLetter() {
+        val s = views()
+        val kb = s.kb
+        val sh = kb.shiftCenter()!!
+        warmContact(kb)
+        kb.setShiftAlternates(emptyMap())
+        kb.setAutoShift(false)
+
+        down(kb, 0, sh, t0)
+        kb.shiftGateHeldForTest()                                          // hết 40 ms chờ: ⇧ bật khi ngón còn đè
+        assertEquals(KeyboardView.Shift.ON, kb.shift)
+        tap1(kb, "a", t0 + 400)
+        assertEquals("ngón còn đè ⇧: một-lần không nhả sau chữ", KeyboardView.Shift.ON, kb.shift)
+        kb.setAutoShift(false)                                             // IME: giữa từ ⇒ hạ shift — không hạ lúc đang giữ
+        assertEquals(KeyboardView.Shift.ON, kb.shift)
+        tap1(kb, "b", t0 + 600); tap1(kb, "c", t0 + 800)
+        up(kb, 0, t0 + 1_000)
+        assertEquals("ABC", s.keys.letters.toString())
+        assertEquals("nhả ⇧ sau khi gõ chữ: tắt", KeyboardView.Shift.OFF, kb.shift)
+        tap(kb, kb.keyCenter("d")!!, t0 + 1_500)
+        assertEquals("ABCd", s.keys.letters.toString())
+
+        // Chạm ⇧ ngay sau lần giữ (< 300 ms): viết hoa một lần, không phải Caps Lock; chạm thì vẫn một lần.
+        tap(kb, sh, t0 + 1_600, ms = 80)
+        assertEquals(KeyboardView.Shift.ON, kb.shift)
+        tap(kb, kb.keyCenter("e")!!, t0 + 2_000); tap(kb, kb.keyCenter("f")!!, t0 + 2_200)
+        assertEquals("ABCdEf", s.keys.letters.toString())
+
+        // Đầu câu (viết hoa tự động bật): GIỮ ⇧ gõ vẫn hoa dù cú chạm ⇧ đã tắt viết hoa đầu câu.
+        kb.setAutoShift(true)
+        down(kb, 0, sh, t0 + 5_000)
+        kb.shiftGateHeldForTest()
+        assertEquals(KeyboardView.Shift.OFF, kb.shift)
+        tap1(kb, "o", t0 + 5_400); tap1(kb, "k", t0 + 5_600)
+        up(kb, 0, t0 + 6_000)
+        assertEquals("ABCdEfOK", s.keys.letters.toString())
+        assertEquals(KeyboardView.Shift.OFF, kb.shift)
+
+        // Giữ ⇧ mà không gõ gì: như chạm — một-lần còn nguyên.
+        down(kb, 0, sh, t0 + 9_000); kb.shiftGateHeldForTest(); up(kb, 0, t0 + 9_800)
+        assertEquals(KeyboardView.Shift.ON, kb.shift)
+    }
+    /** Ngón thứ hai (pid 1) chạm + nhấc phím chữ trong lúc pid 0 còn đè. */
+    private fun tap1(kb: KeyboardView, label: String, t: Long) { down(kb, 1, kb.keyCenter(label)!!, t); up(kb, 1, t + 60) }
+
     // MARK: các nút khác trên dải — ☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật
 
     /** Dải có đủ sáu nút được lọc (ngoài 📋): ☰, con trỏ, 🎤, 😊, ⌄, ô nhân vật. */

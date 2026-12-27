@@ -118,13 +118,19 @@ tới trong lúc `applyingEdit`.
 - **Backspace-undo auto-restore**: space làm auto-restore đổi từ (vd `hí`→`his`) ⇒ nhớ
   `(raw, composed)`. Backspace ngay sau đó ⇒ slot "nguyên văn" hiện dạng có dấu; tap ⇒
   xoá raw, chèn `composed + " "`, học weight 2.
-- **Giữ backspace**: lặp sau 0.5 s, mỗi 0.09 s; giữ > 1.6 s xoá 2 ký tự/nhịp; giữ > 3 s
-  chuyển sang **xoá theo từ**, mỗi nhịp thứ 4 (≈2.8 từ/s) — xoá khoảng trắng đuôi rồi
-  tới đầu từ.
+- **Giữ backspace** (`BackspaceHold`, thuần, ≡ iOS; #230): lặp sau 0.4 s (trước 0.5), mỗi 0.09 s.
+  Tính từ lúc bắt đầu lặp: ≤ 1.6 s xoá 1 ký tự/nhịp (~11/s); ≤ 3 s xoá 2 ký tự/nhịp (~22/s); sau đó
+  **xoá theo từ**, 2 nhịp một từ (~5.6 từ/s; trước là 4 nhịp một từ ≈ 2.8 từ/s — chậm hơn chặng ngay
+  trước nó) — xoá khoảng trắng đuôi rồi tới đầu từ. Tốc độ không bao giờ giảm khi giữ tiếp. Ô tìm emoji
+  không xoá theo từ (giữ 2 ký tự/nhịp).
 - **Giữ space 0.4 s = trackpad**: kéo ngang 9 dp = 1 ký tự; nhả ra **không** chèn space;
   mọi phím mờ keycap (alpha 0.2) + nền phẳng. Reset engine khi con trỏ dời.
-- **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ. Không bao giờ dựng lại view khi đổi
-  shift — chỉ retitle. Chạm của ngón tay qua cổng lọc **chạm phớt** (`PressGuard`, 12/2026): bật khi
+- **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ — trừ khi ngón **còn đè ⇧** (#233):
+  phím chữ chạm từ 150 ms sau khi chạm ⇧ mà không ra ký tự phụ ("Giữ Shift để gõ số và ký hiệu" tắt,
+  hoặc phím không có ký tự phụ) thì chữ nào cũng hoa; nhả ⇧ sau khi đã gõ chữ như vậy ⇒ tắt (Caps Lock
+  trước đó giữ nguyên), lần chạm ⇧ kế không tính chạm đôi; giữ mà không gõ gì ⇒ như chạm. Dưới 150 ms
+  là gõ chồng ngón: một-lần nhả như cũ (`ShiftHold.letter` / `holdsCapital`, ≡ iOS). Không bao giờ
+  dựng lại view khi đổi shift — chỉ retitle. Chạm của ngón tay qua cổng lọc **chạm phớt** (`PressGuard`, 12/2026): bật khi
   đã đè 40 ms, khi phím khác chạm xuống (⇧ bật trước phím đó — lăn ⇧ + chữ vẫn ra chữ hoa), hoặc khi
   nhấc mà không phải chạm phớt (< 40 ms **và** vùng tiếp xúc < 0,7 × mức quen; máy không báo vùng
   tiếp xúc ⇒ chỉ xét thời lượng). `ShiftHold` nhận giờ chạm thật. TalkBack / bút / chuột: ngay lúc
@@ -143,6 +149,11 @@ tới trong lúc `applyingEdit`.
   `TouchGeometry.yOffset = 4dp`. Trong footprint phím nở (dx 3, dy 5.5) ⇒ phím đó; không
   thì phím gần nhất nếu khoảng cách ≤ 21 dp; phím chữ **thắng** vùng nở của shift/⌫.
   Touch ở strip gợi ý không bị router cướp.
+- **Khe quanh ⇧ / ⌫** (`KeyLayout.gutterOwner`, ≡ iOS `SpecialKeyGutter`): hình phím chức năng luôn là
+  của nó; khe cùng hàng (z↔⇧, m↔⌫, mép màn hình) thuộc phím chức năng trừ 3 dp sát phím chữ; khe trên ⌫
+  (dưới l): 5.5 dp sát ⌫ thuộc ⌫. **Khe trên ⇧ thuộc phím chữ hàng trên** (#234, `letterAboveOwns`): ⇧ chỉ
+  nhận từ mép trên nhìn thấy của nó trở xuống — chạm thấp phím a (kể cả lề thụt bên trái a) ra "a". Ngoại
+  lệ: điểm cách mọi phím chữ hàng trên quá 21 dp (mép trái bàn phím ngang / máy bảng) ⇒ ⇧ giữ 5.5 dp như cũ.
 - **Ngữ cảnh câu** (`TouchContext` / `SentenceContext`, chung logic + vector với iOS; theo công tắc Chọn
   phím thông minh): chạm vùng biên hai phím chữ xét thêm 1–2 từ trước ("mùa" + x ⇒ nghiêng về u). Lấy từ
   vnlm.bin nếu thanh gợi ý / gõ vuốt ĐÃ nạp (`SyllableLM.sharedIfLoaded`), không tự nạp. Soạn một lần mỗi
@@ -345,6 +356,7 @@ Toàn bộ thuật toán, trọng số, ngưỡng, hợp đồng seed giữ nguy
 | `showSuggestions` | true | Tính Năng › Gợi ý · Thanh gợi ý (kéo theo học từ) | |
 | `filterSensitive` | true | Tính Năng › Gợi ý · Lọc từ nhạy cảm khỏi gợi ý | |
 | `templatesEnabled` | true | Tính Năng › Gợi ý · Mẫu câu (ẩn/hiện tab Mẫu Câu) | |
+| `templatesSendLabel` | false | Tính Năng › Gõ tắt & mẫu câu · Gửi kèm biểu tượng (#231) | cùng khoá iOS |
 | nút "Xóa từ đã học" | — | Tính Năng › Gợi ý (destructive) | xoá userlm, seed lại |
 | `showSpaceLogo` | true | Tính Năng › Giao diện · Hiện logo Vᴛ | |
 | `hapticFeedback` | false | Tính Năng › Giao diện · Rung phím | |
@@ -377,6 +389,10 @@ Footer các section: "Cài đặt áp dụng ngay lần mở bàn phím kế ti�
 - Chạm chip ⇒ về plane chữ, xoá từ đang soạn, chèn nguyên văn, reset engine, không học.
 - Mẫu bắt đầu `https://` = **mẫu động**: fetch lúc chạm (timeout 4 s), chèn body đã trim
   (≤ 1000 byte); lỗi ⇒ chèn chính URL. Android cần quyền `INTERNET` (§12).
+- **Gửi kèm biểu tượng** (`templatesSendLabel`, mặc định tắt, #231; `Templates.insertText` ≡ iOS
+  `TemplateSend.text`): bật + nhãn chỉ gồm emoji (`isEmojiLabel`: ký tự hình, kể cả cờ / tông da / ZWJ /
+  phím số) ⇒ chèn "nhãn + một dấu cách + câu" ("👋 Chào buổi sáng"). Nhãn chữ, nhãn lẫn chữ ("Ig😊"), không
+  nhãn, mẫu động ⇒ như tắt. Tắt ⇒ trả ngay câu, không duyệt nhãn.
 - 🗑: xoá toàn bộ nội dung ô (dời con trỏ về cuối rồi xoá lùi, có giới hạn an toàn
   20 000 ký tự).
 
@@ -409,7 +425,9 @@ Tab: **Kiểu Gõ** (⌨) · **Tính Năng** · **Mẫu Câu** (chỉ khi `templ
 ### 11.2 Tính Năng — 3 section Chính tả / Gợi ý / Giao diện (§9).
 
 ### 11.3 Mẫu Câu
-Danh sách (label | text, vuốt để xoá), "Thêm mới" (ô label 44 dp + ô câu + nút ＋, chặn
+Danh sách (label | text, vuốt trái quá 40% bề ngang để xoá — không hỏi lại, thanh báo "Đã xoá mẫu
+câu · **Hoàn tác**" hiện ~10 s; thanh báo luôn nằm TRÊN nút nổi "Gõ thử" / ô gõ thử nên bấm Hoàn tác
+được ở mọi trạng thái, `BottomOverlays`, #232), "Thêm mới" (ô label 44 dp + ô câu + nút ＋, chặn
 trùng), section "Mẫu câu động (https://)", **Import…** / **Export ra YAML…** (SAF
 `OpenDocument`/`CreateDocument`, tên `viettelex-mau-cau.yaml`), thông báo
 "Đã thêm x/y mẫu (trùng bị bỏ qua)." Định dạng YAML phẳng giống hệt

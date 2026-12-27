@@ -160,6 +160,8 @@ struct KeyboardSettings {
     var flickDownAlternates = false
     /// "Giữ Shift để gõ số và ký hiệu" (ShiftHold) — mặc định BẬT. Giống Android.
     var holdShiftSymbols = true
+    /// "Gửi kèm biểu tượng" (TemplateSend, #231) — mặc định TẮT ⇒ chèn mẫu câu y như cũ. Giống Android.
+    var templatesSendLabel = false
 
     #if DEBUG
     /// Test: số lần load() (mỗi lần hiện bàn phím đúng MỘT lần — KeyboardStartupTests).
@@ -237,7 +239,7 @@ struct KeyboardSettings {
             ("holdShiftSymbols", \.holdShiftSymbols), ("flickDownAlternates", \.flickDownAlternates),
             ("autoCorrect", \.autoCorrect), ("autoSpaceAfterPunct", \.autoSpaceAfterPunct),
             (DoubleSpacePeriod.key, \.doubleSpacePeriod),
-            ("swipeKeyCommands", \.swipeKeyCommands)]
+            ("swipeKeyCommands", \.swipeKeyCommands), (TemplateSend.key, \.templatesSendLabel)]
         for (k, kp) in flags where d.object(forKey: k) != nil { s[keyPath: kp] = d.bool(forKey: k) }
         s.suggestionCount = SuggestionCount.load(d)
         s.trackpadSpeed = TrackpadSpeed.load(d)

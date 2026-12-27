@@ -168,3 +168,51 @@ enum WordDelete {
         String(remaining.suffix(16))
     }
 }
+
+/// Giữ phím ⌫: lịch lặp THUẦN — "đã giữ bao lâu, nhịp thứ mấy ⇒ xoá gì". Bàn phím chỉ hẹn giờ và gọi `step`.
+///
+/// - Chạm: xoá 1 ký tự ngay. Giữ `delay` thì bắt đầu lặp, mỗi `interval` một nhịp.
+/// - Thời gian giữ (`held`) tính từ LÚC BẮT ĐẦU LẶP (không phải lúc chạm): ≤ `doubleAfter`: 1 ký tự/nhịp
+///   (~11 ký tự/s) · ≤ `wordAfter`: 2 ký tự/nhịp (~22 ký tự/s) · sau đó xoá theo TỪ, `wordEveryTicks` nhịp
+///   một từ (~5,6 từ/s).
+/// - Tốc độ KHÔNG BAO GIỜ giảm khi giữ tiếp (#230): trước đây chặng từ là 4 nhịp một từ (~2,8 từ/s ≈ 12 ký
+///   tự/s) — chậm hơn chặng 22 ký tự/s ngay trước nó nên có cảm giác khựng lại. Giờ một từ (ít nhất
+///   `nominalWordChars` ký tự kể cả dấu cách — âm tiết tiếng Việt trung bình ~4,3) mỗi 2 nhịp ≥ 2 ký tự/nhịp.
+/// - Ô tìm emoji (`wordsAllowed` = false): không bao giờ xoá theo từ — giữ nguyên 2 ký tự/nhịp.
+///
+/// `delay` 0,4 s (trước 0,5): một cú bấm dứt khoát (thường < 0,25 s) vẫn không bao giờ lặp.
+/// Không cấp phát. Pinned by BackspaceHoldTests (WordDeleteTests.swift); bản Kotlin song sinh:
+/// android/keyboard/src/main/kotlin/com/viettelex/keyboard/BackspaceHold.kt (cùng số) — sửa cả hai.
+enum BackspaceHold {
+    /// Giữ ⌫ bấy lâu thì bắt đầu lặp.
+    static let delay: Double = 0.4
+    /// Khoảng cách giữa hai nhịp lặp.
+    static let interval: Double = 0.09
+    /// Lặp quá mốc này (tính từ lúc bắt đầu lặp): 2 ký tự mỗi nhịp.
+    static let doubleAfter: Double = 1.6
+    /// Lặp quá mốc này: xoá theo từ.
+    static let wordAfter: Double = 3.0
+    /// Chặng từ: bấy nhiêu nhịp một từ (nhịp đầu của chặng xoá ngay).
+    static let wordEveryTicks = 2
+    /// Một từ tính tối thiểu bấy nhiêu ký tự (kể cả dấu cách) khi so tốc độ giữa các chặng.
+    static let nominalWordChars = 4
+
+    enum Step: Equatable {
+        /// Nhịp nghỉ (chặng từ, giữa hai từ).
+        case none
+        /// Xoá bấy nhiêu ký tự (1 hoặc 2).
+        case chars(Int)
+        /// Xoá một từ.
+        case word
+    }
+
+    /// Nhịp lặp lúc đã lặp được `held` giây. `wordTick` = số nhịp ĐÃ qua trong chặng từ (bàn phím đếm: 0 ở
+    /// nhịp đầu của chặng, +1 mỗi nhịp sau đó).
+    static func step(held: Double, wordTick: Int, wordsAllowed: Bool) -> Step {
+        if wordsAllowed, held > wordAfter { return wordTick % wordEveryTicks == 0 ? .word : .none }
+        return .chars(held > doubleAfter ? 2 : 1)
+    }
+
+    /// Nhịp này có thuộc chặng xoá theo từ không (bàn phím tăng `wordTick` sau nhịp như vậy).
+    static func inWordStage(held: Double, wordsAllowed: Bool) -> Bool { wordsAllowed && held > wordAfter }
+}

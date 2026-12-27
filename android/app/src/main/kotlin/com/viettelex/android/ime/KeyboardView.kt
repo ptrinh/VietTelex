@@ -26,6 +26,7 @@ import com.viettelex.keyboard.EmojiKeyMenu
 import com.viettelex.keyboard.KeyAlternates
 import com.viettelex.keyboard.KeyVariants
 import com.viettelex.keyboard.ShiftHold
+import com.viettelex.keyboard.BackspaceHold
 import com.viettelex.keyboard.SuggestionCase
 import com.viettelex.keyboard.EmojiSearch
 import com.viettelex.keyboard.EmojiSearchSession
@@ -647,20 +648,24 @@ class KeyboardView(
     private val bsStartRun = Runnable {
         ptrKey.getOrNull(bsPtr)?.let { commits.release(it) }   // ⌫ chạm ở mép: giữ lâu ⇒ chốt lần đầu
         bsRepeating = true; bsHoldStart = SystemClock.uptimeMillis(); bsTick = 0
-        postDelayed(bsTickRun, BS_INTERVAL)
+        postDelayed(bsTickRun, BackspaceHold.INTERVAL_MS)
     }
+    /** Nhịp lặp ⌫: lịch ở [BackspaceHold] (thuần) — 1 ký tự, 2 ký tự, rồi theo từ; tốc độ không giảm (#230). */
     private val bsTickRun = object : Runnable {
         override fun run() {
-            val held = SystemClock.uptimeMillis() - bsHoldStart
-            if (held > 3000 && plane != Plane.EMOJI_SEARCH) {
-                bsTick++
-                if (bsTick % 4 == 1) listener?.onDeleteWord()
-            } else {
-                emit(Key.Backspace)
-                if (held > 1600) emit(Key.Backspace)
-            }
-            postDelayed(this, BS_INTERVAL)
+            bsRepeatStep(SystemClock.uptimeMillis() - bsHoldStart)
+            postDelayed(this, BackspaceHold.INTERVAL_MS)
         }
+    }
+    /** Một nhịp lặp ⌫ lúc đã lặp được [held] ms (ô tìm emoji: không bao giờ xoá theo từ). */
+    internal fun bsRepeatStep(held: Long) {
+        val words = plane != Plane.EMOJI_SEARCH
+        when (BackspaceHold.step(held, bsTick, words)) {
+            BackspaceHold.WORD -> listener?.onDeleteWord()
+            2 -> { emit(Key.Backspace); emit(Key.Backspace) }
+            1 -> emit(Key.Backspace)
+        }
+        if (BackspaceHold.inWordStage(held, words)) bsTick++
     }
     private val hintInset = theme.dp(9f)
     private var switcherHint = false
@@ -1041,6 +1046,8 @@ class KeyboardView(
     /** Auto-shift đầu câu: chỉ nâng OFF→ON, không bao giờ hạ CAPS. */
     fun setAutoShift(on: Boolean) {
         if (shift == Shift.CAPS || plane == Plane.EMOJI_SEARCH) return
+        // Ngón còn đè ⇧ gõ chữ hoa (#233): IME hạ shift sau mỗi chữ giữa từ — không hạ giữa chừng.
+        if (!on && shiftHold.holdsCapital) return
         val want = if (on) Shift.ON else Shift.OFF
         if (shift != want) { shift = want; if (plane == Plane.LETTERS) invalidate() }
     }
@@ -2000,6 +2007,13 @@ class KeyboardView(
                 if (edge) { val sk = ShiftHold.key(shiftSym); commits.arm(k) { emit(sk) } } else emit(ShiftHold.key(shiftSym))
                 lastLetterDownT = e.eventTime
             } else {
+                // Ngón còn đè ⇧ mà phím không ra ký tự phụ ⇒ chữ nào cũng HOA, Shift một-lần không nhả
+                // sau chữ (#233) — [ShiftHold.letter]. Không giữ ⇧: một phép so int.
+                if (shiftPtr >= 0) {
+                    val held = fromCase(shiftHold.letter(toCase(shift), e.eventTime))
+                    if (held != shift) { shift = held; invalidate() }
+                }
+                val holdCap = shiftPtr >= 0 && shiftHold.holdsCapital
                 feedback.clickKey(k.label, Feedback.LETTER, this)
                 pressDown(pid, k)
                 if (keyPreview) showBalloon(k, if (shift == Shift.OFF) k.label else k.upper)
@@ -2029,7 +2043,7 @@ class KeyboardView(
                 // và chữ chèn-rồi-gỡ còn làm bẩn lịch sử hoàn tác của app.
                 val cmdDefer = cmdGesture != null && !selDefer
                 val defer = selDefer || edge || swipeDefer || cmdDefer
-                ptrEdgeShiftOn[pid] = shiftWas == Shift.ON
+                ptrEdgeShiftOn[pid] = shiftWas == Shift.ON && !holdCap
                 if (selDefer) {
                     val letter = Key.Letter(ch)
                     commits.arm(k) { emit(letter) }
@@ -2047,7 +2061,7 @@ class KeyboardView(
                         (y - TouchGeometry.yOffset * d - (k.top + k.bottom) / 2) / (k.bottom - k.top))
                     emit(Key.Letter(ch))
                 }
-                if (shift == Shift.ON) { shift = Shift.OFF; invalidate() }
+                if (shift == Shift.ON && !holdCap) { shift = Shift.OFF; invalidate() }
                 val since = e.eventTime - lastLetterDownT
                 lastLetterDownT = e.eventTime
                 if (cmdGesture != null) {
@@ -2120,7 +2134,7 @@ class KeyboardView(
                 bsPtr = pid; bsRepeating = false
                 bsSwipe = 0; bsSwipeAsked = 0; bsSwipeWords = 0
                 removeCallbacks(bsStartRun); removeCallbacks(bsTickRun)
-                postDelayed(bsStartRun, BS_HOLD_MS)
+                postDelayed(bsStartRun, BackspaceHold.DELAY_MS)
             }
             KeyKind.EDIT -> {
                 feedback.click(Feedback.MODIFIER, this)
@@ -2305,8 +2319,8 @@ class KeyboardView(
             KeyKind.SHIFT -> if (pid == shiftPtr) {
                 if (pid == shiftGatePid) { shiftGatePid = -1; logShiftPress(t, PressGuard.Verdict.ACCEPTED) }
                 shiftPtr = -1
-                // ⇧ vừa làm phím bổ trợ: chọn chữ ⇒ trả shift như trước khi chạm; ký tự phụ ⇒ không
-                // để lại một-lần (Caps Lock giữ nguyên) — ShiftHold.up.
+                // ⇧ vừa làm phím bổ trợ: chọn chữ ⇒ trả shift như trước khi chạm; ký tự phụ / chữ hoa
+                // gõ lúc giữ (#233) ⇒ không để lại một-lần (Caps Lock giữ nguyên) — ShiftHold.up.
                 val s = fromCase(shiftHold.up(toCase(shift)))
                 if (s != shift) shift = s
             }
@@ -3117,8 +3131,6 @@ class KeyboardView(
         const val SIDE_SP = 20f
         const val HINT_SP = 10f
         const val SPACE_HOLD_MS = 300L
-        const val BS_HOLD_MS = 500L
-        const val BS_INTERVAL = 90L
         const val GLOBE_HOLD_MS = 500L
         const val RETURN_HOLD_MS = 450L
         private const val TOOLS_ENTRY = TemplatesMenu.TOOLS_ENTRY

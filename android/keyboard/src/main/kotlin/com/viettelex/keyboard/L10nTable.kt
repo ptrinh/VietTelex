@@ -100,6 +100,8 @@ object L10nTable {
         put("Mẫu câu", "Snippets")
         put("Hiện mẫu câu theo dòng", "Show snippets as a list")
         put("Bảng mẫu câu hiện mỗi mẫu một dòng kèm nội dung, thay cho lưới chỉ có nhãn.", "The snippets panel shows one snippet per line with its text, instead of a grid of labels.")
+        put("Gửi kèm biểu tượng", "Send the icon with the snippet")
+        put("Mẫu câu có nhãn emoji thì chèn cả emoji trước câu (👋 Xin chào). Mẫu động như cũ. Mặc định tắt.", "A snippet with an emoji label inserts the emoji first (👋 Hello). Dynamic snippets unchanged.")
         put("Hàng phím số", "Number row")
         put("Hàng số cao bằng hàng chữ", "Number row as tall as letter rows")
         put("Phím số to bằng phím chữ (bàn phím cao thêm đúng một hàng).", "Digit keys as big as letter keys (keyboard gets exactly one row taller).")

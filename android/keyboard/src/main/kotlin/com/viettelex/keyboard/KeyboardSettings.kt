@@ -120,6 +120,8 @@ data class KeyboardSettings(
     // Phần UI (iOS đọc rải rác trong KeyboardView) — gom về đây cho IME.
     var templatesEnabled: Boolean = true,
     var templatesAsList: Boolean = false,
+    /** "Gửi kèm biểu tượng" ([Keys.TEMPLATES_SEND_LABEL], #231) — mặc định TẮT ⇒ chèn mẫu câu y như cũ. */
+    var templatesSendLabel: Boolean = false,
     var showSpaceLogo: Boolean = true,
     /** Ô phóng to chữ khi bấm phím — mặc định BẬT; tắt ⇒ không tạo/vẽ balloon. */
     var keyPreview: Boolean = true,
@@ -264,6 +266,7 @@ data class KeyboardSettings(
             if (s.shortcutsEnabled) s.shortcuts = ShortcutTable(ShortcutFile.parse(get(Keys.SHORTCUTS) as? String))
             s.templatesEnabled = b(Keys.TEMPLATES_ENABLED, s.templatesEnabled)
             s.templatesAsList = b(Keys.TEMPLATES_AS_LIST, s.templatesAsList)
+            s.templatesSendLabel = b(Keys.TEMPLATES_SEND_LABEL, s.templatesSendLabel)
             s.showSpaceLogo = b(Keys.SHOW_SPACE_LOGO, s.showSpaceLogo)
             s.keyPreview = b(Keys.KEY_PREVIEW, s.keyPreview)
             s.keyPressHighlight = b(Keys.KEY_PRESS_HIGHLIGHT, s.keyPressHighlight)

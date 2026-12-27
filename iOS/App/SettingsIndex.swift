@@ -165,6 +165,7 @@ enum SettingsIndex {
             E(viTitle: LK("Bảng gõ tắt"), keywords: "shortcut yaml import export", location: .page(.goTat)),
             E(viTitle: LK("Mẫu câu"), keywords: "template câu soạn sẵn snippets tắt ẩn tab ☰", location: .page(.goTat), key: "templatesEnabled"),
             E(viTitle: LK("Hiện mẫu câu theo dòng"), keywords: "mẫu câu template snippets danh sách list dòng lưới grid nhãn icon", location: .page(.goTat), key: "templatesAsList"),
+            E(viTitle: LK("Gửi kèm biểu tượng"), keywords: "mẫu câu template snippets icon emoji biểu tượng nhãn label gửi kèm chèn send", location: .page(.goTat), key: "templatesSendLabel"),
             E(viTitle: LK("Công cụ văn bản"), keywords: "text tools hoa thường bỏ dấu dịch translate plus", location: .page(.goTat), condition: .textTools),
             E(viTitle: LK("Dịch trên máy"), keywords: "translate dịch ngôn ngữ language gói dịch plus", location: .page(.goTat), condition: .translate),
             // Phím & cử chỉ
@@ -299,6 +300,7 @@ enum SettingCaption {
     static let systemTextReplacement = LK("Bung cả mục Thay thế văn bản của iOS; trùng chữ tắt thì bảng VietTelex thắng.")
     static let templates = LK("Nút ☰ chèn câu soạn sẵn (tab Mẫu Câu). Tắt: ẩn tab Mẫu Câu.")
     static let templatesAsList = LK("Bảng mẫu câu hiện mỗi mẫu một dòng kèm nội dung, thay cho lưới chỉ có nhãn.")
+    static let templatesSendLabel = LK("Mẫu câu có nhãn emoji thì chèn cả emoji trước câu (👋 Xin chào). Mẫu động như cũ. Mặc định tắt.")
     static let textTools = LK("Thẻ Công cụ trong bảng ☰: đổi HOA/thường, thêm/xoá dấu, dịch…")
     static let translate = LK("Chọn ngôn ngữ dịch + tải gói dịch cho chip “Dịch ↔ …” trong Công cụ.")
     // Phím & cử chỉ
@@ -369,7 +371,7 @@ enum SettingCaption {
         smartTouch, autoCorrect, adjacentFooter, showSuggestions, suggestionCount, keepToolStrip, keyboardDismissButton, swipeDownDismiss, suggestInNoSuggestFields,
         emojiSuggest, phraseSuggestions, properNameSuggestions, rawKeysSuggestion, numberChips, mathResults, pasteButton, addTones, aiProofread,
         filterSensitive, swipeTyping, swipeFooterIos, swipeEnglish, swipeFuto, swipePractice,
-        shortcuts, shortcutsInAddressBar, systemTextReplacement, templates, textTools, translate, numberRow,
+        shortcuts, shortcutsInAddressBar, systemTextReplacement, templates, templatesSendLabel, textTools, translate, numberRow,
         numberRowFullHeight, spaceSideKey, largeKeys, emojiKeyPlacement, customSymbols, longPressNumbers, longPressSymbols,
         holdShiftSymbols, flickDownAlternates, autoSpaceAfterPunct, doubleSpacePeriod, symbolReturn, trackpadSpeed, swipeKeyCommandsIos, oneHandIos, gesturesFooterIos,
         keyPreview, keyPressHighlight, hapticFeedback, keySound, plusThemes, systemBackdrop,

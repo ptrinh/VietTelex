@@ -11,7 +11,12 @@ import com.viettelex.keyboard.SuggestionCase.Shift
  * - Đã giữ ⇧ gõ ký tự phụ: nhả KHÔNG để lại viết hoa một-lần (Caps Lock trước đó giữ nguyên),
  *   và lần chạm ⇧ kế tiếp không tính là chạm đôi. Chạm đôi rồi giữ: vẫn Caps Lock.
  * - Giữ ⇧ + kéo phím cách chọn chữ ([markSelect]): nhả trả shift như trước khi chạm (như cũ).
- * - Phím không có ký tự phụ / tắt cài đặt (bảng rỗng): [symbol] trả null ⇒ chữ như cũ.
+ * - Phím không có ký tự phụ / tắt cài đặt (bảng rỗng): [symbol] trả null ⇒ CHỮ — và ngón còn đè ⇧
+ *   thì chữ nào cũng HOA ([letter], #233; trước đây chỉ chữ đầu hoa vì Shift một-lần nhả sau chữ đó dù
+ *   ngón chưa nhấc). Nhả sau khi đã gõ chữ như vậy: Shift tắt như phím Shift bàn phím cứng (Caps Lock
+ *   trước đó giữ nguyên), lần chạm ⇧ kế tiếp không tính là chạm đôi. Giữ mà không gõ gì: như chạm.
+ * - Gõ chồng ngón (phím chữ chạm < [ROLLOVER_MS] sau ⇧): chưa phải giữ — chữ theo shift lúc đó và
+ *   Shift một-lần nhả như cũ (đầu câu chạm ⇧ để bỏ viết hoa rồi gõ ngay vẫn ra chữ thường).
  *
  * Đường phím chữ chỉ thêm một phép kiểm tra boolean ([held]) — bảng rỗng khi tắt.
  * Ký tự phụ gửi vào phiên như số numpad ([key]): LUÔN là ký tự nguyên văn/ranh giới, kể cả
@@ -29,11 +34,18 @@ class ShiftHold(private val doubleTapMs: Long = DOUBLE_TAP_MS) {
     private var downAt = NEVER
     private var selectUsed = false
     private var symbolsUsed = false
+    private var lettersUsed = false
+
+    /**
+     * Ngón đang đè ⇧ và đã gõ chữ hoa trong lúc giữ ([letter]): view KHÔNG nhả Shift một-lần sau phím
+     * chữ, và viết hoa đầu câu tự động không hạ shift giữa chừng.
+     */
+    val holdsCapital: Boolean get() = held && lettersUsed
 
     /** Ngón chạm ⇧ lúc [now] (ms) khi shift đang là [cur]: trả shift mới. */
     fun down(cur: Shift, now: Long): Shift {
         before = cur
-        held = true; selectUsed = false; symbolsUsed = false
+        held = true; selectUsed = false; symbolsUsed = false; lettersUsed = false
         // Chạm đôi ⇒ Caps Lock; lần chạm NGAY sau đó là chạm mới (tắt Caps), không phải chạm đôi
         // nữa — chạm ba nhanh trước đây vẫn kẹt ở Caps. Giống iOS.
         val double = lastTap != NEVER && now - lastTap < doubleTapMs
@@ -57,6 +69,17 @@ class ShiftHold(private val doubleTapMs: Long = DOUBLE_TAP_MS) {
         return s
     }
 
+    /**
+     * Phím chữ (không ra ký tự phụ) vừa chạm lúc [now] (ms) khi shift đang là [cur]: trả shift phải
+     * áp cho chữ này — gọi TRƯỚC khi lấy hoa/thường. Ngón còn đè ⇧ từ [ROLLOVER_MS] trở lên ⇒ chữ HOA
+     * (OFF thành ONCE, Caps Lock giữ nguyên) và [holdsCapital] bật; chưa giữ / gõ chồng ngón ⇒ [cur].
+     */
+    fun letter(cur: Shift, now: Long): Shift {
+        if (!held || now - downAt < ROLLOVER_MS) return cur
+        lettersUsed = true
+        return if (cur == Shift.OFF) Shift.ONCE else cur
+    }
+
     /** ⇧ đang giữ vừa làm phím bổ trợ chọn chữ (giữ ⇧ + kéo phím cách). */
     fun markSelect() { if (held) selectUsed = true }
 
@@ -65,17 +88,17 @@ class ShiftHold(private val doubleTapMs: Long = DOUBLE_TAP_MS) {
         if (!held) return cur
         held = false
         val out = when {
-            symbolsUsed -> if (before == Shift.CAPS_LOCK || pressed == Shift.CAPS_LOCK) Shift.CAPS_LOCK else Shift.OFF
+            symbolsUsed || lettersUsed -> if (before == Shift.CAPS_LOCK || pressed == Shift.CAPS_LOCK) Shift.CAPS_LOCK else Shift.OFF
             selectUsed -> before
             else -> return cur
         }
-        selectUsed = false; symbolsUsed = false
+        selectUsed = false; symbolsUsed = false; lettersUsed = false
         lastTap = NEVER
         return out
     }
 
     /** Huỷ mọi chạm (bàn phím ẩn, đổi bố cục): bỏ trạng thái giữ, shift để nguyên. */
-    fun cancel() { held = false; selectUsed = false; symbolsUsed = false }
+    fun cancel() { held = false; selectUsed = false; symbolsUsed = false; lettersUsed = false }
 
     companion object {
         const val DOUBLE_TAP_MS = 300L

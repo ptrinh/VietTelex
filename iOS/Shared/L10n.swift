@@ -215,6 +215,8 @@ enum L10n {
         "Mẫu câu bật": "Snippets on",
         "Hiện mẫu câu theo dòng": "Show snippets as a list",
         "Bảng mẫu câu hiện mỗi mẫu một dòng kèm nội dung, thay cho lưới chỉ có nhãn.": "The snippets panel shows one snippet per line with its text, instead of a grid of labels.",
+        "Gửi kèm biểu tượng": "Send the icon with the snippet",
+        "Mẫu câu có nhãn emoji thì chèn cả emoji trước câu (👋 Xin chào). Mẫu động như cũ. Mặc định tắt.": "A snippet with an emoji label inserts the emoji first (👋 Hello). Dynamic snippets unchanged.",
         "Mẫu câu tắt": "Snippets off",
         "Hàng số": "Number row",
         "Hàng số cao": "Tall number row",

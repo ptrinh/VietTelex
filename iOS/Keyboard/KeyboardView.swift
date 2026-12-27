@@ -937,6 +937,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         guard let base = letterKeys.first(where: { $0.button === b })?.base.first else { return nil }
         return shiftHold.symbol(base, map: shiftAlts, now: time)
     }
+    /// Phím chữ thường chạm lúc `time` khi ngón còn đè ⇧: bật hoa cho chữ này (ShiftHold.letter) — gọi
+    /// TRƯỚC action của phím chữ; action thấy `holdsCapital` thì không nhả Shift một-lần.
+    private func holdShiftForLetter(time: TimeInterval) {
+        guard shiftKeyTracking else { shiftHold.cancel(); return }
+        let s = Self.fromCase(shiftHold.letter(Self.toCase(shift), now: time))
+        if s != shift { shift = s; shiftByHand = true; applyShiftAppearance() }
+    }
     private var shiftKeyTracking: Bool {
         #if DEBUG
         if let t = debugShiftTrackingOverride { return t }
@@ -1698,8 +1705,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// "Hiện mẫu câu theo dòng" (#175): bảng ☰ mỗi mẫu một dòng, nhãn + nội dung. Mặc định tắt.
     private var templatesAsList = false
     private var templatesActive: Bool { plane == .templates }
-    /// Chèn thẳng vào input, KHÔNG qua máy học từ (câu nhiều từ làm bẩn model).
-    var onTemplate: ((String) -> Void)?
+    /// Chèn thẳng vào input, KHÔNG qua máy học từ (câu nhiều từ làm bẩn model). Kèm nhãn của mẫu — controller
+    /// quyết định có chèn nhãn không ("Gửi kèm biểu tượng", TemplateSend).
+    var onTemplate: ((_ label: String, _ text: String) -> Void)?
     /// Bubble ⚙️ cuối lưới → controller mở tab Mẫu Câu của app.
     var onOpenTemplates: (() -> Void)?
     /// Ô "+" sau mẫu cuối: thêm mẫu từ chữ đang chọn / mục clipboard mới nhất, không mở app.
@@ -3237,6 +3245,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     func setAutoShift(_ on: Bool) {
         shiftTouchedByHand = false
         guard shift != .caps, plane != .emojiSearch else { return }
+        // Ngón còn đè ⇧ gõ chữ hoa (#233): controller hạ shift sau mỗi chữ giữa từ — không hạ giữa chừng.
+        if !on, shiftHold.holdsCapital { return }
         let want: ShiftState = on ? .on : .off
         if shift != want { shift = want; applyShiftAppearance() }
     }
@@ -3963,13 +3973,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             else if let lang { self.onTranslateTo?(lang) }
             else { self.onTranslate?() }
         },
-                                      onTap: { [weak self] text in
+                                      onTap: { [weak self] label, text in
             guard let self else { return }
             Self.clickLetter()
             self.plane = .letters
             self.rebuild()
             self.styleBurger()
-            self.onTemplate?(text)
+            self.onTemplate?(label, text)
         }, onGear: { [weak self] in
             Self.clickModifier()
             self?.onOpenTemplates?()   // mở tab Mẫu Câu trong app
@@ -4053,7 +4063,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         private let dark: Bool
         private let fill: UIColor
         private let ink: UIColor
-        private let onTap: (String) -> Void
+        private let onTap: (_ label: String, _ text: String) -> Void
         private let onGear: () -> Void
         private let onAdd: () -> Void
         private let onSegment: (Int) -> Void
@@ -4068,7 +4078,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
              dark: Bool, plainFill: UIColor, ink: UIColor,
              onSegment: @escaping (Int) -> Void = { _ in },
              onExtra: @escaping (String) -> Void = { _ in },
-             onTap: @escaping (String) -> Void, onGear: @escaping () -> Void,
+             onTap: @escaping (_ label: String, _ text: String) -> Void, onGear: @escaping () -> Void,
              onAdd: @escaping () -> Void = {}) {
             self.items = items
             self.extras = extras
@@ -4234,7 +4244,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         func collectionView(_ cv: UICollectionView, didSelectItemAt ip: IndexPath) {
             if !extras.isEmpty { onExtra(extras[ip.item].id) }
             else if addCell, ip.item == items.count { onAdd() }
-            else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].text) }
+            else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].label, items[ip.item].text) }
         }
 
         private final class ChipCell: UICollectionViewCell {
@@ -6656,7 +6666,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             } else {
                 self.tapped(.letter(cased))
             }
-            if self.shift == .on { self.shift = .off; self.applyShiftAppearance() }
+            // Ngón còn đè ⇧ (ShiftHold.holdsCapital, #233): một-lần KHÔNG nhả — chữ kế vẫn hoa.
+            if self.shift == .on, !self.shiftHold.holdsCapital { self.shift = .off; self.applyShiftAppearance() }
         }, for: .touchDown)
         b.addAction(UIAction { [weak self] _ in
             self?.hideBalloonAfterTap()
@@ -7242,9 +7253,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     for: [.touchDragInside, .touchDragOutside])
         b.addTarget(self, action: #selector(backspaceUp(_:event:)),
                     for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        // press & hold repeats (starts after 0.5s, ~11 Hz — Apple cadence)
+        // Giữ = lặp: lịch ở BackspaceHold (thuần) — chờ 0,4 s rồi ~11 nhịp/s.
         let long = UILongPressGestureRecognizer(target: self, action: #selector(backspaceHold(_:)))
-        long.minimumPressDuration = 0.5
+        long.minimumPressDuration = BackspaceHold.delay
         long.delaysTouchesBegan = false
         long.delaysTouchesEnded = false
         long.cancelsTouchesInView = false
@@ -7259,24 +7270,27 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             guard !wordSwipe.active else { return }   // đang vuốt → không giữ-lặp
             backspaceHoldStart = CACurrentMediaTime()
             wordDeleteTick = 0
-            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] _ in
+            repeatTimer = Timer.scheduledTimer(withTimeInterval: BackspaceHold.interval, repeats: true) { [weak self] _ in
                 guard let self else { return }
-                // Apple accelerates a sustained hold: ~1.6s cadence doubles,
-                // ~3s chuyển sang xoá theo từ (~2.8 từ/s).
-                let held = CACurrentMediaTime() - self.backspaceHoldStart
-                if held > 3.0, self.plane != .emojiSearch, let deleteWord = self.onDeleteWord {
-                    self.wordDeleteTick += 1
-                    if self.wordDeleteTick % 4 == 1 { deleteWord(); self.buddy?.deletePressed() }
-                    return
-                }
-                self.tapped(.backspace)
-                if held > 1.6 { self.tapped(.backspace) }
+                self.backspaceRepeatStep(held: CACurrentMediaTime() - self.backspaceHoldStart)
             }
         case .ended, .cancelled, .failed:
             repeatTimer?.invalidate()
             repeatTimer = nil
         default: break
         }
+    }
+
+    /// Một nhịp lặp ⌫ lúc đã lặp được `held` giây — lịch ở BackspaceHold (thuần): 1 ký tự, 2 ký tự, rồi theo
+    /// từ; tốc độ không giảm khi giữ tiếp (#230). Ô tìm emoji / chưa nối onDeleteWord: không xoá theo từ.
+    private func backspaceRepeatStep(held: TimeInterval) {
+        let deleteWord = plane != .emojiSearch ? onDeleteWord : nil
+        switch BackspaceHold.step(held: held, wordTick: wordDeleteTick, wordsAllowed: deleteWord != nil) {
+        case .word: deleteWord?(); buddy?.deletePressed()
+        case .chars(let n): for _ in 0..<n { tapped(.backspace) }
+        case .none: break
+        }
+        if BackspaceHold.inWordStage(held: held, wordsAllowed: deleteWord != nil) { wordDeleteTick += 1 }
     }
 
     // MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu bàn phím Android gốc)
@@ -7735,6 +7749,18 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func routedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
+        let v = specialRoutedHitTest(point, with: event, time: time)
+        // #234: khe TRÊN phím ⇧ thuộc phím chữ hàng trên — ⇧ (vùng nở UIKit 5.5pt, SpecialKeyGutter, nút gần
+        // nhất) chỉ nhận từ mép trên nhìn thấy của nó trở xuống; router chữ chọn phím. ⌫ không đổi. Chỉ
+        // chạy khi đích là một KeyButton (phím chữ trả `self` ⇒ một phép ép kiểu hỏng).
+        if let b = v as? KeyButton, lettersLike, shiftKeys.contains(where: { $0 === b }),
+           SpecialKeyGutter.letterAboveOwns(point, shift: convert(b.bounds, from: b), letters: letterGeometry().rects) {
+            return self
+        }
+        return v
+    }
+
+    private func specialRoutedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
         hitTestTime = time                       // nút thanh gợi ý (PressGuard) xét "đang gõ" theo giờ của chính cú chạm
         defer { hitTestTime = nil }
         // Bảng ngôn ngữ Dịch đang mở (giữ nút Dịch): chạm thuộc bảng / lớp phủ, không qua router phím.
@@ -8109,6 +8135,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         } else {
             report?()
         }
+        // Ngón còn đè ⇧ mà phím không ra ký tự phụ ⇒ chữ nào cũng HOA, Shift một-lần không nhả sau chữ
+        // (#233) — ShiftHold.letter. Không giữ ⇧: một phép so bool.
+        if shiftHold.held, plane == .letters { holdShiftForLetter(time: time) }
         b.sendActions(for: .touchDown)
         deferredLetterID = nil
         deferredLetterReport = nil

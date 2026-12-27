@@ -34,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -208,9 +210,15 @@ fun RootScreen(
             }
         }
 
-        // Thanh báo (vd "Đã xoá mẫu câu · Hoàn tác") — nổi trên tab bar / bàn phím.
+        // Thanh báo (vd "Đã xoá mẫu câu · Hoàn tác") — nổi trên tab bar / bàn phím, và TRÊN lớp nổi sát đáy
+        // (ô gõ thử / nút "Gõ thử"): trước đây cùng một mức nên nút "Gõ thử" đè lên chữ "Hoàn tác", không bấm
+        // được (#232) — BottomOverlays.
+        val dock = BottomOverlays.dock(tryTyping, keyboardShown, showPlus)
+        var dockHeightPx by remember { mutableIntStateOf(0) }
+        val baseBottom = BottomOverlays.baseBottomDp(keyboardShown).dp
         SnackbarHost(AppSnackbar.host, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-            .padding(bottom = if (keyboardShown) 8.dp else 76.dp)) { data ->
+            .padding(bottom = BottomOverlays.snackbarBottomDp(keyboardShown, dock,
+                with(density) { dockHeightPx.toDp().value }).dp)) { data ->
             Snackbar(data, containerColor = c.label, contentColor = c.groupedBg, actionColor = c.accent)
         }
 
@@ -218,8 +226,9 @@ fun RootScreen(
             // Ô gõ thử: nằm ngay trên bàn phím (hoặc trên tab bar khi bàn phím đang ẩn).
             val shape = RoundedCornerShape(22.dp)
             Row(Modifier.align(Alignment.BottomCenter).navigationBarsPadding()
-                .padding(start = 12.dp, end = 12.dp, bottom = if (keyboardShown) 8.dp else 76.dp)
+                .padding(start = 12.dp, end = 12.dp, bottom = baseBottom)
                 .fillMaxWidth()
+                .onSizeChanged { dockHeightPx = it.height }
                 .shadow(10.dp, shape, ambientColor = Color.Black.copy(0.5f), spotColor = Color.Black.copy(0.5f))
                 .background(c.barFill, shape).padding(start = 16.dp, end = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
@@ -229,9 +238,10 @@ fun RootScreen(
                     modifier = Modifier.clickable { tryTyping = false; focus.clearFocus() }.padding(horizontal = 12.dp, vertical = 12.dp))
             }
             LaunchedEffect(Unit) { tryFocus.requestFocus() }
-        } else if (!keyboardShown && !showPlus) {
+        } else if (dock == BottomOverlays.Dock.PILL) {
             val shape = RoundedCornerShape(50)
-            Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = 76.dp)
+            Row(Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(end = 14.dp, bottom = baseBottom)
+                .onSizeChanged { dockHeightPx = it.height }
                 .shadow(8.dp, shape, ambientColor = Color.Black.copy(0.5f), spotColor = Color.Black.copy(0.5f))
                 .background(c.barFill, shape)
                 .clickable { tryText = ""; tryTyping = true }
@@ -272,6 +282,43 @@ class ScrollDismiss(private val thresholdPx: Float) {
     fun reset() { moved = 0f; fired = false }
 
     companion object { const val THRESHOLD_DP = 24f }
+}
+
+/**
+ * Các lớp nổi sát đáy màn hình cài đặt (hàm thuần để test — BottomOverlaysTest): tab bar nổi, rồi ô gõ thử hoặc
+ * nút "Gõ thử" ([Dock]) ngay trên nó, rồi thanh báo. Thanh báo luôn nằm TRÊN [Dock] — #232: cả hai từng cùng
+ * cách đáy 76 dp, nút "Gõ thử" (vẽ sau) đè lên chữ "Hoàn tác" của "Đã xoá mẫu câu" nên không bấm hoàn tác được;
+ * lúc đang gõ thử thì ô gõ che hẳn thanh báo.
+ */
+object BottomOverlays {
+    /** Lớp nổi nằm sát đáy, bên dưới thanh báo. */
+    enum class Dock { NONE, PILL, FIELD }
+
+    /** Mép dưới của lớp sát đáy khi bàn phím ẩn: chừa tab bar nổi. */
+    const val ABOVE_TAB_BAR_DP = 76
+    /** … và khi bàn phím hiện (tab bar ẩn): sát bàn phím. */
+    const val ABOVE_KEYBOARD_DP = 8
+    /** Khe giữa thanh báo và lớp bên dưới. */
+    const val GAP_DP = 8
+
+    /** Đang gõ thử ⇒ ô gõ; không thì nút "Gõ thử" — nút ẩn khi bàn phím hiện hoặc ở trang Plus. */
+    fun dock(tryTyping: Boolean, keyboardShown: Boolean, showPlus: Boolean): Dock = when {
+        tryTyping -> Dock.FIELD
+        !keyboardShown && !showPlus -> Dock.PILL
+        else -> Dock.NONE
+    }
+
+    /** Mép dưới (dp, tính từ đáy vùng nội dung) của [Dock] — và của thanh báo khi không có [Dock]. */
+    fun baseBottomDp(keyboardShown: Boolean): Int = if (keyboardShown) ABOVE_KEYBOARD_DP else ABOVE_TAB_BAR_DP
+
+    /**
+     * Mép dưới (dp) của thanh báo: trên [dock] (cao [dockHeightDp], đo lúc bố cục) một khe [GAP_DP]; không có
+     * lớp nào bên dưới ⇒ [baseBottomDp].
+     */
+    fun snackbarBottomDp(keyboardShown: Boolean, dock: Dock, dockHeightDp: Float): Float {
+        val base = baseBottomDp(keyboardShown).toFloat()
+        return if (dock == Dock.NONE) base else base + maxOf(0f, dockHeightDp) + GAP_DP
+    }
 }
 
 /** "Gõ thử": ô gõ nổi trong app cài đặt giữ bàn phím mở khi cuộn / chạm trang (hàm thuần để test). */

@@ -993,6 +993,100 @@ final class ShiftHoldTests: XCTestCase {
         XCTAssertEqual(h.up(.off), .off)
     }
 
+    // MARK: #233 — ngón còn đè ⇧ thì chữ nào cũng hoa (trước đây chỉ chữ đầu)
+
+    /// Giữ ⇧ gõ "abc" ⇒ shift vẫn once sau từng chữ; nhả ⇒ off; lần chạm ⇧ kế không thành chạm đôi.
+    func testHeldShiftCapitalisesEveryLetter() {
+        var h = ShiftHold()
+        var s = h.down(.off, now: 1)
+        XCTAssertFalse(h.holdsCapital, "chưa gõ gì: view nhả một-lần như cũ")
+        for i in 0..<3 {
+            s = h.letter(s, now: 1 + H + Double(i) * 0.2)
+            XCTAssertEqual(s, .once, "chữ thứ \(i + 1) vẫn hoa")
+            XCTAssertTrue(h.holdsCapital, "view không nhả Shift một-lần")
+        }
+        s = h.up(s)
+        XCTAssertEqual(s, .off, "nhả ⇧ sau khi đã gõ chữ: tắt như Shift bàn phím cứng")
+        XCTAssertFalse(h.holdsCapital)
+        s = h.down(s, now: 1 + H + 0.45); XCTAssertEqual(s, .once, "không tính chạm đôi")
+    }
+
+    /// Giữ ⇧ mà KHÔNG gõ chữ nào: y như trước — một-lần còn nguyên, chạm đôi vẫn ra Caps Lock.
+    func testHeldWithoutLettersBehavesLikeTap() {
+        var h = ShiftHold()
+        var s = h.down(.off, now: 1)
+        s = h.up(s); XCTAssertEqual(s, .once)
+        s = h.down(s, now: 1.2); XCTAssertEqual(s, .capsLock)
+        XCTAssertEqual(h.up(s), .capsLock)
+    }
+
+    /// Gõ chồng ngón (< rollover) chưa phải giữ: shift theo lúc đó, view nhả một-lần; giữ tiếp ⇒ hoa.
+    func testRolloverLetterIsNotAHold() {
+        var h = ShiftHold()
+        var s = h.down(.off, now: 1)
+        XCTAssertEqual(h.letter(s, now: 1 + ShiftHold.rollover - 0.001), .once)
+        XCTAssertFalse(h.holdsCapital, "chồng ngón: một-lần nhả như cũ")
+        s = .off                                             // view: chữ hoa đã dùng một-lần
+        XCTAssertEqual(h.up(s), .off, "⇧ nhả ngay sau đó: không đụng gì")
+        XCTAssertEqual(h.down(.off, now: 1.25), .capsLock, "chạm đôi sau một cú chồng ngón vẫn tính như cũ")
+        _ = h.up(.capsLock)
+
+        s = h.down(.off, now: 5)
+        XCTAssertEqual(h.letter(s, now: 5.06), .once); s = .off
+        s = h.letter(s, now: 5 + ShiftHold.rollover); XCTAssertEqual(s, .once, "đúng mốc: đã là giữ")
+        XCTAssertTrue(h.holdsCapital)
+        XCTAssertEqual(h.up(s), .off)
+    }
+
+    /// Đầu câu (viết hoa tự động đang bật): chạm ⇧ rồi gõ ngay ⇒ chữ thường như cũ; GIỮ ⇧ ⇒ hoa.
+    func testHeldFromAutoShift() {
+        var h = ShiftHold()
+        var s = h.down(.once, now: 0); XCTAssertEqual(s, .off)
+        XCTAssertEqual(h.letter(s, now: 0.08), .off, "chồng ngón: bỏ viết hoa đầu câu như cũ")
+        XCTAssertEqual(h.up(s), .off)
+        s = h.down(.once, now: 10); XCTAssertEqual(s, .off)
+        s = h.letter(s, now: 10 + H); XCTAssertEqual(s, .once, "giữ ⇧: chữ hoa dù cú chạm đã tắt viết hoa đầu câu")
+        s = h.letter(s, now: 10.2 + H); XCTAssertEqual(s, .once)
+        XCTAssertEqual(h.up(s), .off)
+    }
+
+    /// Caps Lock: giữ ⇧ gõ chữ ⇒ hoa, nhả vẫn Caps Lock (như đường ký tự phụ); chạm đôi rồi giữ cũng vậy.
+    func testHeldLettersKeepCapsLock() {
+        var h = ShiftHold()
+        var s = h.down(.capsLock, now: 10); XCTAssertEqual(s, .off)
+        s = h.letter(s, now: 10 + H); XCTAssertEqual(s, .once)
+        XCTAssertEqual(h.up(s), .capsLock)
+        s = h.down(.off, now: 20); s = h.up(s)
+        s = h.down(s, now: 20.1); XCTAssertEqual(s, .capsLock)
+        s = h.letter(s, now: 20.1 + H); XCTAssertEqual(s, .capsLock)
+        XCTAssertEqual(h.up(s), .capsLock)
+        XCTAssertEqual(h.letter(.capsLock, now: 30), .capsLock, "không giữ ⇧: letter không đụng gì")
+        XCTAssertFalse(h.holdsCapital)
+    }
+
+    /// Cài đặt bật, chỉ có số: giữ ⇧ + q ra "1", + a (không ký tự phụ) ra chữ HOA — mọi lần, không chỉ lần đầu.
+    func testHeldMixesSymbolsAndCapitals() {
+        var h = ShiftHold()
+        var s = h.down(.off, now: 0)
+        XCTAssertEqual(h.symbol("q", map: digitsOnly, now: H), "1")
+        for i in 1...3 {
+            XCTAssertNil(h.symbol("a", map: digitsOnly, now: H + Double(i) * 0.1))
+            s = h.letter(s, now: H + Double(i) * 0.1); XCTAssertEqual(s, .once)
+        }
+        XCTAssertEqual(h.up(s), .off)
+    }
+
+    /// Huỷ chạm giữa lúc giữ: không còn giữ ⇒ letter trả nguyên, một-lần nhả như cũ.
+    func testCancelDropsHeldLetters() {
+        var h = ShiftHold()
+        let s = h.down(.off, now: 0)
+        _ = h.letter(s, now: H); XCTAssertTrue(h.holdsCapital)
+        h.cancel()
+        XCTAssertFalse(h.holdsCapital)
+        XCTAssertEqual(h.letter(.off, now: 2 * H), .off)
+        XCTAssertEqual(h.up(.once), .once)
+    }
+
     /// Tắt cài đặt (bảng rỗng) / phím không có ký tự phụ ⇒ hành vi cũ.
     func testSettingOffAndNoHintFallBack() {
         let off = KeyAlternates.shiftMap(enabled: false, numbers: true, symbols: true, numberRow: false)
@@ -1113,16 +1207,39 @@ final class ShiftHoldTests: XCTestCase {
         withExtendedLifetime(host) {}
     }
 
-    /// Tắt cài đặt ⇒ giữ ⇧ + chữ là chữ hoa (một lần) như cũ; rollover nhanh cũng là chữ hoa.
+    /// Tắt cài đặt ⇒ giữ ⇧ + chữ là chữ HOA cho mọi chữ gõ lúc ngón còn đè (#233 — trước đây chỉ chữ đầu:
+    /// "Qw"); nhả ⇒ tắt, chữ kế thường. Viết hoa đầu câu tự động hạ shift giữa chừng cũng không làm mất.
+    /// Rollover nhanh cũng là chữ hoa.
     @MainActor func testSettingOffAndRolloverKeepCapitals() throws {
         try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad)
         var out: [String] = []
         let (kb, host) = makeKeyboard(holdShift: false) { s, _ in out.append(s) }
         kb.debugShiftDown(at: 100)
         kb.debugTapLetter("q", at: 100.4)
+        XCTAssertTrue(kb.debugShiftOn, "ngón còn đè ⇧: một-lần không nhả sau chữ")
+        kb.setAutoShift(false)                   // controller: giữa từ ⇒ hạ shift — không được hạ lúc đang giữ
+        XCTAssertTrue(kb.debugShiftOn)
         kb.debugTapLetter("w", at: 100.6)
+        kb.debugTapLetter("e", at: 100.8)
         kb.debugShiftUp()
-        XCTAssertEqual(out, ["LQ", "Lw"])
+        XCTAssertEqual(out, ["LQ", "LW", "LE"])
+        XCTAssertFalse(kb.debugShiftOn, "nhả ⇧ sau khi gõ chữ: tắt")
+        kb.debugTapLetter("r", at: 101.5)
+        XCTAssertEqual(out.last, "Lr")
+        // Chạm ⇧ ngay sau lần giữ: viết hoa một lần, không thành Caps Lock.
+        kb.debugShiftDown(at: 101.6); kb.debugShiftUp()
+        XCTAssertTrue(kb.debugShiftOn); XCTAssertFalse(kb.debugShiftCaps)
+        kb.debugTapLetter("t", at: 102); kb.debugTapLetter("y", at: 102.2)
+        XCTAssertEqual(Array(out.suffix(2)), ["LT", "Ly"], "chạm (không giữ): một lần như cũ")
+        // Đầu câu (viết hoa tự động bật), GIỮ ⇧ gõ: vẫn hoa dù cú chạm ⇧ đã tắt viết hoa đầu câu.
+        kb.setAutoShift(true)
+        out = []
+        kb.debugShiftDown(at: 110)
+        XCTAssertFalse(kb.debugShiftOn)
+        kb.debugTapLetter("o", at: 110.4); kb.debugTapLetter("k", at: 110.6)
+        kb.debugShiftUp()
+        XCTAssertEqual(out, ["LO", "LK"])
+        XCTAssertFalse(kb.debugShiftOn)
         let (kb2, host2) = makeKeyboard(holdShift: true) { s, _ in out.append(s) }
         out = []
         kb2.debugShiftDown(at: 200)

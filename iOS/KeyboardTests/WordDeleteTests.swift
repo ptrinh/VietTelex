@@ -240,3 +240,107 @@ final class WordDeleteTests: XCTestCase {
         XCTAssertEqual(kb.debugSlotPayloads(), ["a", "b", "c"])
     }
 }
+
+/// #230 "giữ ⌫ xoá chậm": lịch lặp cũ đi 11 → 22 ký tự/s rồi TỤT xuống ~2,8 từ/s (≈ 12 ký tự/s) ở chặng xoá
+/// theo từ. Lịch mới (`BackspaceHold`) không bao giờ chậm lại khi giữ tiếp. Cùng bộ ca với Android
+/// BackspaceHoldTests.kt.
+final class BackspaceHoldTests: XCTestCase {
+    private typealias B = BackspaceHold
+
+    /// Giả lập một lần giữ: các nhịp cách nhau `interval` (đếm bằng ms nguyên để không lệch số thực), bàn phím
+    /// đếm wordTick như KeyboardView.
+    private func simulate(totalMs: Int, wordsAllowed: Bool = true) -> [B.Step] {
+        var out: [B.Step] = []
+        var wordTick = 0
+        let stepMs = Int((B.interval * 1000).rounded())
+        var ms = stepMs
+        while ms <= totalMs {
+            let held = Double(ms) / 1000
+            out.append(B.step(held: held, wordTick: wordTick, wordsAllowed: wordsAllowed))
+            if B.inWordStage(held: held, wordsAllowed: wordsAllowed) { wordTick += 1 }
+            ms += stepMs
+        }
+        return out
+    }
+    /// Ký tự (quy đổi: một từ = nominalWordChars) của một nhịp.
+    private func chars(_ s: B.Step) -> Int {
+        switch s { case .none: return 0; case .chars(let n): return n; case .word: return B.nominalWordChars }
+    }
+
+    /// Các con số đã chốt (= Android).
+    func testConstants() {
+        XCTAssertEqual(B.delay, 0.4)
+        XCTAssertEqual(B.interval, 0.09)
+        XCTAssertEqual(B.doubleAfter, 1.6)
+        XCTAssertEqual(B.wordAfter, 3.0)
+        XCTAssertEqual(B.wordEveryTicks, 2)
+        XCTAssertGreaterThanOrEqual(B.delay, 0.4, "một cú bấm dứt khoát không bao giờ lặp")
+    }
+
+    /// Đúng mốc chuyển chặng: mốc thuộc chặng TRƯỚC (so sánh "quá mốc" như lịch cũ).
+    func testExactStageBoundaries() {
+        XCTAssertEqual(B.step(held: 0, wordTick: 0, wordsAllowed: true), .chars(1))
+        XCTAssertEqual(B.step(held: B.doubleAfter, wordTick: 0, wordsAllowed: true), .chars(1))
+        XCTAssertEqual(B.step(held: B.doubleAfter + 0.001, wordTick: 0, wordsAllowed: true), .chars(2))
+        XCTAssertEqual(B.step(held: B.wordAfter, wordTick: 0, wordsAllowed: true), .chars(2))
+        XCTAssertFalse(B.inWordStage(held: B.wordAfter, wordsAllowed: true))
+        XCTAssertEqual(B.step(held: B.wordAfter + 0.001, wordTick: 0, wordsAllowed: true), .word)
+        XCTAssertTrue(B.inWordStage(held: B.wordAfter + 0.001, wordsAllowed: true))
+        XCTAssertEqual((0...4).map { B.step(held: 5, wordTick: $0, wordsAllowed: true) },
+                       [.word, .none, .word, .none, .word])
+    }
+
+    /// Ô tìm emoji: không bao giờ xoá theo từ — giữ mãi vẫn 2 ký tự/nhịp.
+    func testEmojiSearchNeverDeletesByWord() {
+        XCTAssertEqual(B.step(held: B.wordAfter + 0.001, wordTick: 0, wordsAllowed: false), .chars(2))
+        XCTAssertEqual(B.step(held: 60, wordTick: 7, wordsAllowed: false), .chars(2))
+        XCTAssertFalse(B.inWordStage(held: 60, wordsAllowed: false))
+        XCTAssertFalse(simulate(totalMs: 10_000, wordsAllowed: false).contains { $0 == .word || $0 == .none })
+    }
+
+    /// Tốc độ xoá không bao giờ giảm khi giữ tiếp, kể cả qua hai mốc chuyển chặng: tốc độ trung bình của mỗi
+    /// chặng (ký tự/nhịp, một từ quy đổi nominalWordChars ký tự, tính trên các chu kỳ trọn vẹn) không thấp hơn
+    /// chặng trước; và không lúc nào nghỉ lâu hơn một chu kỳ của chặng từ.
+    func testRateNeverDecreases() {
+        let steps = simulate(totalMs: 8_000)
+        let first = steps.prefix(while: { $0 == .chars(1) })
+        let second = steps.dropFirst(first.count).prefix(while: { $0 == .chars(2) })
+        let words = Array(steps.dropFirst(first.count + second.count))
+        XCTAssertTrue(!first.isEmpty && !second.isEmpty && words.count >= 4 * B.wordEveryTicks)
+        XCTAssertTrue(words.allSatisfy { $0 == .word || $0 == .none }, "chặng từ không quay lại xoá ký tự")
+        XCTAssertEqual(words.first, .word, "chặng từ bắt đầu bằng một từ, không nghỉ trước")
+        let whole = words.prefix(words.count / B.wordEveryTicks * B.wordEveryTicks)
+        func avg<S: Collection>(_ s: S) -> Double where S.Element == B.Step {
+            Double(s.reduce(0) { $0 + chars($1) }) / Double(s.count)
+        }
+        let rates = [avg(first), avg(second), avg(whole)]
+        XCTAssertEqual(rates[0], 1); XCTAssertEqual(rates[1], 2)
+        for i in 1..<rates.count {
+            XCTAssertGreaterThanOrEqual(rates[i], rates[i - 1], "chặng \(i + 1) chậm hơn chặng \(i)")
+        }
+        var rest = 0
+        for s in steps { rest = s == .none ? rest + 1 : 0; XCTAssertLessThan(rest, B.wordEveryTicks) }
+    }
+
+    /// Lịch cũ (4 nhịp một từ) trượt đúng phép so trên — để chắc phép thử bắt được lỗi được báo.
+    func testOldCadenceWouldFailTheRateCheck() {
+        let oldWords = 1 / (B.interval * 4), doubleChars = 2 / B.interval
+        XCTAssertLessThan(oldWords * Double(B.nominalWordChars), doubleChars)
+        let newWords = 1 / (B.interval * Double(B.wordEveryTicks))
+        XCTAssertGreaterThanOrEqual(newWords * Double(B.nominalWordChars), doubleChars - 1e-9)
+        XCTAssertTrue((5.0...6.5).contains(newWords), "chặng từ ~5,6 từ/s (trước ~2,8)")
+        XCTAssertGreaterThanOrEqual(newWords, 2 * oldWords - 1e-9)
+    }
+
+    /// Tổng đã xoá sau các mốc thời gian (từ lúc bắt đầu lặp) — ghim cả lịch, cùng số với Android.
+    func testTotalsOverAHold() {
+        func count(_ ms: Int) -> [Int] {
+            let s = simulate(totalMs: ms)
+            let c = s.reduce(0) { (n: Int, st: B.Step) -> Int in if case .chars(let k) = st { return n + k } else { return n } }
+            return [c, s.filter { $0 == .word }.count]
+        }
+        XCTAssertEqual(count(1_600), [17, 0])
+        XCTAssertEqual(count(3_000), [17 + 16 * 2, 0])
+        XCTAssertEqual(count(4_000), [49, 6])
+    }
+}

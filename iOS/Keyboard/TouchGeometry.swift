@@ -82,7 +82,9 @@ enum KeyHitBias {
 ///    chức năng, trừ `letterReach` (= nửa khe 6pt giữa hai phím chữ) sát mép phím chữ;
 ///  • khe giữa hai hàng (l trên ⌫): phím chức năng giữ `rowReach` (5.5pt ≈ nửa khe 10, như
 ///    vùng nở UIButton trước 1.2.6) — tính ở đây vì bàn tách đôi vùng nở bị stack nửa hàng
-///    cắt mất (hit-test UIKit không xuống tới nút) ⇒ l ăn trọn khe trên ⌫.
+///    cắt mất (hit-test UIKit không xuống tới nút) ⇒ l ăn trọn khe trên ⌫;
+///  • RIÊNG phím ⇧ (#234, 27/12/2026): khe TRÊN nó thuộc phím chữ hàng trên (`letterAboveOwns`) — ⇧ chỉ
+///    nhận từ mép trên nhìn thấy của nó trở xuống. ⌫ giữ nguyên `rowReach`.
 enum SpecialKeyGutter {
     /// Phím chữ giữ chừng này ngoài mép nó trong khe cùng hàng (nửa khe chữ↔chữ).
     static let letterReach: CGFloat = 3
@@ -115,6 +117,26 @@ enum SpecialKeyGutter {
             if best == nil || d < best!.1 { best = (i, d) }
         }
         return best?.0
+    }
+
+    /// Tầm với của router chữ (pt): phím chữ gần nhất nhận điểm chạm cách nó tới chừng này.
+    static let letterReachAbove: CGFloat = 21
+
+    /// Khe TRÊN phím ⇧ thuộc phím chữ ở hàng phía trên (#234 "chạm thấp phím a lại ra ⇧" — ngón cái trái che
+    /// phím a, điểm chạm rơi xuống khe; song sinh Android KeyLayout.letterAboveOwns, sửa cả hai).
+    /// true ⇔ điểm THÔ `p` nằm TRÊN mép trên nhìn thấy của `shift` và có phím chữ thuộc hàng phía trên (đáy ≤
+    /// mép trên ⇧) trong tầm router chữ (`letterReachAbove`) ⇒ ⇧ không nhận điểm này, router chữ chọn phím.
+    /// Từ mép trên của ⇧ trở xuống luôn là ⇧. Không có phím chữ nào trong tầm (bàn phím ngang / iPad: mép
+    /// trái cách a quá 21pt; ⇧ phải của iPad nằm dưới return) ⇒ false: như cũ. ⌫ KHÔNG áp luật này (bug
+    /// 10/10/2026 "bấm ⌫ hay thành m / l").
+    static func letterAboveOwns(_ p: CGPoint, shift s: CGRect, letters: [CGRect]) -> Bool {
+        guard p.y < s.minY else { return false }
+        let lim = letterReachAbove * letterReachAbove
+        for l in letters where l.maxY <= s.minY + 0.5 {
+            let dx = max(l.minX - p.x, 0, p.x - l.maxX), dy = max(l.minY - p.y, 0, p.y - l.maxY)
+            if dx * dx + dy * dy <= lim { return true }
+        }
+        return false
     }
 }
 

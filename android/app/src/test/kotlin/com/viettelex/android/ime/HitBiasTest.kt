@@ -177,6 +177,116 @@ class HitBiasTest {
         assertEquals(null, KeyLayout.gutterOwner(keys, back.right + 17f, y, d))
     }
 
+    /**
+     * #234 "chạm thấp phím a lại ra ⇧" — hàm thuần, hình học iPhone 402 (song sinh iOS ShiftGapTests): điểm
+     * TRÊN mép trên của ⇧ mà hàng trên có phím chữ trong tầm 21 dp ⇒ phím chữ; từ mép trên trở xuống ⇒ ⇧.
+     */
+    @Test fun letterAboveOwnsPure() {
+        val shift = LaidKey(KeyKind.SHIFT, "", "", "", 6.5f, 108f, 49f, 151f)
+        val a = LaidKey(KeyKind.LETTER, "a", "A", "a", 26.3f, 54f, 59.6f, 98f)
+        val z = LaidKey(KeyKind.LETTER, "z", "Z", "z", 61f, 108f, 94.3f, 151f)
+        val back = LaidKey(KeyKind.BACKSPACE, "", "", "", 353f, 108f, 395.5f, 151f)
+        val l = LaidKey(KeyKind.LETTER, "l", "L", "l", 347.9f, 54f, 381.2f, 98f)
+        val keys = listOf(a, l, shift, z, back)
+        fun owns(x: Float, y: Float) = KeyLayout.letterAboveOwns(keys, shift, x, y, d)
+        // Trọn khe 98…108 ngay dưới a, kể cả sát mép trên ⇧ (trước: 5.5 dp dưới thuộc ⇧).
+        for (y in listOf(98f, 100f, 102.5f, 103f, 105f, 107.9f)) assertTrue("y=$y", owns(40f, y))
+        assertFalse("mép trên ⇧ là của ⇧", owns(40f, 108f))
+        assertFalse(owns(40f, 130f))
+        // Trái của a (lề hàng thụt): a vẫn trong tầm ⇒ của a.
+        assertTrue(owns(10f, 105f))
+        assertTrue(owns(8.5f, 107.9f))
+        // Góc dưới-trái của khe cách a quá 21 dp (dx 19.8, dy 9.9 ⇒ 22.1) ⇒ ⇧ giữ như cũ.
+        assertFalse(owns(6.5f, 107.9f))
+        // Không có phím chữ hàng trên trong tầm 21 dp ⇒ ⇧ giữ như cũ. z cùng hàng không tính.
+        assertFalse(KeyLayout.letterAboveOwns(listOf(shift, z), shift, 40f, 105f, d))
+        val far = LaidKey(KeyKind.LETTER, "a", "A", "a", 80f, 54f, 113f, 98f)
+        assertFalse(KeyLayout.letterAboveOwns(listOf(far, shift), shift, 10f, 105f, d))
+        assertEquals(21f, KeyLayout.LETTER_REACH_DP)
+
+        // gutterOwner: khe trên ⇧ không còn của ⇧; khe trên ⌫ (dưới l) KHÔNG đổi; hình ⇧ và khe ⇧↔z như cũ.
+        assertEquals(null, KeyLayout.gutterOwner(keys, 40f, 103f, d))
+        assertEquals(null, KeyLayout.gutterOwner(keys, 40f, 107.5f, d))
+        assertSame(shift, KeyLayout.gutterOwner(keys, 40f, 108.5f, d))
+        assertSame(shift, KeyLayout.gutterOwner(keys, 55f, shift.centerY, d))
+        assertSame(shift, KeyLayout.gutterOwner(keys, 2f, shift.centerY, d))
+        assertSame(back, KeyLayout.gutterOwner(keys, 365f, 103f, d))
+        assertSame("không phím chữ hàng trên ⇒ luật cũ", shift, KeyLayout.gutterOwner(listOf(shift, z), 40f, 103f, d))
+    }
+
+    /**
+     * #234 trên bố cục thật — điện thoại dọc / ngang, hàng số, một tay, tách đôi, phím to, tablet: mọi điểm
+     * trong khe giữa hàng chữ phía trên và ⇧, ngay dưới một phím chữ, ra ĐÚNG phím chữ đó (trước: 5.5 dp sát ⇧
+     * ra ⇧); mép trên và trong hình ⇧ vẫn là ⇧; lề thụt bên trái a: của a khi a trong tầm 21 dp, xa hơn thì ⇧
+     * giữ phần sát nó như cũ. Khe trên ⌫ không đổi (backspaceAndShiftNeverStolenByLetters).
+     */
+    @Test fun gapAboveShiftBelongsToLetterAbove() {
+        val configs = ArrayList<LayoutConfig>()
+        for ((w, h) in listOf(360f to 218f, 390f to 218f, 412f to 230f, 430f to 230f, 800f to 160f, 915f to 170f)) {
+            configs += LayoutConfig(Plane.LETTERS, w, h, d)
+            configs += LayoutConfig(Plane.LETTERS, w, h * 1.2f, d, numberRow = true)
+            configs += LayoutConfig(Plane.LETTERS, w, h, d, largeKeys = true)
+            configs += LayoutConfig(Plane.LETTERS, w, h, d, split = true)
+            for (oh in OneHandSide.values()) configs += LayoutConfig(Plane.LETTERS, w, h, d, oneHand = oh)
+        }
+        configs += LayoutConfig(Plane.LETTERS, 800f, 300f, d, tablet = true)
+        configs += LayoutConfig(Plane.LETTERS, 1280f, 360f, d, tablet = true, split = true)
+        var under = 0; var indent = 0; var beyond = 0
+        for (cfg in configs) {
+            val keys = KeyLayout.build(cfg)
+            for (shift in keys.filter { it.kind == KeyKind.SHIFT }) {
+                val tag = "$cfg ⇧@${shift.left}"
+                val aboveAll = keys.filter { it.kind == KeyKind.LETTER && it.bottom <= shift.top + 0.5f }
+                val gapTop = aboveAll.maxOf { it.bottom }
+                val row = aboveAll.filter { it.bottom == gapTop }
+                assertTrue("$tag có khe", shift.top - gapTop >= 4f)
+                val ys = ArrayList<Float>()
+                var y = gapTop
+                while (y < shift.top) { ys += y; y += 0.5f }
+                ys += shift.top - 0.01f
+                for (since in listOf(slow, 10L)) {
+                    // Ngay dưới một phím chữ (phần x chung với ⇧): trọn khe là của phím đó.
+                    for (l in row) {
+                        val x0 = maxOf(l.left, shift.left); val x1 = minOf(l.right, shift.right)
+                        if (x1 - x0 < 1f) continue
+                        for (x in listOf(x0 + 0.25f, (x0 + x1) / 2, x1 - 0.25f)) for (py in ys) {
+                            assertSame("$tag dưới ${l.label} ($x,$py) since=$since", l,
+                                KeyLayout.hit(keys, Plane.LETTERS, x, py, 4f * d, d, since))
+                            under++
+                        }
+                    }
+                    // Mép trên nhìn thấy của ⇧ trở xuống: luôn là ⇧.
+                    for (fx in listOf(0.01f, 0.25f, 0.5f, 0.75f, 0.99f)) for (dy in listOf(0f, 0.5f, 3f)) {
+                        val x = shift.left + fx * shift.width
+                        assertSame("$tag hình ⇧ ($x,+$dy) since=$since", shift,
+                            KeyLayout.hit(keys, Plane.LETTERS, x, shift.top + dy, 4f * d, d, since))
+                    }
+                }
+                // Lề thụt: phần khe trên ⇧ không nằm dưới phím chữ nào.
+                val first = row.minByOrNull { it.left }!!
+                var x = shift.left + 0.25f
+                while (x < minOf(first.left, shift.right)) {
+                    for (py in listOf(shift.top - 5f, shift.top - 2f, shift.top - 0.01f)) {
+                        val got = KeyLayout.hit(keys, Plane.LETTERS, x, py, 4f * d, d, slow)
+                        val reach = KeyLayout.LETTER_REACH_DP * d
+                        if (row.any { KeyLayout.dist2(it, x, py) <= reach * reach }) {
+                            assertTrue("$tag lề ($x,$py): phím chữ hàng trên, ra ${got?.label}/${got?.kind}",
+                                got != null && got.kind == KeyKind.LETTER && got.bottom <= shift.top + 0.5f)
+                            indent++
+                        } else {
+                            assertSame("$tag lề xa ($x,$py): ⇧ như cũ", shift, got)
+                            beyond++
+                        }
+                    }
+                    x += 2f
+                }
+            }
+        }
+        assertTrue("điểm dưới phím chữ: $under", under > 2_000)
+        assertTrue("điểm ở lề thụt trong tầm: $indent", indent > 50)
+        assertTrue("điểm ở lề thụt ngoài tầm: $beyond", beyond > 0)
+    }
+
     /** "Phím cạnh dấu cách" (16/10/2026): "." thay "," được space lấn y hệt; Tắt ⇒ không có gì để lấn. */
     @Test fun spaceSideKeyOptions() {
         val dotKeys = KeyLayout.build(LayoutConfig(Plane.LETTERS, W, H, d, spaceSideKey = SpaceSideKey.PERIOD))

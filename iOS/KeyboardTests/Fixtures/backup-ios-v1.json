@@ -128,6 +128,7 @@
     "teencode" : false,
     "templatesAsList" : false,
     "templatesEnabled" : true,
+    "templatesSendLabel" : false,
     "textToolsEnabled" : true,
     "uiLanguage" : "en",
     "zodiacSign" : "leo"

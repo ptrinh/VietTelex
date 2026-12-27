@@ -192,7 +192,7 @@ object TouchLogFormat {
                 " haptic=${b(s.hapticFeedback)}:${s.hapticStrength} sound=${b(s.keySound)}:${s.keySoundStyle}:${s.keySoundVolume}",
             // Đếm thôi: cặp gõ tắt là nội dung người dùng.
             "shortcuts: ${if (s.shortcutsEnabled) "on" else "off"}:${s.shortcuts.entries.size}${if (s.shortcutsInAddressBar) "+url" else ""}" +
-                " templates=${b(s.templatesEnabled)} templatesList=${b(s.templatesAsList)}",
+                " templates=${b(s.templatesEnabled)} templatesList=${b(s.templatesAsList)} templatesIcon=${b(s.templatesSendLabel)}",
         )
     }
 

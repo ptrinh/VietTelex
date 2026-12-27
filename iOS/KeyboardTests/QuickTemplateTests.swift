@@ -115,7 +115,7 @@ final class QuickTemplateTests: XCTestCase {
         kb.setNeedsLayout(); kb.layoutIfNeeded()
         var adds = 0, inserted: [String] = []
         kb.onAddTemplate = { adds += 1 }
-        kb.onTemplate = { inserted.append($0) }
+        kb.onTemplate = { _, text in inserted.append(text) }
         kb.debugTapBurger()
         XCTAssertTrue(kb.debugInTemplates)
         XCTAssertFalse(kb.debugTemplateHasAdd, "không Toàn quyền ⇒ không có \"+\"")
