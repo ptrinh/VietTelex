@@ -5,6 +5,7 @@ add_library(vtx_ime_core STATIC
   core/app_language.cpp
   core/app_policy.cpp
   core/caret_hints.cpp
+  core/charset_convert.cpp
   core/debug_header.cpp
   core/debug_log.cpp
   core/com_path.cpp
@@ -32,6 +33,7 @@ if(VTX_IME_TESTS)
   add_executable(vtx_ime_tests
     tests/test_main.cpp
     tests/caret_hints_tests.cpp
+    tests/charset_convert_tests.cpp
     tests/chromium_store_tests.cpp
     tests/core_tests.cpp
     tests/lag_memory_tests.cpp

@@ -158,6 +158,16 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.toggle(&Settings::textToolsInMenu);
             b.control(PageControl::AddTonesHotkey);
             b.endExpander();
+            // Chuyển mã (GitHub #235): a tool of VietTelex.exe itself, so in the portable copy
+            // too. A card of its own, under the text tools.
+            b.breakCard = true;
+            b.expander(Expander::Convert);
+            b.control(PageControl::ConvertFrom);
+            b.control(PageControl::ConvertTo);
+            b.control(PageControl::ConvertSwap);
+            b.control(PageControl::ConvertRun);
+            b.control(PageControl::ConvertHotkey);
+            b.endExpander();
             break;
         case SettingsPage::Shortcuts: b.control(PageControl::ShortcutTable); break;
         case SettingsPage::Apps:

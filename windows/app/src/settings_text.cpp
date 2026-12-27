@@ -73,6 +73,7 @@ S expanderTitle(Expander e) {
         case Expander::TextTools: return S::SecTextTools;
         case Expander::Games: return S::SecGames;
         case Expander::Icons: return S::IconStyles;
+        case Expander::Convert: return S::SecConvert;
         default: return S::MoreOptions;
     }
 }
@@ -85,6 +86,7 @@ S expanderSummary(Expander e, bool trayIcon) {
         case Expander::TextTools: return trayIcon ? S::TextToolsSummary : S::TextToolsNoTray;
         case Expander::Games: return S::GamesSummary;
         case Expander::Icons: return S::IconStylesSummary;
+        case Expander::Convert: return S::ConvertSummary;
         default: return S::Count;
     }
 }
@@ -126,12 +128,59 @@ RowText rowText(const PageRow& r) {
         case PageControl::MixedVniNote: return {S::MixedVniNote, S::Count};
         case PageControl::PortableHintsNote: return {S::PortableHintsNote, S::Count};
         case PageControl::Encoding: return {S::Encoding, S::EncodingUnicodeDesc};
+        case PageControl::ConvertFrom: return {S::ConvertFrom, S::Count};
+        case PageControl::ConvertTo: return {S::ConvertTo, S::ConvertToTcvn3Desc};
+        case PageControl::ConvertSwap: return {S::ConvertSwap, S::Count};
+        case PageControl::ConvertRun: return {S::ConvertRun, S::ConvertRunDesc};
+        case PageControl::ConvertHotkey: return {S::ConvertHotkey, S::ConvertHotkeyDesc};
         case PageControl::Links: break;
     }
     return {};
 }
 
 S encodingCaption(bool tcvn3) { return tcvn3 ? S::EncodingTcvn3Desc : S::EncodingUnicodeDesc; }
+
+S encodingLabel(charset::Encoding e) {
+    switch (e) {
+        case charset::Encoding::Unicode: return S::EncodingUnicode;
+        case charset::Encoding::Tcvn3: return S::EncodingTcvn3;
+        case charset::Encoding::VniWindows: return S::EncodingVni;
+    }
+    return S::EncodingUnicode;
+}
+
+S convertCaption(ConvertDirection d) {
+    switch (convertNote(d)) {
+        case ConvertNote::ToTcvn3: return S::ConvertToTcvn3Desc;
+        case ConvertNote::FromTcvn3: return S::ConvertFromTcvn3Desc;
+        case ConvertNote::ToVni: return S::ConvertVniDesc;
+        case ConvertNote::ToUnicode: break;
+    }
+    return S::ConvertToUnicodeDesc;
+}
+
+std::wstring convertDirectionText(ConvertDirection d) {
+    return std::wstring(tr(encodingLabel(d.from))) + L" \u2192 " + tr(encodingLabel(d.to));
+}
+
+std::wstring convertOutcomeText(const ConvertOutcome& o) {
+    switch (o.status) {
+        case ConvertStatus::Converted: {
+            std::wstring s = tr(S::ConvertDone);
+            const size_t at = s.find(L"{n}");
+            if (at != std::wstring::npos) s.replace(at, 3, groupDigits(o.letters, tr(S::DigitGroupSeparator)[0]));
+            return s;
+        }
+        case ConvertStatus::NoText: return tr(S::ConvertNoText);
+        case ConvertStatus::Unchanged: return tr(S::ConvertUnchanged);
+        case ConvertStatus::AlreadyUnicode: return tr(S::ConvertAlreadyUnicode);
+        case ConvertStatus::OwnResult: return tr(S::ConvertOwnResult);
+        case ConvertStatus::TooLarge: return tr(S::ConvertTooLarge);
+        case ConvertStatus::Busy: return tr(S::ConvertBusy);
+        case ConvertStatus::Failed: break;
+    }
+    return tr(S::ConvertFailed);
+}
 
 const wchar_t* searchKeywords(const PageRow& r) {
     if (r.kind == RowKind::Toggle) {
@@ -164,6 +213,15 @@ const wchar_t* searchKeywords(const PageRow& r) {
         case PageControl::AppTable: return L"ứng dụng app exe luôn tiếng anh gạch chân terminal website";
         case PageControl::TextPredictionLink: return L"word prediction đoán từ";
         case PageControl::Encoding: return L"tcvn3 abc bảng mã vntime .vntime vnarial encoding charset phông chữ cũ font legacy";
+        // Chuyển mã: the same words on every row of the group, so any of them is found. (They
+        // rank after "Bảng mã" on the typing page for the words both have: that one is first.)
+        case PageControl::ConvertFrom:
+        case PageControl::ConvertTo:
+        case PageControl::ConvertSwap:
+        case PageControl::ConvertRun:
+        case PageControl::ConvertHotkey:
+            return L"chuyển mã chuyển đổi bảng mã convert converter conversion clipboard unicode tcvn3 abc vni windows "
+                   L"vni-times vntime charset autocad cad phông chữ cũ font legacy";
         default: return L"";
     }
 }
@@ -175,6 +233,9 @@ std::vector<SearchHit> searchSettings(const std::wstring& query, const PageConte
         S section = S::Count;
         for (const PageRow& r : everyRow(static_cast<SettingsPage>(p), ctx)) {
             if (r.kind == RowKind::Section) section = rowText(r).title;
+            // An expander that starts a card of its own is not part of the group above it
+            // (Công cụ văn bản, Chuyển mã under "Gợi ý cạnh con trỏ"): its rows are "in" it.
+            if (r.kind == RowKind::Expander && r.newCard) section = S::Count;
             // Headers are where a setting is, not a setting; the warning cards are not either.
             if (r.kind == RowKind::Section || r.kind == RowKind::Expander) continue;
             if (r.kind == RowKind::Control && (r.id == static_cast<int>(PageControl::ConflictCard) ||

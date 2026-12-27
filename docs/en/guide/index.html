@@ -612,6 +612,16 @@ sudo apt install viettelex-fcitx5   # or: sudo apt install viettelex-ibus</pre>
       </ul>
     </div>
     <div class="card">
+      <h3>Convert encoding (Unicode ↔ TCVN3 / VNI Windows)</h3>
+      <ul>
+        <li>For drawings and software that use legacy Vietnamese fonts (AutoCAD, Tekla, MicroStation…): <b>copy</b> the text, open Settings → Suggestions &amp; tools → <b>Convert encoding</b>, pick the <b>Source encoding</b> and <b>Target encoding</b> (Unicode, TCVN3 (ABC), VNI Windows; <b>Swap</b> exchanges the two), press <b>Convert</b>, then <b>paste</b>. The line below says how it went, e.g. “Characters converted: 152.”</li>
+        <li>Faster: right-click the VietTelex tray icon → <b>Convert clipboard: Unicode → TCVN3 (ABC)</b> (converts at once in the chosen direction), or set the <b>Conversion hotkey</b> (off by default): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd> or <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd>. The result shows on screen for about 2 seconds. Pressing it twice is harmless: the text just converted is not converted again (“The clipboard holds the text just converted.”); to convert it back, press <b>Swap</b> first.</li>
+        <li><b>Plain text only</b>: the clipboard is replaced by the converted text, so formatting (bold, italics, tables, fonts) is not kept — choose the font again where you paste: a <code>.Vn</code> font (.VnTime, .VnArial…) for TCVN3, a <code>VNI-</code> font (VNI-Times…) for VNI Windows.</li>
+        <li><b>TCVN3 has no accented capitals</b>: “VIỆT” is stored with the codes of “việt” and shows right in a capital font (.VnTimeH, .VnArialH…); converted back to Unicode those letters come out lowercase (“VIệT”). VNI Windows keeps upper and lower case.</li>
+        <li>Text that is already Unicode is left alone when TCVN3/VNI is picked as the source by mistake. Picking TCVN3 for VNI text (or the reverse) gives wrong letters but loses nothing — copy the original again and convert again.</li>
+      </ul>
+    </div>
+    <div class="card">
       <h3>Icons, updates, other</h3>
       <ul>
         <li><b>Find a setting</b>: type in the box at the top left of the Settings window (or <kbd>Ctrl</kbd><kbd>F</kbd>), e.g. <code>startup</code>, <code>admin</code>, <code>teencode</code>.</li>
