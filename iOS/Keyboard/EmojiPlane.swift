@@ -398,7 +398,7 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
             self?.onBackspace?()
         }, for: .touchDown)
         let long = UILongPressGestureRecognizer(target: self, action: #selector(backspaceHold(_:)))
-        long.minimumPressDuration = 0.5
+        long.minimumPressDuration = BackspaceHold.delay
         del.addGestureRecognizer(long)
         del.accessibilityLabel = L("Xoá")
         row.addArrangedSubview(del)
@@ -435,7 +435,7 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
     @objc private func backspaceHold(_ g: UILongPressGestureRecognizer) {
         switch g.state {
         case .began:
-            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] _ in
+            repeatTimer = Timer.scheduledTimer(withTimeInterval: BackspaceHold.interval, repeats: true) { [weak self] _ in
                 self?.onBackspace?()
             }
         case .ended, .cancelled, .failed:

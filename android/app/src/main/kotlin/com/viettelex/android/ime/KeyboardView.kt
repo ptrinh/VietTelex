@@ -26,6 +26,7 @@ import com.viettelex.keyboard.EmojiKeyMenu
 import com.viettelex.keyboard.KeyAlternates
 import com.viettelex.keyboard.KeyVariants
 import com.viettelex.keyboard.ShiftHold
+import com.viettelex.keyboard.BackspaceHold
 import com.viettelex.keyboard.SuggestionCase
 import com.viettelex.keyboard.EmojiSearch
 import com.viettelex.keyboard.EmojiSearchSession
@@ -647,20 +648,24 @@ class KeyboardView(
     private val bsStartRun = Runnable {
         ptrKey.getOrNull(bsPtr)?.let { commits.release(it) }   // ⌫ chạm ở mép: giữ lâu ⇒ chốt lần đầu
         bsRepeating = true; bsHoldStart = SystemClock.uptimeMillis(); bsTick = 0
-        postDelayed(bsTickRun, BS_INTERVAL)
+        postDelayed(bsTickRun, BackspaceHold.INTERVAL_MS)
     }
+    /** Nhịp lặp ⌫: lịch ở [BackspaceHold] (thuần) — 1 ký tự, 2 ký tự, rồi theo từ; tốc độ không giảm (#230). */
     private val bsTickRun = object : Runnable {
         override fun run() {
-            val held = SystemClock.uptimeMillis() - bsHoldStart
-            if (held > 3000 && plane != Plane.EMOJI_SEARCH) {
-                bsTick++
-                if (bsTick % 4 == 1) listener?.onDeleteWord()
-            } else {
-                emit(Key.Backspace)
-                if (held > 1600) emit(Key.Backspace)
-            }
-            postDelayed(this, BS_INTERVAL)
+            bsRepeatStep(SystemClock.uptimeMillis() - bsHoldStart)
+            postDelayed(this, BackspaceHold.INTERVAL_MS)
         }
+    }
+    /** Một nhịp lặp ⌫ lúc đã lặp được [held] ms (ô tìm emoji: không bao giờ xoá theo từ). */
+    internal fun bsRepeatStep(held: Long) {
+        val words = plane != Plane.EMOJI_SEARCH
+        when (BackspaceHold.step(held, bsTick, words)) {
+            BackspaceHold.WORD -> listener?.onDeleteWord()
+            2 -> { emit(Key.Backspace); emit(Key.Backspace) }
+            1 -> emit(Key.Backspace)
+        }
+        if (BackspaceHold.inWordStage(held, words)) bsTick++
     }
     private val hintInset = theme.dp(9f)
     private var switcherHint = false
@@ -2129,7 +2134,7 @@ class KeyboardView(
                 bsPtr = pid; bsRepeating = false
                 bsSwipe = 0; bsSwipeAsked = 0; bsSwipeWords = 0
                 removeCallbacks(bsStartRun); removeCallbacks(bsTickRun)
-                postDelayed(bsStartRun, BS_HOLD_MS)
+                postDelayed(bsStartRun, BackspaceHold.DELAY_MS)
             }
             KeyKind.EDIT -> {
                 feedback.click(Feedback.MODIFIER, this)
@@ -3126,8 +3131,6 @@ class KeyboardView(
         const val SIDE_SP = 20f
         const val HINT_SP = 10f
         const val SPACE_HOLD_MS = 300L
-        const val BS_HOLD_MS = 500L
-        const val BS_INTERVAL = 90L
         const val GLOBE_HOLD_MS = 500L
         const val RETURN_HOLD_MS = 450L
         private const val TOOLS_ENTRY = TemplatesMenu.TOOLS_ENTRY

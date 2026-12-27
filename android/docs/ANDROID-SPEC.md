@@ -118,9 +118,11 @@ tới trong lúc `applyingEdit`.
 - **Backspace-undo auto-restore**: space làm auto-restore đổi từ (vd `hí`→`his`) ⇒ nhớ
   `(raw, composed)`. Backspace ngay sau đó ⇒ slot "nguyên văn" hiện dạng có dấu; tap ⇒
   xoá raw, chèn `composed + " "`, học weight 2.
-- **Giữ backspace**: lặp sau 0.5 s, mỗi 0.09 s; giữ > 1.6 s xoá 2 ký tự/nhịp; giữ > 3 s
-  chuyển sang **xoá theo từ**, mỗi nhịp thứ 4 (≈2.8 từ/s) — xoá khoảng trắng đuôi rồi
-  tới đầu từ.
+- **Giữ backspace** (`BackspaceHold`, thuần, ≡ iOS; #230): lặp sau 0.4 s (trước 0.5), mỗi 0.09 s.
+  Tính từ lúc bắt đầu lặp: ≤ 1.6 s xoá 1 ký tự/nhịp (~11/s); ≤ 3 s xoá 2 ký tự/nhịp (~22/s); sau đó
+  **xoá theo từ**, 2 nhịp một từ (~5.6 từ/s; trước là 4 nhịp một từ ≈ 2.8 từ/s — chậm hơn chặng ngay
+  trước nó) — xoá khoảng trắng đuôi rồi tới đầu từ. Tốc độ không bao giờ giảm khi giữ tiếp. Ô tìm emoji
+  không xoá theo từ (giữ 2 ký tự/nhịp).
 - **Giữ space 0.4 s = trackpad**: kéo ngang 9 dp = 1 ký tự; nhả ra **không** chèn space;
   mọi phím mờ keycap (alpha 0.2) + nền phẳng. Reset engine khi con trỏ dời.
 - **Shift**: 2 lần < 0.3 s = CAPS. Shift ON tự tắt sau 1 chữ — trừ khi ngón **còn đè ⇧** (#233):

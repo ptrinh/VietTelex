@@ -7252,9 +7252,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     for: [.touchDragInside, .touchDragOutside])
         b.addTarget(self, action: #selector(backspaceUp(_:event:)),
                     for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        // press & hold repeats (starts after 0.5s, ~11 Hz — Apple cadence)
+        // Giữ = lặp: lịch ở BackspaceHold (thuần) — chờ 0,4 s rồi ~11 nhịp/s.
         let long = UILongPressGestureRecognizer(target: self, action: #selector(backspaceHold(_:)))
-        long.minimumPressDuration = 0.5
+        long.minimumPressDuration = BackspaceHold.delay
         long.delaysTouchesBegan = false
         long.delaysTouchesEnded = false
         long.cancelsTouchesInView = false
@@ -7269,24 +7269,27 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             guard !wordSwipe.active else { return }   // đang vuốt → không giữ-lặp
             backspaceHoldStart = CACurrentMediaTime()
             wordDeleteTick = 0
-            repeatTimer = Timer.scheduledTimer(withTimeInterval: 0.09, repeats: true) { [weak self] _ in
+            repeatTimer = Timer.scheduledTimer(withTimeInterval: BackspaceHold.interval, repeats: true) { [weak self] _ in
                 guard let self else { return }
-                // Apple accelerates a sustained hold: ~1.6s cadence doubles,
-                // ~3s chuyển sang xoá theo từ (~2.8 từ/s).
-                let held = CACurrentMediaTime() - self.backspaceHoldStart
-                if held > 3.0, self.plane != .emojiSearch, let deleteWord = self.onDeleteWord {
-                    self.wordDeleteTick += 1
-                    if self.wordDeleteTick % 4 == 1 { deleteWord(); self.buddy?.deletePressed() }
-                    return
-                }
-                self.tapped(.backspace)
-                if held > 1.6 { self.tapped(.backspace) }
+                self.backspaceRepeatStep(held: CACurrentMediaTime() - self.backspaceHoldStart)
             }
         case .ended, .cancelled, .failed:
             repeatTimer?.invalidate()
             repeatTimer = nil
         default: break
         }
+    }
+
+    /// Một nhịp lặp ⌫ lúc đã lặp được `held` giây — lịch ở BackspaceHold (thuần): 1 ký tự, 2 ký tự, rồi theo
+    /// từ; tốc độ không giảm khi giữ tiếp (#230). Ô tìm emoji / chưa nối onDeleteWord: không xoá theo từ.
+    private func backspaceRepeatStep(held: TimeInterval) {
+        let deleteWord = plane != .emojiSearch ? onDeleteWord : nil
+        switch BackspaceHold.step(held: held, wordTick: wordDeleteTick, wordsAllowed: deleteWord != nil) {
+        case .word: deleteWord?(); buddy?.deletePressed()
+        case .chars(let n): for _ in 0..<n { tapped(.backspace) }
+        case .none: break
+        }
+        if BackspaceHold.inWordStage(held: held, wordsAllowed: deleteWord != nil) { wordDeleteTick += 1 }
     }
 
     // MARK: vuốt trái trên ⌫ = xoá theo từ (kiểu bàn phím Android gốc)

@@ -680,6 +680,12 @@ ngón (một-lần nhả như cũ, nên đầu câu chạm ⇧ để bỏ viết
 chữ lúc giữ ⇒ Shift tắt (Caps Lock trước đó giữ nguyên), lần chạm ⇧ kế không tính chạm đôi; giữ mà không gõ gì ⇒
 như một lần chạm. Lúc đang giữ, viết hoa đầu câu tự động không hạ shift giữa chừng (`ShiftHold.holdsCapital`).
 
+**Giữ ⌫ (#230, ≡ Android)** — lịch lặp thuần `BackspaceHold` (WordDelete.swift): chờ 0,4 s (trước 0,5) rồi mỗi
+0,09 s một nhịp. Tính từ lúc bắt đầu lặp: ≤ 1,6 s xoá 1 ký tự/nhịp (~11/s); ≤ 3 s xoá 2 ký tự/nhịp (~22/s); sau đó
+xoá theo từ, 2 nhịp một từ (~5,6 từ/s). Trước đây chặng từ là 4 nhịp một từ (~2,8 từ/s ≈ 12 ký tự/s) — chậm hơn
+chặng ngay trước nó, nên giữ lâu lại thấy khựng. Tốc độ không bao giờ giảm khi giữ tiếp; ô tìm emoji không xoá theo
+từ (giữ 2 ký tự/nhịp). ⌫ của bảng emoji dùng cùng thời gian chờ và nhịp.
+
 **Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
 `press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
 (thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng

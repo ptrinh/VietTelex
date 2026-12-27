@@ -269,11 +269,6 @@ object TypingTimings {
     const val DOUBLE_SPACE_S = 0.35
     const val SUGGESTION_DEBOUNCE_MS = 30L
     const val SHIFT_DOUBLE_TAP_S = 0.3
-    const val BACKSPACE_REPEAT_DELAY_S = 0.5
-    const val BACKSPACE_REPEAT_INTERVAL_S = 0.09
-    const val BACKSPACE_DOUBLE_AFTER_S = 1.6
-    const val BACKSPACE_WORD_AFTER_S = 3.0
-    const val BACKSPACE_WORD_EVERY_NTH_TICK = 4
     const val SPACE_TRACKPAD_HOLD_S = 0.4
     const val TRACKPAD_DP_PER_CHAR = 9f
     const val USERLM_SAVE_COALESCE_MS = 5000L
