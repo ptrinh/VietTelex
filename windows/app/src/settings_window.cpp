@@ -689,7 +689,7 @@ bool g_expanded[static_cast<int>(Expander::Count)] = {};
 // Chuyển mã: how the last conversion from this window ended — the caption of the "Chuyển"
 // row until the direction changes or the window closes ("" = the row's own caption).
 std::wstring g_convertResult;
-ConvertDirection convertDirectionNow() { return convertDirection(g_settings.convertFrom, g_settings.convertTo); }
+ConvertChoice convertChoiceNow() { return convertChoice(g_settings.convertFrom, g_settings.convertTo); }
 
 PageContext pageContext() {
     PageContext ctx;
@@ -890,11 +890,12 @@ std::vector<Item> pageItems(int tab) {
                         v.push_back(comboItem(S::Encoding, encodingCaption(g_settings.outputTcvn3), IdComboEncoding));
                         break;
                     case PageControl::ConvertFrom:
-                        v.push_back(comboItem(S::ConvertFrom, S::Count, IdComboConvertFrom));
+                        // "Tự nhận" chosen: the line says what it does.
+                        v.push_back(comboItem(S::ConvertFrom, convertSourceCaption(convertChoiceNow()), IdComboConvertFrom));
                         break;
                     case PageControl::ConvertTo:
                         // The line says what this direction does to the text (TCVN3 capitals).
-                        v.push_back(comboItem(S::ConvertTo, convertCaption(convertDirectionNow()), IdComboConvertTo));
+                        v.push_back(comboItem(S::ConvertTo, convertCaption(convertChoiceNow()), IdComboConvertTo));
                         break;
                     case PageControl::ConvertSwap:
                         v.push_back(buttonItem(S::ConvertSwap, S::Count, IdConvertSwap));
@@ -1688,7 +1689,12 @@ void createControls() {
                         it.hwnd = makeCombo(it.ctlId, labels, 2);
                         break;
                     }
-                    case IdComboConvertFrom:
+                    case IdComboConvertFrom: {
+                        S labels[kConvertSourceCount];  // Tự nhận, then kEncodingOrder
+                        for (int i = 0; i < kConvertSourceCount; ++i) labels[i] = convertSourceLabel(i);
+                        it.hwnd = makeCombo(it.ctlId, labels, kConvertSourceCount);
+                        break;
+                    }
                     case IdComboConvertTo: {
                         S labels[charset::kEncodingCount];  // kEncodingOrder
                         for (int i = 0; i < charset::kEncodingCount; ++i) labels[i] = encodingLabel(kEncodingOrder[i]);
@@ -2081,8 +2087,8 @@ void sync() {
             case IdComboIndicator: sel = static_cast<int>(parseSwitchIndicator(g_settings.switchIndicator)); break;
             case IdComboTrayStyle: sel = static_cast<int>(parseTrayStyle(g_settings.trayIconStyle)); break;
             case IdComboEncoding: sel = g_settings.outputTcvn3 ? 1 : 0; break;
-            case IdComboConvertFrom: sel = encodingIndex(encodingId(convertDirectionNow().from)); break;
-            case IdComboConvertTo: sel = encodingIndex(encodingId(convertDirectionNow().to)); break;
+            case IdComboConvertFrom: sel = convertSourceIndex(convertChoiceNow()); break;
+            case IdComboConvertTo: sel = encodingIndex(encodingId(convertChoiceNow().dir.to)); break;
             case IdComboConvertHotkey: sel = static_cast<int>(convertHotkeyIndex(g_settings.convertHotkey)); break;
             default: continue;
         }
@@ -2607,21 +2613,28 @@ void onCommand(int id, int code, HWND ctl) {
         case IdComboConvertTo:
         case IdConvertSwap: {
             // The pickers never show one encoding twice: choosing the other one's swaps them.
-            const ConvertDirection now = convertDirectionNow();
-            ConvertDirection next = now;
+            // With the source "Tự nhận" the target is any of the three and there is nothing
+            // to swap (core/convert_logic.h ConvertChoice; the "Đảo chiều" row is not shown).
+            const ConvertChoice now = convertChoiceNow();
+            ConvertChoice next = now;
             if (id == IdConvertSwap) {
                 if (code != BN_CLICKED) break;
-                next = swapped(now);
+                next = swappedChoice(now);
+            } else if (id == IdComboConvertFrom) {
+                if (code != CBN_SELCHANGE || sel() < 0 || sel() >= kConvertSourceCount) break;
+                next = withSourceIndex(now, sel());
             } else {
                 if (code != CBN_SELCHANGE || sel() < 0 || sel() >= charset::kEncodingCount) break;
-                next = id == IdComboConvertFrom ? withSource(now, kEncodingOrder[sel()]) : withTarget(now, kEncodingOrder[sel()]);
+                next = withTargetChoice(now, kEncodingOrder[sel()]);
             }
             if (next == now) break;
-            g_settings.convertFrom = encodingId(next.from);
-            g_settings.convertTo = encodingId(next.to);
+            g_settings.convertFrom = convertSourceId(next);
+            g_settings.convertTo = encodingId(next.dir.to);
             g_convertResult.clear();  // it was about the other direction
             changed();
-            PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the other picker and the caption follow
+            // The other picker, the captions and the "Đảo chiều" row (there only between two
+            // encodings) follow.
+            PostMessageW(g_wnd, WM_APP + 2, 0, 0);
             break;
         }
         case IdConvertRun:

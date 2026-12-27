@@ -1,5 +1,7 @@
 #include "settings_text.h"
 
+#include <cwchar>
+
 namespace vtx::app {
 
 const ToggleDef kToggles[] = {
@@ -128,7 +130,7 @@ RowText rowText(const PageRow& r) {
         case PageControl::MixedVniNote: return {S::MixedVniNote, S::Count};
         case PageControl::PortableHintsNote: return {S::PortableHintsNote, S::Count};
         case PageControl::Encoding: return {S::Encoding, S::EncodingUnicodeDesc};
-        case PageControl::ConvertFrom: return {S::ConvertFrom, S::Count};
+        case PageControl::ConvertFrom: return {S::ConvertFrom, S::ConvertFromAutoDesc};
         case PageControl::ConvertTo: return {S::ConvertTo, S::ConvertToTcvn3Desc};
         case PageControl::ConvertSwap: return {S::ConvertSwap, S::Count};
         case PageControl::ConvertRun: return {S::ConvertRun, S::ConvertRunDesc};
@@ -154,6 +156,7 @@ S convertCaption(ConvertDirection d) {
         case ConvertNote::ToTcvn3: return S::ConvertToTcvn3Desc;
         case ConvertNote::FromTcvn3: return S::ConvertFromTcvn3Desc;
         case ConvertNote::ToVni: return S::ConvertVniDesc;
+        case ConvertNote::AutoToUnicode: return S::ConvertAutoToUnicodeDesc;  // (Tự nhận only: below)
         case ConvertNote::ToUnicode: break;
     }
     return S::ConvertToUnicodeDesc;
@@ -163,14 +166,46 @@ std::wstring convertDirectionText(ConvertDirection d) {
     return std::wstring(tr(encodingLabel(d.from))) + L" \u2192 " + tr(encodingLabel(d.to));
 }
 
+S convertCaption(const ConvertChoice& c) {
+    if (!c.autoSource) return convertCaption(c.dir);
+    const ConvertNote note = convertNote(c);
+    if (note == ConvertNote::ToTcvn3) return S::ConvertToTcvn3Desc;
+    return note == ConvertNote::ToVni ? S::ConvertVniDesc : S::ConvertAutoToUnicodeDesc;
+}
+
+std::wstring convertDirectionText(const ConvertChoice& c) {
+    if (!c.autoSource) return convertDirectionText(c.dir);
+    return std::wstring(tr(S::ConvertSourceAuto)) + L" \u2192 " + tr(encodingLabel(c.dir.to));
+}
+
+S convertSourceLabel(int index) {
+    return index <= 0 || index >= kConvertSourceCount ? S::ConvertSourceAuto : encodingLabel(kEncodingOrder[index - 1]);
+}
+
+S convertSourceCaption(const ConvertChoice& c) { return c.autoSource ? S::ConvertFromAutoDesc : S::Count; }
+
+namespace {
+void fill(std::wstring& s, const wchar_t* key, const std::wstring& value) {
+    const size_t at = s.find(key);
+    if (at != std::wstring::npos) s.replace(at, std::wcslen(key), value);
+}
+}  // namespace
+
 std::wstring convertOutcomeText(const ConvertOutcome& o) {
     switch (o.status) {
         case ConvertStatus::Converted: {
-            std::wstring s = tr(S::ConvertDone);
-            const size_t at = s.find(L"{n}");
-            if (at != std::wstring::npos) s.replace(at, 3, groupDigits(o.letters, tr(S::DigitGroupSeparator)[0]));
+            // Tự nhận: the line names the encoding the text was read as.
+            std::wstring s = tr(o.detected ? S::ConvertDoneDetected : S::ConvertDone);
+            fill(s, L"{e}", tr(encodingLabel(o.source)));
+            fill(s, L"{n}", groupDigits(o.letters, tr(S::DigitGroupSeparator)[0]));
             return s;
         }
+        case ConvertStatus::AlreadyTarget: {
+            std::wstring s = tr(S::ConvertAlreadyTarget);
+            fill(s, L"{e}", tr(encodingLabel(o.source)));
+            return s;
+        }
+        case ConvertStatus::Unsure: return tr(S::ConvertUnsure);
         case ConvertStatus::NoText: return tr(S::ConvertNoText);
         case ConvertStatus::Unchanged: return tr(S::ConvertUnchanged);
         case ConvertStatus::AlreadyUnicode: return tr(S::ConvertAlreadyUnicode);
@@ -221,7 +256,8 @@ const wchar_t* searchKeywords(const PageRow& r) {
         case PageControl::ConvertRun:
         case PageControl::ConvertHotkey:
             return L"chuyển mã chuyển đổi bảng mã convert converter conversion clipboard unicode tcvn3 abc vni windows "
-                   L"vni-times vntime charset autocad cad phông chữ cũ font legacy";
+                   L"vni-times vntime charset autocad cad phông chữ cũ font legacy "
+                   L"tự nhận tự động nhận dạng nhận biết auto detect auto-detect autodetect detection";
         default: return L"";
     }
 }

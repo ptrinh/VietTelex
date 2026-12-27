@@ -6,6 +6,7 @@
 
 #include <vector>
 
+#include "convert_logic.h"
 #include "portable.h"
 #include "shortcuts.h"
 #include "store_files.h"
@@ -391,7 +392,10 @@ Settings loadSettings() {
     if (st.string(L"addTonesHotkey", str)) s.addTonesHotkey = narrow(str);
     if (st.string(L"gameModeHotkey", str)) s.gameModeHotkey = narrow(str);
     if (st.string(L"switchIndicator", str)) s.switchIndicator = narrow(str);
-    if (st.string(L"convertFrom", str)) s.convertFrom = narrow(str);
+    // The source of "Chuyển mã": its own name since Tự nhận exists. Only the old name there
+    // = a store last written by a version without it (convert_logic.h migratedConvertSource).
+    if (st.string(L"convertSource", str)) s.convertFrom = narrow(str);
+    else if (st.string(L"convertFrom", str)) s.convertFrom = migratedConvertSource(narrow(str));
     if (st.string(L"convertTo", str)) s.convertTo = narrow(str);
     if (st.string(L"convertHotkey", str)) s.convertHotkey = narrow(str);
     if (st.string(L"chordWatch", str)) s.chordWatch = narrow(str);
@@ -427,7 +431,7 @@ bool saveSettings(const Settings& s) {
         st.setString(L"addTonesHotkey", widen(s.addTonesHotkey));
         st.setString(L"gameModeHotkey", widen(s.gameModeHotkey));
         st.setString(L"switchIndicator", widen(s.switchIndicator));
-        st.setString(L"convertFrom", widen(s.convertFrom));
+        st.setString(L"convertSource", widen(s.convertFrom));  // "convertFrom" (older versions') is left as it is
         st.setString(L"convertTo", widen(s.convertTo));
         st.setString(L"convertHotkey", widen(s.convertHotkey));
         st.setString(L"trayIconStyle", widen(s.trayIconStyle));

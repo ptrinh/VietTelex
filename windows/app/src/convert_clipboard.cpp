@@ -42,6 +42,8 @@ const char* statusName(ConvertStatus s) {
         case ConvertStatus::TooLarge: return "too long";
         case ConvertStatus::Busy: return "clipboard busy";
         case ConvertStatus::Failed: return "write failed";
+        case ConvertStatus::AlreadyTarget: return "already the target encoding";
+        case ConvertStatus::Unsure: return "source not recognised";
     }
     return "?";
 }
@@ -49,7 +51,7 @@ const char* statusName(ConvertStatus s) {
 }  // namespace
 
 ConvertOutcome convertClipboardNow() {
-    const ConvertDirection dir = convertDirection(g_settings.convertFrom, g_settings.convertTo);
+    const ConvertChoice choice = convertChoice(g_settings.convertFrom, g_settings.convertTo);
     ConvertOutcome r;
     // The owner must be a window: SetClipboardData fails after EmptyClipboard without one.
     if (!g_mainWnd || !openClipboardBriefly(g_mainWnd)) {
@@ -72,7 +74,7 @@ ConvertOutcome convertClipboardNow() {
             }
         }
         if (!sized) r.status = ConvertStatus::TooLarge;
-        else r = convertClipboardText(in, dir, out, &g_last, sequence);
+        else r = convertClipboardText(in, choice, out, &g_last, sequence);
         if (r.status == ConvertStatus::Converted) {
             bool ok = false;
             // Allocated before the clipboard is emptied: out of memory leaves it as it was.
@@ -95,12 +97,24 @@ ConvertOutcome convertClipboardNow() {
         // is the one after them. (Another program writing between CloseClipboard and this
         // line would be remembered instead — the text is compared as well, so it is not
         // taken for ours.) A write that failed may have emptied the clipboard: forget.
-        if (r.status == ConvertStatus::Converted) g_last = rememberConversion(GetClipboardSequenceNumber(), dir, out);
-        else if (r.status == ConvertStatus::Failed) g_last = ConvertMemory();
+        // (With Tự nhận the direction remembered is the one that was run: from the encoding
+        // recognised.)
+        if (r.status == ConvertStatus::Converted) {
+            ConvertDirection ran;
+            ran.from = r.source;
+            ran.to = choice.dir.to;
+            g_last = rememberConversion(GetClipboardSequenceNumber(), ran, out);
+        } else if (r.status == ConvertStatus::Failed) {
+            g_last = ConvertMemory();
+        }
     }
-    // Never the text itself: the direction, how it ended, how many letters.
-    appLog("convert", std::string("clipboard ") + encodingId(dir.from) + " -> " + encodingId(dir.to) + ": " +
-                          statusName(r.status) + (r.letters ? ", " + std::to_string(r.letters) + " letters" : ""));
+    // Never the text itself: the direction, how it ended, how many letters. Tự nhận:
+    // "auto(tcvn3)" once an encoding was recognised.
+    std::string from = convertSourceId(choice);
+    if (choice.autoSource && (r.status == ConvertStatus::Converted || r.status == ConvertStatus::AlreadyTarget))
+        from += std::string("(") + encodingId(r.source) + ")";
+    appLog("convert", "clipboard " + from + " -> " + encodingId(choice.dir.to) + ": " + statusName(r.status) +
+                          (r.letters ? ", " + std::to_string(r.letters) + " letters" : ""));
     return r;
 }
 
@@ -137,7 +151,7 @@ bool convertMessage(UINT msg, WPARAM wp, LPARAM, LRESULT& result) {
 
 void appendConvertMenu(HMENU menu, UINT id) {
     std::wstring label = std::wstring(tr(S::MenuConvert)) + L": " +
-                         convertDirectionText(convertDirection(g_settings.convertFrom, g_settings.convertTo));
+                         convertDirectionText(convertChoice(g_settings.convertFrom, g_settings.convertTo));
     const HotkeyChoice& hk = kConvertHotkeys[convertHotkeyIndex(g_settings.convertHotkey)];
     if (hk.label) label += std::wstring(L"\t") + hk.label;
     AppendMenuW(menu, MF_STRING, id, label.c_str());

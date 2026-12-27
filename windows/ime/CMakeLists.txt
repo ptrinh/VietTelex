@@ -34,6 +34,7 @@ if(VTX_IME_TESTS)
     tests/test_main.cpp
     tests/caret_hints_tests.cpp
     tests/charset_convert_tests.cpp
+    tests/charset_detect_tests.cpp
     tests/chromium_store_tests.cpp
     tests/core_tests.cpp
     tests/lag_memory_tests.cpp

@@ -41,6 +41,14 @@ S encodingLabel(charset::Encoding e);
 S convertCaption(ConvertDirection d);
 std::wstring convertDirectionText(ConvertDirection d);
 std::wstring convertOutcomeText(const ConvertOutcome& o);
+// The same with the source "Tự nhận" (ConvertChoice): "Tự nhận → TCVN3 (ABC)"; the caption
+// goes by the target alone; convertOutcomeText names the encoding recognised ("Đã nhận TCVN3
+// (ABC), chuyển 7 ký tự.", "Văn bản đã là Unicode, không cần chuyển."). The label of an
+// item of "Bảng mã nguồn" (0 = Tự nhận) and the caption of that row (S::Count = none).
+S convertCaption(const ConvertChoice& c);
+std::wstring convertDirectionText(const ConvertChoice& c);
+S convertSourceLabel(int index);
+S convertSourceCaption(const ConvertChoice& c);
 // Extra words people type for a row (admin, uac, autostart…), both languages; "" = none.
 const wchar_t* searchKeywords(const PageRow& r);
 

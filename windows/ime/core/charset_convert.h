@@ -58,4 +58,74 @@ int vniEncodeLetter(char16_t c, char16_t out[2]);
 // A character only Unicode Vietnamese text has (see "the wrong source" above).
 bool isUnicodeOnlyVietnamese(char16_t c);
 
+// ---- "Tự nhận": which encoding is this text in? ----------------------------------------------
+// From the content alone (docs/WINDOWS-SPEC.md §6.2 has the reasoning and the measured rates).
+// The contract: a wrong encoding is never given as sure; when the text does not say, the
+// answer is "not sure" and nothing is converted.
+//
+// The text is cut into words — runs of ASCII letters and of the characters U+00A1…U+00FF, the
+// only ones a legacy code can be. A word is judged when it holds such a character and is
+// more than one character long; it is then read three ways, as Unicode, as TCVN3 and as VNI
+// Windows. A reading is
+//   good     the word is well formed in that encoding AND is one Vietnamese syllable there
+//            (isVietnameseSyllable below);
+//   bad      it cannot be that encoding (a code the encoding does not have, a VNI mark with
+//            no vowel it can sit on before it) or is no syllable in it;
+//   neutral  no evidence: an all-capitals abbreviation with Đ ("ĐH", "QĐ"); as Unicode, a
+//            word of notation ("µm", "°C", "m²", "N·m", "m×n").
+// Not judged at all: ASCII-only words (no encoding changes them) and one character standing
+// alone, a symbol as often as a word ("Ø" in "Ø100", "×", "°", but also TCVN3 "ë" = ở).
+//
+// The verdict, in this order:
+//   1. A legacy encoding, sure — over the lines that are not proven Unicode (2.) — when all
+//      of this holds for it and not for the other legacy encoding:
+//        * its bad words are at most a quarter of its good ones, and so are the words that
+//          are bad in it and good in the other legacy encoding;
+//        * one word at least is good in it and bad in the other legacy encoding;
+//        * the evidence against Unicode is enough: ONE word that is bad as Unicode and holds
+//          two Vietnamese letters or more ("®­êng" = đường), or TWO good words, one at
+//          least bad as Unicode, with two different codes between them and two letters
+//          beyond the first in the ones bad as Unicode ("Tû lÖ" = Tỷ lệ). One accented
+//          letter in one word ("ViÖt", French "où") is never enough.
+//   2. A line that holds a character only Unicode Vietnamese has (isUnicodeOnlyVietnamese)
+//      is Unicode whatever else the text holds, and is no evidence for the rest. With 1.
+//      true for the other lines the text is MIXED: the answer is the legacy encoding and
+//      `mixed` is set (convert() leaves the Unicode lines alone). Otherwise: Unicode, sure.
+//   3. Unicode, sure, when every word judged is good or neutral as Unicode, one at least
+//      good, and neither legacy encoding is a live alternative — one that reads every word
+//      and reads one differently from the text as it stands. ("bà": TCVN3 has no code E0,
+//      and in VNI E0 is a mark with nothing before it. "quý": the same letters in TCVN3.)
+//   4. Otherwise NOT sure — `encoding` is then only the likelier one: text that reads as well
+//      in a legacy encoding as in Unicode ("có" is TCVN3 "cú" and VNI "cĩ"; "chó ý" is TCVN3
+//      "chú ý"), both legacy encodings in one text, other languages ("déjà vu", "Größe"),
+//      symbols, plain ASCII, nothing at all.
+//
+// Linear in the text, no heap, no table built at run time. Only the first kDetectMaxUnits
+// units are looked at (cut back to the last word boundary).
+struct Detection {
+    Encoding encoding = Encoding::Unicode;
+    bool sure = false;
+    bool mixed = false;          // sure + a legacy encoding: there are Unicode lines too
+    // The evidence (tests, the log) — indices are static_cast<int>(Encoding).
+    uint32_t unicodeLines = 0;   // lines with a character only Unicode Vietnamese has
+    uint32_t words = 0;          // words judged (two characters or more, one of U+00A1…U+00FF)
+    uint32_t good[kEncodingCount] = {};
+    uint32_t bad[kEncodingCount] = {};
+};
+constexpr size_t kDetectMaxUnits = size_t{1} << 18;  // 262 144 UTF-16 units
+Detection detectEncoding(const char16_t* text, size_t length);
+inline Detection detectEncoding(const std::u16string& text) { return detectEncoding(text.data(), text.size()); }
+
+// `word` (precomposed Unicode letters, at most 8) is one Vietnamese syllable as it is written:
+//   * onset, rhyme and tone go together — the typing engine's own table
+//     (SyllableValidator, standard spelling), called read-only: nothing on the typing path
+//     is touched;
+//   * the tone mark sits on the letter the spelling puts it on, old style or new ("hòa" and
+//     "hoà", "thủy" and "thuỷ"; never "maù", "toaí"): a word read in the wrong encoding has
+//     its mark on the wrong letter more often than not;
+//   * its capitals make sense: all lowercase, a capital first, or all capitals ("Việt",
+//     "VIỆT"; never "viỆt"). `tonedLettersCaseless`: text read from TCVN3, where a capital
+//     with a tone mark comes back lowercase ("VIệT") — those letters are not looked at.
+bool isVietnameseSyllable(const char16_t* word, size_t length, bool tonedLettersCaseless = false);
+
 }  // namespace vtx::charset

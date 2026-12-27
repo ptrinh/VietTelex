@@ -1,5 +1,7 @@
 #include "settings_pages.h"
 
+#include "convert_logic.h"
+
 namespace vtx::app {
 
 namespace {
@@ -164,7 +166,9 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
             b.expander(Expander::Convert);
             b.control(PageControl::ConvertFrom);
             b.control(PageControl::ConvertTo);
-            b.control(PageControl::ConvertSwap);
+            // "Đảo chiều" swaps two encodings: with the source "Tự nhận" there is nothing to
+            // swap, and the row is not there (convert_logic.h ConvertChoice).
+            if (!convertChoice(s.convertFrom, s.convertTo).autoSource) b.control(PageControl::ConvertSwap);
             b.control(PageControl::ConvertRun);
             b.control(PageControl::ConvertHotkey);
             b.endExpander();
@@ -221,6 +225,8 @@ std::vector<PageRow> everyRow(SettingsPage page, const PageContext& ctx) {
     Settings s;  // every parent on, so no dependent row is left out
     s.vniMode = false;
     s.autoRestore = s.contextualEnglish = s.showTrayIcon = true;
+    s.convertFrom = "unicode";  // two encodings chosen: "Đảo chiều" is there
+    s.convertTo = "tcvn3";
     return settingsPageRows(page, s, all);
 }
 
@@ -244,6 +250,9 @@ PageRow controlRow(PageControl c) { return {RowKind::Control, static_cast<int>(c
 PageRow parentOf(const PageRow& row, const Settings& s) {
     if (row.kind == RowKind::Control && row.id == static_cast<int>(PageControl::TrayStyle))
         return toggleRow(&Settings::showTrayIcon);
+    // "Đảo chiều" while the source is "Tự nhận": the picker that brings it back.
+    if (row.kind == RowKind::Control && row.id == static_cast<int>(PageControl::ConvertSwap))
+        return controlRow(PageControl::ConvertFrom);
     if (row.kind == RowKind::Toggle) {
         if (row.field == &Settings::textToolsInMenu) return toggleRow(&Settings::showTrayIcon);
         if (isTelexOnly(row.field)) return controlRow(PageControl::InputMethod);
