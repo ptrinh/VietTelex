@@ -227,6 +227,26 @@ class StripGeometryTest {
         assertEquals(1f, StripGeometry.fitScale(0f, 100f), 0.001f)
     }
 
+    /**
+     * Chữ co vừa khít không còn bị cắt "…": bề rộng đo ở cỡ đã co có thể lố ô (không co đúng tỉ lệ)
+     * ⇒ đo lại và co thêm tới khi vừa; chỉ dừng ở mức co tối đa.
+     */
+    @Test fun shrunkWordIsMeasuredAgainUntilItFits() {
+        // Co đúng tỉ lệ: một lượt là vừa.
+        assertEquals(0.8f, StripGeometry.fitScale(100f) { k -> 125f * k }, 0.001f)
+        assertEquals(1f, StripGeometry.fitScale(100f) { k -> 90f * k }, 0.001f)
+        // Không đúng tỉ lệ (mỗi chữ làm tròn LÊN điểm ảnh): 0,8 vẫn lố ⇒ co thêm cho tới khi vừa.
+        val glyphs = 13
+        val rounded = { k: Float -> glyphs * kotlin.math.ceil(9.6f * k) }       // 13 chữ, 9,6 px mỗi chữ
+        assertTrue("co đúng tỉ lệ thì vẫn lố", rounded(112f / rounded(1f)) > 112f)
+        val k = StripGeometry.fitScale(112f, rounded)
+        assertTrue("phải vừa ô sau khi co: $k", rounded(k) <= 112f)
+        assertTrue(k > StripGeometry.MIN_WORD_SCALE && k < 1f)
+        // Co hết mức vẫn không vừa ⇒ trả mức tối đa (người gọi mới cắt).
+        assertEquals(StripGeometry.MIN_WORD_SCALE, StripGeometry.fitScale(100f) { s -> 400f * s }, 0.001f)
+        assertEquals(1f, StripGeometry.fitScale(100f) { 0f }, 0.001f)
+    }
+
     @Test fun emojiPlaneToolsSitAtTheStripEdges() {
         assertTrue(StripGeometry.emojiPlaneTools(emojiGrid = true, reserved = true))
         assertFalse("tắt Thanh gợi ý ⇒ không có dải", StripGeometry.emojiPlaneTools(emojiGrid = true, reserved = false))

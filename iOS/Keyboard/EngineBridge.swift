@@ -107,7 +107,8 @@ struct KeyboardSettings {
     /// Chip số (đọc số thành chữ / định dạng tiền / máy tính) — mặc định BẬT; tắt ⇒ không
     /// đọc context sau chữ số.
     var numberChips = true
-    /// "Gợi ý cả cụm từ" (#191, PhraseSuggest) — mặc định TẮT; tắt ⇒ không tra thêm gì mỗi phím.
+    /// "Gợi ý cả cụm từ" (#191, PhraseSuggest; cả ô từ kế tiếp) — mặc định TẮT; tắt ⇒ không tra thêm gì
+    /// mỗi phím / mỗi dấu cách.
     var phraseSuggestions = false
     /// "Gợi ý tên riêng" (#191, ProperNames) — mặc định BẬT (dữ liệu nạp lười; tắt ⇒ không nạp, không tra).
     var properNameSuggestions = true

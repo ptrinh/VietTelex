@@ -1,8 +1,11 @@
 // PhraseSuggestTests.swift — "Gợi ý cả cụm từ" (#191, PhraseSuggest). Song sinh android
-// PhraseSuggestTests.kt: cùng ca kiểm; fixture phrase-parity.txt do Kotlin sinh, ở đây khớp từng dòng.
+// PhraseSuggestTests.kt: cùng ca kiểm; fixture phrase-parity.txt + next-phrase-parity.txt do Kotlin sinh,
+// ở đây khớp từng dòng.
 import XCTest
 
 final class PhraseSuggestTests: XCTestCase {
+
+    override func tearDown() { SeedPairs.setForTest(nil); super.tearDown() }
 
     private let sensitive: (String, String?, String?) -> Bool = { w, a, p2 in
         !SensitiveWords.filter([w], after: a, prev2: p2, enabled: true).isEmpty
@@ -160,5 +163,164 @@ final class PhraseSuggestTests: XCTestCase {
             n += 1
         }
         XCTAssertGreaterThan(n, 30)
+    }
+
+    // MARK: Ô TỪ KẾ TIẾP thành cả cụm (#191 tiếp) — cùng ca với Android PhraseSuggestTests
+
+    private func nextParts(_ head: String, _ prev: String,
+                           allowed: ((String, String?, String?) -> Bool)? = nil) -> String? {
+        PhraseSuggest.nextParts(head, prev: prev, allowed: allowed ?? sensitive)?.joined(separator: " ")
+    }
+
+    /// Số liệu thật của vnlm.bin: dòng trigram (từ trước, ô) có một âm tiết kế vượt hẳn ⇒ cụm; không ⇒ nil.
+    /// = Android nextPhraseExamples.
+    func testNextPhraseExamples() {
+        // "năng lượng" → ô tái / của / mặt: (lượng, tái) → tạo (dòng 1 mục, γ3 −3,8); (lượng, mặt) → trời 14,3
+        // vs đất 11,0, γ3 −4,25; (lượng, của) 23 mục ngang nhau, γ3 −1,7 ⇒ giữ một từ
+        XCTAssertEqual(nextParts("mặt", "lượng"), "mặt trời")
+        XCTAssertEqual(nextParts("tái", "lượng"), "tái tạo")
+        XCTAssertNil(nextParts("của", "lượng"))
+        // chữ đang hiện ở ô (hoa) giữ làm đầu cụm, dạng thường
+        XCTAssertEqual(nextParts("Mặt", "Lượng"), "mặt trời")
+        // nối thêm một âm tiết theo cùng luật: "thành phố" → hồ chí minh, "trên" → mực nước biển
+        XCTAssertEqual(nextParts("hồ", "phố"), "hồ chí minh")
+        XCTAssertEqual(nextParts("mực", "trên"), "mực nước biển")
+        // sau ba âm tiết vẫn nối chắc chắn (đại sứ "đặc mệnh toàn" quyền) ⇒ mảnh của cụm dài hơn: giữ một từ
+        XCTAssertNil(nextParts("đặc", "sứ"))
+        var two = PhraseSuggest.NextRule()
+        two.maxParts = 2
+        XCTAssertEqual(PhraseSuggest.nextParts("đặc", prev: "sứ", rule: two), ["đặc", "mệnh"])
+        // hai nhánh ngang nhau ("bảo vệ an" → ninh 13,5 / toàn 13,2) ⇒ không
+        XCTAssertNil(nextParts("an", "vệ"))
+        // dòng một mục nhưng phần lùi lớn ("chúc mừng bạn" → đến, γ3 −0,8; "xin chào bác" → sĩ, γ3 −1,7) ⇒ không
+        XCTAssertNil(nextParts("bạn", "mừng"))
+        XCTAssertNil(nextParts("bác", "chào"))
+        // từ trước / ô không phải âm tiết lexicon, hoặc không có dòng trigram
+        XCTAssertNil(nextParts("the", "of"))
+        XCTAssertNil(nextParts("mặt", "hello"))
+        XCTAssertNil(nextParts("nhé", "mừng"))
+    }
+
+    /// Âm tiết nối bị lọc nhạy cảm ⇒ bỏ cả cụm (ô giữ một từ), kể cả âm tiết thứ ba. = Android nextPhraseFiltered.
+    func testNextPhraseFiltered() {
+        XCTAssertNil(nextParts("mặt", "lượng", allowed: { w, _, _ in w != "trời" }))
+        XCTAssertNil(nextParts("hồ", "phố", allowed: { w, _, _ in w != "minh" }))
+        // bộ lọc nhận đúng ngữ cảnh: (âm tiết nối, đầu cụm, từ trước)
+        var seen: [String] = []
+        _ = nextParts("Mặt", "Lượng", allowed: { w, a, p2 in seen.append("\(w)|\(a ?? "-")|\(p2 ?? "-")"); return true })
+        XCTAssertEqual(seen, ["trời|mặt|lượng"])
+    }
+
+    private func source(_ pairs: [String: [(String, Int)]], _ triples: [String: [(String, Int)]] = [:]) -> LearnedPhrases.Source {
+        LearnedPhrases.Source(after: { h in (pairs[h] ?? []).map { (word: $0.0, count: $0.1) } },
+                              after2: { a, b in (triples[a + " " + b] ?? []).map { (word: $0.0, count: $0.1) } })
+    }
+
+    /// Thói quen người dùng khác cụm tĩnh ⇒ không đè: bộ ba đúng ngữ cảnh quyết trước, chưa có thì cặp từ.
+    /// = Android nextPersonalPrecedence.
+    func testNextPersonalPrecedence() {
+        let parts = ["mặt", "trời"]
+        XCTAssertTrue(PhraseSuggest.nextPersonalOK(parts, prev: "lượng", src: source([:])))
+        // người dùng hay gõ "mặt đất" hơn "mặt trời" ⇒ giữ ô đơn; ngang nhau / trời nhiều hơn ⇒ cụm
+        XCTAssertFalse(PhraseSuggest.nextPersonalOK(parts, prev: "lượng", src: source(["mặt": [("đất", 1)]])))
+        XCTAssertFalse(PhraseSuggest.nextPersonalOK(parts, prev: "lượng", src: source(["mặt": [("đất", 3), ("trời", 2)]])))
+        XCTAssertTrue(PhraseSuggest.nextPersonalOK(parts, prev: "lượng", src: source(["mặt": [("đất", 2), ("trời", 2)]])))
+        XCTAssertTrue(PhraseSuggest.nextPersonalOK(parts, prev: "lượng", src: source(["mặt": [("trời", 5), ("đất", 2)]])))
+        // bộ ba (lượng, mặt) đã có ⇒ nó quyết, cặp từ ở ngữ cảnh khác không tính
+        XCTAssertTrue(PhraseSuggest.nextPersonalOK(parts, prev: "Lượng",
+                                                   src: source(["mặt": [("đất", 9)]], ["lượng mặt": [("trời", 1)]])))
+        XCTAssertFalse(PhraseSuggest.nextPersonalOK(parts, prev: "lượng",
+                                                    src: source(["mặt": [("trời", 9)]], ["lượng mặt": [("đất", 1)]])))
+        // cụm ba âm tiết: mắt xích thứ hai cũng phải không trái thói quen
+        let three = ["hồ", "chí", "minh"]
+        XCTAssertTrue(PhraseSuggest.nextPersonalOK(three, prev: "phố", src: source([:])))
+        XCTAssertFalse(PhraseSuggest.nextPersonalOK(three, prev: "phố", src: source([:], ["hồ chí": [("thanh", 2)]])))
+    }
+
+    /// Fixture do Kotlin sinh: nextParts(ô, từ trước) trên các cặp liền nhau của heldout — hai nền tảng y hệt.
+    func testNextParityFixture() throws {
+        let url = try XCTUnwrap(Bundle(for: PhraseSuggestTests.self).url(forResource: "next-phrase-parity", withExtension: "txt"))
+        let lines = try String(contentsOf: url, encoding: .utf8).split(separator: "\n").map(String.init)
+        var n = 0, phrases = 0
+        for line in lines where !line.hasPrefix("#") && !line.isEmpty {
+            let cols = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+            let got = nextParts(cols[1], cols[0])
+            XCTAssertEqual(got ?? "-", cols[2], "\(cols[0]) \(cols[1])")
+            n += 1
+            if got != nil { phrases += 1 }
+        }
+        XCTAssertGreaterThan(n, 1000)
+        XCTAssertGreaterThan(phrases, 150)
+    }
+
+    // MARK: luồng thật (controller + proxy giả)
+
+    @MainActor private func type(_ vc: KeyboardViewController, _ keys: String) {
+        for c in keys { vc.debugHandle(c == " " ? .space : .letter(c)) }
+    }
+
+    /// Chạy `steps` trên bàn phím thật (model cá nhân in-memory, bảng seed đã nạp); trả chữ các ô + văn bản.
+    @MainActor private func bar(_ on: Bool, count: Int = 3,
+                                _ steps: (KeyboardViewController) -> Void) -> (titles: [String], text: String) {
+        let saved = UserDefaultsProvider.shared
+        let d = KeyboardBenchTests.makeDefaults("nextphrase")
+        d.set(on, forKey: "phraseSuggestions")
+        d.set(count, forKey: SuggestionCount.key)
+        UserDefaultsProvider.shared = d
+        KeyboardViewController.debugHermetic = true
+        defer { UserDefaultsProvider.shared = saved; KeyboardViewController.debugHermetic = false }
+        SeedPairs.warm()
+        let rig = KeyboardBenchTests.Rig()
+        defer { rig.close() }
+        steps(rig.vc)
+        KeyboardBenchTests.spin(0.15)
+        return (rig.vc.debugKeyboard.debugSlotTitles().compactMap { $0 }, rig.proxy.text)
+    }
+
+    /// Sau "năng lượng ␣": tắt ⇒ y như cũ (ô một từ); bật ⇒ CÙNG các ô, cùng thứ tự, riêng ô có âm tiết kế
+    /// gần như chắc chắn hiện cả cụm (tái → tái tạo, mặt → mặt trời), "của" giữ nguyên. = Android sessionNextPhrases.
+    @MainActor func testControllerNextPhrases() {
+        let off = bar(false) { self.type($0, "nawng luowjng ") }.titles
+        XCTAssertEqual(Set(off), ["tái", "của", "mặt"], "\(off)")
+        let on = bar(true) { self.type($0, "nawng luowjng ") }.titles
+        XCTAssertEqual(on, off.map { $0 == "tái" ? "tái tạo" : $0 == "mặt" ? "mặt trời" : $0 })
+        // không ô nào trùng: không có cả "mặt trời" lẫn "mặt"
+        let heads = on.map { String($0.split(separator: " ")[0]).lowercased() }
+        XCTAssertEqual(heads.count, Set(heads).count, "\(on)")
+        // tên riêng: hoa đầu mọi âm tiết như cụm lúc đang gõ
+        let city = bar(true) { self.type($0, "thanhf phoos ") }.titles
+        XCTAssertTrue(city.contains("Hồ Chí Minh"), "\(city)")
+        let cityOff = bar(false) { self.type($0, "thanhf phoos ") }.titles
+        XCTAssertFalse(cityOff.contains { $0.contains(" ") }, "\(cityOff)")
+    }
+
+    /// Người dùng quen gõ "năng lượng mặt đất" ⇒ ô "mặt" không bị đổi thành "mặt trời"; "tái tạo" vẫn là cụm.
+    /// = Android sessionNextPhrasePersonalPrecedence.
+    @MainActor func testControllerNextPhrasePersonalPrecedence() {
+        let next = bar(true) { vc in
+            for _ in 0..<2 { self.type(vc, "nawng luowjng mawjt ddaats ") }
+            self.type(vc, "nawng luowjng ")
+        }.titles
+        XCTAssertTrue(next.contains("mặt") && !next.contains("mặt trời"), "\(next)")
+        XCTAssertTrue(next.contains("tái tạo"), "\(next)")
+    }
+
+    /// Chạm ô cụm: chèn cả cụm + dấu cách; từ kế tiếp tính sau âm tiết CUỐI của cụm (= gõ tay cả cụm).
+    /// = Android acceptNextPhrase.
+    @MainActor func testControllerAcceptNextPhrase() {
+        var shown: [String?] = []
+        let got = bar(true) { vc in
+            self.type(vc, "nawng luowjng ")
+            KeyboardBenchTests.spin(0.15)
+            shown = vc.debugKeyboard.debugSlotTitles()
+            vc.debugAcceptSuggestion("mặt trời")
+        }
+        XCTAssertTrue(shown.contains("mặt trời"), "\(shown)")
+        XCTAssertEqual(got.text, "năng lượng mặt trời ")
+        let ref = bar(true) { self.type($0, "nawng luowjng mawjt trowif ") }
+        XCTAssertEqual(ref.text, got.text)
+        XCTAssertEqual(got.titles, ref.titles)
+        XCTAssertEqual(got.titles.first.map { String($0.split(separator: " ")[0]).lowercased() },
+                       SuggestRank.contextNext("trời", prev2: "mặt", limit: 1).first)
     }
 }

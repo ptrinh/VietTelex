@@ -443,7 +443,10 @@ nhau (±0,3) ⇒ 2.
 **Không làm — cụm nhiều âm tiết trong một ô** ("Việt" → "Việt Nam", nối âm tiết kế khi điểm
 trigram và lề với hạng 2 đủ lớn; chạm = chèn cả cụm): tốt nhất +0,07 điểm phím tiết kiệm (57,29 →
 57,36 %, 52/884 lần hiện là trúng) đổi lấy −0,6 điểm từ kế tiếp top-1; ngưỡng lỏng hơn thì tụt tới
-−1,7 điểm phím. Ô đơn bị thay mất nhiều hơn cụm đem lại.
+−1,7 điểm phím. Ô đơn bị thay mất nhiều hơn cụm đem lại. (26/12/2026, #191: một bản hẹp hơn nhiều —
+chỉ khi người dùng bật "Gợi ý cả cụm từ", chỉ ô có âm tiết kế gần như chắc chắn theo dòng trigram: γ3 ≤
+−3, lề ≥ 3 — đã làm cho ô từ kế tiếp; trên cùng tập dev 82 lần chạm đầu cụm thì 81 lần cả cụm đúng. Không
+thêm dữ liệu. Luật và số đo: iOS/docs/IOS-SUGGESTIONS.md tầng 7.)
 
 **Thêm dấu** không đổi (Viterbi trigram đã thử trước đây: −0,6 điểm).
 

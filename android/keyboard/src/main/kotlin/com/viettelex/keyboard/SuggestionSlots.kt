@@ -72,6 +72,17 @@ object SuggestionSlots {
      * chip dẫn đầu (1); 1 ô ⇒ 0. 3 ô ⇒ 1 như trước — trừ khi đang gõ mà ô 0 không có nguyên văn / chip
      * dẫn đầu ([firstSlotTaken] false: "Gợi ý chữ gõ thô" tắt) ⇒ 0.
      */
+    /**
+     * Ô từ kế tiếp là cả cụm (#191 — "mực nước biển") mà co chữ hết mức vẫn không vừa ô ([fits] sai:
+     * 5 ô, chữ to, bar hẹp vì nút bên phải): chỉ còn âm tiết đầu, đúng như khi tắt "Gợi ý cả cụm từ"
+     * — không cắt giữa ("mực n…c biển") che mất cụm; hiện gì chèn nấy. Vừa ô, hoặc một âm tiết ⇒ giữ.
+     */
+    fun phraseHead(text: String, fits: Boolean): String {
+        if (fits) return text
+        val sp = text.indexOf(' ')
+        return if (sp > 0) text.substring(0, sp) else text
+    }
+
     fun primaryIndex(count: Int, nextWords: Boolean, bestInMiddle: Boolean, firstSlotTaken: Boolean = true): Int = when {
         count <= 1 -> 0
         nextWords && bestInMiddle -> (count - 1) / 2

@@ -1,0 +1,1130 @@
+# next-phrase-parity v1 — PhraseSuggest.nextParts(ô, từ trước, lọc nhạy cảm bật): "từ trước<TAB>ô<TAB>cụm" (- = giữ một từ). Sinh bởi android PhraseSuggestTests.nextParityFixture (VT_WRITE_FIXTURE=1); iOS PhraseSuggestTests khớp từng dòng.
+chúc	mừng	-
+mừng	sinh	sinh nhật
+chuyện	cuộc	-
+của	bạn	-
+cuộc	sống	-
+mẽ	hơn	-
+giờ	tồn	tồn tại
+tồn	tại	-
+đời	hối	-
+và	hai	-
+giải	thích	-
+bên	ngoài	-
+rằng	mọi	-
+thành	hiện	hiện thực
+hiện	thực	-
+cho	bạn	-
+vương	vẫn	-
+này	thật	-
+vì	sao	-
+anh	ta	-
+buổi	triển	triển lãm
+lãm	sẽ	-
+được	tổ	tổ chức
+ngành	gì	-
+dành	nhiều	-
+nhiều	thời	thời gian
+bị	buộc	-
+cần	gì	-
+đã	nuôi	-
+tiếng	hà	hà lan
+một	đa	-
+bãi	bỏ	-
+đồng	nghĩa	-
+giữa	các	-
+chối	không	-
+trợ	của	-
+dự	án	-
+với	chúng	-
+không	có	-
+trong	tay	-
+không	thể	-
+anh	ấy	-
+xe	tắc	tắc xi
+sau	khi	-
+bộ	dụng	dụng cụ
+của	mình	-
+đi	bệnh	-
+gì	quan	quan trọng
+một	diễn	-
+khoác	vào	-
+ở	mỹ	-
+do	tôn	tôn giáo
+kỹ	tấm	-
+lòng	vàng	-
+tôi	khẳng	khẳng định
+định	đơn	-
+được	trả	-
+vết	bẩn	-
+trai	của	-
+vào	cuộc	-
+rằng	anh	-
+ba	mươi	-
+nghĩa	vụ	-
+ấy	hấp	-
+giá	bao	bao nhiêu
+khi	anh	-
+ấy	giả	-
+muốn	tôi	-
+có	khả	khả năng
+cậu	ấy	-
+súc	vật	-
+và	nói	-
+lớn	hơn	-
+tôi	hoàn	hoàn toàn
+riêng	của	-
+ấy	hốt	-
+sang	trái	-
+học	thuộc	-
+nghe	thấy	-
+hơn	là	-
+nếu	anh	-
+thì	thôi	-
+lễ	đính	đính hôn
+thoại	ngoại	-
+cuộc	xung	xung đột
+ấy	thích	-
+bọn	khủng	khủng bố
+khủng	bố	-
+hơi	khó	-
+chơi	quần	quần vợt
+có	biết	-
+phiền	muộn	-
+trai	duy	duy nhất
+đi	du	-
+thì	trẻ	-
+sáng	tác	-
+qua	vẻ	-
+mẹ	tôi	-
+này	khi	-
+cưỡi	xe	-
+thơ	tom	-
+phải	tất	tất cả
+đều	hạnh	hạnh phúc
+hồ	tinh	-
+cho	tôi	-
+kể	những	-
+trong	vũ	vũ trụ
+làm	gì	-
+vặt	tìm	-
+về	giải	-
+băng	trong	-
+nhiều	đến	-
+được	nhìn	-
+ấy	ăn	-
+sét	thì	-
+đáng	sợ	-
+ta	quay	-
+sao	thì	-
+treo	cuốn	-
+là	cô	-
+nay	tôi	-
+dán	nhỏ	-
+muốn	sập	-
+tác	của	-
+khi	người	-
+lo	lắng	-
+như	không	-
+ngày	tới	-
+tiết	lộ	-
+dây	chuyền	-
+phí	thời	thời gian
+gian	nói	-
+nhân	đã	-
+vì	họ	-
+thể	tin	-
+việc	lẻn	-
+ấy	thực	-
+đi	nhậu	-
+toa	xe	-
+mất	nhiều	-
+xuất	phát	-
+ông	đó	-
+bài	kiểm	kiểm tra
+cán	bộ	-
+bộ	y	y tế
+càng	nhiều	-
+có	ý	-
+lời	nói	-
+trợ	cho	-
+cho	trẻ	-
+để	hạn	hạn chế
+dãi	bị	-
+ngồi	vắt	-
+đắm	đuối	-
+yểu	tướng	-
+từ	nhà	-
+thấy	thằng	-
+chạy	mất	-
+được	treo	-
+vì	không	-
+tôi	đang	-
+lời	hứa	-
+này	trong	-
+tháng	kể	kể từ
+ta	chẳng	-
+không	ngạc	ngạc nhiên
+ngạc	nhiên	-
+sẽ	tuân	-
+người	ra	-
+gây	ra	-
+sa	trái	-
+tiếng	về	-
+thường	của	-
+sạch	sẽ	-
+để	ngồi	-
+quẩn	đâu	-
+quan	sát	-
+mật	chi	-
+tâm	điều	-
+tài	năng	-
+toàn	ý	-
+hước	tự	-
+mật	này	-
+tra	an	-
+bị	đưa	-
+phải	bắt	-
+ngưng	đọc	-
+của	con	-
+ánh	mắt	-
+có	làm	-
+dậy	vào	-
+đừng	làm	-
+màu	trắng	-
+trước	tòa	-
+chống	chủng	-
+yên	tay	-
+ngón	chân	-
+thêm	đường	-
+người	bị	-
+sống	gia	gia đình
+đình	hạnh	hạnh phúc
+hoa	xã	-
+kê	mới	-
+giọt	nước	-
+tàu	lửa	-
+thay	đổi	-
+đem	cái	-
+tiền	vào	-
+môn	bóng	-
+dự	cuộc	-
+nếu	khoa	-
+những	vấn	vấn đề
+vấn	đề	-
+chiếc	đồng	đồng hồ
+cho	con	-
+ngớ	ngẩn	-
+tạo	nên	-
+nghĩ	điều	-
+hàng	rượu	-
+quen	nhau	-
+cho	xe	-
+nói	dối	-
+cưỡng	đi	-
+hiểu	câu	-
+vậy	là	-
+mạnh	để	-
+con	đi	-
+là	chiếc	-
+chiếc	trực	trực thăng
+y	như	-
+thú	cưng	-
+ta	hãy	-
+phải	cám	-
+hôn	ngay	-
+ngay	lập	lập tức
+vẫn	chưa	-
+đi	nhé	-
+chuyện	gì	-
+trong	xã	xã hội
+trụ	cột	-
+môn	anh	-
+thực	tế	-
+câu	đầy	-
+biết	liệu	-
+cùng	thảo	-
+luận	vấn	vấn đề
+tích	cuối	-
+khi	đi	-
+dục	là	-
+bạn	cùng	-
+bị	bao	-
+cùng	cũng	-
+mèo	tha	-
+đến	nó	-
+mình	để	-
+ở	ấn	ấn độ
+phải	ai	-
+phải	toàn	-
+dự	có	-
+đến	thị	-
+tiếc	lỗi	-
+hỏi	trạm	-
+doanh	thu	-
+vào	mạng	-
+số	điện	điện thoại
+bạn	thật	-
+hơn	nếu	-
+sẽ	nhờ	-
+hỏa	và	-
+nhưng	xe	-
+tôi	hân	-
+tôi	chìa	-
+xe	ô	ô tô
+hồi	hôm	-
+bộ	tốt	-
+mất	kiên	kiên nhẫn
+bố	mẹ	-
+nuông	chiều	-
+khu	vườn	-
+tôi	nghĩ	-
+quyết	vấn	vấn đề
+sỹ	đã	-
+người	nông	nông dân
+hạt	ngũ	-
+đã	phát	-
+súng	nổ	-
+đáng	lẽ	-
+cửa	chỉ	-
+ước	chưa	-
+sàn	giao	giao dịch
+dịch	chứng	chứng khoán
+đến	cứu	-
+tôi	lấy	-
+ngu	ngốc	-
+căng	của	-
+thư	điện	điện tử
+điện	tử	-
+tom	sẽ	-
+không	trách	-
+đã	sống	-
+thành	kế	-
+việc	ở	-
+do	tại	tại sao
+cậu	có	-
+lối	thoát	-
+quên	bạn	-
+chỗ	đó	-
+ga	xe	xe lửa
+tập	trung	-
+không	được	-
+không	chịu	-
+sẽ	gặp	-
+hãy	chú	chú ý
+có	dừng	-
+dịch	vậy	-
+nay	cậu	-
+nhặt	cái	-
+bài	tập	-
+người	phụ	phụ nữ
+là	đào	-
+con	không	-
+kem	này	-
+bố	anh	-
+mọi	ngày	-
+rang	và	-
+tự	làm	-
+những	sách	-
+thích	cô	-
+nước	ở	-
+cái	ví	-
+xe	này	-
+đã	móc	-
+giống	cam	-
+chuyện	đó	-
+khỏi	sân	-
+tom	nói	-
+chuyện	mà	-
+đến	tom	-
+ghế	không	-
+trông	giống	-
+một	ngôi	-
+nước	đó	-
+tom	kiểm	kiểm tra
+tôi	tất	-
+những	phản	-
+trò	chơi	-
+tìm	thấy	-
+bái	ông	-
+về	ông	-
+quá	thường	-
+trở	lại	-
+người	anh	-
+cậu	bị	-
+bằng	kim	-
+họ	bắt	-
+sau	nhé	-
+em	trai	-
+xe	cứu	-
+tù	và	-
+buồn	ngủ	-
+điều	này	-
+phố	gọi	-
+bỏ	mọi	-
+tom	quá	quá thiếu
+trẻ	để	-
+cuộc	điều	điều tra
+vẫn	tiếp	-
+đã	xảy	xảy ra
+tối	nay	-
+muốn	gặp	-
+tom	nhảy	-
+một	lúc	-
+trên	bầu	bầu trời
+xe	ở	-
+ấy	nhiều	-
+mỗi	học	-
+tao	cho	-
+rất	cởi	cởi mở
+tôi	hy	hy vọng
+vọng	tom	-
+ý	bạn	-
+bạn	nghe	-
+có	em	-
+dan	thậm	-
+nhắc	anh	-
+bón	giúp	-
+vệ	môi	môi trường
+ở	cách	-
+không	dành	-
+tom	mở	mở cửa
+dân	của	-
+đi	dạo	-
+một	phần	-
+phần	còn	còn lại
+suýt	quên	-
+sau	đó	-
+nên	tôi	-
+nhiêu	đi	-
+có	súng	-
+họ	sợ	-
+sẽ	tới	-
+nói	thứ	-
+dịp	sinh	sinh nhật
+có	tốt	-
+trong	tương	tương lai
+đi	lấy	-
+mình	sẽ	-
+chưa	sẵn	sẵn sàng
+sàng	cho	-
+ngày	lòi	-
+người	duy	duy nhất
+lí	điều	-
+thoại	di	di động
+di	động	-
+tom	mỏng	-
+canh	chẳng	-
+mèo	hơn	-
+nơi	ở	-
+vẽ	rồng	-
+chơi	được	-
+đã	tấn	tấn công
+tấn	công	-
+ràng	là	-
+sai	lầm	-
+tôi	từng	-
+rất	nguy	nguy hiểm
+đeo	khẩu	khẩu trang
+một	bài	-
+cánh	từ	-
+ta	là	-
+này	sẽ	-
+ném	đá	-
+thể	ở	-
+các	môn	-
+môn	thể	thể thao
+khúc	côn	côn cầu
+nói	họ	-
+gì	đang	-
+đang	xảy	xảy ra
+ta	chuẩn	-
+cảnh	xã	xã hội
+rõ	rệt	-
+dục	cũng	-
+cập	hại	-
+vẫn	sẽ	-
+này	miễn	-
+học	phổ	phổ thông
+có	nhiều	-
+ở	thành	-
+một	đám	-
+giác	hét	-
+bố	tăng	-
+đang	được	-
+ấy	thậm	thậm chí
+còn	nổi	-
+sức	đề	đề kháng
+kháng	với	-
+nóng	nực	-
+hỏi	hay	-
+khắp	nơi	-
+sẽ	ra	-
+sát	hiện	-
+mạnh	đấy	-
+không	đời	đời nào
+những	quý	-
+không	bao	bao giờ
+bài	thuyết	-
+nhìn	cái	-
+run	lẩy	lẩy bẩy
+gỏi	đối	-
+cùng	sẽ	-
+hai	lại	-
+lại	xảy	xảy ra
+đúng	lúc	-
+mình	đúng	-
+kế	đồ	-
+lại	lâu	-
+cho	tất	tất cả
+một	ngày	-
+ấy	chỉ	-
+không	đói	-
+gắng	chạy	-
+để	đứng	-
+cần	thời	thời gian
+trong	siêu	-
+hàng	cũng	-
+làm	tôi	-
+nơi	đây	-
+câu	lạc	lạc bộ
+bộ	giống	-
+đạo	là	-
+trong	đó	-
+giáp	bảo	bảo vệ
+vô	cùng	-
+ấn	tượng	-
+điều	quan	quan trọng
+của	câu	-
+cấp	lên	-
+toa	lét	-
+xem	thiết	-
+đang	chuẩn	chuẩn bị
+đó	trong	-
+mặc	một	-
+tôi	anh	-
+sang	tiếng	-
+đẻ	sang	-
+tôi	định	-
+chú	của	-
+đoàn	đại	đại biểu
+đại	biểu	-
+chưa	bao	bao giờ
+mong	điều	-
+này	xảy	xảy ra
+mình	rượu	-
+tin	vào	-
+nghĩ	chắc	-
+nhanh	nhỉ	-
+mấy	giờ	-
+trai	này	-
+nghĩa	hơn	-
+tom	biết	-
+ấy	đang	-
+những	năm	-
+vãi	chưởng	-
+tao	nghĩ	-
+hai	bức	-
+sẽ	giữ	-
+giữ	bí	bí mật
+tôi	như	-
+cả	tom	-
+giận	của	-
+tom	nhận	nhận ra
+chẳng	cần	-
+hồ	mà	-
+không	hạnh	hạnh phúc
+định	nghĩ	-
+lỗi	vì	-
+được	không	-
+sĩ	dũng	-
+đã	sẵn	sẵn sàng
+những	thay	thay đổi
+đáng	kể	-
+chảy	rất	-
+ngoài	chơi	-
+đừng	nói	-
+để	ngắm	-
+người	bạn	-
+đó	huýt	-
+tại	là	-
+ấy	làm	-
+chỗ	ngồi	-
+vừa	lịch	lịch sự
+nhiên	hơn	-
+vì	lý	lý do
+thịt	đà	đà điểu
+đà	điểu	-
+thịt	lợn	-
+tình	yêu	-
+không	tồn	tồn tại
+đây	thế	-
+đã	lái	-
+loài	chim	-
+nói	thật	-
+kẹo	cao	cao su
+dính	vào	-
+về	quái	-
+một	việc	-
+ra	thì	-
+cũng	giống	-
+tôi	béo	-
+cứ	lúc	lúc nào
+tuyết	đang	-
+bạn	lẫn	-
+tinh	hoàn	-
+nhất	thế	thế giới
+thấy	ông	-
+một	kẻ	-
+có	bị	-
+đến	muộn	-
+lại	cho	-
+nhau	có	-
+lao	thì	-
+túc	như	-
+cảnh	sát	-
+vụ	tai	tai nạn
+bài	phát	phát biểu
+biểu	chào	-
+nửa	sau	-
+giọt	máu	-
+là	nếu	-
+thể	lựa	lựa chọn
+lựa	chọn	-
+vì	cơn	-
+của	rẻ	-
+để	quẩy	-
+nói	thế	-
+đã	dạy	-
+lái	ô	ô tô
+một	vấn	vấn đề
+đầy	nội	-
+đi	úc	-
+nhiêu	con	-
+giúp	cô	-
+vậy	tại	-
+đến	úc	-
+hại	của	-
+mất	tích	-
+sĩ	làm	-
+sự	không	-
+thành	sự	-
+xem	ti	ti vi
+ti	vi	-
+mà	thôi	-
+một	cách	-
+thể	thoát	-
+nên	hầu	-
+người	sở	-
+người	thì	-
+là	thời	-
+mưa	kéo	-
+tiên	tôi	-
+các	bác	-
+còn	sử	sử dụng
+những	cuộc	-
+được	bán	-
+biết	tại	tại sao
+thành	đại	-
+người	quản	-
+bán	chiếc	-
+mơ	trở	trở thành
+thuyết	gia	-
+đã	về	-
+cái	hang	-
+suốt	ngày	-
+thải	phóng	phóng xạ
+xạ	vẫn	-
+chơi	bóng	-
+người	đã	-
+cùng	cha	-
+na	gì	-
+chọn	từ	-
+nay	nữa	-
+chuông	điện	điện thoại
+tom	làm	-
+đẹp	như	-
+tạnh	mưa	-
+uống	cạn	-
+mất	công	-
+mà	cô	-
+tôi	sống	-
+chức	y	y tế
+tỷ	lệ	-
+lệ	tử	tử vong
+tuổi	và	-
+có	vấn	vấn đề
+đề	sức	sức khỏe
+hơn	hẳn	-
+hẳn	so	so với
+gì	từ	-
+trả	tiền	-
+người	đến	-
+phim	đó	-
+phận	sinh	-
+rát	một	-
+cái	bẫy	-
+người	trong	-
+chắc	phải	-
+chờ	tôi	-
+tin	tưởng	-
+từng	có	-
+tò	mò	-
+xem	có	-
+nhưng	chúng	-
+đám	trẻ	-
+hơn	so	so với
+chân	bạn	-
+đói	không	-
+đến	việc	-
+đội	mũ	-
+sáu	phòng	-
+một	huấn	huấn luyện
+pháp	và	-
+tôi	kể	-
+đó	trước	-
+đang	nhập	-
+tom	chứ	-
+người	thừa	thừa kế
+thừa	mà	-
+giải	pháp	-
+ngày	liền	-
+vang	trắng	-
+chào	buổi	-
+bạn	đặt	-
+như	thể	-
+của	cái	-
+định	xin	-
+sớm	càng	càng tốt
+mẫu	tiếp	-
+đang	tiết	-
+nhớ	của	-
+sau	sẽ	-
+năm	kể	kể từ
+vào	thứ	-
+má	ảnh	-
+thể	xảy	xảy ra
+máy	vi	-
+xì	mũi	-
+căn	hộ	-
+chai	đó	-
+có	giỏi	-
+có	lý	-
+cười	rồi	-
+tới	đây	-
+ôm	người	-
+quán	này	-
+dễ	thương	-
+thành	từng	-
+có	độ	-
+ngoái	ông	-
+phòng	ở	-
+ai	thích	-
+sợ	cậu	-
+thể	tồn	tồn tại
+động	vật	-
+tháng	trước	-
+làm	đi	-
+cái	hộp	-
+trông	khác	-
+ba	lần	-
+rửa	mặt	-
+đổi	chủ	-
+là	sự	-
+ông	hoàn	-
+cuối	tôi	-
+trong	tình	-
+các	ngôn	ngôn ngữ
+mệt	không	-
+về	vấn	vấn đề
+giao	thông	-
+mùa	hè	-
+nhảy	xuống	-
+lấy	đèn	-
+được	sinh	sinh ra
+thuộc	tỉnh	-
+từng	tới	-
+đã	buộc	-
+vô	tình	-
+ở	thư	thư viện
+chờ	xe	-
+rằng	cô	-
+khi	cái	-
+rất	nghiêm	-
+bạn	sau	-
+mất	cái	-
+nào	bây	bây giờ
+buổi	hòa	hòa nhạc
+cuộc	họp	-
+sẽ	tổ	tổ chức
+nhân	bắt	-
+ta	một	-
+mà	từ	-
+vấn	nạn	-
+tuệ	tầng	tầng bậc
+thái	nhận	-
+thức	nội	nội tâm
+người	luôn	-
+luôn	cảm	cảm thấy
+luôn	sống	-
+sự	chân	-
+đang	thấy	-
+đỡ	chúng	-
+tom	bắt	bắt đầu
+nhiều	kinh	kinh nghiệm
+nhảy	không	-
+không	phù	phù hợp
+với	rèm	-
+đi	mỹ	-
+dụng	cho	-
+mười	hai	-
+người	làm	-
+từ	cửa	-
+thương	cột	cột sống
+đó	cô	-
+bế	trên	-
+lần	đầu	-
+đến	như	-
+quả	táo	-
+ở	bàn	-
+thẻ	tín	tín dụng
+cầu	tôi	-
+tôi	bây	bây giờ
+mẽ	để	-
+đã	đào	-
+học	trò	-
+tôi	đọc	-
+báo	mỗi	-
+bay	ở	-
+sẽ	sớm	-
+tượng	đã	-
+váy	cưới	-
+áo	sơ	sơ mi
+mi	mới	-
+đi	dài	-
+nam	rất	-
+qua	tôi	-
+ngồi	rất	-
+rất	thoải	thoải mái
+thích	ăn	-
+chị	có	-
+câu	trả	trả lời
+trá	và	-
+long	đã	-
+để	rút	-
+bờ	sông	-
+biết	làm	-
+tom	dường	dường như
+đắm	mình	-
+sách	ở	-
+vào	vì	-
+phòng	này	-
+chơi	thể	thể thao
+điều	bất	-
+và	không	-
+thấy	sảng	-
+bay	cách	-
+quán	cà	cà phê
+sẽ	dễ	-
+xe	đó	-
+bất	chấp	-
+hoàn	tất	-
+thành	xong	-
+đã	chuẩn	chuẩn bị
+ở	vùng	-
+giúp	gia	-
+thuộc	về	-
+tách	cà	cà phê
+này	đi	-
+túi	chắc	-
+để	thịt	-
+bạn	vài	-
+đừng	bận	bận tâm
+thể	tom	-
+các	thủy	-
+người	cấp	-
+giờ	nghỉ	-
+ra	nhưng	-
+chuyện	về	-
+con	ếch	-
+giữ	bất	-
+mà	bọn	-
+thì	trái	-
+trễ	lắm	-
+nói	cậu	-
+phải	chết	-
+trọn	vẹn	-
+ngữ	nhưng	-
+sóc	dễ	-
+giam	cầm	-
+một	thung	thung lũng
+tui	không	-
+ấn	nút	-
+trong	trường	trường hợp
+buýt	này	-
+sách	nào	-
+đô	của	-
+cả	các	-
+các	vấn	vấn đề
+đang	viết	-
+nghĩ	cái	-
+mới	không	-
+vợ	cũ	-
+trọng	cái	-
+quả	bóng	-
+chiếc	ghế	-
+sốc	khi	-
+có	trải	-
+sủa	mãi	-
+như	kiểu	-
+chia	buồn	-
+thể	ngủ	-
+điển	này	-
+băng	ghế	-
+đánh	vần	-
+tom	tôi	-
+bởi	tom	-
+những	sản	sản phẩm
+phẩm	này	-
+nổi	bật	-
+diễn	ra	-
+chuyện	cô	-
+một	nửa	-
+vào	tuần	-
+đốt	nếu	-
+bị	tấn	tấn công
+phục	vụ	-
+cô	ngạc	ngạc nhiên
+yêu	thích	-
+chúng	lên	-
+điều	tồi	tồi tệ
+tồi	tệ	-
+nó	tương	-
+thích	công	-
+đôi	tai	-
+nào	khi	-
+thế	không	-
+lấy	gợi	-
+trung	quốc	-
+gặp	rắc	rắc rối
+rối	nếu	-
+vực	có	-
+nguyên	thiên	thiên nhiên
+nhập	khẩu	-
+muốn	bất	-
+nhà	xuất	xuất bản
+xuất	bản	-
+ở	thái	-
+tuần	có	-
+là	mơ	-
+bạn	hạnh	hạnh phúc
+li	hôn	-
+hơn	ở	-
+đã	phản	-
+con	của	-
+các	dịch	dịch vụ
+vụ	của	-
+sở	dữ	dữ liệu
+bản	thân	-
+xin	vui	vui lòng
+nó	lại	-
+phải	côn	-
+thứ	đều	-
+tom	thích	-
+sô	cô	cô la
+muỗi	thích	-
+nhiều	vấn	vấn đề
+vợ	bạn	-
+bạn	hẳn	-
+tiếng	đồng	đồng hồ
+cần	bạn	-
+sự	đa	đa dạng
+đa	dạng	-
+là	tắc	-
+mưa	cả	-
+vô	gia	gia cư
+cư	do	-
+trận	động	động đất
+mơ	đi	-
+lúc	nửa	nửa đêm
+một	ví	ví dụ
+dụ	khác	-
+buổi	trưa	-
+là	nguyên	-
+việc	huấn	huấn luyện
+học	máy	-
+ai	đưa	-
+mười	ba	-
+tám	trăm	-
+vì	bình	-
+là	vấn	vấn đề
+ở	đài	-
+người	mĩ	-
+chủ	nhật	-
+phương	trình	-
+cần	lý	-
+đầu	đều	-
+cao	bằng	-
+đầy	hy	hy vọng
+quay	về	-
+những	khoảnh	khoảnh khắc
+nhưng	sẽ	-
+phép	hạnh	-
+sợ	độ	độ cao
+độ	cao	-
+lá	gồm	-
+giấy	là	-
+bánh	trung	trung thu
+không	coi	-
+trường	hôm	-
+sự	phát	phát triển
+phát	triển	-
+và	ứng	-
+nhiều	ngôn	ngôn ngữ
+ngữ	lập	lập trình
+chỉnh	đàn	-
+đàn	ghi	ghi ta
+giới	khác	-
+xương	cho	-
+một	từ	-
+tiệm	phở	-
+chồng	tôi	-
+đèn	giao	giao thông
+sát	giao	giao thông
+thông	đã	-
+ngã	tư	-
+giấy	ra	-
+nấu	nướng	-
+hệ	điều	điều hành
+diện	người	-
+đề	đó	-
+cơn	ác	ác mộng
+cơn	sóng	-
+cái	kia	-
+thêm	nước	-
+thể	thắng	-
+như	bạn	-
+chia	đôi	-
+mọi	ngôn	ngôn ngữ
+bạn	say	-
+thật	vô	-
+nhiều	thiệt	-
+bảng	chữ	chữ cái
+cái	tiếng	-
+khiếp	sợ	-
+thế	là	-
+là	kim	-
+lét	tom	-
+quà	giáng	giáng sinh
+sẽ	thay	-
+trong	sự	-
+tư	lạc	-
+một	gia	gia đình
+bằng	ô	-
+nghe	theo	-
+một	trung	trung tâm
+tâm	lừa	-
+mức	đó	-
+tôi	hát	-
+trên	ti	ti vi
+quốc	tế	-
+pháo	hoa	-
+không	khóa	-
+lời	tất	tất cả
+ba	tuổi	-
+đầu	nói	-
+quả	ngon	-
+thuật	đã	-
+yêu	đích	đích thực
+trẻ	bảy	-
+nên	cuốc	-
+nói	một	-
+chờ	chút	-
+ấy	vắng	-
+lúc	chín	-
+đổ	biển	-
+bị	tiêu	-
+chuyến	xe	-
+cuộc	khủng	khủng hoảng
+khủng	hoảng	-
+lò	vi	vi sóng
+thích	những	-
+vô	sinh	-
+những	quốc	quốc gia
+tây	ban	ban nha
+đi	tắm	-
+sau	nhà	-
+cố	hết	hết sức
+này	khiến	-
+tay	một	-
+gồm	ba	-
+gần	như	-
+đặt	mục	mục tiêu
+để	không	-
+quán	ở	-
+lối	đi	-
+ở	tuổi	-
+minh	tân	-
+dải	ngân	ngân hà
+bảo	rằng	-
+thành	ếch	-
+bên	liên	liên quan
+lớn	đến	-
+nhà	chức	chức trách
+tay	lên	-
+cửa	đã	-
+sáng	nay	-
+đọc	kinh	-
+cả	ngày	-
+thấy	chìa	-
+chơi	trò	-
+ở	nhiệt	nhiệt độ
+trọng	và	-
+tôi	dự	-
+và	gãy	-
+bị	bỏng	-
+để	rán	-
+kẻ	ngu	-
+đã	nổ	-
+đá	và	-
+bóng	bầu	bầu dục
+từ	giờ	-
+nữ	hoàng	-
+cả	hai	-
+tôi	đau	-
+dành	quá	quá nhiều
+con	sông	-
+hãi	việc	-
+mắc	sai	sai lầm
+mười	phút	-
+mà	anh	-
+nó	sẽ	-
+và	gương	-
+quan	hệ	-
+ngày	một	-
+tiếp	bước	-
+tên	và	-
+bị	ốm	-
+năm	trong	-
+lan	hồ	hồ điệp
+hồ	điệp	-
+chỗ	đèn	đèn giao thông
+khi	viết	-
+từ	liền	-
+theo	một	-
+ra	các	-
+thẩm	phán	-
+các	đại	-
+cái	bạn	-
+ấy	biết	-
+phía	máy	-
+tốn	thời	thời gian
+bất	đồng	-
+một	nhân	-
+luôn	làm	-
+làm	phức	phức tạp
+số	chúng	-
+chút	không	-
+là	ngày	-
+ở	việt	việt nam
+tiên	của	-

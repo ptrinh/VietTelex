@@ -76,8 +76,8 @@
     "notes": "Ứng dụng Cài đặt làm lại cho dễ dùng: thẻ trạng thái và ô gõ thử ngay trang đầu, nút gạt Telex / VNI, phím tắt hiện thành phím nổi, bảng gõ tắt và bảng ứng dụng gọn hơn, chọn nhanh ứng dụng vừa dùng. Trang Chung có dòng bản quyền. Xoá lùi rồi gõ tiếp giữ đúng từ: \"my_va\" cách, xoá lùi, r ra \"my_var\" (trước đây ra \"my_vả\"); \"my_v\" xoá lùi rồi gõ \"car\" ra \"my_car\". Bấm phím mũi tên, Home, Delete hoặc click sang chỗ khác: từ tiếng Anh đứng trước không còn quyết định từ gõ sau (\"he\" rồi sang chỗ khác gõ \"is\" ra \"í\")."
   },
   "android": {
-    "version": "2.0.1",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.1/VietTelex-android-2.0.1.apk",
+    "version": "2.0.2",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.2/VietTelex-android-2.0.2.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
