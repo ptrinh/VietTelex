@@ -76,8 +76,8 @@
     "notes": "Teencode cho kiểu gõ VNI: bật Teencode thì \"f\" thay được \"ph\" ở đầu từ, \"fa1\" ra \"fá\", \"fai3\" ra \"fải\"."
   },
   "android": {
-    "version": "2.0.3",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.3/VietTelex-android-2.0.3.apk",
+    "version": "2.0.4",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.4/VietTelex-android-2.0.4.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
