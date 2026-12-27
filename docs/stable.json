@@ -1,7 +1,7 @@
 {
-  "version": "2.0.3",
-  "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.3",
-  "build": 183,
+  "version": "2.0.4",
+  "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.4",
+  "build": 184,
   "windows": {
     "version": "2.0.4",
     "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.4/VietTelex-2.0.4-x64.msi",
