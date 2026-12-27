@@ -49,8 +49,8 @@ object PlanePolicy {
      * MỞ (( “ ‘ «), @ / # $ % & * - _ + = [ { < > \ |, số, tiền tệ, toán: giữ plane.
      */
     // "." không về (người dùng hay gõ "..."), & $ @ về (Phil 15/11/2026); ")" và ":" không về (Phil 17–18/11/2026:
-    // gõ ":))" liền tay) — song sinh iOS clauseEnders.
-    val CLAUSE_ENDERS: Set<String> = setOf(",", "?", "!", "\"", "'", ";", "&", "$", "@",
+    // gõ ":))" liền tay); "?" và "!" không về (Phil 27/12/2026: gõ "?!", "!!!", "???" liền tay) — song sinh iOS clauseEnders.
+    val CLAUSE_ENDERS: Set<String> = setOf(",", "\"", "'", ";", "&", "$", "@",
         "…", "”", "’", "»")
     /** Dấu nằm GIỮA số: ngay sau chữ số thì ở lại plane số ("2.5", "1,000", "10:30"). */
     val DIGIT_SEPARATORS: Set<String> = setOf(".", ",", ":")

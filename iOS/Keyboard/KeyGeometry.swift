@@ -566,7 +566,7 @@ enum SpaceSideKey: String, CaseIterable {
 
 /// "Về bàn chữ sau ký hiệu" (Tính năng → Phím & cử chỉ; khoá App Group `symbolReturn`, cùng chuỗi
 /// với Android Keys.SYMBOL_RETURN; 06/11/2026). Chạm một ký tự ở plane 123/#+= rồi:
-///  • `.auto` ("Tự động"): dấu kết vế . , ? ! ) " ' : ; (… ” ’ ») về chữ ngay; ký hiệu khác ở lại.
+///  • `.auto` ("Tự động"): dấu kết vế , " ' ; & $ @ (… ” ’ ») về chữ ngay; . : ) ? ! và ký hiệu khác ở lại.
 ///  • `.always` ("Luôn"): MỌI ký hiệu về chữ ngay; chữ số ở lại.
 ///  • `.off` (mặc định từ 10/11/2026, "Tắt"): không về sau ký hiệu — chỉ dấu cách đưa về chữ.
 ///    (Người dùng tưởng "chọn một ký tự là bị về ABC" là lỗi — email 10/11/2026.)
