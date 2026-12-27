@@ -127,7 +127,7 @@ phím). Mặc định tắt; user bật theo app. Cửa sổ đích quyền cao 
 
 ## 6. Bảng mã & đầu ra
 - Mặc định **Unicode dựng sẵn (NFC)**. Chuyển mã chỉ ở tầng xuất, engine luôn Unicode. Chưa làm:
-  Unicode tổ hợp (NFD), VNI Windows.
+  gõ ra Unicode tổ hợp (NFD), gõ ra VNI Windows (chuyển văn bản có sẵn sang VNI Windows: §6.2).
 
 ### 6.1 TCVN3 (ABC) — chỉ bản Windows (12/2026)
 Cho game và phần mềm cũ vẽ chữ bằng phông `.Vn` (.VnTime, .VnArial…). Cài đặt → Gõ phím → Tuỳ
@@ -168,6 +168,60 @@ snapshot), áp dụng cho mọi ứng dụng.
 - **Giới hạn**: game đọc phím thô (DirectInput, `GetAsyncKeyState`) không gõ được bằng bộ gõ
   nào; ứng dụng không có TSF cần chế độ hook theo app (§5.3) hoặc bản portable. Bật TCVN3 thì
   ứng dụng Unicode hiện chữ sai — đây là cài đặt chung, chưa có ngoại lệ theo app.
+
+### 6.2 Chuyển mã clipboard — chỉ bản Windows (12/2026, GitHub #235)
+Cho người làm bản vẽ (AutoCAD, Tekla, MicroStation) với phông chữ cũ: đổi văn bản **đang ở
+clipboard** giữa **Unicode**, **TCVN3 (ABC)** và **VNI Windows**, cả sáu chiều (cũ ↔ cũ đi qua
+Unicode). Không liên quan tới đường gõ: không TIP nào đọc ba khoá bên dưới, không có gì chạy
+theo từng phím.
+
+- **Bộ chuyển** (`ime/core/charset_convert.h`, thuần, test `charset_*`): văn bản bảng mã cũ được
+  giữ đúng như Windows giữ — mỗi byte là ký tự U+00xx (Windows-1252). Unicode vào ở dạng dựng
+  sẵn hay tổ hợp đều được (chữ + dấu rời được ghép trước), ra luôn dựng sẵn. Ký tự không có trong
+  bảng (ASCII, số, dấu câu, xuống dòng, tab, chữ nước khác, emoji) đi qua nguyên vẹn; không bao
+  giờ mất ký tự.
+  - **TCVN3**: dùng lại đúng bảng của phần gõ (`tcvn3.h`, §6.1), không có bảng thứ hai. Chữ hoa
+    có dấu thanh không có mã ⇒ ghi mã chữ thường (phông .VnTimeH hiện thành chữ hoa); chuyển
+    ngược thì ra chữ thường: `VIỆT` → `V I D6 T` → `VIệT`. Ă Â Ê Ô Ơ Ư Đ (A1…A7) giữ được.
+  - **VNI Windows**: chữ gốc + một ký tự dấu. Dấu của chữ hoa: huyền D8, hỏi DB, ngã D5, sắc D9,
+    nặng CF; mũ C2 (+ huyền C0, hỏi C5, ngã C3, sắc C1, nặng C4); trăng CA (+ C8, DA, DC, C9,
+    CB); chữ thường = +0x20. Một ký tự: Đ D1/F1, Ơ D4/F4, Ư D6/F6 (rồi thêm dấu thanh), Ì CC/EC,
+    Í CD/ED, Ỉ C6/E6, Ĩ D3/F3, Ị D2/F2, Ỵ CE/EE. Nguồn: bảng "VNI Encoding (Windows/Unix)" của
+    Wikipedia, đối chiếu từng chữ trong 134 chữ với bảng mã tham chiếu mà trang đó dẫn (bảng
+    đầy đủ nằm trong `ime/tests/charset_convert_tests.cpp`). Ỵ/ỵ: bảng tham chiếu ghi cả dạng
+    `Y`+CF / `y`+EF — khi đọc nhận cả hai, khi ghi dùng CE/EE.
+  - **Chọn nhầm nguồn**: nguồn là bảng mã cũ mà dòng nào có ký tự chỉ Unicode mới có (ă đ ĩ ũ ơ
+    ư, khối U+1EA0…U+1EF9, dấu rời) thì dòng đó đã là Unicode ⇒ để nguyên (xét từng dòng, nên văn
+    bản lẫn hai loại vẫn chuyển được phần cũ). Dòng Unicode chỉ có chữ như `có`, `bà` thì không
+    phân biệt được với bảng mã cũ ⇒ vẫn bị chuyển (ra chữ sai, không mất gì). Nhầm giữa TCVN3
+    và VNI: ra chữ sai, đủ ký tự, không treo.
+- **Clipboard** (`app/src/convert_clipboard.cpp`; quyết định ở `app/core/convert_logic.h`, test
+  `convert_*`): mở clipboard (bận thì thử lại 10 lần × 20 ms), đọc `CF_UNICODETEXT`, chuyển,
+  rồi `EmptyClipboard` + ghi lại `CF_UNICODETEXT` — giữ clipboard mở từ lúc đọc tới lúc ghi.
+  **Mọi định dạng khác của lần chép đó (RTF, HTML, ảnh…) bị bỏ** vì chúng vẫn mang chữ cũ ⇒
+  không giữ định dạng; giao diện và HDSD nói rõ. Không có chữ nào đổi (không có văn bản, toàn
+  ASCII, đã là Unicode), clipboard bận, hoặc dài quá 8 triệu ký tự (từ chối, không cắt) ⇒
+  **không ghi gì**, clipboard giữ nguyên. Bộ nhớ cho kết quả được cấp trước khi xoá clipboard.
+- **Giao diện**: Cài đặt → Gợi ý & công cụ → nhóm **Chuyển mã** (dưới Công cụ văn bản; có cả ở
+  bản portable): Bảng mã nguồn, Bảng mã đích (dòng chú thích theo chiều đang chọn: chữ hoa của
+  TCVN3 / phông VNI), Đảo chiều, **Chuyển văn bản trong clipboard** (dòng chú thích là kết quả
+  lần vừa chạy: "Đã chuyển N ký tự." — N = số chữ tiếng Việt đã đổi mã, "Clipboard không có văn
+  bản.", "Văn bản đã là Unicode, không cần chuyển."…), Phím tắt chuyển mã. Hai ô chọn không
+  bao giờ cùng một bảng mã: chọn bảng mã của ô kia thì hai ô đổi chỗ. Tìm được bằng "chuyển
+  mã", "convert", "clipboard", "vni windows", "autocad".
+- **Menu khay**: mục **Chuyển mã clipboard: Unicode → TCVN3 (ABC)** (cùng điều kiện với Công cụ
+  văn bản: `textToolsInMenu`) chạy luôn chiều đang chọn — việc lặp lại là chép → chuyển → dán,
+  còn Cài đặt đã có ngay trong menu đó.
+- **Phím tắt** (`convertHotkey`: `off` mặc định, `ctrl-alt-m`, `ctrl-alt-f9`; `RegisterHotKey`
+  id 0x5656). Tắt = không đăng ký gì: không hook, không timer, không luồng. Không có lựa chọn
+  nào chứa Shift (phím bị `RegisterHotKey` nuốt nên TIP sẽ thấy Ctrl+Shift bấm rồi nhả "sạch"
+  = phím chuyển Việt/Anh) hay Win, và không trùng phím tắt Thêm dấu / Chế độ game (test
+  `convert_hotkey_choices`). Sau khi chạy bằng phím tắt hoặc menu khay, kết quả hiện ở ô báo
+  nhỏ sẵn có (`switch_toast.h`, ~1 giây, không lấy focus); không hiện khi đang chơi game toàn
+  màn hình độc quyền.
+- **Khoá** (chỉ registry / `settings.ini`, không nằm trong snapshot): `convertFrom`, `convertTo`
+  (`unicode` | `tcvn3` | `vni`; mặc định Unicode → TCVN3; giá trị hỏng hoặc trùng nhau ⇒ mặc
+  định), `convertHotkey`.
 
 ## 7. Tính năng (parity macOS 1.7.12, cùng mặc định)
 
@@ -387,7 +441,7 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
 ## Quyết định đã chốt (26/09/2026)
 1. Engine + TSF viết bằng **C++**.
 2. Phím chuyển Việt/Anh: **cho người dùng chọn** trong Cài đặt (Ctrl+Shift quen thuộc hoặc Win+Space của hệ thống).
-3. Bảng mã cũ (TCVN3, VNI Windows): **không làm** — chỉ Unicode.
+3. Bảng mã cũ (TCVN3, VNI Windows): **không làm** — chỉ Unicode. *(12/2026: gõ ra TCVN3 — §6.1; chuyển mã clipboard Unicode ↔ TCVN3 / VNI Windows — §6.2.)*
 4. **Microsoft Store: có** ngay từ đầu (song song MSI + winget).
 5. Ký số: **Azure Trusted Signing**.
 6. **ARM64 hỗ trợ ngay từ v1**: bản MSI ARM64 cài `VietTelexTIP.dll` dạng ARM64X pure forwarder (đăng ký COM) chuyển tiếp sang `VietTelexTIP_arm64.dll` (app ARM64 gốc) và `VietTelexTIP_x64.dll` (app x64 giả lập); build tự động bằng `link /MACHINE:ARM64X` trong CMake, không relink tay.

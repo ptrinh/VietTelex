@@ -8,7 +8,7 @@
 //                    Bạn thường gõ thế nào? (hồ sơ + › Tuỳ chỉnh chi tiết) ·
 //                    Chuyển Việt/Anh (nhớ theo ứng dụng + › Tuỳ chọn thêm)
 //   Gợi ý & công cụ  Gợi ý cạnh con trỏ (+ dòng link tới cài đặt gợi ý của Windows) ·
-//                    › Công cụ văn bản
+//                    › Công cụ văn bản · › Chuyển mã (clipboard: Unicode / TCVN3 / VNI Windows)
 //   Gõ tắt           bảng gõ tắt
 //   Ứng dụng         bảng chế độ theo ứng dụng · › Chơi game / toàn màn hình
 //   Chung            giới thiệu + cập nhật · Khởi động (cùng Windows, quyền Administrator) ·
@@ -43,6 +43,7 @@ enum class Expander : int {
     TextTools,       // Công cụ văn bản
     Games,           // Chơi game / toàn màn hình
     Icons,           // Giao diện → Kiểu biểu tượng
+    Convert,         // Chuyển mã (GitHub #235; core/convert_logic.h)
     Count
 };
 
@@ -74,6 +75,13 @@ enum class PageControl : int {
     MixedVniNote,        // VNI: the one line shown instead of the "Gõ lẫn tiếng Anh" group
     PortableHintsNote,   // portable: the one line shown instead of the "Gợi ý cạnh con trỏ" group
     Encoding,            // Bảng mã: Unicode / TCVN3 (ABC) (ime/core/tcvn3.h) — Settings::outputTcvn3
+    // Chuyển mã (core/convert_logic.h): the two pickers, the swap button, the button that
+    // converts the clipboard's text (its caption is the last result) and the hotkey.
+    ConvertFrom,
+    ConvertTo,
+    ConvertSwap,
+    ConvertRun,
+    ConvertHotkey,
 };
 
 enum class RowKind { Section, Expander, Toggle, Control };

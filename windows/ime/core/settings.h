@@ -132,6 +132,13 @@ struct Settings {
     // default "off") and the floating V/E indicator ("auto" | "on" | "off").
     std::string gameModeHotkey = "off";
     std::string switchIndicator = "auto";
+    // "Chuyển mã" (GitHub #235; app/core/convert_logic.h): the direction last chosen for the
+    // clipboard conversion ("unicode" | "tcvn3" | "vni") and its optional global hotkey
+    // (kConvertHotkeys, default "off": nothing registered). VietTelex.exe only, registry-only
+    // like the two above; no TIP reads them and nothing on the typing path does.
+    std::string convertFrom = "unicode";
+    std::string convertTo = "tcvn3";
+    std::string convertHotkey = "off";
     // How the Ctrl+Shift watcher sees keys (app/core/chord_watch.h; registry only, read at
     // load, never written, no UI): "raw" = Raw Input, no permanent keyboard hook; "hook" =
     // the observe-only WH_KEYBOARD_LL of 1.3.47 and earlier (a way back if a machine needs it).

@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "convert_logic.h"
 #include "settings_pages.h"
 #include "settings_search.h"
 #include "strings.h"
@@ -32,6 +33,13 @@ struct RowText {
 RowText rowText(const PageRow& r);
 // "Bảng mã": the caption says what the choice in use means.
 S encodingCaption(bool tcvn3);
+// "Chuyển mã" (core/convert_logic.h): the name of an encoding in the pickers and the tray
+// menu; the caption under the pickers for the direction in use; "Unicode → TCVN3 (ABC)"; the
+// one line that says how a conversion ended (the row's caption, the toast after the hotkey).
+S encodingLabel(charset::Encoding e);
+S convertCaption(ConvertDirection d);
+std::wstring convertDirectionText(ConvertDirection d);
+std::wstring convertOutcomeText(const ConvertOutcome& o);
 // Extra words people type for a row (admin, uac, autostart…), both languages; "" = none.
 const wchar_t* searchKeywords(const PageRow& r);
 

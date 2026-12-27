@@ -513,6 +513,8 @@ TEST(settings_captions_are_short) {
         S::IconStylesSummary, S::MixedVniNote, S::PortableHintsNote, S::ReEditWordPortableDesc,
         S::ModeComposition, S::ModeInPlace, S::ModeHook, S::ModeOff, S::ModeDirect,
         S::EncodingUnicodeDesc, S::EncodingTcvn3Desc,
+        S::ConvertSummary, S::ConvertToTcvn3Desc, S::ConvertFromTcvn3Desc, S::ConvertVniDesc, S::ConvertRunDesc,
+        S::ConvertHotkeyDesc,
     };
     for (int en = 0; en < 2; ++en) {
         setEnglish(en != 0);

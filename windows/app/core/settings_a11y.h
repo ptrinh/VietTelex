@@ -94,6 +94,8 @@ constexpr Element elementOf(RowKind kind, int id) {
                 case PageControl::MixedCard:
                 case PageControl::DefaultInput:
                 case PageControl::ClearLearned:
+                case PageControl::ConvertSwap:
+                case PageControl::ConvertRun:
                 case PageControl::Uninstall: return Element::ActionButton;
                 case PageControl::SwitchHotkey:
                 case PageControl::SwitchIndicator:
@@ -101,6 +103,9 @@ constexpr Element elementOf(RowKind kind, int id) {
                 case PageControl::GameHotkey:
                 case PageControl::UiLanguage:
                 case PageControl::TrayStyle:
+                case PageControl::ConvertFrom:
+                case PageControl::ConvertTo:
+                case PageControl::ConvertHotkey:
                 case PageControl::Encoding: return Element::Combo;
                 case PageControl::PerAppWin:
                 case PageControl::StartWithWindows: return Element::Toggle;

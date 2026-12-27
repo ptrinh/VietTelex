@@ -611,6 +611,16 @@ sudo apt install viettelex-fcitx5   # hoặc: sudo apt install viettelex-ibus</p
       </ul>
     </div>
     <div class="card">
+      <h3>Chuyển mã (Unicode ↔ TCVN3 / VNI Windows)</h3>
+      <ul>
+        <li>Cho bản vẽ và phần mềm dùng phông chữ cũ (AutoCAD, Tekla, MicroStation…): <b>sao chép</b> đoạn văn bản, mở Cài đặt → Gợi ý &amp; công cụ → <b>Chuyển mã</b>, chọn <b>Bảng mã nguồn</b> và <b>Bảng mã đích</b> (Unicode, TCVN3 (ABC), VNI Windows; nút <b>Đảo chiều</b> đổi chỗ hai bảng mã), bấm <b>Chuyển</b> rồi <b>dán</b>. Dòng bên dưới báo kết quả, ví dụ “Đã chuyển 152 ký tự.”</li>
+        <li>Làm nhanh hơn: bấm chuột phải biểu tượng VietTelex ở khay → <b>Chuyển mã clipboard: Unicode → TCVN3 (ABC)</b> (chuyển ngay theo chiều đang chọn), hoặc đặt <b>Phím tắt chuyển mã</b> (mặc định tắt): <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>M</kbd> hoặc <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>F9</kbd>. Kết quả hiện thoáng qua trên màn hình.</li>
+        <li><b>Chỉ văn bản thuần</b>: clipboard được thay bằng văn bản đã chuyển, nên định dạng (đậm, nghiêng, bảng, phông chữ) không được giữ — hãy chọn lại phông ở nơi dán: phông <code>.Vn</code> (.VnTime, .VnArial…) cho TCVN3, phông <code>VNI-</code> (VNI-Times…) cho VNI Windows.</li>
+        <li><b>TCVN3 không có chữ hoa mang dấu</b>: “VIỆT” được ghi bằng mã của “việt”, hiện đúng khi dùng phông chữ hoa (.VnTimeH, .VnArialH…); chuyển ngược về Unicode thì các chữ đó ra chữ thường (“VIệT”). VNI Windows giữ đủ hoa/thường.</li>
+        <li>Văn bản đã là Unicode mà chọn nhầm nguồn là TCVN3/VNI thì được để nguyên. Chọn nhầm giữa TCVN3 và VNI thì kết quả sai chữ nhưng không mất gì — sao chép lại bản gốc và chuyển lại.</li>
+      </ul>
+    </div>
+    <div class="card">
       <h3>Biểu tượng, cập nhật, khác</h3>
       <ul>
         <li><b>Tìm cài đặt</b>: gõ vào ô ở góc trên bên trái cửa sổ Cài đặt (hoặc <kbd>Ctrl</kbd><kbd>F</kbd>), không cần dấu — vd <code>khoi dong</code>, <code>admin</code>, <code>teencode</code>.</li>

@@ -391,6 +391,9 @@ Settings loadSettings() {
     if (st.string(L"addTonesHotkey", str)) s.addTonesHotkey = narrow(str);
     if (st.string(L"gameModeHotkey", str)) s.gameModeHotkey = narrow(str);
     if (st.string(L"switchIndicator", str)) s.switchIndicator = narrow(str);
+    if (st.string(L"convertFrom", str)) s.convertFrom = narrow(str);
+    if (st.string(L"convertTo", str)) s.convertTo = narrow(str);
+    if (st.string(L"convertHotkey", str)) s.convertHotkey = narrow(str);
     if (st.string(L"chordWatch", str)) s.chordWatch = narrow(str);
     if (st.string(L"trayIconStyle", str)) s.trayIconStyle = narrow(str);
     std::string json;
@@ -424,6 +427,9 @@ bool saveSettings(const Settings& s) {
         st.setString(L"addTonesHotkey", widen(s.addTonesHotkey));
         st.setString(L"gameModeHotkey", widen(s.gameModeHotkey));
         st.setString(L"switchIndicator", widen(s.switchIndicator));
+        st.setString(L"convertFrom", widen(s.convertFrom));
+        st.setString(L"convertTo", widen(s.convertTo));
+        st.setString(L"convertHotkey", widen(s.convertHotkey));
         st.setString(L"trayIconStyle", widen(s.trayIconStyle));
         StringMap sc;
         for (const auto& kv : s.shortcuts) sc[utf16ToUtf8(kv.first)] = utf16ToUtf8(kv.second);

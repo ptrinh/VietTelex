@@ -40,6 +40,8 @@ using std::min;
 #include "raise_win.h"
 #include "app.h"
 #include "conflicts.h"
+#include "convert_clipboard.h"
+#include "convert_logic.h"
 #include "game_logic.h"
 #include "macro_import.h"
 #include "icons.h"
@@ -102,6 +104,9 @@ enum Id : int {
     IdComboIndicator,
     IdComboTrayStyle,
     IdComboEncoding,
+    IdComboConvertFrom,   // Chuyển mã (core/convert_logic.h)
+    IdComboConvertTo,
+    IdComboConvertHotkey,
     IdScList = 3000,
     IdScKey,
     IdScValue,
@@ -123,6 +128,8 @@ enum Id : int {
     IdTextPrediction,
     IdMixedCard,
     IdStartup,            // Khởi động cùng Windows (core/startup.h)
+    IdConvertSwap,        // Chuyển mã: swap the two pickers
+    IdConvertRun,         // Chuyển mã: convert the clipboard's text now
     IdProfileRow = 5100,  // + 0..2 (kPickerProfiles), 3 = "Tuỳ chỉnh"
     IdMethod = 5200,      // + 0 Telex, 1 VNI (segmented control)
     IdIconTile = 6000,  // + IconChoice
@@ -679,6 +686,11 @@ std::wstring aboutSpoken() {
 // while the app runs; collapsed by default.
 bool g_expanded[static_cast<int>(Expander::Count)] = {};
 
+// Chuyển mã: how the last conversion from this window ended — the caption of the "Chuyển"
+// row until the direction changes or the window closes ("" = the row's own caption).
+std::wstring g_convertResult;
+ConvertDirection convertDirectionNow() { return convertDirection(g_settings.convertFrom, g_settings.convertTo); }
+
 PageContext pageContext() {
     PageContext ctx;
     for (int i = 0; i < static_cast<int>(Expander::Count); ++i) ctx.expanded[i] = g_expanded[i];
@@ -876,6 +888,26 @@ std::vector<Item> pageItems(int tab) {
                     case PageControl::Encoding:
                         // The line describes the encoding in use.
                         v.push_back(comboItem(S::Encoding, encodingCaption(g_settings.outputTcvn3), IdComboEncoding));
+                        break;
+                    case PageControl::ConvertFrom:
+                        v.push_back(comboItem(S::ConvertFrom, S::Count, IdComboConvertFrom));
+                        break;
+                    case PageControl::ConvertTo:
+                        // The line says what this direction does to the text (TCVN3 capitals).
+                        v.push_back(comboItem(S::ConvertTo, convertCaption(convertDirectionNow()), IdComboConvertTo));
+                        break;
+                    case PageControl::ConvertSwap:
+                        v.push_back(buttonItem(S::ConvertSwap, S::Count, IdConvertSwap));
+                        break;
+                    case PageControl::ConvertRun: {
+                        // After a conversion its caption is how that one ended.
+                        Item run = buttonItem(S::ConvertRun, S::ConvertRunDesc, IdConvertRun);
+                        run.descText = g_convertResult;
+                        v.push_back(run);
+                        break;
+                    }
+                    case PageControl::ConvertHotkey:
+                        v.push_back(comboItem(S::ConvertHotkey, S::ConvertHotkeyDesc, IdComboConvertHotkey));
                         break;
                     case PageControl::Uninstall:
                         v.push_back(buttonItem(S::Uninstall, S::UninstallDesc, IdUninstall));
@@ -1656,6 +1688,22 @@ void createControls() {
                         it.hwnd = makeCombo(it.ctlId, labels, 2);
                         break;
                     }
+                    case IdComboConvertFrom:
+                    case IdComboConvertTo: {
+                        S labels[charset::kEncodingCount];  // kEncodingOrder
+                        for (int i = 0; i < charset::kEncodingCount; ++i) labels[i] = encodingLabel(kEncodingOrder[i]);
+                        it.hwnd = makeCombo(it.ctlId, labels, charset::kEncodingCount);
+                        break;
+                    }
+                    case IdComboConvertHotkey: {
+                        it.hwnd = makeCtl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, it.ctlId);
+                        for (const HotkeyChoice& c : kConvertHotkeys)
+                            SendMessageW(it.hwnd, CB_ADDSTRING, 0,
+                                         reinterpret_cast<LPARAM>(c.label ? c.label : tr(S::HotkeyOff)));
+                        applyControlTheme(it.hwnd, L"DarkMode_CFD");
+                        SendMessageW(it.hwnd, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), px(32) - px(6));
+                        break;
+                    }
                     case IdComboAddTones: {
                         it.hwnd = makeCtl(L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_TABSTOP, it.ctlId);
                         for (const HotkeyChoice& c : kAddTonesHotkeys)
@@ -1683,6 +1731,8 @@ void createControls() {
                 else if (it.ctlId == IdTextPrediction)
                     it.hwnd = makeButton(tr(S::TextPredictionButton), it.ctlId, kBtnLink);
                 else if (it.ctlId == IdMixedCard) it.hwnd = makeButton(tr(S::MixedCardButton), it.ctlId, kBtnPrimary);
+                else if (it.ctlId == IdConvertSwap) it.hwnd = makeButton(tr(S::ConvertSwapButton), it.ctlId);
+                else if (it.ctlId == IdConvertRun) it.hwnd = makeButton(tr(S::ConvertRunButton), it.ctlId, kBtnPrimary);
                 else it.hwnd = makeButton(tr(it.title), it.ctlId);
                 describeCtl(it.hwnd, it.el, title, windowText(it.hwnd), help);
             }
@@ -2026,6 +2076,9 @@ void sync() {
             case IdComboIndicator: sel = static_cast<int>(parseSwitchIndicator(g_settings.switchIndicator)); break;
             case IdComboTrayStyle: sel = static_cast<int>(parseTrayStyle(g_settings.trayIconStyle)); break;
             case IdComboEncoding: sel = g_settings.outputTcvn3 ? 1 : 0; break;
+            case IdComboConvertFrom: sel = encodingIndex(encodingId(convertDirectionNow().from)); break;
+            case IdComboConvertTo: sel = encodingIndex(encodingId(convertDirectionNow().to)); break;
+            case IdComboConvertHotkey: sel = static_cast<int>(convertHotkeyIndex(g_settings.convertHotkey)); break;
             default: continue;
         }
         SendMessageW(it.hwnd, CB_SETCURSEL, static_cast<WPARAM>(sel), 0);
@@ -2545,6 +2598,38 @@ void onCommand(int id, int code, HWND ctl) {
                 PostMessageW(g_wnd, WM_APP + 2, 0, 0);
             }
             break;
+        case IdComboConvertFrom:
+        case IdComboConvertTo:
+        case IdConvertSwap: {
+            // The pickers never show one encoding twice: choosing the other one's swaps them.
+            const ConvertDirection now = convertDirectionNow();
+            ConvertDirection next = now;
+            if (id == IdConvertSwap) {
+                if (code != BN_CLICKED) break;
+                next = swapped(now);
+            } else {
+                if (code != CBN_SELCHANGE || sel() < 0 || sel() >= charset::kEncodingCount) break;
+                next = id == IdComboConvertFrom ? withSource(now, kEncodingOrder[sel()]) : withTarget(now, kEncodingOrder[sel()]);
+            }
+            if (next == now) break;
+            g_settings.convertFrom = encodingId(next.from);
+            g_settings.convertTo = encodingId(next.to);
+            g_convertResult.clear();  // it was about the other direction
+            changed();
+            PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the other picker and the caption follow
+            break;
+        }
+        case IdConvertRun:
+            if (code != BN_CLICKED) break;
+            g_convertResult = convertOutcomeText(convertClipboardNow());
+            PostMessageW(g_wnd, WM_APP + 2, 0, 0);  // the row's caption is the result
+            break;
+        case IdComboConvertHotkey:
+            if (code == CBN_SELCHANGE && sel() >= 0 && sel() < static_cast<int>(kConvertHotkeyCount)) {
+                g_settings.convertHotkey = kConvertHotkeys[sel()].id;
+                changed();  // settingsChanged() -> convertConfigure() re-registers the hotkey
+            }
+            break;
         case IdConflicts:
             resolveConflicts(g_wnd, g_conflicts);
             PostMessageW(g_wnd, WM_APP + 1, 0, 0);  // re-detect and redraw
@@ -3006,6 +3091,7 @@ LRESULT CALLBACK wndProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             std::vector<SearchHit>().swap(g_hits);
             g_tips = nullptr;  // owned by this window: gone with it
             g_marked = g_revealAdmin = false;
+            g_convertResult.clear();
             g_titleText = nullptr;
             g_lastFocus = nullptr;
             g_rebuildPending = false;

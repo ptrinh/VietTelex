@@ -32,6 +32,7 @@
 #include "app.h"
 #include "app_feel.h"
 #include "app_quit.h"
+#include "convert_clipboard.h"
 #include "debug_context.h"
 #include "portable.h"
 #include "text_action_logic.h"
@@ -123,6 +124,7 @@ enum TrayCmd : UINT {
     kTrayGameMode,
     kTrayExit,       // "Thoát VietTelex": back to the previous keyboard, then quit
     kTrayAutostart,  // portable only: "Khởi động cùng Windows" (HKCU Run -> this copy)
+    kTrayConvert,    // "Chuyển mã clipboard: Unicode → TCVN3 (ABC)": the direction chosen in Settings
     kTrayToolBase = 100 /* +6 text tools */
 };
 
@@ -225,8 +227,11 @@ void quitFromTray();
 void showTrayMenu() {
     HMENU m = CreatePopupMenu();
     // Công cụ văn bản first (settings textToolsInMenu): the menu's most frequent action.
+    // Chuyển mã (#235) sits with them: it converts the clipboard at once, in the direction
+    // last chosen in Settings (the item says which) — copy, click, paste.
     if (g_settings.textToolsInMenu) {
         appendTextToolsMenu(m, kTrayToolBase);
+        appendConvertMenu(m, kTrayConvert);
         AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
     }
     AppendMenuW(m, MF_STRING | (g_settings.gameMode ? MF_CHECKED : MF_UNCHECKED), kTrayGameMode, tr(S::MenuGameMode));
@@ -265,6 +270,7 @@ void showTrayMenu() {
             refreshSettingsWindow();  // the same switch is on Chung
             break;
         case kTrayExit: quitFromTray(); break;
+        case kTrayConvert: convertClipboardWithToast(); break;
         default: runTextToolMenuCommand(cmd, kTrayToolBase); break;  // (DestroyMenu freed the submenu too)
     }
 }
@@ -649,6 +655,7 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
     LRESULT handled = 0;
     if (gameMessage(msg, wp, lp, handled)) return handled;          // Chế độ game hotkey, fullscreen re-checks
     if (textActionsMessage(msg, wp, lp, handled)) return handled;  // hotkey, TIP selection, timers  // hotkey, TIP selection, timers
+    if (convertMessage(msg, wp, lp, handled)) return handled;       // Chuyển mã hotkey
     switch (msg) {
         case kAppCommandMsg: runCommand(static_cast<unsigned>(wp), lp); return 0;
         case kMsgSwitchChord:
@@ -723,6 +730,7 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
             gameShutdown();
             toastShutdown();
             removeTrayIcon();
+            convertShutdown();
             textActionsShutdown();
             predictionWatchStop();
             hookShutdown();
@@ -891,6 +899,7 @@ void settingsChanged() {
     setEnglish(g_settings.uiLanguage == "en");
     hookConfigure(g_settings);
     textActionsConfigure();
+    convertConfigure();
     gameConfigure();
     armAutoUpdateTimer();  // "Tự kiểm tra cập nhật" turned on / off
 }
@@ -1198,6 +1207,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     hookSetChordTarget(g_mainWnd, kMsgSwitchChord);
     hookConfigure(g_settings);
     textActionsConfigure();
+    convertConfigure();  // registers a hotkey only if one is chosen (default: none)
     predictionWatchStart();
     gameConfigure();
     mirrorAppLanguage();  // AppContainer hosts read the per-app Việt/Anh memory from here

@@ -180,6 +180,15 @@ enum class S {
     A11ySwitch,
     // Bảng mã: Unicode / TCVN3 (ABC) — old apps and games with .Vn fonts (ime/core/tcvn3.h)
     Encoding, EncodingUnicode, EncodingTcvn3, EncodingUnicodeDesc, EncodingTcvn3Desc,
+    // Chuyển mã (GitHub #235): the clipboard's text between Unicode, TCVN3 (ABC) and VNI Windows
+    // (core/convert_logic.h). ConvertDone holds "{n}" = the number of letters converted.
+    SecConvert, ConvertSummary, EncodingVni,
+    ConvertFrom, ConvertTo, ConvertToTcvn3Desc, ConvertFromTcvn3Desc, ConvertVniDesc,
+    ConvertSwap, ConvertSwapButton,
+    ConvertRun, ConvertRunDesc, ConvertRunButton,
+    ConvertHotkey, ConvertHotkeyDesc,
+    ConvertDone, ConvertNoText, ConvertUnchanged, ConvertAlreadyUnicode, ConvertTooLarge, ConvertBusy, ConvertFailed,
+    MenuConvert,
     Count
 };
 
