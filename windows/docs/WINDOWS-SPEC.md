@@ -172,7 +172,7 @@ snapshot), áp dụng cho mọi ứng dụng.
 ### 6.2 Chuyển mã clipboard — chỉ bản Windows (12/2026, GitHub #235)
 Cho người làm bản vẽ (AutoCAD, Tekla, MicroStation) với phông chữ cũ: đổi văn bản **đang ở
 clipboard** giữa **Unicode**, **TCVN3 (ABC)** và **VNI Windows**, cả sáu chiều (cũ ↔ cũ đi qua
-Unicode). Bảng mã nguồn mặc định là **Tự nhận** (sau 2.0.5): đoán từ chính văn bản, không chắc thì
+Unicode). Bảng mã nguồn mặc định là **Tự nhận** (từ 2.0.6): đoán từ chính văn bản, không chắc thì
 không chuyển. Không liên quan tới đường gõ: không TIP nào đọc ba khoá bên dưới, không có gì
 chạy theo từng phím.
 
