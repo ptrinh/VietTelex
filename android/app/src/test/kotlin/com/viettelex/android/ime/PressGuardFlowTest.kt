@@ -27,7 +27,8 @@ import java.time.Duration
 
 /**
  * Bấm có chủ đích ([PressGuard]) trên StripView + KeyboardView + IME thật (MotionEvent của NGÓN TAY): nút 📋 không
- * mở khi đang gõ / trượt / chạm mép dưới / chạm phớt; phím ⇧ bỏ chạm phớt mà chữ hoa, Caps Lock vẫn như cũ.
+ * mở khi đang gõ / trượt / chạm mép dưới / chạm phớt; các nút khác trên dải (☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật)
+ * cùng luật, ô gợi ý thì không lọc; phím ⇧ bỏ chạm phớt mà chữ hoa, Caps Lock vẫn như cũ.
  * = iOS PressGuardTests (phần đường thật). Phần quyết định thuần: keyboard/PressGuardTests ([com.viettelex.keyboard.PressGuard]).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -54,7 +55,24 @@ class PressGuardFlowTest {
     }
     private class StripRec(ime: VietTelexIME) : StripView.Listener by ime {
         var toggles = 0
+        /** Các lệnh của những nút khác trên dải, theo thứ tự nhận (không chuyển cho IME). */
+        val fired = ArrayList<String>()
+        var holdOpens = true
         override fun onToggleClipboard() { toggles++ }
+        override fun onToggleTemplates() { fired += "menu" }
+        override fun onToggleEditPanel() { fired += "edit" }
+        override fun onToggleOneHand() { fired += "oneHand" }
+        override fun onVoiceInput() { fired += "mic" }
+        override fun onEmojiButton() { fired += "emoji" }
+        override fun onTranslateButton() { fired += "translate" }
+        override fun onBuddyTickle() { fired += "buddy" }
+        override fun onDismissKeyboard() { fired += "dismiss" }
+        override fun onSuggestion(item: String) { fired += "suggest:$item" }
+        override fun onEmojiButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean {
+            fired += "emojiHold"; return holdOpens
+        }
+        override fun onEmojiButtonHoldMove(x: Float, y: Float) { fired += "holdMove" }
+        override fun onEmojiButtonHoldEnd(cancel: Boolean) { fired += "holdEnd" }
     }
 
     private class Views(val kb: KeyboardView, val strip: StripView, val keys: KeyRec, val rec: StripRec)
@@ -261,5 +279,172 @@ class PressGuardFlowTest {
         val u = MotionEvent.obtain(t0, t0 + 10, MotionEvent.ACTION_UP, sh.x, sh.y, 0)
         kb.dispatchTouchEvent(u); u.recycle()
         assertEquals(KeyboardView.Shift.ON, kb.shift)
+    }
+
+    // MARK: các nút khác trên dải — ☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật
+
+    /** Dải có đủ sáu nút được lọc (ngoài 📋): ☰, con trỏ, 🎤, 😊, ⌄, ô nhân vật. */
+    private fun allButtons(translate: Boolean = false): Views {
+        val s = views()
+        s.strip.configure(enabled = true, templatesEnabled = true, emojiButton = true, translateButton = translate,
+            dismissButton = true)
+        s.strip.setVoiceButton(true)
+        s.strip.buddyDp = 34f
+        s.strip.oneHandAvailable = true
+        shadowOf(Looper.getMainLooper()).idle()
+        return s
+    }
+    private val names = listOf("menu", "edit", "mic", "emoji", "dismiss", "buddy")
+    private fun center(s: Views, name: String): PointF =
+        s.strip.buttonCenterForTest(name) ?: throw AssertionError("nút $name không hiện")
+
+    /** Mỗi nút: gõ xong bấm ngay ⇒ bỏ; còn phím đè ⇒ bỏ; trượt quá 10 dp ⇒ bỏ; chạm phớt ⇒ bỏ; bấm gọn ⇒ làm việc. */
+    @Test fun otherStripButtonsActOnlyOnDeliberatePress() {
+        val s = allButtons()
+        val d = s.strip.resources.displayMetrics.density
+        warmContact(s.kb)
+        var t = t0
+        for (name in names) {
+            val p = center(s, name)
+            tap(s.kb, s.kb.keyCenter("o")!!, t)                            // phím nhấc lúc t + 60
+            tap(s.strip, p, t + 160, ms = 120)                             // 100 ms sau phím
+            tap(s.strip, p, t + 460, ms = 600)                             // bắt đầu trong cửa sổ, nhấc sau
+            assertEquals("$name: đang gõ thì bỏ", emptyList<String>(), s.rec.fired)
+
+            down(s.kb, 0, s.kb.keyCenter("a")!!, t + 5_000)                // phím còn đè
+            val held = active.remove(0)!!
+            tap(s.strip, p, t + 9_000, ms = 120)
+            assertEquals("$name: phím còn đè thì bỏ", emptyList<String>(), s.rec.fired)
+            active[0] = held
+            up(s.kb, 0, t + 10_000)
+            t += 10_000
+
+            down(s.strip, 0, p, t + 600); move(s.strip, 0, PointF(p.x, p.y - 14 * d), t + 650); move(s.strip, 0, p, t + 700); up(s.strip, 0, t + 750)
+            assertEquals("$name: trôi quá 10 dp thì bỏ (trước đây 40 dp)", emptyList<String>(), s.rec.fired)
+            tap(s.strip, p, t + 1_500, ms = 20, size = light)
+            assertEquals("$name: chạm phớt thì bỏ", emptyList<String>(), s.rec.fired)
+
+            down(s.strip, 0, p, t + 2_000)                                 // phím gõ giữa lúc bấm nút
+            val onStrip = active.remove(0)!!
+            tap(s.kb, s.kb.keyCenter("o")!!, t + 2_050)
+            active[0] = onStrip
+            up(s.strip, 0, t + 2_200)
+            assertEquals("$name: phím gõ giữa lúc bấm thì bỏ", emptyList<String>(), s.rec.fired)
+
+            tap(s.strip, p, t + 3_000, ms = 120)                           // bấm gọn, đã ngừng gõ
+            assertEquals("$name: bấm gọn", listOf(name), s.rec.fired)
+            tap(s.strip, p, t + 4_000, ms = 20, size = normal)             // rất ngắn nhưng tiếp xúc bình thường
+            assertEquals("$name: 20 ms tiếp xúc bình thường", listOf(name, name), s.rec.fired)
+            s.rec.fired.clear()
+            t += 20_000
+        }
+    }
+
+    /** Nút đang là lối ra của bảng đang mở (☰ ở bảng mẫu câu, con trỏ ở bảng sửa văn bản): không lọc gì. */
+    @Test fun buttonThatClosesAnOpenPanelIsNeverFiltered() {
+        val s = allButtons()
+        warmContact(s.kb)
+        tap(s.kb, s.kb.keyCenter("o")!!, t0)
+        s.strip.setPlane(Plane.TEMPLATES)
+        tap(s.strip, center(s, "menu"), t0 + 100, ms = 20, size = light)   // ngay sau phím, chạm phớt
+        assertEquals(listOf("menu"), s.rec.fired)
+        s.strip.setPlane(Plane.EDIT)
+        tap(s.strip, center(s, "edit"), t0 + 200, ms = 20, size = light)
+        assertEquals(listOf("menu", "edit"), s.rec.fired)
+        s.strip.setPlane(Plane.LETTERS)
+        tap(s.strip, center(s, "menu"), t0 + 300, ms = 120)                // bảng đóng: lại lọc
+        assertEquals(listOf("menu", "edit"), s.rec.fired)
+    }
+
+    /** TalkBack (chạm khám phá) và chạm không phải ngón tay: không nút nào bị lọc. */
+    @Test fun otherStripButtonsNeverFilteredForAccessibility() {
+        val s = allButtons()
+        warmContact(s.kb)
+        s.strip.assistiveTouch = true
+        var t = t0
+        for (name in names) {
+            tap(s.kb, s.kb.keyCenter("o")!!, t)
+            tap(s.strip, center(s, name), t + 100, ms = 20, size = light)
+            t += 1_000
+        }
+        assertEquals(names, s.rec.fired)
+        s.strip.assistiveTouch = false
+        s.rec.fired.clear()
+        tap(s.kb, s.kb.keyCenter("o")!!, t)
+        val p = center(s, "dismiss")                                       // toolType khác FINGER (bút, chuột)
+        val dn = MotionEvent.obtain(t, t + 100, MotionEvent.ACTION_DOWN, p.x, p.y, 0)
+        s.strip.dispatchTouchEvent(dn); dn.recycle()
+        val u = MotionEvent.obtain(t, t + 110, MotionEvent.ACTION_UP, p.x, p.y, 0)
+        s.strip.dispatchTouchEvent(u); u.recycle()
+        assertEquals(listOf("dismiss"), s.rec.fired)
+    }
+
+    /**
+     * Giữ lâu (con trỏ = một tay, 😊 = menu): bắt đầu lúc đang gõ ⇒ không có; có phím gõ trong lúc giữ ⇒ bỏ cả
+     * giữ lâu lẫn chạm; giữ có chủ đích ⇒ như cũ, và menu 😊 vẫn nhận trượt ngón xa hơn 10 dp sau khi mở.
+     */
+    @Test fun longPressFollowsTheTypingGuard() {
+        val s = allButtons()
+        val d = s.strip.resources.displayMetrics.density
+        var t = t0
+        for ((name, held) in listOf("edit" to "oneHand", "emoji" to "emojiHold")) {
+            val p = center(s, name)
+            s.rec.fired.clear()
+            tap(s.kb, s.kb.keyCenter("o")!!, t)
+            down(s.strip, 0, p, t + 200)                                   // đang gõ
+            s.strip.longPressForTest()
+            up(s.strip, 0, t + 800)
+            assertEquals("$name: bắt đầu lúc đang gõ", emptyList<String>(), s.rec.fired)
+
+            down(s.strip, 0, p, t + 2_000)                                 // giữ, rồi một phím gõ giữa chừng
+            val onStrip = active.remove(0)!!
+            tap(s.kb, s.kb.keyCenter("o")!!, t + 2_100)
+            active[0] = onStrip
+            s.strip.longPressForTest()
+            up(s.strip, 0, t + 2_600)
+            assertEquals("$name: phím gõ trong lúc giữ", emptyList<String>(), s.rec.fired)
+
+            down(s.strip, 0, p, t + 4_000)                                 // giữ có chủ đích
+            s.strip.longPressForTest()
+            assertEquals(listOf(held), s.rec.fired)
+            if (name == "emoji") {
+                move(s.strip, 0, PointF(p.x - 60 * d, p.y - 40 * d), t + 4_600)
+                assertEquals("menu giữ 😊: trượt ngón để chọn", listOf(held, "holdMove"), s.rec.fired)
+            }
+            up(s.strip, 0, t + 4_700)
+            assertEquals("giữ lâu xong thì nhấc không thành chạm",
+                if (name == "emoji") listOf(held, "holdMove", "holdEnd") else listOf(held), s.rec.fired)
+            t += 20_000
+        }
+    }
+
+    /** Nút Dịch: tên đích riêng, cùng luật. */
+    @Test fun translateButtonIsGuardedToo() {
+        val s = allButtons(translate = true)
+        val p = center(s, "translate")
+        tap(s.kb, s.kb.keyCenter("o")!!, t0)
+        tap(s.strip, p, t0 + 200, ms = 120)
+        assertEquals(emptyList<String>(), s.rec.fired)
+        tap(s.strip, p, t0 + 2_000, ms = 120)
+        assertEquals(listOf("translate"), s.rec.fired)
+    }
+
+    /** Ô gợi ý KHÔNG lọc: bấm gợi ý ngay sau khi gõ (trong cửa sổ 500 ms), cả chạm rất ngắn và nhẹ, vẫn nhận. */
+    @Test fun suggestionTapRightAfterTypingIsStillAccepted() {
+        val s = allButtons()
+        warmContact(s.kb)
+        s.strip.show(com.viettelex.keyboard.SuggestionSet(nextWords = listOf("một", "hai", "ba")))
+        shadowOf(Looper.getMainLooper()).idle()
+        val i = (0 until 8).first { s.strip.slotCenterForTest(it) != null }
+        val p = s.strip.slotCenterForTest(i)!!
+        tap(s.kb, s.kb.keyCenter("o")!!, t0)                               // phím nhấc lúc t0 + 60
+        tap(s.strip, p, t0 + 100, ms = 60)
+        assertEquals(1, s.rec.fired.count { it.startsWith("suggest:") })
+        down(s.kb, 0, s.kb.keyCenter("a")!!, t0 + 1_000)                   // còn phím đè, chạm phớt
+        val held = active.remove(0)!!
+        tap(s.strip, p, t0 + 1_050, ms = 20, size = light)
+        active[0] = held
+        up(s.kb, 0, t0 + 1_200)
+        assertEquals(2, s.rec.fired.count { it.startsWith("suggest:") })
     }
 }

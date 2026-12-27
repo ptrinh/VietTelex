@@ -247,23 +247,46 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var targetIndex = 0
     private var downX = 0f; private var downY = 0f
 
-    // --- nút 📋: chỉ mở khi bấm có chủ đích ([PressGuard]) — nút nằm ngay trên o / p ---
+    // --- các nút trên dải (📋, ☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật): chỉ nhận cú bấm có chủ đích ([PressGuard]) ---
+    // Các nút nằm sát hàng phím trên cùng: ngón đang gõ quệt vào là mở bảng / ẩn bàn phím. Ô gợi ý KHÔNG lọc
+    // (bấm gợi ý ngay sau khi gõ là việc bình thường), các nút trong bàn emoji (←, dán) cũng không.
     /** Bàn phím (IME gắn): "đang gõ?" + vùng tiếp xúc quen. null (test dựng dải lẻ) ⇒ coi như chưa gõ phím nào. */
     var keyboard: KeyboardView? = null
     /** TalkBack (chạm khám phá) đang bật — IME đặt: không lọc chạm nào. */
     var assistiveTouch = false
-    private var clipDownT = 0L
-    private var clipTravel = 0f
-    private var clipSize = 0.0
-    private var clipSince: Long? = null
-    private var clipSource = PressGuard.Source.FINGER
+    private var pressDownT = 0L
+    private var pressTravel = 0f
+    private var pressSize = 0.0
+    private var pressSince: Long? = null
+    private var pressSource = PressGuard.Source.FINGER
     private val noContact = PressGuard.Contact()
 
-    private fun clipContact(e: MotionEvent): Double {
+    /** Tên đích trong log Debug mode; null = đích không lọc (ô gợi ý, thẻ Dán, ← / dán ở bàn emoji…). */
+    private fun guardName(t: Int): String? = when (t) {
+        T_CLIP -> "clip"
+        T_BURGER -> "menu"
+        T_EDIT -> "edit"
+        T_MIC -> "mic"
+        T_EMOJI_BTN -> if (translateButton) "translate" else "emoji"
+        T_DISMISS -> "dismiss"
+        T_BUDDY -> "buddy"
+        else -> null
+    }
+    /** Nút đang là LỐI RA của thứ đang mở (bấm là đóng bảng) ⇒ không lọc — đóng phải luôn dễ. */
+    private fun guardExit(t: Int): Boolean = when (t) {
+        T_CLIP -> clipOpen
+        T_BURGER -> plane == Plane.TEMPLATES
+        T_EDIT -> plane == Plane.EDIT
+        else -> false
+    }
+    /** Cú bấm đang diễn ra có bị lọc không (ngón tay, nút không phải lối ra) — lọc thì không sáng nút lúc đè. */
+    private fun guardFilters(t: Int): Boolean = pressSource == PressGuard.Source.FINGER && !guardExit(t)
+
+    private fun pressContact(e: MotionEvent): Double {
         val major = e.touchMajor
         return (if (major > 0f) major else e.size).toDouble()
     }
-    private fun clipLastKey(): Long? = keyboard?.lastKeyT?.takeIf { it != KeyboardView.NEVER_KEY }
+    private fun pressLastKey(): Long? = keyboard?.lastKeyT?.takeIf { it != KeyboardView.NEVER_KEY }
     /** Mép trái ô 📋 (px) — cùng công thức [findTarget] / [drawExtras]. */
     private fun clipLeftPx(): Float =
         width - dismissPx() - theme.dp(buddyDp) - (if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f) - theme.dp(CLIP_W)
@@ -277,33 +300,75 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val l = clipLeftPx()
         return android.graphics.RectF(l, 0f, l + theme.dp(CLIP_W), theme.dp(clipBottomDp()))
     }
-    private fun logClip(durationMs: Long?, v: PressGuard.Verdict) {
-        if (TouchLog.enabled) TouchLog.write(PressGuard.logLine("clip", durationMs, clipSize, keyboard?.contact ?: noContact, clipSince, v))
+    /**
+     * Test: tâm nút được lọc (px, toạ độ view) theo tên trong log ("menu", "edit", "mic", "emoji", "translate",
+     * "dismiss", "buddy"); null = nút không hiện ở đó.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun buttonCenterForTest(name: String): android.graphics.PointF? {
+        val cy = theme.dp(barCyDp())
+        val right = width - dismissPx() - theme.dp(buddyDp)
+        val em = if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f
+        val cw = if (clipFx && tools()) theme.dp(CLIP_W) else 0f
+        val x = when (name) {
+            "menu" -> theme.dp(KeyLayout.STRIP_ZONE_W) / 2
+            "edit" -> theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W / 2)
+            "mic" -> right - em - cw - theme.dp(StripGeometry.MIC_W) / 2
+            "emoji", "translate" -> emojiButtonCx()
+            "dismiss" -> width - dismissPx() / 2
+            "buddy" -> width - dismissPx() - theme.dp(buddyDp) / 2
+            else -> return null
+        }
+        return if (guardName(findTarget(x, cy)) == name) android.graphics.PointF(x, cy) else null
     }
-    /** Ngón chạm xuống trong ô 📋: cú bấm có được bắt đầu không (không đang gõ, trong vùng icon). */
-    private fun clipDown(e: MotionEvent): Boolean {
-        val d = theme.density
-        val l = clipLeftPx() / d
-        clipSource = if (assistiveTouch || e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) PressGuard.Source.ASSISTIVE
+    /** Test: tâm ô gợi ý [i] (px); null = ô trống. */
+    @androidx.annotation.VisibleForTesting
+    internal fun slotCenterForTest(i: Int): android.graphics.PointF? =
+        if (i in slotText.indices && slotText[i] != null) android.graphics.PointF((slotL[i] + slotR[i]) / 2, theme.dp(barCyDp())) else null
+
+    private fun logPress(t: Int, durationMs: Long?, v: PressGuard.Verdict) {
+        if (!TouchLog.enabled) return
+        val name = guardName(t) ?: return
+        TouchLog.write(PressGuard.logLine(name, durationMs, pressSize, keyboard?.contact ?: noContact, pressSince, v))
+    }
+    /** Ngón chạm xuống trên nút [t]: cú bấm có được bắt đầu không (không đang gõ; 📋 thêm: trong vùng icon). */
+    private fun guardDown(e: MotionEvent, t: Int): Boolean {
+        pressSource = if (assistiveTouch || e.getToolType(0) != MotionEvent.TOOL_TYPE_FINGER) PressGuard.Source.ASSISTIVE
             else PressGuard.Source.FINGER
-        clipDownT = e.eventTime; clipTravel = 0f; clipSize = clipContact(e)
-        clipSince = clipLastKey()?.let { e.eventTime - it }
-        val v = PressGuard.clipboardDown(e.x / d, e.y / d, e.eventTime, l, 0f, l + CLIP_W, openStripDp, clipBottomDp(),
-            clipOpen, clipLastKey(), keyboard?.keyTouchDown == true, clipSource)
-        if (!v.accepted) logClip(null, v)
+        pressDownT = e.eventTime; pressTravel = 0f; pressSize = pressContact(e)
+        pressSince = pressLastKey()?.let { e.eventTime - it }
+        val keyDown = keyboard?.keyTouchDown == true
+        val v = if (t == T_CLIP) {
+            val d = theme.density
+            val l = clipLeftPx() / d
+            PressGuard.clipboardDown(e.x / d, e.y / d, e.eventTime, l, 0f, l + CLIP_W, openStripDp, clipBottomDp(),
+                clipOpen, pressLastKey(), keyDown, pressSource)
+        } else PressGuard.stripDown(true, e.eventTime, guardExit(t), pressLastKey(), keyDown, pressSource)
+        if (!v.accepted) logPress(t, null, v)
         return v.accepted
     }
-    /** Ngón nhấc: chạm gọn trong vùng nút, không phải chạm phớt, không có phím nào chạm xuống giữa chừng. */
-    private fun clipUp(e: MotionEvent): Boolean {
+    /** Ngón nhấc: chạm gọn trong nút, không phải chạm phớt, không có phím nào chạm xuống giữa chừng. */
+    private fun guardUp(e: MotionEvent, t: Int): Boolean {
         val d = theme.density
-        val l = clipLeftPx() / d
-        clipTravel = maxOf(clipTravel, hypot(e.x - downX, e.y - downY) / d)
-        clipSize = maxOf(clipSize, clipContact(e))
-        val v = PressGuard.clipboardUp(clipDownT, e.x / d, e.y / d, e.eventTime, clipTravel, clipSize, l, 0f, l + CLIP_W,
-            openStripDp, clipBottomDp(), clipOpen, clipLastKey(), keyboard?.contact ?: noContact, clipSource)
-        logClip(e.eventTime - clipDownT, v)
+        pressTravel = maxOf(pressTravel, hypot(e.x - downX, e.y - downY) / d)
+        pressSize = maxOf(pressSize, pressContact(e))
+        val v = if (t == T_CLIP) {
+            val l = clipLeftPx() / d
+            PressGuard.clipboardUp(pressDownT, e.x / d, e.y / d, e.eventTime, pressTravel, pressSize, l, 0f, l + CLIP_W,
+                openStripDp, clipBottomDp(), clipOpen, pressLastKey(), keyboard?.contact ?: noContact, pressSource)
+        } else PressGuard.stripUp(pressDownT, findTarget(e.x, e.y) == t, e.eventTime, pressTravel, pressSize, guardExit(t),
+            pressLastKey(), keyboard?.contact ?: noContact, pressSource)
+        logPress(t, e.eventTime - pressDownT, v)
         return v.accepted
     }
+    /**
+     * Giữ lâu trên nút [t] sắp kích hoạt: có phím gõ từ lúc ngón chạm nút ⇒ bỏ (nhấc sau đó cũng không thành chạm —
+     * [guardUp] bỏ vì cùng lý do và ghi dòng log của cú bấm). Quãng trôi KHÔNG xét ở đây: menu giữ 😊 / Dịch chọn
+     * mục bằng cách trượt ngón.
+     */
+    private fun guardHold(t: Int): Boolean = PressGuard.stripHold(pressDownT, guardExit(t), pressLastKey(), pressSource).accepted
+    /** Giữ lâu đã làm việc của nó (nhấc sau đó không còn là chạm): dòng log của cú bấm. */
+    private fun logHold(t: Int) = logPress(t, android.os.SystemClock.uptimeMillis() - pressDownT, PressGuard.Verdict.ACCEPTED)
 
     init {
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
@@ -779,9 +844,12 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             MotionEvent.ACTION_DOWN -> {
                 target = findTarget(e.x, e.y)
                 downX = e.x; downY = e.y
-                // 📋: cú chạm bị PressGuard bỏ thì coi như chạm chỗ trống của dải — không âm, không gì cả.
-                if (target == T_CLIP && !clipDown(e)) target = T_NONE
-                if (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_BACK || target == T_PASTE_BTN || target == T_EDIT_ACT) {
+                // Nút được lọc: cú chạm bị PressGuard bỏ thì coi như chạm chỗ trống của dải — không âm, không gì cả.
+                val guarded = guardName(target) != null
+                if (guarded && !guardDown(e, target)) target = T_NONE
+                // Cú bấm còn có thể bị bỏ lúc nhấc (trượt, chạm phớt, phím gõ giữa chừng) ⇒ không sáng nút lúc đè.
+                val lit = !(guarded && guardFilters(target))
+                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_BACK || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
                     pressed = target; pressedIndex = targetIndex; invalidate()
                 }
                 // chốt từ đang HIỆN dưới ngón tay — gợi ý nền về trước lúc nhấc không được đổi nó
@@ -801,9 +869,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 return target != T_NONE || swipeDownDismiss
             }
             MotionEvent.ACTION_MOVE -> if (emojiHoldOpen) listener?.onEmojiButtonHoldMove(e.x, e.y)
-                else if (target == T_CLIP) {
-                    clipTravel = maxOf(clipTravel, hypot(e.x - downX, e.y - downY) / theme.density)
-                    clipSize = maxOf(clipSize, clipContact(e))
+                else if (guardName(target) != null) {
+                    pressTravel = maxOf(pressTravel, hypot(e.x - downX, e.y - downY) / theme.density)
+                    pressSize = maxOf(pressSize, pressContact(e))
                 }
             MotionEvent.ACTION_UP -> {
                 removeCallbacks(editLongRun); removeCallbacks(emojiLongRun)
@@ -818,8 +886,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                         return true
                     }
                 }
-                if (abs(e.x - downX) > theme.dp(40f) || abs(e.y - downY) > theme.dp(40f)) return true
-                if (t == T_CLIP && !clipUp(e)) return true
+                // Nút được lọc: chạm gọn theo PressGuard.MAX_SLIDE (10 dp); ô gợi ý / thẻ Dán… giữ ngưỡng 40 dp cũ.
+                if (guardName(t) != null) { if (!guardUp(e, t)) return true }
+                else if (abs(e.x - downX) > theme.dp(40f) || abs(e.y - downY) > theme.dp(40f)) return true
                 fire(t)
             }
             MotionEvent.ACTION_CANCEL -> { removeCallbacks(editLongRun); removeCallbacks(emojiLongRun)
@@ -902,6 +971,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private val tap = SlotTapLatch()
     private var longFired = false
     private val editLongRun = Runnable {
+        if (target != T_EDIT || !guardHold(T_EDIT)) return@Runnable
+        logHold(T_EDIT)
         longFired = true
         pressed = T_NONE; invalidate()
         feedback.longPress(this)
@@ -911,18 +982,32 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** Menu giữ 😊 strip đang mở (nhận move / nhấc). */
     private var emojiHoldOpen = false
     private val emojiLongRun = Runnable {
-        if (target != T_EMOJI_BTN) return@Runnable
+        if (target != T_EMOJI_BTN || !guardHold(T_EMOJI_BTN)) return@Runnable
         if (translateButton) {
             // Nút Dịch: chỉ có menu khi có ngôn ngữ chọn nhanh — không mở thì nhấc vẫn là chạm (Dịch).
             if (listener?.onTranslateButtonHold(emojiButtonCx(), 0f, stripPx(), downX, downY) != true) return@Runnable
+            logHold(T_EMOJI_BTN)
             longFired = true; emojiHoldOpen = true
             pressed = T_NONE; invalidate()
             return@Runnable
         }
+        logHold(T_EMOJI_BTN)
         longFired = true
         pressed = T_NONE; invalidate()
         val cx = emojiButtonCx()
         emojiHoldOpen = listener?.onEmojiButtonHold(cx, 0f, stripPx(), downX, downY) == true
+    }
+
+    /**
+     * Test: hết giờ giữ lâu của nút đang đè (view trong test không gắn cửa sổ nên postDelayed không chạy) — chạy
+     * đúng Runnable mà hẹn giờ sẽ chạy.
+     */
+    @androidx.annotation.VisibleForTesting
+    internal fun longPressForTest() {
+        when (target) {
+            T_EDIT -> if (oneHandAvailable) editLongRun.run()
+            T_EMOJI_BTN -> emojiLongRun.run()
+        }
     }
 
     /** Tâm ngang nút 😊 (px) — cùng công thức [drawExtras]. */

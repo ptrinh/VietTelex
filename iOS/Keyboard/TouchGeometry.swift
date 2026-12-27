@@ -231,33 +231,60 @@ enum PressGuard {
         p.x >= zone.minX && p.x < zone.maxX && p.y >= zone.minY && p.y < (panelOpen ? zone.maxY : bottom)
     }
 
-    /// Ngón chạm xuống `p` lúc `now`: cú bấm có được bắt đầu trên nút 📋 không. `lastKey` = lần gần nhất một
-    /// phím chạm / nhấc (nil = chưa gõ), `keyDown` = còn phím đang đè.
-    static func clipboardDown(at p: CGPoint, now: TimeInterval, zone: CGRect, bottom: CGFloat, panelOpen: Bool,
-                              lastKey: TimeInterval?, keyDown: Bool, source: Source = .finger) -> Verdict {
-        let open = panelOpen || source == .assistive
-        guard clipboardContains(p, zone: zone, bottom: bottom, panelOpen: open) else { return .outside }
-        if open { return .accepted }
+    /// Nút trên thanh gợi ý (☰, 😊 / Dịch, ⌄, nhân vật; Android thêm 🎤, con trỏ — và 📋 với vùng chạm thu lại):
+    /// ngón chạm xuống lúc `now`, cú bấm có được bắt đầu không. `inside` = điểm chạm thuộc nút; `exit` = nút đang
+    /// là LỐI RA của thứ đang mở (đóng bảng mẫu câu / clipboard / sửa văn bản) ⇒ không lọc — đóng phải luôn dễ.
+    /// `lastKey` = lần gần nhất một phím chạm / nhấc (nil = chưa gõ), `keyDown` = còn phím đang đè. Quyết ở lúc
+    /// CHẠM XUỐNG ⇒ áp cho cả chạm lẫn giữ lâu trên nút.
+    static func stripDown(inside: Bool, now: TimeInterval, exit: Bool, lastKey: TimeInterval?, keyDown: Bool,
+                          source: Source = .finger) -> Verdict {
+        guard inside else { return .outside }
+        if exit || source == .assistive { return .accepted }
         if keyDown { return .keyDown }
         if let k = lastKey, now - k < typingWindow { return .typing }
         return .accepted
     }
 
-    /// Ngón (đã được `clipboardDown` nhận lúc `downAt`) nhấc ở `p` lúc `now`. `travel` = quãng xa nhất ngón đã
-    /// rời điểm chạm xuống, `size` = vùng tiếp xúc lớn nhất của cú bấm.
-    static func clipboardUp(downAt: TimeInterval, at p: CGPoint, now: TimeInterval, travel: CGFloat, size: Double,
-                            zone: CGRect, bottom: CGFloat, panelOpen: Bool, lastKey: TimeInterval?,
-                            baseline: Contact, source: Source = .finger) -> Verdict {
-        let open = panelOpen || source == .assistive
-        guard clipboardContains(p, zone: zone, bottom: bottom, panelOpen: open) else { return .outside }
-        if open { return .accepted }
+    /// Ngón (đã được `stripDown` nhận lúc `downAt`) nhấc lúc `now`; `inside` = điểm nhấc còn thuộc nút. `travel` =
+    /// quãng xa nhất ngón đã rời điểm chạm xuống, `size` = vùng tiếp xúc lớn nhất của cú bấm.
+    static func stripUp(downAt: TimeInterval, inside: Bool, now: TimeInterval, travel: CGFloat, size: Double,
+                        exit: Bool, lastKey: TimeInterval?, baseline: Contact, source: Source = .finger) -> Verdict {
+        guard inside else { return .outside }
+        if exit || source == .assistive { return .accepted }
         if travel > maxSlide { return .slid }
         if let k = lastKey, k >= downAt { return .typing }
         if isGraze(duration: now - downAt, size: size, baseline: baseline) { return .graze }
         return .accepted
     }
 
-    /// Một dòng log Debug mode cho một cú bấm 📋 / ⇧ — KHÔNG có chữ đã gõ, không tên phím nào khác.
+    /// Giữ lâu trên nút sắp kích hoạt (cú bấm đã qua `stripDown` lúc `downAt`): có phím chạm xuống / nhấc từ lúc
+    /// đó ⇒ bỏ. Chạm phớt không liên quan (đã giữ lâu); quãng trôi do bộ nhận giữ lâu của từng nền tảng lo.
+    static func stripHold(downAt: TimeInterval, exit: Bool, lastKey: TimeInterval?, source: Source = .finger) -> Verdict {
+        if exit || source == .assistive { return .accepted }
+        if let k = lastKey, k >= downAt { return .typing }
+        return .accepted
+    }
+
+    /// Nút 📋: ngón chạm xuống `p` lúc `now` — `stripDown` với vùng chạm `clipboardContains` (bảng mở = lối ra).
+    static func clipboardDown(at p: CGPoint, now: TimeInterval, zone: CGRect, bottom: CGFloat, panelOpen: Bool,
+                              lastKey: TimeInterval?, keyDown: Bool, source: Source = .finger) -> Verdict {
+        let open = panelOpen || source == .assistive
+        return stripDown(inside: clipboardContains(p, zone: zone, bottom: bottom, panelOpen: open), now: now,
+                         exit: panelOpen, lastKey: lastKey, keyDown: keyDown, source: source)
+    }
+
+    /// Nút 📋: ngón (đã được `clipboardDown` nhận lúc `downAt`) nhấc ở `p` lúc `now` — `stripUp`.
+    static func clipboardUp(downAt: TimeInterval, at p: CGPoint, now: TimeInterval, travel: CGFloat, size: Double,
+                            zone: CGRect, bottom: CGFloat, panelOpen: Bool, lastKey: TimeInterval?,
+                            baseline: Contact, source: Source = .finger) -> Verdict {
+        let open = panelOpen || source == .assistive
+        return stripUp(downAt: downAt, inside: clipboardContains(p, zone: zone, bottom: bottom, panelOpen: open),
+                       now: now, travel: travel, size: size, exit: panelOpen, lastKey: lastKey, baseline: baseline,
+                       source: source)
+    }
+
+    /// Một dòng log Debug mode cho một cú bấm trên một đích được lọc (`target`: clip, shift, menu, emoji, translate,
+    /// mic, edit, dismiss, buddy) — KHÔNG có chữ đã gõ, không tên phím nào khác.
     static func logLine(target: String, duration: TimeInterval?, size: Double, baseline: Contact,
                         sinceKey: TimeInterval?, verdict: Verdict) -> String {
         func num(_ v: Double) -> String { v > 0 ? String((v * 100).rounded() / 100) : "-" }

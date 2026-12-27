@@ -259,6 +259,13 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   Q–P là chỗ trống của dải); không phải chạm phớt. Bị bỏ ⇒ không âm, không gì cả. Bảng đang mở ⇒ nút
   là nút đóng, không luật nào áp. TalkBack không bị lọc. Chi tiết: `iOS/docs/IOS-SUGGESTIONS.md` mục
   "Bấm có chủ đích".
+- Các nút khác trên dải — ☰, con trỏ, 🎤, 😊 / Dịch, ⌄, ô nhân vật — cùng luật (27/12/2026), trừ phần
+  "vùng chạm chỉ tới đáy icon" (vẫn cả ô): không đang gõ, chạm gọn ≤ 10 dp (trước là 40 dp), không
+  chạm phớt, không sáng vòng nền lúc đè. ☰ lúc bảng mẫu câu mở và con trỏ lúc bảng sửa văn bản mở là
+  nút đóng ⇒ không lọc. Giữ lâu (con trỏ = một tay, 😊 = menu giữ, Dịch = bảng ngôn ngữ) theo cùng
+  luật "đang gõ": bắt đầu lúc đang gõ thì không có; có phím gõ trong lúc giữ thì bỏ. Hẹn giờ giữ lâu
+  không xét quãng trôi và menu giữ đã mở thì trượt tự do (chọn mục bằng cách trượt ngón). Ô gợi ý,
+  thẻ Dán, ← / dán ở bàn emoji KHÔNG lọc, giữ ngưỡng 40 dp.
 
 ## 7. Gợi ý (port nguyên `docs/IOS-SUGGESTIONS.md`)
 

@@ -609,7 +609,7 @@ Người dùng báo bar 30pt thấp, hay chạm nhầm. Cài đặt ở **Tính 
 - Đọc một lần mỗi lần hiện bàn phím (`applyAppearance`) — 0 chi phí mỗi phím.
 - Android song sinh: strip 35 / 42 (mặc định, như cũ) / 51 dp — cùng tỉ lệ 30/36/44.
 
-## Bấm có chủ đích: nút 📋 và phím ⇧ (`PressGuard`, 26/12/2026)
+## Bấm có chủ đích: các nút thanh gợi ý và phím ⇧ (`PressGuard`, 26–27/12/2026)
 
 Nút 📋 nằm ngay trên phím o / p: ngón cái phải đang gõ chạm nhầm là bảng clipboard che cả bàn phím. Quyết định
 nằm trong một hàm THUẦN, hai nền tảng cùng luật, cùng hằng số, cùng bộ test (`PressGuard` trong
@@ -632,7 +632,35 @@ Cú chạm bị bỏ không làm gì: không bảng, không âm / rung, không �
 cả ô, không luật nào ở trên. VoiceOver / Switch Control / TalkBack (và chạm không phải ngón tay: bút, chuột) không
 bao giờ bị lọc.
 
-**Chạm phớt** (nút 📋 và phím ⇧): cú chạm ngắn hơn `grazeDuration` = 40 ms **và** nhẹ. "Nhẹ" là tương đối: vùng
+**Các nút khác trên thanh** (27/12/2026) — cùng luật với 📋, trừ luật "trong vùng icon" (vùng chạm vẫn là cả ô):
+
+| Nút | iOS | Android | Là lối ra (không lọc) khi |
+|---|---|---|---|
+| ☰ (mẫu câu / công cụ / một tay) | `menu` | `menu` | bảng mẫu câu / công cụ đang mở |
+| Con trỏ (bảng sửa văn bản) | — | `edit` | bảng sửa văn bản đang mở |
+| 🎤 | — | `mic` | — |
+| 😊 / Dịch | `emoji` / `translate` | `emoji` / `translate` | — (bàn emoji có nút ← riêng, không lọc) |
+| ⌄ ẩn bàn phím | `dismiss` | `dismiss` | — |
+| Nhân vật | `buddy` | `buddy` | — |
+
+- **Lối ra không lọc**: nút đang đóng thứ đang mở thì nhận mọi cú chạm như trước (ngay sau một phím, chạm phớt,
+  trượt). ☰ ở chế độ một tay (iOS, mẫu câu tắt) vẫn lọc: lúc đó người dùng vẫn đang gõ.
+- **Giữ lâu** (☰ iOS = một tay; con trỏ Android = một tay; 😊 Android = menu giữ; Dịch = bảng ngôn ngữ): quyết ở
+  lúc chạm xuống như cú chạm — bắt đầu lúc đang gõ thì không có giữ lâu; có phím gõ từ lúc ngón chạm nút tới
+  lúc hết giờ giữ thì bỏ (`stripHold`), nhấc sau đó cũng không thành chạm. Luật chạm phớt không liên quan (giữ
+  lâu thì không ngắn). Quãng trôi 10 pt/dp chỉ xét cho CHẠM: Android menu giữ 😊 / bảng ngôn ngữ Dịch chọn mục
+  bằng cách trượt ngón nên hẹn giờ giữ lâu không xét quãng trôi, và menu đã mở thì trượt tự do; iOS dùng dung
+  sai của `UILongPressGestureRecognizer` như trước.
+- **Android**: ngưỡng trôi của các nút này trước là 40 dp, nay 10 dp. Ô gợi ý, thẻ Dán, ← / dán ở bàn emoji giữ
+  40 dp. Vuốt xuống ẩn bàn phím (cài đặt riêng) bắt đầu từ một nút vẫn chạy: xét trước `PressGuard`.
+- **Không sáng nút lúc đè**: cú bấm còn có thể bị bỏ lúc nhấc nên nút được lọc không đổi màu / hiện vòng nền khi
+  ngón đang đè (Android vẫn sáng khi nút là lối ra hoặc chạm không phải ngón tay).
+- **Không lọc**: ô gợi ý / ứng viên (bấm gợi ý ngay sau khi gõ là việc bình thường — có test giữ), mọi thứ bên
+  trong bảng đang mở, mọi phím khác ⇧.
+- iOS: một lớp `GuardedStripButton` cho cả năm nút (`logName`, `isExit`, `guardedBottom` chỉ 📋 có); hành động của
+  nút là `UIAction` cho `.touchUpInside` nên trợ năng (`accessibilityActivate`) vẫn chạy thẳng.
+
+**Chạm phớt** (các nút trên và phím ⇧): cú chạm ngắn hơn `grazeDuration` = 40 ms **và** nhẹ. "Nhẹ" là tương đối: vùng
 tiếp xúc lớn nhất của cú chạm (iOS `UITouch.majorRadius`, Android `touchMajor` / `size`) < `lightRatio` = 0,7 ×
 trung bình trượt của ~16 lần chạm phím gần nhất của chính người dùng. Chạm ngắn mà tiếp xúc bình thường vẫn
 nhận (người gõ nhanh, dứt khoát). Chưa đủ `baselineMinSamples` = 8 mẫu, hoặc máy báo một hằng số cho mọi chạm ⇒
@@ -645,9 +673,11 @@ tới trễ), (b) một phím khác chạm xuống — ⇧ bật TRƯỚC phím 
 phải chạm phớt. `ShiftHold` luôn nhận giờ chạm THẬT ⇒ chạm đôi Caps Lock, giữ ⇧ gõ ký tự phụ / chọn chữ không
 đổi. Chạm phớt: shift nguyên, không âm / rung / sáng phím, không tính vào chạm đôi.
 
-**Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên hai đích này ghi một dòng
-`press <clip|shift> dur=… size=… base=… since=… <accepted|ignored:luật>` (thời lượng, vùng tiếp xúc, mức quen, từ
-phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng trên là giá trị khởi đầu.
+**Chỉnh ngưỡng**: bật Debug mode ⇒ mỗi cú bấm trên các đích này ghi một dòng
+`press <clip|shift|menu|edit|mic|emoji|translate|dismiss|buddy> dur=… size=… base=… since=… <accepted|ignored:luật>`
+(thời lượng, vùng tiếp xúc, mức quen, từ phím gần nhất) — không có chữ đã gõ, không tên phím nào khác. Các ngưỡng
+trên là giá trị khởi đầu; `ignored:typing since=…` trên `emoji` / `translate` / `dismiss` là số cần xem trước nhất
+(hai nút dễ được bấm ngay sau khi gõ xong).
 
 Chi phí đường phím: ghi một mốc giờ và cộng một số vào trung bình trượt; không cấp phát.
 

@@ -594,9 +594,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// Phần chừa ở mép phải cho ⌄ (0 khi tắt / không hiện ⇒ mọi khung y như chưa có nút).
     private var dismissInset: CGFloat { KeyboardDismissButton.rightInset(shown: dismissShownNow) }
     private var dismissZoneMade = false
-    private lazy var dismissZone: UIButton = {
+    private lazy var dismissZone: GuardedStripButton = {
         dismissZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard): quệt nhầm là mất bàn phím
+        b.owner = self
+        b.logName = { "dismiss" }
         b.accessibilityLabel = L("Ẩn bàn phím")
         b.addAction(UIAction { [weak self] _ in
             Self.clickModifier()
@@ -646,9 +648,12 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// lối bật một tay trên bàn phím. Ô này vốn đã chừa chỗ (bar thụt stripZoneWidth) nên
     /// không thêm gì vào thanh gợi ý. iPad / bàn tách đôi: không có một tay ⇒ ẩn như cũ.
     private var burgerZoneMade = false
-    private lazy var burgerZone: UIButton = {
+    private lazy var burgerZone: GuardedStripButton = {
         burgerZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        b.owner = self
+        b.logName = { "menu" }
+        b.isExit = { [weak self] in self?.templatesActive ?? false }   // bảng mẫu câu / công cụ đang mở: nút là nút đóng
         b.addAction(UIAction { [weak self] _ in self?.leftZoneTapped() }, for: .touchUpInside)
         let hold = UILongPressGestureRecognizer(target: self, action: #selector(burgerHold(_:)))
         hold.minimumPressDuration = 0.45
@@ -705,7 +710,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     @objc private func burgerHold(_ g: UILongPressGestureRecognizer) {
-        guard g.state == .began else { return }
+        if g.state == .began { burgerHoldBegan() }
+    }
+    /// Giữ lâu ☰ vừa được nhận. PressGuard: có phím gõ từ lúc ngón chạm nút ⇒ bỏ (đang gõ, không phải giữ có chủ đích).
+    private func burgerHoldBegan() {
+        guard burgerZone.holdFires() else { return }
         toggleOneHandFromKeyboard()
     }
     /// Giữ lâu burger: bật/tắt một tay (iPad bỏ qua). Long-press đã nhận ⇒ UIButton huỷ
@@ -2056,129 +2065,165 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var keyAreaFrame: CGRect { rowsContainer.frame }
 
     private var clipZoneMade = false
-    private lazy var clipZone: ClipboardStripButton = {
+    private lazy var clipZone: GuardedStripButton = {
         clipZoneMade = true
-        let b = ClipboardStripButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)
         b.accessibilityLabel = L("Lịch sử clipboard")
         b.owner = self
+        b.logName = { "clip" }
+        b.isExit = { [weak self] in self?.overlayPanel != nil }           // bảng đang mở: nút là nút đóng
+        b.guardedBottom = { [weak self] in self?.clipTargetBottom ?? 0 }  // vùng chạm dừng ở đáy icon
+        b.addAction(UIAction { [weak self] _ in
+            Self.clickModifier()
+            self?.onOpenClipboard?()
+        }, for: .touchUpInside)
         addSubview(b)
         return b
     }()
 
-    /// Nút 📋 trên thanh gợi ý: nằm ngay trên o / p nên chỉ mở khi bấm CÓ CHỦ ĐÍCH (PressGuard — không đang gõ,
-    /// chạm gọn trong vùng icon, không phải chạm phớt). Không dùng theo dõi của UIControl: cú chạm bị bỏ thì
-    /// không sáng, không âm, không rung; cú chạm được nhận mở bảng lúc nhấc. VoiceOver kích hoạt ⇒ mở thẳng.
-    private final class ClipboardStripButton: UIButton {
+    /// Nút trên thanh gợi ý (📋, ☰, 😊 / Dịch, ⌄, nhân vật) chỉ nhận cú bấm CÓ CHỦ ĐÍCH (PressGuard — không đang
+    /// gõ, chạm gọn trong nút, không phải chạm phớt): các nút này nằm sát hàng phím trên cùng, ngón đang gõ quệt
+    /// vào là mở bảng / ẩn bàn phím. Không dùng theo dõi của UIControl: cú chạm bị bỏ thì không sáng, không âm,
+    /// không rung; cú chạm được nhận gửi `.touchUpInside` lúc nhấc (việc của nút gắn bằng UIAction như cũ — test
+    /// và trợ năng gọi sendActions vẫn chạy). Nút đang là LỐI RA của thứ đang mở (`isExit`) ⇒ không lọc.
+    /// VoiceOver / Switch Control / chạm không phải ngón tay ⇒ không lọc. Giữ lâu (UILongPressGestureRecognizer
+    /// gắn trên nút): cú chạm bị bỏ lúc chạm xuống không tới bộ nhận; `holdFires` chặn nốt khi có phím vừa gõ.
+    fileprivate final class GuardedStripButton: UIButton {
         weak var owner: KeyboardView?
+        /// Tên đích trong log Debug mode.
+        var logName: () -> String = { "strip" }
+        /// Nút đang là lối ra của thứ đang mở (đóng bảng) ⇒ không lọc.
+        var isExit: () -> Bool = { false }
+        /// Mép dưới vùng chạm khi lọc (toạ độ KeyboardView); nil = trọn ô.
+        var guardedBottom: (() -> CGFloat)?
+        /// Cú bấm đang diễn ra / vừa xong (giữ lại sau khi bộ nhận giữ lâu huỷ touch — `holdFires` đọc).
+        fileprivate var press: StripPress?
         private var tracked: UITouch?
+
         override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
             guard super.point(inside: point, with: event), let owner else { return false }
-            return owner.clipPressStarts(at: convert(point, to: owner), event: event)
+            return owner.stripPressStarts(self, at: convert(point, to: owner), event: event)
         }
         override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
             if let t = tracked, t.phase != .ended, t.phase != .cancelled { return }   // ngón thứ hai: bỏ qua
             guard let t = touches.first, let owner else { return }
             tracked = t
-            owner.clipPressBegan(at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius),
-                                 source: KeyboardView.pressSource(of: t))
+            owner.stripPressBegan(self, at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius),
+                                  source: KeyboardView.pressSource(of: t))
         }
         override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
             guard let t = tracked, touches.contains(t), let owner else { return }
-            owner.clipPressMoved(to: t.location(in: owner), size: Double(t.majorRadius))
+            owner.stripPressMoved(self, to: t.location(in: owner), size: Double(t.majorRadius))
         }
         override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
             guard let t = tracked, touches.contains(t) else { return }
             tracked = nil
             guard let owner else { return }
-            owner.clipPressEnded(at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius))
+            owner.stripPressEnded(self, at: t.location(in: owner), time: t.timestamp, size: Double(t.majorRadius))
         }
         override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
             guard let t = tracked, touches.contains(t) else { return }
             tracked = nil
-            owner?.clipPress = nil
+            press?.live = false              // giữ lâu đã nhận (hoặc hệ thống huỷ): nhấc không còn là một cú chạm
         }
         override func accessibilityActivate() -> Bool {
-            guard let owner else { return false }
-            owner.clipActivate()
+            sendActions(for: .touchUpInside)
             return true
         }
+        /// Bộ nhận giữ lâu trên nút vừa `.began`: có làm việc giữ lâu không (ghi một dòng log).
+        func holdFires() -> Bool { owner?.stripHoldFires(self) ?? true }
     }
 
-    /// Cú bấm nút 📋 đang diễn ra (đã qua PressGuard.clipboardDown lúc hit-test).
-    private struct ClipPress {
+    /// Một cú bấm trên nút thanh gợi ý (đã qua PressGuard.stripDown lúc hit-test).
+    fileprivate struct StripPress {
         var down: CGPoint
         var downAt: TimeInterval
         var travel: CGFloat = 0
         var size: Double
         var source: PressGuard.Source
         var since: TimeInterval?
+        /// Còn chờ nhấc (false = đã nhấc / đã huỷ — chỉ còn để `holdFires` đọc).
+        var live = true
     }
-    private var clipPress: ClipPress?
     /// Mép dưới vùng chạm nút 📋 khi bảng đóng (PressGuard.clipboardBottom — layoutClipboardExtras tính).
     private var clipTargetBottom: CGFloat = 0
     /// Giờ của cú chạm đang hit-test (routedHitTest đặt quanh super.hitTest).
     private var hitTestTime: TimeInterval?
     /// Giờ của cú chạm bị từ chối đã ghi log (một chạm bị hit-test nhiều lần).
-    private var clipRejectLoggedAt: TimeInterval?
+    private var stripRejectLoggedAt: TimeInterval?
     #if DEBUG
-    private(set) var debugLastClipVerdict: PressGuard.Verdict?
+    private(set) var debugLastStripVerdict: PressGuard.Verdict?
+    var debugLastClipVerdict: PressGuard.Verdict? { debugLastStripVerdict }
     #endif
 
-    private func clipLog(_ v: PressGuard.Verdict, duration: TimeInterval?, size: Double, since: TimeInterval?) {
+    private func stripLog(_ b: GuardedStripButton, _ v: PressGuard.Verdict, duration: TimeInterval?, size: Double,
+                          since: TimeInterval?) {
         #if DEBUG
-        debugLastClipVerdict = v
+        debugLastStripVerdict = v
         #endif
         guard TouchLog.enabled else { return }
-        TouchLog.write(PressGuard.logLine(target: "clip", duration: duration, size: size,
+        TouchLog.write(PressGuard.logLine(target: b.logName(), duration: duration, size: size,
                                           baseline: self.contactBaseline, sinceKey: since, verdict: v))
     }
-    /// Hit-test: điểm `p` (toạ độ self) có bắt đầu một cú bấm nút 📋 không. Mọi chạm trên bàn phím đều hỏi qua
-    /// đây ⇒ điểm ngoài ô nút thoát ngay ở phép so khung; chỉ điểm TRONG ô mới xét phím đang đè / cửa sổ đang gõ.
-    private func clipPressStarts(at p: CGPoint, event: UIEvent?) -> Bool {
-        let zone = clipZone.frame
+    /// `p` (toạ độ self) thuộc vùng chạm của nút `b`: trọn ô; nút có `guardedBottom` (📋) thì khi lọc chỉ tới đó.
+    private func stripContains(_ b: GuardedStripButton, _ p: CGPoint, open: Bool) -> Bool {
+        let zone = b.frame
         guard zone.contains(p) else { return false }
+        if open { return true }
+        return b.guardedBottom.map { p.y < $0() } ?? true
+    }
+    /// Hit-test: điểm `p` (toạ độ self) có bắt đầu một cú bấm trên nút `b` không. Mọi chạm trên bàn phím đều hỏi
+    /// qua đây ⇒ điểm ngoài ô nút thoát ngay ở phép so khung; chỉ điểm TRONG ô mới xét phím đang đè / cửa sổ đang gõ.
+    fileprivate func stripPressStarts(_ b: GuardedStripButton, at p: CGPoint, event: UIEvent?) -> Bool {
+        guard b.frame.contains(p) else { return false }
         let assistive = UIAccessibility.isVoiceOverRunning || UIAccessibility.isSwitchControlRunning
-        let open = overlayPanel != nil
+        let exit = b.isExit()
+        let open = exit || assistive
         let now = hitTestTime ?? event?.timestamp ?? Self.pressClock()
-        let v = PressGuard.clipboardDown(at: p, now: now, zone: zone, bottom: clipTargetBottom, panelOpen: open,
-                                         lastKey: lastKeyActivity, keyDown: !open && !assistive && keyTouchDown,
-                                         source: assistive ? .assistive : .finger)
+        let v = PressGuard.stripDown(inside: stripContains(b, p, open: open), now: now, exit: exit,
+                                     lastKey: lastKeyActivity, keyDown: !open && keyTouchDown,
+                                     source: assistive ? .assistive : .finger)
         if !v.accepted, event == nil || event?.type == .touches {
             #if DEBUG
-            debugLastClipVerdict = v
+            debugLastStripVerdict = v
             #endif
-            if TouchLog.enabled, clipRejectLoggedAt != now {   // UIKit hit-test hai lần mỗi chạm: ghi một dòng
-                clipRejectLoggedAt = now
-                clipLog(v, duration: nil, size: 0, since: lastKeyActivity.map { now - $0 })
+            if TouchLog.enabled, stripRejectLoggedAt != now {   // UIKit hit-test hai lần mỗi chạm: ghi một dòng
+                stripRejectLoggedAt = now
+                stripLog(b, v, duration: nil, size: 0, since: lastKeyActivity.map { now - $0 })
             }
         }
         return v.accepted
     }
-    private func clipPressBegan(at p: CGPoint, time: TimeInterval, size: Double, source: PressGuard.Source) {
-        clipPress = ClipPress(down: p, downAt: time, size: size, source: source,
-                              since: lastKeyActivity.map { time - $0 })
+    fileprivate func stripPressBegan(_ b: GuardedStripButton, at p: CGPoint, time: TimeInterval, size: Double,
+                                     source: PressGuard.Source) {
+        b.press = StripPress(down: p, downAt: time, size: size, source: source,
+                             since: lastKeyActivity.map { time - $0 })
     }
-    private func clipPressMoved(to p: CGPoint, size: Double) {
-        guard var c = clipPress else { return }
+    fileprivate func stripPressMoved(_ b: GuardedStripButton, to p: CGPoint, size: Double) {
+        guard var c = b.press, c.live else { return }
         c.travel = max(c.travel, hypot(p.x - c.down.x, p.y - c.down.y))
         c.size = max(c.size, size)
-        clipPress = c
+        b.press = c
     }
-    private func clipPressEnded(at p: CGPoint, time: TimeInterval, size: Double) {
-        guard let c = clipPress else { return }
-        clipPress = nil
-        let v = PressGuard.clipboardUp(downAt: c.downAt, at: p, now: time,
-                                       travel: max(c.travel, hypot(p.x - c.down.x, p.y - c.down.y)),
-                                       size: max(c.size, size), zone: clipZone.frame, bottom: clipTargetBottom,
-                                       panelOpen: overlayPanel != nil, lastKey: lastKeyActivity,
-                                       baseline: contactBaseline, source: c.source)
-        clipLog(v, duration: time - c.downAt, size: max(c.size, size), since: c.since)
-        if v.accepted { clipActivate() }
+    fileprivate func stripPressEnded(_ b: GuardedStripButton, at p: CGPoint, time: TimeInterval, size: Double) {
+        guard let c = b.press, c.live else { return }
+        b.press = nil
+        let exit = b.isExit()
+        let v = PressGuard.stripUp(downAt: c.downAt, inside: stripContains(b, p, open: exit || c.source == .assistive),
+                                   now: time, travel: max(c.travel, hypot(p.x - c.down.x, p.y - c.down.y)),
+                                   size: max(c.size, size), exit: exit, lastKey: lastKeyActivity,
+                                   baseline: contactBaseline, source: c.source)
+        stripLog(b, v, duration: time - c.downAt, size: max(c.size, size), since: c.since)
+        if v.accepted { b.sendActions(for: .touchUpInside) }
     }
-    /// Mở / đóng bảng clipboard (cú bấm đã được nhận, hoặc trợ năng kích hoạt).
-    private func clipActivate() {
-        Self.clickModifier()
-        onOpenClipboard?()
+    /// Giữ lâu trên nút `b` vừa được nhận: làm việc giữ lâu hay bỏ (có phím gõ từ lúc chạm xuống ⇒ bỏ). Bộ nhận
+    /// đã huỷ touch ⇒ nhấc không thành chạm trong cả hai trường hợp.
+    fileprivate func stripHoldFires(_ b: GuardedStripButton) -> Bool {
+        guard let c = b.press else { return true }   // không qua touch (trợ năng / test gọi thẳng): không lọc
+        b.press = nil
+        let v = PressGuard.stripHold(downAt: c.downAt, exit: b.isExit(), lastKey: lastKeyActivity, source: c.source)
+        stripLog(b, v, duration: Self.pressClock() - c.downAt, size: c.size, since: c.since)
+        return v.accepted
     }
     /// Nút clipboard đang hiện trên thanh gợi ý (chạm lần nữa đóng bảng) ⇒ bảng clipboard bỏ hàng tiêu đề.
     var clipboardToggleOnStrip: Bool {
@@ -2210,9 +2255,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         (clipboardButtonVisible ? Self.clipZoneWidth : 0) + (emojiInBar ? Self.emojiZoneWidth : 0) + buddyZone + dismissInset
     }
     private var emojiZoneMade = false
-    private lazy var emojiZone: UIButton = {
+    private lazy var emojiZone: GuardedStripButton = {
         emojiZoneMade = true
-        let b = UIButton(type: .custom)
+        let b = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        b.owner = self
+        b.logName = { [weak self] in self?.stripButtonNow == .translate ? "translate" : "emoji" }
         b.accessibilityLabel = "Emoji"
         b.addAction(UIAction { [weak self] _ in
             guard let self else { return }
@@ -2238,7 +2285,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }()
     private weak var emojiZoneHold: UILongPressGestureRecognizer?
     @objc private func stripButtonHold(_ g: UILongPressGestureRecognizer) {
-        guard g.state == .began, stripButtonNow == .translate, !translateExtraChips.isEmpty else { return }
+        if g.state == .began { stripButtonHoldBegan() }
+    }
+    /// Giữ lâu nút Dịch vừa được nhận (PressGuard: có phím gõ từ lúc ngón chạm nút ⇒ bỏ).
+    private func stripButtonHoldBegan() {
+        guard emojiZone.holdFires(), stripButtonNow == .translate, !translateExtraChips.isEmpty else { return }
         showTranslatePopup()
     }
 
@@ -7684,7 +7735,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     private func routedHitTest(_ point: CGPoint, with event: UIEvent?, time: TimeInterval?) -> UIView? {
-        hitTestTime = time                       // nút 📋 (PressGuard) xét "đang gõ" theo giờ của chính cú chạm
+        hitTestTime = time                       // nút thanh gợi ý (PressGuard) xét "đang gõ" theo giờ của chính cú chạm
         defer { hitTestTime = nil }
         // Bảng ngôn ngữ Dịch đang mở (giữ nút Dịch): chạm thuộc bảng / lớp phủ, không qua router phím.
         if let c = translatePopupCatcher {
@@ -7699,7 +7750,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                                            dismiss: dismissInset)
             if BuddyTap.tickles(x: Double(point.x), y: Double(point.y),
                                 zone: BuddyRect(x: Double(zone.minX), y: Double(zone.minY), w: Double(zone.width), h: Double(zone.height)),
-                                stripHeight: Double(strip), figure: BuddyRect(x: Double(buddy.frame.minX), y: Double(buddy.frame.minY), w: Double(buddy.frame.width), h: Double(buddy.frame.height))) { return buddyTickleZone }
+                                stripHeight: Double(strip), figure: BuddyRect(x: Double(buddy.frame.minX), y: Double(buddy.frame.minY), w: Double(buddy.frame.width), h: Double(buddy.frame.height))),
+               stripPressStarts(buddyTickleZone, at: point, event: event) { return buddyTickleZone }
+            // PressGuard bỏ cú chạm (đang gõ): coi như chỗ trống của thanh — rơi xuống hit-test thường.
         }
         let v = super.hitTest(point, with: event)
         if let p = overlayPanel, !p.isHidden, p.frame.contains(point) { return v }
@@ -8878,9 +8931,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     // MARK: Bạn đồng hành (KeyboardBuddy*.swift) — Tắt / chưa Plus ⇒ nil: không view, không layer, 0 chi phí.
     private(set) var buddy: BuddyView?
     private var buddyTickleZoneMade = false
-    private lazy var buddyTickleZone: UIControl = {
+    private lazy var buddyTickleZone: GuardedStripButton = {
         buddyTickleZoneMade = true
-        let v = UIControl(frame: .zero)
+        let v = GuardedStripButton(type: .custom)   // bấm có chủ đích (PressGuard)
+        v.owner = self
+        v.logName = { "buddy" }
         v.accessibilityLabel = L("Cù bạn đồng hành")
         v.addAction(UIAction { [weak self] _ in
             self?.buddy?.tickle()
@@ -9872,21 +9927,66 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     var debugClipboardZone: (frame: CGRect, bottom: CGFloat)? {
         clipZoneMade && !clipZone.isHidden ? (clipZone.frame, clipTargetBottom) : nil
     }
-    /// Test (PressGuard): một cú bấm nút 📋 của ngón tay đi đúng đường thật — hit-test lúc chạm xuống `down` (giờ
-    /// `t0`), theo dõi, quyết định lúc nhấc ở `up` (giờ `t1`). `size` = vùng tiếp xúc (0 = máy không báo).
-    /// true = cú bấm đã mở / đóng bảng.
+    /// Test (PressGuard): các nút thanh gợi ý được lọc.
+    enum DebugStripButton { case clip, menu, emoji, dismiss, buddy }
+    private func debugStripButton(_ w: DebugStripButton) -> GuardedStripButton? {
+        switch w {
+        case .clip: return clipZoneMade && !clipZone.isHidden ? clipZone : nil
+        case .menu: return burgerZoneMade && !burgerZone.isHidden ? burgerZone : nil
+        case .emoji: return emojiZoneMade && !emojiZone.isHidden ? emojiZone : nil
+        case .dismiss: return dismissZoneMade && !dismissZone.isHidden ? dismissZone : nil
+        case .buddy: return buddyTickleZoneMade && !buddyTickleZone.isHidden ? buddyTickleZone : nil
+        }
+    }
+    /// Test (PressGuard): nút thanh gợi ý (toạ độ khung = self); nil = nút ẩn / chưa tạo.
+    func debugStripControl(_ w: DebugStripButton) -> UIControl? { debugStripButton(w) }
+    /// Test (PressGuard): ngón tay chạm xuống nút thanh gợi ý ở `down` (nil = giữa ô) lúc `t0` và GIỮ — đúng đường
+    /// thật (hit-test rồi theo dõi). `size` = vùng tiếp xúc (0 = máy không báo). false = cú chạm bị bỏ ngay lúc
+    /// chạm xuống (nút không nhận touch, bộ nhận giữ lâu cũng không).
+    @discardableResult
+    func debugStripPressBegan(_ w: DebugStripButton, down: CGPoint? = nil, at t0: TimeInterval, size: Double = 0) -> Bool {
+        debugLastStripVerdict = nil
+        guard let b = debugStripButton(w) else { return false }
+        let d = down ?? CGPoint(x: b.frame.midX, y: b.frame.midY)
+        guard routedHitTest(d, with: nil, time: t0) === b else {
+            if debugLastStripVerdict == nil { debugLastStripVerdict = .outside }
+            return false
+        }
+        stripPressBegan(b, at: d, time: t0, size: size, source: .finger)
+        return true
+    }
+    /// Test (PressGuard): ngón (sau `debugStripPressBegan`) trôi qua `via` (nếu có) rồi nhấc ở `up` (nil = chỗ chạm
+    /// xuống) lúc `t1`. true = cú bấm được nhận (nút đã làm việc của nó).
+    @discardableResult
+    func debugStripPressEnded(_ w: DebugStripButton, via: CGPoint? = nil, up: CGPoint? = nil, at t1: TimeInterval,
+                              size: Double = 0) -> Bool {
+        guard let b = debugStripButton(w), let c = b.press else { return false }
+        debugLastStripVerdict = nil
+        if let via { stripPressMoved(b, to: via, size: size) }
+        if let up { stripPressMoved(b, to: up, size: size) }
+        stripPressEnded(b, at: up ?? c.down, time: t1, size: size)
+        return debugLastStripVerdict == .accepted
+    }
+    /// Test (PressGuard): cả cú bấm (chạm xuống `t0`, nhấc `t1`).
+    @discardableResult
+    func debugStripPress(_ w: DebugStripButton, down: CGPoint? = nil, at t0: TimeInterval, via: CGPoint? = nil,
+                         up: CGPoint? = nil, at t1: TimeInterval, size: Double = 0) -> Bool {
+        guard debugStripPressBegan(w, down: down, at: t0, size: size) else { return false }
+        return debugStripPressEnded(w, via: via, up: up, at: t1, size: size)
+    }
+    /// Test (PressGuard): bộ nhận giữ lâu của nút vừa nhận (sau `debugStripPressBegan`) — đúng hàm bộ nhận gọi.
+    func debugStripHoldFired(_ w: DebugStripButton) {
+        switch w {
+        case .menu: burgerHoldBegan()
+        case .emoji: stripButtonHoldBegan()
+        default: break
+        }
+    }
+    /// Test (PressGuard): một cú bấm nút 📋 (xem `debugStripPress`).
     @discardableResult
     func debugClipboardPress(down: CGPoint, at t0: TimeInterval, up: CGPoint? = nil, at t1: TimeInterval,
                              size: Double = 0) -> Bool {
-        debugLastClipVerdict = nil
-        guard clipZoneMade, routedHitTest(down, with: nil, time: t0) === clipZone else {
-            if debugLastClipVerdict == nil { debugLastClipVerdict = .outside }
-            return false
-        }
-        clipPressBegan(at: down, time: t0, size: size, source: .finger)
-        if let up { clipPressMoved(to: up, size: size) }
-        clipPressEnded(at: up ?? down, time: t1, size: size)
-        return debugLastClipVerdict == .accepted
+        debugStripPress(.clip, down: down, at: t0, up: up, at: t1, size: size)
     }
     /// Test: VoiceOver kích hoạt nút 📋 (accessibilityActivate).
     @discardableResult

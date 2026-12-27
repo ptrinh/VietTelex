@@ -119,36 +119,65 @@ object PressGuard {
         x >= l && x < r && y >= t && y < (if (panelOpen) zoneBottom else bottom)
 
     /**
-     * Ngón chạm xuống ([x], [y]) lúc [now] (ms): cú bấm có được bắt đầu trên nút 📋 không. [lastKey] = lần gần
-     * nhất một phím chạm / nhấc (null = chưa gõ), [keyDown] = còn phím đang đè.
+     * Nút trên thanh gợi ý (☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật — và 📋 với vùng chạm thu lại): ngón chạm xuống
+     * lúc [now] (ms), cú bấm có được bắt đầu không. [inside] = điểm chạm thuộc nút; [exit] = nút đang là LỐI RA
+     * của thứ đang mở (đóng bảng mẫu câu / clipboard / sửa văn bản) ⇒ không lọc — đóng phải luôn dễ. [lastKey] =
+     * lần gần nhất một phím chạm / nhấc (null = chưa gõ), [keyDown] = còn phím đang đè. Quyết ở lúc CHẠM XUỐNG ⇒
+     * áp cho cả chạm lẫn giữ lâu trên nút.
      */
-    fun clipboardDown(x: Float, y: Float, now: Long, l: Float, t: Float, r: Float, zoneBottom: Float, bottom: Float,
-                      panelOpen: Boolean, lastKey: Long?, keyDown: Boolean, source: Source = Source.FINGER): Verdict {
-        val open = panelOpen || source == Source.ASSISTIVE
-        if (!clipboardContains(x, y, l, t, r, zoneBottom, bottom, open)) return Verdict.OUTSIDE
-        if (open) return Verdict.ACCEPTED
+    fun stripDown(inside: Boolean, now: Long, exit: Boolean, lastKey: Long?, keyDown: Boolean,
+                  source: Source = Source.FINGER): Verdict {
+        if (!inside) return Verdict.OUTSIDE
+        if (exit || source == Source.ASSISTIVE) return Verdict.ACCEPTED
         if (keyDown) return Verdict.KEY_DOWN
         if (lastKey != null && now - lastKey < TYPING_WINDOW_MS) return Verdict.TYPING
         return Verdict.ACCEPTED
     }
 
     /**
-     * Ngón (đã được [clipboardDown] nhận lúc [downAt]) nhấc ở ([x], [y]) lúc [now]. [travel] = quãng xa nhất ngón
-     * đã rời điểm chạm xuống, [size] = vùng tiếp xúc lớn nhất của cú bấm.
+     * Ngón (đã được [stripDown] nhận lúc [downAt]) nhấc lúc [now]; [inside] = điểm nhấc còn thuộc nút. [travel] =
+     * quãng xa nhất ngón đã rời điểm chạm xuống, [size] = vùng tiếp xúc lớn nhất của cú bấm.
      */
-    fun clipboardUp(downAt: Long, x: Float, y: Float, now: Long, travel: Float, size: Double,
-                    l: Float, t: Float, r: Float, zoneBottom: Float, bottom: Float, panelOpen: Boolean,
-                    lastKey: Long?, baseline: Contact, source: Source = Source.FINGER): Verdict {
-        val open = panelOpen || source == Source.ASSISTIVE
-        if (!clipboardContains(x, y, l, t, r, zoneBottom, bottom, open)) return Verdict.OUTSIDE
-        if (open) return Verdict.ACCEPTED
+    fun stripUp(downAt: Long, inside: Boolean, now: Long, travel: Float, size: Double, exit: Boolean, lastKey: Long?,
+                baseline: Contact, source: Source = Source.FINGER): Verdict {
+        if (!inside) return Verdict.OUTSIDE
+        if (exit || source == Source.ASSISTIVE) return Verdict.ACCEPTED
         if (travel > MAX_SLIDE) return Verdict.SLID
         if (lastKey != null && lastKey >= downAt) return Verdict.TYPING
         if (isGraze(now - downAt, size, baseline)) return Verdict.GRAZE
         return Verdict.ACCEPTED
     }
 
-    /** Một dòng log Debug mode cho một cú bấm 📋 / ⇧ — KHÔNG có chữ đã gõ, không tên phím nào khác. */
+    /**
+     * Giữ lâu trên nút sắp kích hoạt (cú bấm đã qua [stripDown] lúc [downAt]): có phím chạm xuống / nhấc từ lúc
+     * đó ⇒ bỏ. Chạm phớt không liên quan (đã giữ lâu); quãng trôi do bộ nhận giữ lâu của từng nền tảng lo.
+     */
+    fun stripHold(downAt: Long, exit: Boolean, lastKey: Long?, source: Source = Source.FINGER): Verdict {
+        if (exit || source == Source.ASSISTIVE) return Verdict.ACCEPTED
+        if (lastKey != null && lastKey >= downAt) return Verdict.TYPING
+        return Verdict.ACCEPTED
+    }
+
+    /** Nút 📋: ngón chạm xuống ([x], [y]) lúc [now] — [stripDown] với vùng chạm [clipboardContains] (bảng mở = lối ra). */
+    fun clipboardDown(x: Float, y: Float, now: Long, l: Float, t: Float, r: Float, zoneBottom: Float, bottom: Float,
+                      panelOpen: Boolean, lastKey: Long?, keyDown: Boolean, source: Source = Source.FINGER): Verdict {
+        val open = panelOpen || source == Source.ASSISTIVE
+        return stripDown(clipboardContains(x, y, l, t, r, zoneBottom, bottom, open), now, panelOpen, lastKey, keyDown, source)
+    }
+
+    /** Nút 📋: ngón (đã được [clipboardDown] nhận lúc [downAt]) nhấc ở ([x], [y]) lúc [now] — [stripUp]. */
+    fun clipboardUp(downAt: Long, x: Float, y: Float, now: Long, travel: Float, size: Double,
+                    l: Float, t: Float, r: Float, zoneBottom: Float, bottom: Float, panelOpen: Boolean,
+                    lastKey: Long?, baseline: Contact, source: Source = Source.FINGER): Verdict {
+        val open = panelOpen || source == Source.ASSISTIVE
+        return stripUp(downAt, clipboardContains(x, y, l, t, r, zoneBottom, bottom, open), now, travel, size, panelOpen,
+            lastKey, baseline, source)
+    }
+
+    /**
+     * Một dòng log Debug mode cho một cú bấm trên một đích được lọc ([target]: clip, shift, menu, emoji, translate,
+     * mic, edit, dismiss, buddy) — KHÔNG có chữ đã gõ, không tên phím nào khác.
+     */
     fun logLine(target: String, durationMs: Long?, size: Double, baseline: Contact, sinceKeyMs: Long?, verdict: Verdict): String =
         "press $target dur=${durationMs?.let { max(it, 0L).toString() + "ms" } ?: "-"} size=${num(size)} base=${if (baseline.usable) num(baseline.mean) else "-"}" +
             " since=${sinceKeyMs?.let { max(it, 0L).toString() + "ms" } ?: "-"} ${verdict.log}"

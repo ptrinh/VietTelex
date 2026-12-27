@@ -240,6 +240,85 @@ class PressGuardTests {
         assertFalse(g.pending)
     }
 
+    // MARK: các nút khác trên thanh gợi ý (☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật) — stripDown / stripUp / stripHold
+
+    private fun sDown(at: Long, inside: Boolean = true, exit: Boolean = false, lastKey: Long? = key,
+                      keyDown: Boolean = false, source: Source = Source.FINGER) =
+        PressGuard.stripDown(inside, at, exit, lastKey, keyDown, source)
+
+    private fun sUp(downAt: Long, at: Long, inside: Boolean = true, travel: Float = 0f, size: Double = normal,
+                    exit: Boolean = false, lastKey: Long? = key, baseline: PressGuard.Contact = usual(),
+                    source: Source = Source.FINGER) =
+        PressGuard.stripUp(downAt, inside, at, travel, size, exit, lastKey, baseline, source)
+
+    /** Cùng luật "đang gõ" như nút 📋: quyết ở lúc chạm xuống, cửa sổ 500 ms, không khi còn phím đè. */
+    @Test fun stripButtonTypingGuard() {
+        assertEquals(Verdict.TYPING, sDown(key + 100))
+        assertEquals(Verdict.TYPING, sDown(key + 499))
+        assertEquals(Verdict.ACCEPTED, sDown(key + 500))
+        assertEquals("chưa gõ phím nào", Verdict.ACCEPTED, sDown(100, lastKey = null))
+        assertEquals(Verdict.KEY_DOWN, sDown(key + 5000, keyDown = true))
+        assertEquals(Verdict.OUTSIDE, sDown(key + 5000, inside = false))
+    }
+
+    /** Chạm gọn, phím gõ giữa chừng, chạm phớt — như nút 📋. */
+    @Test fun stripButtonCleanTapAndGraze() {
+        val d = key + 600
+        assertEquals(Verdict.ACCEPTED, sUp(d, d + 120))
+        assertEquals("trôi nhẹ vẫn là bấm", Verdict.ACCEPTED, sUp(d, d + 120, travel = 6f))
+        assertEquals(Verdict.SLID, sUp(d, d + 120, travel = 14f))
+        assertEquals("nhấc ngoài nút", Verdict.OUTSIDE, sUp(d, d + 120, inside = false, travel = 30f))
+        assertEquals("có phím chạm xuống giữa lúc bấm", Verdict.TYPING, sUp(d, d + 200, lastKey = key + 700))
+        assertEquals(Verdict.GRAZE, sUp(d, d + 20, size = light))
+        assertEquals("ngắn nhưng tiếp xúc bình thường", Verdict.ACCEPTED, sUp(d, d + 20, size = normal))
+        assertEquals("150 ms", Verdict.ACCEPTED, sUp(d, d + 150, size = light))
+        assertEquals("không có số đo ⇒ chỉ thời lượng", Verdict.GRAZE, sUp(d, d + 20, size = normal, baseline = constant()))
+        assertEquals(Verdict.ACCEPTED, sUp(d, d + 90, size = 0.0, baseline = PressGuard.Contact()))
+    }
+
+    /** Nút đang là LỐI RA của thứ đang mở (đóng bảng): không luật nào — trừ nhấc ngoài nút. */
+    @Test fun stripButtonExitIsNeverFiltered() {
+        assertEquals(Verdict.ACCEPTED, sDown(key + 100, exit = true))
+        assertEquals(Verdict.ACCEPTED, sDown(key + 100, exit = true, keyDown = true))
+        assertEquals(Verdict.ACCEPTED, sUp(key + 100, key + 120, travel = 14f, size = light, exit = true))
+        assertEquals(Verdict.ACCEPTED, sUp(key + 100, key + 300, exit = true, lastKey = key + 200))
+        assertEquals(Verdict.OUTSIDE, sUp(key + 100, key + 300, inside = false, exit = true))
+        assertEquals(Verdict.ACCEPTED, PressGuard.stripHold(key + 100, exit = true, lastKey = key + 200))
+    }
+
+    /** Trợ năng / chạm không phải ngón tay: không bao giờ bị lọc. */
+    @Test fun stripButtonAssistiveIsNeverFiltered() {
+        assertEquals(Verdict.ACCEPTED, sDown(key + 100, keyDown = true, source = Source.ASSISTIVE))
+        assertEquals(Verdict.ACCEPTED,
+            sUp(key + 100, key + 110, travel = 14f, size = light, lastKey = key + 105, source = Source.ASSISTIVE))
+        assertEquals(Verdict.ACCEPTED, PressGuard.stripHold(key + 100, exit = false, lastKey = key + 200, source = Source.ASSISTIVE))
+    }
+
+    /**
+     * Giữ lâu (☰ = một tay trên iOS, con trỏ = một tay, 😊 / Dịch = menu): cú chạm phải qua luật "đang gõ" lúc chạm
+     * xuống; có phím gõ trong lúc giữ ⇒ bỏ. Chạm phớt không liên quan.
+     */
+    @Test fun stripButtonHold() {
+        assertEquals("bắt đầu lúc đang gõ: giữ lâu cũng không có", Verdict.TYPING, sDown(key + 200))
+        val d = key + 600
+        assertEquals(Verdict.ACCEPTED, sDown(d))
+        assertEquals(Verdict.ACCEPTED, PressGuard.stripHold(d, exit = false, lastKey = key))
+        assertEquals(Verdict.ACCEPTED, PressGuard.stripHold(d, exit = false, lastKey = null))
+        assertEquals("phím gõ trong lúc giữ", Verdict.TYPING, PressGuard.stripHold(d, exit = false, lastKey = d + 200))
+        assertEquals(Verdict.TYPING, PressGuard.stripHold(d, exit = false, lastKey = d))
+    }
+
+    /** Nút 📋 = nút thanh gợi ý với vùng chạm thu lại: hai đường cho cùng kết quả. */
+    @Test fun clipboardIsAStripButton() {
+        for (at in longArrayOf(key + 100, key + 600)) {
+            assertEquals(sDown(at), down(at))
+            assertEquals(sUp(at, at + 20, size = light), up(at, at + 20, size = light))
+            assertEquals(sUp(at, at + 200, travel = 14f), up(at, at + 200, travel = 14f))
+        }
+        assertEquals(sDown(key + 600, inside = false), down(key + 600, y = 40f))
+        assertEquals(sDown(key + 100, exit = true), down(key + 100, panelOpen = true))
+    }
+
     // MARK: log Debug mode
 
     @Test fun logLineHasNoTypedText() {
@@ -249,5 +328,7 @@ class PressGuardTests {
             PressGuard.logLine("clip", null, 0.0, PressGuard.Contact(), null, Verdict.TYPING))
         assertEquals("press clip dur=150ms size=1.0 base=- since=900ms accepted",
             PressGuard.logLine("clip", 150, 1.0, constant(), 900, Verdict.ACCEPTED))
+        assertEquals("press dismiss dur=120ms size=21.5 base=22.0 since=200ms ignored:typing",
+            PressGuard.logLine("dismiss", 120, 21.5, usual(), 200, Verdict.TYPING))
     }
 }

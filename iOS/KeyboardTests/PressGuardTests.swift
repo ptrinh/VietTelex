@@ -255,6 +255,85 @@ final class PressGuardTests: XCTestCase {
         XCTAssertFalse(g.pending)
     }
 
+    // MARK: các nút khác trên thanh gợi ý (☰, 😊 / Dịch, ⌄, nhân vật; Android thêm 🎤, con trỏ) — stripDown / stripUp / stripHold
+
+    private func sDown(_ at: TimeInterval, inside: Bool = true, exit: Bool = false, lastKey: TimeInterval?? = nil,
+                       keyDown: Bool = false, source: G.Source = .finger) -> G.Verdict {
+        G.stripDown(inside: inside, now: at, exit: exit, lastKey: lastKey ?? key, keyDown: keyDown, source: source)
+    }
+    private func sUp(_ downAt: TimeInterval, _ at: TimeInterval, inside: Bool = true, travel: CGFloat = 0,
+                     size: Double? = nil, exit: Bool = false, lastKey: TimeInterval?? = nil,
+                     baseline: G.Contact? = nil, source: G.Source = .finger) -> G.Verdict {
+        G.stripUp(downAt: downAt, inside: inside, now: at, travel: travel, size: size ?? normal, exit: exit,
+                  lastKey: lastKey ?? key, baseline: baseline ?? usual(), source: source)
+    }
+
+    /// Cùng luật "đang gõ" như nút 📋: quyết ở lúc chạm xuống, cửa sổ 500 ms, không khi còn phím đè.
+    func testStripButtonTypingGuard() {
+        XCTAssertEqual(sDown(key + 0.1), .typing)
+        XCTAssertEqual(sDown(key + 0.499), .typing)
+        XCTAssertEqual(sDown(key + 0.5), .accepted)
+        XCTAssertEqual(sDown(0.1, lastKey: .some(nil)), .accepted, "chưa gõ phím nào")
+        XCTAssertEqual(sDown(key + 5, keyDown: true), .keyDown)
+        XCTAssertEqual(sDown(key + 5, inside: false), .outside)
+    }
+
+    /// Chạm gọn, phím gõ giữa chừng, chạm phớt — như nút 📋.
+    func testStripButtonCleanTapAndGraze() {
+        let d = key + 0.6
+        XCTAssertEqual(sUp(d, d + 0.12), .accepted)
+        XCTAssertEqual(sUp(d, d + 0.12, travel: 6), .accepted, "trôi nhẹ vẫn là bấm")
+        XCTAssertEqual(sUp(d, d + 0.12, travel: 14), .slid)
+        XCTAssertEqual(sUp(d, d + 0.12, inside: false, travel: 30), .outside, "nhấc ngoài nút")
+        XCTAssertEqual(sUp(d, d + 0.2, lastKey: key + 0.7), .typing, "có phím chạm xuống giữa lúc bấm")
+        XCTAssertEqual(sUp(d, d + 0.02, size: light), .graze)
+        XCTAssertEqual(sUp(d, d + 0.02, size: normal), .accepted, "ngắn nhưng tiếp xúc bình thường")
+        XCTAssertEqual(sUp(d, d + 0.15, size: light), .accepted, "150 ms")
+        XCTAssertEqual(sUp(d, d + 0.02, size: normal, baseline: constant()), .graze, "không có số đo ⇒ chỉ thời lượng")
+        XCTAssertEqual(sUp(d, d + 0.09, size: 0, baseline: G.Contact()), .accepted)
+    }
+
+    /// Nút đang là LỐI RA của thứ đang mở (đóng bảng): không luật nào — trừ nhấc ngoài nút.
+    func testStripButtonExitIsNeverFiltered() {
+        XCTAssertEqual(sDown(key + 0.1, exit: true), .accepted)
+        XCTAssertEqual(sDown(key + 0.1, exit: true, keyDown: true), .accepted)
+        XCTAssertEqual(sUp(key + 0.1, key + 0.12, travel: 14, size: light, exit: true), .accepted)
+        XCTAssertEqual(sUp(key + 0.1, key + 0.3, exit: true, lastKey: key + 0.2), .accepted)
+        XCTAssertEqual(sUp(key + 0.1, key + 0.3, inside: false, exit: true), .outside)
+        XCTAssertEqual(G.stripHold(downAt: key + 0.1, exit: true, lastKey: key + 0.2), .accepted)
+    }
+
+    /// Trợ năng / chạm không phải ngón tay: không bao giờ bị lọc.
+    func testStripButtonAssistiveIsNeverFiltered() {
+        XCTAssertEqual(sDown(key + 0.1, keyDown: true, source: .assistive), .accepted)
+        XCTAssertEqual(sUp(key + 0.1, key + 0.11, travel: 14, size: light, lastKey: key + 0.105, source: .assistive),
+                       .accepted)
+        XCTAssertEqual(G.stripHold(downAt: key + 0.1, exit: false, lastKey: key + 0.2, source: .assistive), .accepted)
+    }
+
+    /// Giữ lâu (☰ = một tay, Dịch = chọn ngôn ngữ, 😊 / con trỏ trên Android): cú chạm phải qua luật "đang gõ" lúc
+    /// chạm xuống; có phím gõ trong lúc giữ ⇒ bỏ. Chạm phớt không liên quan.
+    func testStripButtonHold() {
+        XCTAssertEqual(sDown(key + 0.2), .typing, "bắt đầu lúc đang gõ: giữ lâu cũng không có")
+        let d = key + 0.6
+        XCTAssertEqual(sDown(d), .accepted)
+        XCTAssertEqual(G.stripHold(downAt: d, exit: false, lastKey: key), .accepted)
+        XCTAssertEqual(G.stripHold(downAt: d, exit: false, lastKey: nil), .accepted)
+        XCTAssertEqual(G.stripHold(downAt: d, exit: false, lastKey: d + 0.2), .typing, "phím gõ trong lúc giữ")
+        XCTAssertEqual(G.stripHold(downAt: d, exit: false, lastKey: d), .typing)
+    }
+
+    /// Nút 📋 = nút thanh gợi ý với vùng chạm thu lại: hai đường cho cùng kết quả.
+    func testClipboardIsAStripButton() {
+        for at in [key + 0.1, key + 0.6] {
+            XCTAssertEqual(down(at), sDown(at))
+            XCTAssertEqual(up(at, at + 0.02, size: light), sUp(at, at + 0.02, size: light))
+            XCTAssertEqual(up(at, at + 0.2, travel: 14), sUp(at, at + 0.2, travel: 14))
+        }
+        XCTAssertEqual(down(key + 0.6, at: CGPoint(x: 320, y: 40)), sDown(key + 0.6, inside: false))
+        XCTAssertEqual(down(key + 0.1, panelOpen: true), sDown(key + 0.1, exit: true))
+    }
+
     // MARK: log Debug mode
 
     func testLogLineHasNoTypedText() {
@@ -264,6 +343,8 @@ final class PressGuardTests: XCTestCase {
                        "press clip dur=- size=- base=- since=- ignored:typing")
         XCTAssertEqual(G.logLine(target: "clip", duration: 0.15, size: 1, baseline: constant(), sinceKey: 0.9, verdict: .accepted),
                        "press clip dur=150ms size=1.0 base=- since=900ms accepted")
+        XCTAssertEqual(G.logLine(target: "dismiss", duration: 0.12, size: 21.5, baseline: usual(), sinceKey: 0.2, verdict: .typing),
+                       "press dismiss dur=120ms size=21.5 base=22.0 since=200ms ignored:typing")
     }
 
     // MARK: đường thật — KeyboardView + controller
@@ -442,6 +523,158 @@ final class PressGuardTests: XCTestCase {
             kb.debugShiftPressBegan(at: t0 + 12.15, size: 22)
             kb.debugShiftPressEnded(at: t0 + 12.25, size: 22)
             XCTAssertEqual(kb.suggestionShift, .once, "không phải Caps Lock")
+        }
+    }
+
+    // MARK: các nút khác trên thanh gợi ý — ☰, 😊, ⌄, nhân vật
+
+    /// Bàn phím (không controller) có đủ các nút thanh gợi ý được lọc ngoài 📋: ☰, 😊 ("Nút emoji" = Thanh trên),
+    /// ⌄ ("Nút ẩn bàn phím"), nhân vật (Mèo — miễn phí). Đồng hồ phím do test giữ.
+    @MainActor private func withStripKeyboard(_ body: (KeyboardView) throws -> Void) rethrows {
+        let suite = "PressGuardStripTests"
+        let d = UserDefaults(suiteName: suite)!
+        d.removePersistentDomain(forName: suite)
+        d.set("cat", forKey: BuddyCharacter.key)
+        d.set("top", forKey: EmojiKeyPlacement.key)
+        d.set(false, forKey: KeyboardView.keyPreviewKey)
+        let savedDefaults = UserDefaultsProvider.shared, savedClock = KeyboardView.pressClock
+        UserDefaultsProvider.shared = d
+        defer {
+            UserDefaultsProvider.shared = savedDefaults
+            KeyboardView.pressClock = savedClock
+            d.removePersistentDomain(forName: suite)
+        }
+        let win = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 300))
+        win.isHidden = false
+        let kb = KeyboardView(needsGlobe: false, inputController: nil) { _ in }
+        kb.frame = win.bounds
+        win.addSubview(kb)
+        kb.applyAppearance(.light, style: .light)
+        kb.emojiKeyPlacement = .top
+        kb.setSuggestionsEnabled(true)
+        kb.dismissButtonEnabled = true
+        kb.layoutIfNeeded()
+        _ = kb.hitTest(.zero, with: nil)             // ảnh lưới phím lúc khởi động ⇒ phím thật
+        kb.layoutIfNeeded()
+        Self.clock = 1_000
+        KeyboardView.pressClock = { Self.clock }
+        kb.debugAddContactSamples([20, 24, 20, 24, 20, 24, 20, 24, 20, 24, 20, 24])
+        try body(kb)
+        win.isHidden = true
+        kb.tearDown()
+    }
+
+    /// Các ca bị bỏ chung cho mọi nút: đang gõ, bắt đầu trong cửa sổ, trượt, chạm phớt, phím gõ giữa lúc bấm.
+    /// Trả về mốc giờ sau ca cuối (đã cách phím gần nhất hơn 500 ms).
+    @MainActor private func assertIgnoredPresses(_ w: KeyboardView.DebugStripButton, _ name: String, on kb: KeyboardView,
+                                                 from t: TimeInterval, fired: () -> [String]) throws -> TimeInterval {
+        let f = try XCTUnwrap(kb.debugStripControl(w)?.frame, "nút \(name) không hiện")
+        let mid = CGPoint(x: f.midX, y: f.midY)
+        tap("o", on: kb, at: t)
+        XCTAssertFalse(kb.debugStripPress(w, at: t + 0.1, at: t + 0.22, size: 22), "\(name): 100 ms sau phím")
+        XCTAssertEqual(kb.debugLastClipVerdict, .typing, name)
+        XCTAssertFalse(kb.debugStripPress(w, at: t + 0.4, at: t + 1.0, size: 22), "\(name): bắt đầu trong cửa sổ")
+        XCTAssertEqual(kb.debugLastClipVerdict, .typing, name)
+        // Trôi 14 pt rồi quay lại chỗ cũ mới nhấc: vẫn trong nút, nhưng không còn là chạm gọn.
+        XCTAssertFalse(kb.debugStripPress(w, at: t + 2, via: CGPoint(x: mid.x, y: mid.y - 14), at: t + 2.2, size: 22))
+        XCTAssertEqual(kb.debugLastClipVerdict, .slid, name)
+        XCTAssertFalse(kb.debugStripPress(w, at: t + 3, at: t + 3.02, size: 10), "\(name): chạm phớt")
+        XCTAssertEqual(kb.debugLastClipVerdict, .graze, name)
+        XCTAssertTrue(kb.debugStripPressBegan(w, at: t + 4, size: 22), name)
+        tap("p", on: kb, at: t + 4.1)                 // phím gõ giữa lúc bấm nút
+        XCTAssertFalse(kb.debugStripPressEnded(w, at: t + 4.3, size: 22), name)
+        XCTAssertEqual(kb.debugLastClipVerdict, .typing, name)
+        XCTAssertEqual(fired(), [], "\(name): các cú bấm trên đều bị bỏ")
+        return t + 5
+    }
+
+    /// ⌄ và nhân vật: bấm gọn mới ẩn bàn phím / cù; đang gõ, trượt, chạm phớt thì không.
+    @MainActor func testDismissAndBuddyButtonsEndToEnd() throws {
+        try withStripKeyboard { kb in
+            for (w, name) in [(KeyboardView.DebugStripButton.dismiss, "dismiss"), (.buddy, "buddy")] {
+                var fired: [String] = []
+                let c = try XCTUnwrap(kb.debugStripControl(w), "nút \(name) không hiện")
+                c.addAction(UIAction { _ in fired.append(name) }, for: .touchUpInside)
+                let t = try assertIgnoredPresses(w, name, on: kb, from: Self.clock + 10) { fired }
+                XCTAssertTrue(kb.debugStripPress(w, at: t, at: t + 0.12, size: 22), name)
+                XCTAssertTrue(kb.debugStripPress(w, at: t + 1, at: t + 1.02, size: 22), "\(name): 20 ms, tiếp xúc bình thường")
+                XCTAssertEqual(fired, [name, name])
+                Self.clock = t + 2
+            }
+        }
+    }
+
+    /// ☰: bấm gọn mở bảng mẫu câu; bảng đang mở thì nút là nút đóng (không lọc); giữ lâu (một tay) theo luật đang gõ.
+    @MainActor func testMenuButtonEndToEnd() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPad không có chế độ một tay")
+        try withStripKeyboard { kb in
+            var fired: [String] = []
+            try XCTUnwrap(kb.debugStripControl(.menu)).addAction(UIAction { _ in fired.append("menu") }, for: .touchUpInside)
+            var t = try assertIgnoredPresses(.menu, "menu", on: kb, from: 1_010) { fired }
+            XCTAssertEqual(kb.debugPlaneName, "letters")
+
+            XCTAssertTrue(kb.debugStripPress(.menu, at: t, at: t + 0.12, size: 22))
+            kb.layoutIfNeeded()
+            XCTAssertEqual(kb.debugPlaneName, "templates")
+            // Bảng đang mở: nút là nút đóng — chạm rất ngắn và nhẹ cũng đóng.
+            XCTAssertTrue(kb.debugStripPress(.menu, at: t + 1, at: t + 1.02, size: 10))
+            kb.layoutIfNeeded()
+            XCTAssertEqual(kb.debugPlaneName, "letters")
+            XCTAssertEqual(fired, ["menu", "menu"])
+            _ = kb.hitTest(CGPoint(x: kb.bounds.midX, y: kb.bounds.maxY - 4), with: nil)   // lưới phím dựng lại ⇒ phím thật
+            kb.layoutIfNeeded()
+
+            // Giữ lâu = một tay. Bắt đầu lúc đang gõ: cú chạm không tới nút.
+            t += 10
+            tap("o", on: kb, at: t)
+            XCTAssertFalse(kb.debugStripPressBegan(.menu, at: t + 0.2, size: 22))
+            XCTAssertEqual(kb.oneHand, .off)
+            // Có phím gõ trong lúc giữ ⇒ bỏ.
+            XCTAssertTrue(kb.debugStripPressBegan(.menu, at: t + 2, size: 22))
+            tap("p", on: kb, at: t + 2.1)
+            kb.debugStripHoldFired(.menu)
+            XCTAssertEqual(kb.debugLastClipVerdict, .typing)
+            XCTAssertEqual(kb.oneHand, .off)
+            // Giữ có chủ đích ⇒ bật một tay.
+            XCTAssertTrue(kb.debugStripPressBegan(.menu, at: t + 4, size: 22))
+            Self.clock = t + 4.5
+            kb.debugStripHoldFired(.menu)
+            XCTAssertEqual(kb.debugLastClipVerdict, .accepted)
+            XCTAssertNotEqual(kb.oneHand, .off)
+            XCTAssertEqual(fired, ["menu", "menu"], "giữ lâu không thành chạm")
+        }
+    }
+
+    /// 😊 trên thanh: bấm gọn mới sang bàn emoji.
+    @MainActor func testEmojiButtonEndToEnd() throws {
+        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .pad, "iPad giữ 😊 ở hàng đáy")
+        try withStripKeyboard { kb in
+            var fired: [String] = []
+            try XCTUnwrap(kb.debugStripControl(.emoji)).addAction(UIAction { _ in fired.append("emoji") }, for: .touchUpInside)
+            let t = try assertIgnoredPresses(.emoji, "emoji", on: kb, from: 1_010) { fired }
+            XCTAssertEqual(kb.debugPlaneName, "letters")
+            XCTAssertTrue(kb.debugStripPress(.emoji, at: t, at: t + 0.12, size: 22))
+            XCTAssertEqual(kb.debugPlaneName, "emoji")
+            XCTAssertEqual(fired, ["emoji"])
+        }
+    }
+
+    /// Ô gợi ý KHÔNG lọc: bấm gợi ý ngay sau khi gõ (trong cửa sổ 500 ms) vẫn tới ô và vẫn chèn.
+    @MainActor func testSuggestionTapRightAfterTypingIsStillAccepted() throws {
+        try withStripKeyboard { kb in
+            var tapped: [String] = []
+            kb.onSuggestion = { tapped.append($0) }
+            tap("o", on: kb, at: 1_010)
+            kb.showSuggestions(.init(nextWords: ["một", "hai", "ba"]))
+            kb.layoutIfNeeded()
+            let i = try XCTUnwrap(kb.debugSlotPayloads().firstIndex { $0 != nil })
+            let slot = kb.debugSlotControl(i)
+            Self.clock = 1_010.1                       // 100 ms sau phím
+            let hit = kb.hitTest(kb.convert(CGPoint(x: slot.bounds.midX, y: slot.bounds.midY), from: slot), with: nil)
+            XCTAssertTrue(hit === slot || hit?.isDescendant(of: slot) == true, "\(String(describing: hit))")
+            slot.sendActions(for: .touchDown)
+            slot.sendActions(for: .touchUpInside)
+            XCTAssertEqual(tapped.count, 1, "\(tapped)")
         }
     }
 }
