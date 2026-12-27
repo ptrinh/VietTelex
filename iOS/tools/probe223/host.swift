@@ -52,11 +52,11 @@ final class VC: UIViewController {
         L("modes " + UITextInputMode.activeInputModes.map { ($0.value(forKey: "identifier") as? String) ?? "?" }.joined(separator: ","))
         let d = ProcessInfo.processInfo.environment["FIRST_DELAY"].flatMap(Double.init) ?? 1.0
         for i in 0..<3 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*5) { L("=== FOCUS \(i+1)"); self.tf.becomeFirstResponder() }
-            DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*5 + 2.8) { L("bar maxY=\(self.bar.frame.maxY) requested=\((self.tf.textInputMode?.value(forKey: "identifier") as? String) ?? "nil") lang=\(self.tf.textInputMode?.primaryLanguage ?? "nil") windows=\(UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.flatMap{$0.windows}.map{String(describing: type(of: $0))})") }
-            if i < 2 { DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*5 + 3) { L("=== BLUR"); self.tf.resignFirstResponder() } }
+            DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*10) { L("=== FOCUS \(i+1)"); self.tf.becomeFirstResponder() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*10 + 7.8) { L("bar maxY=\(self.bar.frame.maxY) requested=\((self.tf.textInputMode?.value(forKey: "identifier") as? String) ?? "nil") lang=\(self.tf.textInputMode?.primaryLanguage ?? "nil") windows=\(UIApplication.shared.connectedScenes.compactMap{$0 as? UIWindowScene}.flatMap{$0.windows}.map{String(describing: type(of: $0))})") }
+            if i < 2 { DispatchQueue.main.asyncAfter(deadline: .now() + d + Double(i)*10 + 8) { L("=== BLUR"); self.tf.resignFirstResponder() } }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + d + 14) { L("DONE") }
+        DispatchQueue.main.asyncAfter(deadline: .now() + d + 29) { L("DONE") }
     }
 }
 final class AD: UIResponder, UIApplicationDelegate {

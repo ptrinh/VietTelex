@@ -14,9 +14,11 @@ jobs:
       - run: brew install xcodegen
       - name: Build app
         run: |
+          sed -i "" "s/#if canImport(FoundationModels)/#if false/" iOS/VTIntelligence/IntelligenceEngine.swift
           cd iOS && xcodegen generate
           xcodebuild -project VietTelex-iOS.xcodeproj -scheme VietTelexKeyboard -configuration Debug -sdk iphonesimulator \
-            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD" || true
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$RUNNER_TEMP/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|\*\* BUILD"
+          test -f "$RUNNER_TEMP/dd/Build/Products/Debug-iphonesimulator/VietTelexKeyboard.appex/Info.plist"
       - name: Probe
         shell: bash {0}
         run: |
