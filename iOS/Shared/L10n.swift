@@ -1066,7 +1066,7 @@ enum L10n {
         "Giữ ⇧ rồi chạm phím chữ để gõ ký tự ở góc phím: q w e → 1 2 3.": "Hold ⇧ and tap a letter for the character in its corner: q w e → 1 2 3.",
         "Gõ . , ? ! ; : tự thêm dấu cách sau (trừ trong số, email, đường dẫn).": "Adds a space after . , ? ! ; : (not in numbers, emails or links).",
         "Chạm phím cách hai lần thật nhanh ra dấu chấm và dấu cách. Tắt: lần thứ hai vẫn là dấu cách.": "Tap the space bar twice quickly for a period and a space. Off: the second tap is just a space.",
-        "Tự động: sau , ? ! ; & $ @ và dấu nháy; dấu . : ) thì ở lại. Luôn: sau mọi ký hiệu.": "Auto: after , ? ! ; & $ @ and quotes; . : ) stay. Always: after any symbol.",
+        "Tự động: sau , ; & $ @ và dấu nháy; dấu . : ) ? ! thì ở lại. Luôn: sau mọi ký hiệu.": "Auto: after , ; & $ @ and quotes; . : ) ? ! stay. Always: after any symbol.",
         "Giữ phím cách rồi kéo để di con trỏ; mức này chỉnh độ tăng tốc.": "Hold space and drag to move the cursor; this sets the acceleration.",
         "Vuốt C, X, V lên quá hàng trên cùng: sao chép, cắt, dán (cần Toàn quyền).": "Swipe C, X, V up past the top row: copy, cut, paste (needs Full Access).",
         "Thu bàn phím về một bên; giữ lâu nút ☰ trên thanh gợi ý để bật/tắt nhanh.": "Shrinks the keyboard to one side; long-press ☰ on the suggestion bar to toggle.",

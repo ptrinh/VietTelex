@@ -129,7 +129,7 @@ class RollingTouchTest {
 
     @Test fun commaHeldOn123ThenFastLetterResolvesOnLetters() {
         val p = Planes()
-        val comma = p.numbers.firstOrNull { it.insert == "," } ?: p.numbers.first { it.insert == "!" }
+        val comma = p.numbers.firstOrNull { it.insert == "," } ?: p.numbers.first { it.insert == ";" }
         p.down(1, comma)                    // "Tự động": dấu kết vế về ABC lúc chốt
         val n = p.letters.first { it.label == "n" && it.kind == KeyKind.LETTER }
         p.downAt(0, n.centerX, n.centerY)

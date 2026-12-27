@@ -12,9 +12,10 @@ enum PlanePolicy {
     /// (… ” ’ ») và & $ @ (Phil 15/11/2026: sau chúng là chữ — "a&b", "$tên", "@gmail").
     /// "." KHÔNG về (15/11/2026: người dùng hay gõ "..." — về sau chấm đầu thì phải bấm 123
     /// lại); dấu cách vẫn đưa về chữ. ")" và ":" KHÔNG về (Phil 17–18/11/2026: gõ ":))", "(a))" liền tay).
+    /// "?" và "!" KHÔNG về (Phil 27/12/2026: gõ "?!", "!!!", "???" liền tay).
     /// Ngoặc / nháy MỞ (( “ ‘ «), / # % * - _ + = [ { < > \ |,
     /// số, tiền tệ khác, toán: giữ plane.
-    static let clauseEnders: Set<String> = [",", "?", "!", "\"", "'", ";", "&", "$", "@",
+    static let clauseEnders: Set<String> = [",", "\"", "'", ";", "&", "$", "@",
                                             "\u{2026}", "\u{201D}", "\u{2019}", "\u{00BB}"]
     /// Dấu nằm GIỮA số: ngay sau chữ số thì ở lại plane số ("2.5", "1,000", "10:30").
     static let digitSeparators: Set<String> = [".", ",", ":"]

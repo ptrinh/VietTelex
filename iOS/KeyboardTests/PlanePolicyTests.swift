@@ -26,8 +26,10 @@ final class ClauseEndReturnTests: XCTestCase {
         ("10", ":", false, "10:30 — giờ"),
         ("ok", ".", false, "ok. — . ở lại (gõ ...)"),
         ("ok", ",", true, "ok,"),
-        ("hi", "!", true, "hi!"),
-        ("hi", "?", true, "hi?"),
+        ("hi", "!", false, "hi! — ! ở lại (27/12/2026, gõ !!! liền tay)"),
+        ("hi", "?", false, "hi? — ? ở lại (27/12/2026, gõ ?! ??? liền tay)"),
+        ("?", "!", false, "?! — ! ở lại"),
+        ("?", "?", false, "??? — ? ở lại"),
         ("", "(", false, "( mở ngoặc giữ plane"),
         ("(a", ")", false, "(a) — ) ở lại (17/11/2026)"),
         ("(1", ")", false, ") sau số ở lại"),
@@ -39,7 +41,7 @@ final class ClauseEndReturnTests: XCTestCase {
         ("hi ", ":", false, ":)) — : ở lại"),
         ("a", ";", true, "a;"),
         ("2", ";", true, "; sau số vẫn về chữ"),
-        ("2", "!", true, "! sau số vẫn về chữ"),
+        ("2", "!", false, "! sau số cũng ở lại"),
         ("wait", "\u{2026}", true, "…"),
         ("2", "\u{2026}", true, "… sau số vẫn về chữ"),
         ("x", "\u{201D}", true, "” đóng"),
@@ -81,9 +83,10 @@ final class ClauseEndReturnTests: XCTestCase {
     // MARK: "Về bàn chữ sau ký hiệu" — Tự động / Luôn / Tắt (06/11/2026)
 
     /// (trước con trỏ, ký tự chạm ĐẦU ở plane số, về chữ theo Tự động / Luôn; Tắt luôn ở lại).
-    /// Về chữ thì ký tự sau gõ ở plane chữ ("!!!" Tự động: về sau "!" đầu). Song sinh Android modeTable.
+    /// "!!!" / "?!" Tự động: ở lại plane số (27/12/2026), Luôn: về sau ký tự đầu. Song sinh Android modeTable.
     static let modeTable: [(before: String, key: String, auto: Bool, always: Bool, why: String)] = [
-        ("wow", "!", true, true, "!!! — ! đầu đã về chữ"),
+        ("wow", "!", false, true, "!!! — Tự động ở lại, Luôn về sau ! đầu"),
+        ("sao", "?", false, true, "?! — Tự động ở lại, Luôn về sau ? đầu"),
         ("hi ", ":", false, true, ":)) — : Tự động ở lại, Luôn về chữ"),
         ("abc", "@", true, true, "@gmail — về chữ ngay"),
         ("a", "&", true, true, "a&b — về chữ ngay"),
@@ -99,7 +102,8 @@ final class ClauseEndReturnTests: XCTestCase {
         ("ok", "$", true, true, "$tên"),
         ("ok", "\u{20AB}", false, true, "₫"),
         ("ok", ".", false, true, "ok. — Tự động ở lại (gõ ...), Luôn về"),
-        ("2", "!", true, true, "! sau số vẫn về chữ"),
+        ("2", "!", false, true, "! sau số: Tự động ở lại, Luôn về"),
+        ("a", ";", true, true, "a; — về chữ ngay"),
     ]
 
     func testModeTable() {
@@ -179,7 +183,7 @@ final class ClauseEndReturnTests: XCTestCase {
         return (kb, host)
     }
 
-    /// Đường thật (chốt của phím 123): "." sau chữ về chữ + viết hoa lại; "." sau số ở lại.
+    /// Đường thật (chốt của phím 123): "." sau số ở lại; "!" "?" ở lại; ";" sau chữ về chữ + viết hoa lại.
     @MainActor func testViewReturnsAndReevaluatesShift() {
         let (kb, host) = makeKeyboard()
         _ = host
@@ -195,8 +199,12 @@ final class ClauseEndReturnTests: XCTestCase {
         kb.contextBeforeProbe = { "k" }
         kb.autoShiftProbe = { true }
         kb.debugTapSymbol("!")
-        XCTAssertEqual(kb.debugPlaneName, "letters", "ok!")
-        XCTAssertTrue(kb.debugShiftOn, "về chữ sau \"!\" đánh giá lại viết hoa như chạm ABC")
+        XCTAssertEqual(kb.debugPlaneName, "numbers", "ok! — ! ở lại (27/12/2026)")
+        kb.debugTapSymbol("?")
+        XCTAssertEqual(kb.debugPlaneName, "numbers", "ok!? — ? ở lại")
+        kb.debugTapSymbol(";")
+        XCTAssertEqual(kb.debugPlaneName, "letters", "ok;")
+        XCTAssertTrue(kb.debugShiftOn, "về chữ sau \";\" đánh giá lại viết hoa như chạm ABC")
     }
 
     @MainActor func testViewNumericFieldStays() {

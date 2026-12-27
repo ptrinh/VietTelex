@@ -112,8 +112,10 @@ class PlanePolicyTest {
         Triple("10", ":", false),         // 10:30 — giờ
         Triple("ok", ".", false),         // . ở lại (gõ ...)
         Triple("ok", ",", true),
-        Triple("hi", "!", true),
-        Triple("hi", "?", true),
+        Triple("hi", "!", false),         // ! ở lại (27/12/2026, gõ !!! liền tay)
+        Triple("hi", "?", false),         // ? ở lại (27/12/2026, gõ ?! ??? liền tay)
+        Triple("?", "!", false),          // ?!
+        Triple("?", "?", false),          // ???
         Triple("", "(", false),           // ( mở giữ plane
         Triple("(a", ")", false),         // ) ở lại (17/11/2026)
         Triple("(1", ")", false),         // ) sau số ở lại
@@ -125,7 +127,7 @@ class PlanePolicyTest {
         Triple("hi ", ":", false),
         Triple("a", ";", true),
         Triple("2", ";", true),
-        Triple("2", "!", true),
+        Triple("2", "!", false),          // ! sau số cũng ở lại
         Triple("wait", "…", true),
         Triple("2", "…", true),
         Triple("x", "”", true),
@@ -189,7 +191,8 @@ class PlanePolicyTest {
     /** (trước con trỏ, ký tự chạm ĐẦU ở plane số, về chữ khi Tự động, khi Luôn; Tắt luôn ở lại). */
     private data class ModeCase(val before: String, val key: String, val auto: Boolean, val always: Boolean, val why: String)
     private val modeTable = listOf(
-        ModeCase("wow", "!", true, true, "!!! — ! đầu đã về chữ"),
+        ModeCase("wow", "!", false, true, "!!! — Tự động ở lại, Luôn về sau ! đầu"),
+        ModeCase("sao", "?", false, true, "?! — Tự động ở lại, Luôn về sau ? đầu"),
         ModeCase("hi ", ":", false, true, ":)) — : Tự động ở lại, Luôn về chữ"),
         ModeCase("abc", "@", true, true, "@gmail — về chữ ngay"),
         ModeCase("a", "&", true, true, "a&b — về chữ ngay"),
@@ -205,7 +208,8 @@ class PlanePolicyTest {
         ModeCase("ok", "$", true, true, "\$tên"),
         ModeCase("ok", "₫", false, true, "₫"),
         ModeCase("ok", ".", false, true, "ok. — Tự động ở lại (gõ ...), Luôn về"),
-        ModeCase("2", "!", true, true, "! sau số vẫn về chữ"),
+        ModeCase("2", "!", false, true, "! sau số: Tự động ở lại, Luôn về"),
+        ModeCase("a", ";", true, true, "a; — về chữ ngay"),
     )
 
     @Test fun symbolReturnModeTable() {
