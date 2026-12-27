@@ -191,6 +191,12 @@ enum class S {
     MenuConvert,
     ConvertToUnicodeDesc,  // the note under "Bảng mã đích" for VNI Windows -> Unicode
     ConvertOwnResult,      // the clipboard still holds the result of the last conversion
+    // "Tự nhận" (convert_logic.h ConvertChoice): the first item of "Bảng mã nguồn" and the
+    // caption of that row while it is chosen; the note under "Bảng mã đích" for Tự nhận ->
+    // Unicode; how such a conversion ended — "{e}" = the encoding recognised, "{n}" = the
+    // count.
+    ConvertSourceAuto, ConvertFromAutoDesc, ConvertAutoToUnicodeDesc,
+    ConvertDoneDetected, ConvertAlreadyTarget, ConvertUnsure,
     DigitGroupSeparator,   // 200.000 / 200,000
     Count
 };

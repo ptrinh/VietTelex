@@ -124,7 +124,7 @@ enum TrayCmd : UINT {
     kTrayGameMode,
     kTrayExit,       // "Thoát VietTelex": back to the previous keyboard, then quit
     kTrayAutostart,  // portable only: "Khởi động cùng Windows" (HKCU Run -> this copy)
-    kTrayConvert,    // "Chuyển mã clipboard: Unicode → TCVN3 (ABC)": the direction chosen in Settings
+    kTrayConvert,    // "Chuyển mã clipboard: Tự nhận → TCVN3 (ABC)": the direction chosen in Settings
     kTrayToolBase = 100 /* +6 text tools */
 };
 

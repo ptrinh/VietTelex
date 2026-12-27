@@ -514,7 +514,7 @@ TEST(settings_captions_are_short) {
         S::ModeComposition, S::ModeInPlace, S::ModeHook, S::ModeOff, S::ModeDirect,
         S::EncodingUnicodeDesc, S::EncodingTcvn3Desc,
         S::ConvertSummary, S::ConvertToTcvn3Desc, S::ConvertFromTcvn3Desc, S::ConvertVniDesc, S::ConvertRunDesc,
-        S::ConvertHotkeyDesc, S::ConvertToUnicodeDesc,
+        S::ConvertHotkeyDesc, S::ConvertToUnicodeDesc, S::ConvertFromAutoDesc, S::ConvertAutoToUnicodeDesc,
     };
     for (int en = 0; en < 2; ++en) {
         setEnglish(en != 0);

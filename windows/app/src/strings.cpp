@@ -546,6 +546,14 @@ const Pair kStrings[] = {
     {L"Unicode hiện đúng với mọi phông chữ hiện nay (Arial, Times New Roman…), giữ đủ hoa/thường.",
      L"Unicode shows right in every current font (Arial, Times New Roman…); case is kept."},
     {L"Clipboard đang chứa kết quả vừa chuyển.", L"The clipboard holds the text just converted."},
+    {L"Tự nhận", L"Auto-detect"},
+    {L"Nhận Unicode, TCVN3 hay VNI Windows từ chính văn bản. Không chắc thì không chuyển.",
+     L"Tells Unicode, TCVN3 and VNI Windows apart from the text. When unsure, nothing is converted."},
+    {L"Unicode hiện đúng với mọi phông chữ hiện nay. Nguồn là TCVN3 thì chữ hoa có dấu ra chữ thường.",
+     L"Unicode shows right in every current font. From TCVN3, accented capitals come out lowercase."},
+    {L"Đã nhận {e}, chuyển {n} ký tự.", L"From {e}: {n} characters converted."},
+    {L"Văn bản đã là {e}, không cần chuyển.", L"The text is already {e}."},
+    {L"Không nhận ra bảng mã nguồn, hãy tự chọn.", L"Source encoding unclear. Choose it yourself."},
     {L".", L","},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
