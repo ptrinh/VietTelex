@@ -248,6 +248,15 @@ def ca_problems(cas, sequences, files, dirs, binaries=frozenset(), conditions=No
             if not (init is not None and rf is not None and init < n < rf):
                 problems.append(f'{table}: CleanupUser at {n} must be after InstallInitialize ({init}) '
                                 f'and before RemoveFiles ({rf})')
+            # 2.0.7: at 3400 it ran after RemoveRegistryValues (2600) had removed the text
+            # service's registration, so Windows' own call could no longer take the keyboard
+            # out of the user's language list: uninstall left "vi" with a keyboard that no
+            # longer existed.
+            rrv = seq.get('RemoveRegistryValues')
+            if rrv is not None and rrv >= 0 and n >= rrv:
+                problems.append(f'{table}: CleanupUser at {n} must be before RemoveRegistryValues ({rrv}): '
+                                f'it removes the keyboard from the user\'s list while the text service is '
+                                f'still registered')
     return problems
 
 

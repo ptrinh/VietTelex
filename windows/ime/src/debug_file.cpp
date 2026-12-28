@@ -173,22 +173,43 @@ bool appendTo(const std::wstring& path, const std::string& body, bool wantContex
     return ok;
 }
 
+// This code runs in VietTelex.exe itself (or another exe of ours), not in the text service
+// DLL inside some program: the module holding it is the process's own exe.
+bool ownerProcess() {
+    HMODULE self = nullptr;
+    return GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                              reinterpret_cast<LPCWSTR>(&g_lock), &self) &&
+           self == GetModuleHandleW(nullptr);
+}
+
+LogFolder folderState(const std::wstring& dir) {
+    const DWORD a = GetFileAttributesW(dir.c_str());
+    if (a != INVALID_FILE_ATTRIBUTES) return (a & FILE_ATTRIBUTE_DIRECTORY) ? LogFolder::Exists : LogFolder::Unknown;
+    const DWORD e = GetLastError();
+    return (e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND) ? LogFolder::Missing : LogFolder::Unknown;
+}
+
 // Candidate paths in order: the real %LOCALAPPDATA% (from USERPROFILE: inside an
-// AppContainer LOCALAPPDATA is redirected), then this process's temp folder.
+// AppContainer LOCALAPPDATA is redirected), then this process's temp folder. Which of them
+// this process may use: debug_log.h logOpenPlan (the text service never creates the folder,
+// and writes nowhere when it is gone — after an uninstall).
 bool writeLocked(const std::string& body, bool wantContext, const LogStamp& t, const char* component) {
     bool wroteContext = false;
     bool ok = false;
     if (!g_resolved) {
-        g_resolved = true;
         std::wstring home = env(L"USERPROFILE");
         std::wstring primary = home.empty() ? env(L"LOCALAPPDATA") + L"\\VietTelex\\debug.log"
                                             : home + L"\\AppData\\Local\\VietTelex\\debug.log";
         std::wstring dir = primary.substr(0, primary.find_last_of(L'\\'));
-        CreateDirectoryW(dir.c_str(), nullptr);
-        if (appendTo(primary, body, wantContext, t, component, wroteContext)) {
+        const bool owner = ownerProcess();
+        const LogOpenPlan plan = logOpenPlan(owner, owner ? LogFolder::Unknown : folderState(dir));
+        if (!plan.primary && !plan.temp) return false;  // not resolved: looked at again next time
+        g_resolved = true;
+        if (plan.createFolder) CreateDirectoryW(dir.c_str(), nullptr);
+        if (plan.primary && appendTo(primary, body, wantContext, t, component, wroteContext)) {
             g_path = primary;
             ok = true;
-        } else {
+        } else if (plan.temp) {
             wchar_t tmp[MAX_PATH];
             DWORD n = GetTempPathW(MAX_PATH, tmp);
             if (n > 0 && n < MAX_PATH) {
@@ -200,6 +221,7 @@ bool writeLocked(const std::string& body, bool wantContext, const LogStamp& t, c
             }
         }
     } else {
+        // (A folder that went away meanwhile: the append fails — CreateFile makes no folder.)
         ok = !g_path.empty() && appendTo(g_path, body, wantContext, t, component, wroteContext);
     }
     if (wroteContext) g_contextDay = dayOf(t);

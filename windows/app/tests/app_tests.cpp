@@ -829,6 +829,32 @@ TEST(excel_cell_every_word_typed_once_with_the_arming_time) {
     CHECK(pacedOld.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
 }
 
+// (2.0.8) After an uninstall, programs that still had the text service loaded wrote a new
+// %LOCALAPPDATA%\\VietTelex\\debug.log, folder and all. Only VietTelex.exe creates the folder; a
+// text service host writes nowhere when the folder is gone, and stops logging when the
+// settings snapshot is gone.
+TEST(debug_log_text_service_never_brings_the_folder_back) {
+    // VietTelex.exe: as before — creates the folder, then the file, temp folder as a last resort.
+    for (LogFolder f : {LogFolder::Exists, LogFolder::Missing, LogFolder::Unknown}) {
+        const LogOpenPlan app = logOpenPlan(true, f);
+        CHECK(app.createFolder && app.primary && app.temp);
+    }
+    // The text service in some program: never creates the folder...
+    for (LogFolder f : {LogFolder::Exists, LogFolder::Missing, LogFolder::Unknown})
+        CHECK(!logOpenPlan(false, f).createFolder);
+    // ...writes where it exists (temp folder when it may not write there: AppContainer)...
+    CHECK(logOpenPlan(false, LogFolder::Exists).primary && logOpenPlan(false, LogFolder::Exists).temp);
+    CHECK(logOpenPlan(false, LogFolder::Unknown).primary && logOpenPlan(false, LogFolder::Unknown).temp);
+    // ...and nowhere at all once it is gone.
+    const LogOpenPlan gone = logOpenPlan(false, LogFolder::Missing);
+    CHECK(!gone.createFolder && !gone.primary && !gone.temp);
+    // The snapshot is gone: logging stops in that process; otherwise it stays as it was.
+    CHECK(!loggingAfterSnapshotCheck(true, true));
+    CHECK(loggingAfterSnapshotCheck(true, false));
+    CHECK(!loggingAfterSnapshotCheck(false, false));
+    CHECK(!loggingAfterSnapshotCheck(false, true));
+}
+
 TEST(debug_log_line_format_and_rotation) {
     LogStamp t{2026, 9, 26, 14, 3, 7, 5};
     // Compact (1.3.18): time only (the date is on a day line), pid + exe on every line

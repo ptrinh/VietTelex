@@ -8,9 +8,10 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_msi import ca_problems, file_version_problems, first_key_order_problem, ice63_problems  # noqa: E402
 
-GOOD_SEQ = {'CostFinalize': 1000, 'InstallValidate': 1400, 'InstallInitialize': 1500, 'RemoveFiles': 3500,
+GOOD_SEQ = {'CostFinalize': 1000, 'InstallValidate': 1400, 'InstallInitialize': 1500, 'RemoveRegistryValues': 2600,
+            'RemoveFiles': 3500,
             'InstallFiles': 4000, 'InstallExecute': 6590, 'RemoveExistingProducts': 6595, 'InstallFinalize': 6600,
-            'SetVtxExe': 1010, 'QuitApp': 1020, 'ReleaseTip': 3450, 'CleanupUser': 3400, 'SetupUser': 6610,
+            'SetVtxExe': 1010, 'QuitApp': 1020, 'ReleaseTip': 3450, 'CleanupUser': 1550, 'SetupUser': 6610,
             'LaunchApp': 6620}
 GOOD_CAS = {
     'SetVtxExe': {'Type': 51, 'Source': 'VTXEXE', 'Target': '[INSTALLFOLDER]VietTelex.exe'},
@@ -55,6 +56,18 @@ class CustomActions(unittest.TestCase):
         p = run(cas, dict(GOOD_SEQ, CleanupUser=1))
         self.assertTrue(any('before CostFinalize' in x for x in p))
         self.assertTrue(any('after InstallInitialize' in x for x in p))
+
+    def test_v207_cleanup_after_registration_removed(self):
+        # 2.0.7: CleanupUser at 3400, after RemoveRegistryValues (2600) -> the keyboard
+        # stayed in the user's language list after uninstall.
+        p = run(seq=dict(GOOD_SEQ, CleanupUser=3400))
+        self.assertTrue(any('before RemoveRegistryValues' in x for x in p))
+        self.assertTrue(any('before RemoveRegistryValues' in x for x in run(seq=dict(GOOD_SEQ, CleanupUser=2600))))
+        self.assertEqual(run(seq=dict(GOOD_SEQ, CleanupUser=1550)), [])
+        # A package without the action (no registry rows to remove) is not judged by this rule.
+        seq = dict(GOOD_SEQ, CleanupUser=3400)
+        del seq['RemoveRegistryValues']
+        self.assertFalse(any('before RemoveRegistryValues' in x for x in run(seq=seq)))
 
     def test_v104_filekey_forbidden(self):  # 1.0.4: error 2753 on repair
         cas = dict(GOOD_CAS, SetupUser={'Type': 82, 'Source': 'VietTelexExe', 'Target': '--setup-user'})

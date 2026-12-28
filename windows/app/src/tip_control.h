@@ -8,12 +8,23 @@
 #include <vector>
 
 #include "input_switch.h"
+#include "language_cleanup.h"
 #include "startup.h"
 
 namespace vtx::app {
 
-bool addKeyboardForUser();     // InstallLayoutOrTip("042A:{CLSID}{PROFILE}")
-bool removeKeyboardForUser();  // same with ILOT_UNINSTALL
+// InstallLayoutOrTip("042A:{CLSID}{PROFILE}"). The first time it also records whether the
+// Vietnamese language the keyboard sits under came with it (core/language_cleanup.h;
+// HKCU\Software\VietTelex viLanguageAddedByUs: the tag, or "-" = the user's own language).
+bool addKeyboardForUser();
+bool removeKeyboardForUser();  // same with ILOT_UNINSTALL (the keyboard only)
+// Uninstall (--cleanup-user): the keyboard leaves the user's list, the language too when
+// VietTelex added it and nothing else is under it, per-user references to VietTelex go
+// (CTF, "Override for default input method"). Returns language_cleanup.h CleanupBits.
+// Call BEFORE eraseUserData (it reads the record) and while the text service is registered.
+unsigned removeKeyboardAtUninstall();
+// HKCU\Control Panel\International\User Profile as a list (tags in order, input specs).
+std::vector<UserLanguage> readUserLanguages();
 // Make VietTelex Windows' default input method for this user (SetDefaultLayoutOrTip, then
 // the "Override for default input method" registry value if it does not already name
 // VietTelex): new app windows then start in VietTelex (input_switch.h,

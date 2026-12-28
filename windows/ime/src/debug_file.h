@@ -11,6 +11,10 @@
 //     lines (debugFileSetHeader) follow it.
 //   * Identical consecutive lines of one process are collapsed (LogCollapser).
 //
+//   * Only VietTelex.exe creates the folder. The text service (in every other program) writes
+//     where the folder exists and nowhere when it is gone (debug_log.h logOpenPlan): after an
+//     uninstall it used to bring the folder and a new debug.log back.
+//
 // AppContainer / low-IL hosts cannot write there (the folder grants them read only):
 // they fall back to their own writable temp folder (…\Packages\<pkg>\AC\Temp\
 // VietTelex-debug.log), and if even that fails, to OutputDebugString only.

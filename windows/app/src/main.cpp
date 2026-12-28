@@ -1083,7 +1083,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         // Wait for a running app to exit first: it saves learned words at exit, which would
         // put a file back after the erase below.
         closeRunningApps(GetCurrentProcessId(), vtx::kQuitGraceMs);
-        removeKeyboardForUser();
+        // The keyboard leaves the user's list — and the language with it when VietTelex added
+        // it (core/language_cleanup.h). Before the erase: it reads the record made at the add.
+        // SYSTEM has no list of its own (an uninstall pushed by a management tool).
+        const unsigned cleaned = (isPortable || runningAsSystem()) ? 0 : removeKeyboardAtUninstall();
         setAutostart(false);
         if (readFlag(L"adminAtStartup")) adminTaskRemove();  // #225 (the MSI helper removes every user's too)
         eraseUserData();
@@ -1091,7 +1094,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         const std::wstring as = std::wstring(L"Software\\Microsoft\\Active Setup\\Installed Components\\") +
                                 widen(vtx::kActiveSetupGuid);
         RegDeleteTreeW(HKEY_CURRENT_USER, as.c_str());
-        return 0;
+        // What was done to the language list, as bits (language_cleanup.h CleanupBits): the
+        // debug log was just erased; the MSI ignores the code and writes it in its own log.
+        return static_cast<int>(cleaned);
     }
 
     // Single instance: a second launch hands its request to the first and leaves

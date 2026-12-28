@@ -42,6 +42,29 @@ inline bool logNeedsRotation(uint64_t size, uint64_t adding, int64_t idleSeconds
     if (size == 0) return false;
     return size + adding > kDebugLogMaxBytes || idleSeconds > kDebugLogMaxIdleSeconds;
 }
+// ---- where a process may write (2.0.8) -----------------------------------------------------
+// After an uninstall, programs that still had the text service loaded wrote a new
+// %LOCALAPPDATA%\VietTelex\debug.log — folder and all — over what the uninstall had just
+// removed. Only VietTelex.exe creates the folder; a text service host writes into a folder
+// that is there, and nowhere when it is gone (not its temp folder either: the product was
+// removed, or never ran for this user). A folder that cannot be looked at (AppContainer,
+// low integrity: read access only, or none) keeps the temp-folder fallback as before.
+enum class LogFolder { Exists, Missing, Unknown };
+struct LogOpenPlan {
+    bool createFolder = false;  // CreateDirectory before the first write
+    bool primary = false;       // try %LOCALAPPDATA%\VietTelex\debug.log
+    bool temp = false;          // then the process's temp folder
+};
+constexpr LogOpenPlan logOpenPlan(bool ownerProcess, LogFolder folder) {
+    if (ownerProcess) return LogOpenPlan{true, true, true};
+    if (folder == LogFolder::Missing) return LogOpenPlan{false, false, false};
+    return LogOpenPlan{false, true, true};
+}
+// The text service re-reads the settings snapshot (settings.bin, in that same folder) at
+// every focus change. Gone = the product's data was removed: logging stops in this process
+// (the other settings stay as loaded until the DLL is unloaded). `logging` = on so far.
+constexpr bool loggingAfterSnapshotCheck(bool logging, bool snapshotGone) { return logging && !snapshotGone; }
+
 // The file is empty or was last written on another day: write formatDayLine() first.
 bool logNeedsDayLine(uint64_t size, const LogStamp& lastWrite, const LogStamp& now);
 

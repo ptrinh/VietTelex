@@ -31,6 +31,15 @@ cảnh báo — khi bản đó duyệt xong chạy `windows/installer/store/subm
 Trong lúc một lượt phát hành đang chạy, đừng đẩy thay đổi file workflow lên `main`
 (xem `android/RELEASING.md`).
 
+## Đổi bộ cài (MSI) thì thử gỡ trên máy thật
+
+`check_msi.py` chỉ kiểm thứ tự và kiểu custom action. Khi đổi `viettelex.wxs.in` hoặc phần dọn
+dẹp lúc gỡ (`--cleanup-user`, `app/core/language_cleanup.h`), thử trên Windows thật trước khi
+phát hành: máy chỉ có bàn phím en-US → cài → `msiexec /x <msi> /passive /l*v un.log` →
+`Get-WinUserLanguageList` không còn `vi`, bộ chuyển bàn phím chỉ còn ENG, trong `un.log` có dòng
+`CleanupUser … returned actual error code N` (các bit của N: windows/README.md, "Uninstall and the
+language list"). Lặp lại trên máy đã có sẵn ngôn ngữ tiếng Việt: ngôn ngữ đó phải còn nguyên.
+
 ## Secret (environment `release`)
 
 Nạp một lần bằng `windows/installer/ci-secrets-setup.sh` (đọc phần đầu file): đích ký `VTX_SIGN_*` và

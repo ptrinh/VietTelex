@@ -230,7 +230,29 @@ bool removeBuiltInVietnameseKeyboards(const std::vector<FoundConflict>& list) {
     findMicrosoftKeyboards(left);
     std::vector<ViProfile> leftProfiles;
     for (const FoundConflict& c : left) leftProfiles.push_back(c.profile);
-    const bool stillListed = !builtInKeyboardRemovals(leftProfiles, reg::kClsid).empty();
+    bool stillListed = !builtInKeyboardRemovals(leftProfiles, reg::kClsid).empty();
+    // (2.0.8) A Vietnamese keyboard layout that is only LOADED in this session — not in the
+    // user's list, so InstallLayoutOrTip had nothing to remove (what an uninstall of 2.0.7
+    // left behind; the row then said "Không gỡ được tự động"): unloaded, then looked for again.
+    if (stillListed) {
+        std::vector<uintptr_t> layouts;
+        for (const ViProfile& p : leftProfiles)
+            if (!p.isTip && isOtherVietnameseProfile(p, reg::kClsid))  // HKL: 32 bits, sign-extended
+                layouts.push_back(static_cast<uintptr_t>(static_cast<intptr_t>(static_cast<int32_t>(p.hkl))));
+        int unloaded = 0;
+        for (uintptr_t hkl : vtx::vietnameseLayoutsToUnload(layouts))
+            if (UnloadKeyboardLayout(reinterpret_cast<HKL>(hkl))) ++unloaded;
+        if (unloaded) {
+            left.clear();
+            leftProfiles.clear();
+            findMicrosoftKeyboards(left);
+            for (const FoundConflict& c : left) leftProfiles.push_back(c.profile);
+            stillListed = !builtInKeyboardRemovals(leftProfiles, reg::kClsid).empty();
+            if (!stillListed) ok = true;  // gone is what counts, whatever the list call answered
+            appLog("app", "Windows Vietnamese keyboard layout(s) loaded in the session only: unloaded " +
+                              std::to_string(unloaded) + (stillListed ? ", still found" : ", gone"));
+        }
+    }
     bool registered = false;
     const bool inList = vietTelexInUserList(registered);
     const vtx::BuiltInRemovalOutcome out = vtx::afterBuiltInRemoval(ok, stillListed, inList, registered);

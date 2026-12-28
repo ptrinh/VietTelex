@@ -568,6 +568,21 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
 - **MSI per-machine** (WiX v4): cài 3 kiến trúc DLL, `regsvr32`-equivalent qua custom action
   (`ITfInputProcessorProfileMgr::RegisterProfile`), thêm VietTelex vào danh sách bàn phím của
   user hiện tại (`InstallLayoutOrTip`), gỡ sạch khi uninstall (unregister + xoá HKCU tuỳ chọn).
+- **Gỡ cài đặt trả danh sách ngôn ngữ về như trước khi VietTelex thêm bàn phím (từ 2.0.8).** Bàn
+  phím VietTelex luôn rời danh sách. Ngôn ngữ `vi` chỉ bị gỡ khi chính VietTelex đã thêm nó (ghi
+  nhận lúc thêm bàn phím: `HKCU\Software\VietTelex\viLanguageAddedByUs`) **và** không còn bàn phím
+  nào khác bên dưới **và** nó không phải ngôn ngữ đứng đầu danh sách. Ngôn ngữ tiếng Việt người
+  dùng có từ trước hoặc tự thêm thì luôn giữ; nếu VietTelex là bàn phím duy nhất của nó thì bàn
+  phím tiếng Việt của Windows được đặt vào thay. Không có ghi nhận (bàn phím do bản ≤ 2.0.7 thêm)
+  = coi là ngôn ngữ của người dùng. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
+  khi TIP còn đăng ký: `CleanupUser` đứng trước `RemoveRegistryValues` trong MSI), chỉ sửa
+  registry phần Windows để sót; kèm xoá các mục CTF theo người dùng còn trỏ VietTelex và
+  `InputMethodOverride` nếu đang trỏ VietTelex. Chỉ người dùng chạy gỡ cài đặt được dọn; người
+  dùng khác của máy và lượt gỡ bằng tài khoản SYSTEM là giới hạn đã biết. Lõi:
+  `app/core/language_cleanup.h`; chi tiết và mã thoát của `--cleanup-user`: windows/README.md
+  ("Uninstall and the language list"). Phần sửa registry chưa kiểm trên Windows thật.
+- TIP còn nạp trong ứng dụng sau khi gỡ không tạo lại `%LOCALAPPDATA%\VietTelex\debug.log`: chỉ
+  VietTelex.exe tạo thư mục đó; mất `settings.bin` thì tiến trình đó ngừng ghi nhật ký.
 - Kênh: GitHub Releases (cùng repo), **winget** (`ptrinh.VietTelex`), Microsoft Store
   (MSIX có khai báo TSF — giai đoạn sau, tuỳ §14).
 - Yêu cầu: Windows 10 1903+ và Windows 11, x64 + ARM64 (kèm DLL x86 cho app 32-bit).

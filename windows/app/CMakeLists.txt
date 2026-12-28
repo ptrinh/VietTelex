@@ -3,7 +3,7 @@
 
 add_library(vtx_app_core STATIC core/update_check.cpp core/uninstall.cpp core/setup_helper_logic.cpp core/direct_policy.cpp core/input_switch.cpp
             core/text_action_logic.cpp core/convert_logic.cpp core/typo_fix.cpp core/word_prediction.cpp core/learned_words.cpp core/onboarding.cpp core/game_logic.cpp core/macro_import.cpp core/settings_pages.cpp core/settings_search.cpp
-            core/app_feel.cpp core/portable.cpp core/hook_reopen.cpp core/word_adopt.cpp core/store_files.cpp core/switch_sound.cpp core/raise.cpp)
+            core/app_feel.cpp core/language_cleanup.cpp core/portable.cpp core/hook_reopen.cpp core/word_adopt.cpp core/store_files.cpp core/switch_sound.cpp core/raise.cpp)
 target_include_directories(vtx_app_core PUBLIC core)
 target_link_libraries(vtx_app_core PUBLIC vtx_ime_core viettelex_text)
 if(MSVC)
@@ -27,7 +27,7 @@ endfunction()
 if(VTX_IME_TESTS)
   add_executable(vtx_app_tests ../ime/tests/test_main.cpp tests/app_tests.cpp tests/typo_fix_tests.cpp
                  tests/onboarding_game_tests.cpp tests/word_prediction_tests.cpp tests/settings_pages_tests.cpp tests/raise_tests.cpp
-                 tests/app_feel_tests.cpp tests/hook_reopen_tests.cpp tests/word_adopt_tests.cpp tests/omnibox_direct_tests.cpp tests/omnibox_reedit_tests.cpp tests/omnibox_guess_tests.cpp
+                 tests/app_feel_tests.cpp tests/language_cleanup_tests.cpp tests/hook_reopen_tests.cpp tests/word_adopt_tests.cpp tests/omnibox_direct_tests.cpp tests/omnibox_reedit_tests.cpp tests/omnibox_guess_tests.cpp
                  tests/robustness_tests.cpp tests/chord_watch_tests.cpp tests/convert_tests.cpp src/strings.cpp src/settings_text.cpp)  # portable UI text
   target_include_directories(vtx_app_tests PRIVATE ../ime/tests)
   vtx_quote_include_src(vtx_app_tests)

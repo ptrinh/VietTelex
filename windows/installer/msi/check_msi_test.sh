@@ -48,6 +48,14 @@ msibuild "$d/seq.msi" -q "UPDATE \`InstallExecuteSequence\` SET \`Sequence\`=1 W
 if python3 "$here/check_msi.py" "$d/seq.msi" 2>/dev/null; then
   echo "FAIL: check_msi.py accepted CleanupUser before CostFinalize (1.0.3, error 2731)" >&2; exit 1
 fi
+# ---- 2.0.7 regression: CleanupUser after RemoveRegistryValues (the text service's
+# registration already gone) -> the keyboard stayed in the user's language list. Must be
+# rejected.
+cp "$d/new.msi" "$d/late.msi"
+msibuild "$d/late.msi" -q "UPDATE \`InstallExecuteSequence\` SET \`Sequence\`=3400 WHERE \`Action\`='CleanupUser'"
+if python3 "$here/check_msi.py" "$d/late.msi" 2>/dev/null; then
+  echo "FAIL: check_msi.py accepted CleanupUser after RemoveRegistryValues (2.0.7)" >&2; exit 1
+fi
 # ---- 1.0.4 regression: FileKey custom action (type 18, source = the VietTelex.exe File
 # row) -> error 2753 on repair/maintenance. Must be rejected.
 cp "$d/new.msi" "$d/filekey.msi"
