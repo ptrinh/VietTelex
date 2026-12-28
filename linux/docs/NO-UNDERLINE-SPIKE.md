@@ -286,7 +286,8 @@ forward 32–100 %.
 được trả lại sau bằng `gdk_event_put` — xếp sau các commit đã tới ⇒ ⌫ forward rơi sau chữ (đo
 được, giả thuyết H1). Phím bơm bằng XTest cũng quay về qua IM như phím thật nên cùng bị đẩy lùi.
 Ở chế độ đồng bộ module chờ câu trả lời của Fcitx5 cho từng phím ⇒ thứ tự trên dây X = thứ tự
-app thấy. Thiết kế đã chọn dựa vào đúng điều đó, không ngủ, không hết giờ:
+app thấy. Thiết kế đã chọn dựa vào đúng điều đó, không ngủ, không hết giờ (thứ tự không cần đồng
+hồ; riêng việc *chờ* phím mốc thì từ 29/12/2026 có giới hạn — §5.6):
 
 - Session ở Direct; mọi sửa trước con trỏ = `XTestFakeKeyEvent` từ tiến trình Fcitx5 (không
   root, không uinput): mốc, n × ⌫, mốc, một lần flush. Mốc = keycode cao nhất không có keysym.
@@ -453,7 +454,8 @@ Thứ tự bơm nằm trong hàm thuần `x11edit::editWire`.
    mốc đóng; giới hạn cũ — hai phím người dùng `⌫ x` cùng rơi vào trong thì đảo — vẫn còn, cửa sổ
    là vài chục µs của một lần flush).
 6. Không có đồng hồ. Client không trả phím nào ⇒ phím người dùng bị giữ tới khi đổi focus / reset
-   (`abandon`: không commit, phím của mình thành mồ côi) — như dạng mặc định.
+   (`abandon`: không commit, phím của mình thành mồ côi) — như dạng mặc định. **Đó là một lỗi
+   (ô nhập "chết"), đã sửa cho cả hai dạng: §5.6.**
 7. Bảng phím chỉ có một keycode trống ⇒ `editWire` trả về dạng mặc định. Keycode thứ hai chỉ được
    coi là mốc sau khi đã bơm nó ít nhất một lần ⇒ không bật thì không đổi gì.
 
@@ -712,6 +714,107 @@ giữ nguyên dòng đó).
 không WM); bàn phím thật (ở đây XTest); IBus (không có đường này, không đo); các bản Fcitx5 /
 fcitx5-gtk khác 5.1.7 / 5.1.1 (cái chặn `KeyEventOrderFix` và việc gỡ nó dựa vào mã của 5.1.7);
 app chat mà người báo dùng.
+
+### 5.6 X11: phím bơm không quay về — giới hạn chờ; phím bổ trợ không bơm lại (#197) — 29/12/2026
+
+**Báo cáo.** Người báo #197 (phiên điều khiển từ xa, một app chat Electron, `forward-keys-x11-sync`),
+sau khi thử `x11_edit = "short"`: "đôi khi còn khiến hệ thống bị treo, không thao tác được gì". Không
+có nhật ký của lần treo; chưa biết cái gì đứng (cả màn hình, một app, hay chỉ bàn phím) và có từ
+trước `"short"` hay không. Mục này rà toàn bộ đường sửa X11 (§5.3–§5.5) tìm mọi cách làm bàn phím
+chết hoặc phím kẹt. Tìm được hai lỗi, cả hai tái hiện được trên máy đo và đã sửa. **Chưa chứng
+minh được lỗi nào trong đó là lần treo của người báo.**
+
+**Kết quả rà** (đọc mã `linux/fcitx5/src/viettelex.cpp`, `linux/common/src/x11_key_edit.cpp`):
+
+| Khả năng | Kết luận | Căn cứ |
+|---|---|---|
+| Phím bơm được bấm mà không nhả (⌫ lặp vô hạn, phím kẹt ở X server) | loại | Mọi sự kiện của một lần bơm, bấm lẫn nhả, được ghi liền nhau rồi gửi trong **một** `XFlush` (`X11Keys::edit` / `replay`), `XTestFakeKeyEvent` với độ trễ 0; giữa lần bấm và lần nhả không có nhánh lỗi, không chờ gì. `testEditWire`: ở cả hai dạng mỗi phím xuống đều lên lại và không bao giờ bị bấm khi đang xuống. Dạng ngắn giữ ⌫ qua thêm đúng một sự kiện (mốc 2 ↓) trong cùng lô ⇒ không khác dạng mặc định về mặt này. |
+| Chờ phím mốc không giới hạn, phím người dùng bị nuốt trong lúc chờ | **có — lỗi 1** | `Queue::onKey` giữ (lọc) mọi lần bấm phím của người dùng khi còn phím của mình trên đường; chỉ đổi focus / reset mới kết thúc (§5.4 mục 6). |
+| Phím bổ trợ đang giữ bị nhả giả | **có — lỗi 2** | `x11Drain` bơm lại mọi phím bị giữ mà Session không nhận và không gõ ra chữ — kể cả Shift / Ctrl / Alt / khoá. |
+| Lời gọi X chặn luồng chính của Fcitx5 | có, nhưng chỉ lâu bằng X server | `XQueryKeymap` mỗi lần sửa có ⌫ và mỗi lần bơm lại (`liftIfDown`, đo §5.4: p99 ≤ 0,3 ms); mỗi lần focus: `XGetInputFocus`, tối đa ~100 vòng `XQueryTree` / `XGetWindowProperty`, một `XSync`, đọc `/proc/<pid>/environ`. Kết nối riêng tới X server của chính phiên đó ⇒ chỉ đứng khi X server đứng (khi ấy cả phiên đã đứng). Ở chế độ đồng bộ app chờ Fcitx5 trả lời từng phím (lời gọi D-Bus chặn, mặc định tới 25 giây) ⇒ Fcitx5 đứng bao lâu thì app đứng bấy lâu — đó là giá của chế độ đồng bộ, không riêng đường này. |
+| Đổi bảng phím cho phím mốc (không trả lại, bão `MappingNotify`) | loại | Không đổi bảng phím: mốc là keycode vốn không có keysym, chọn một lần khi mở kết nối. |
+| Grab bàn phím / grab server | loại | Mã không gọi hàm grab nào. |
+| Phím của mình quay về gây lần sửa mới (vòng phản hồi) | loại | Trong ngoặc: ⌫ của mình được đếm và cho qua, không tới Session. Ngoài ngoặc (sau `abandon`): mồ côi bị nuốt; nếu lọt, một ⌫ thành "⌫ người dùng" và làm từ đang gõ ngắn đi một chữ ⇒ tự dừng, không lặp vô hạn. |
+| Vòng lặp / hàng đợi không chặn, đồng hồ tự hẹn lại | loại | `x11Drain` mỗi vòng lấy một phím ra, chỉ đặt lại khi một lần bơm mới bắt đầu (rồi thoát). Không có đồng hồ hẹn giờ nào. Hàng đợi phím giữ chỉ lớn dần trong lúc chờ của lỗi 1. |
+| Thiếu keycode trống; XWayland | loại | Không có keycode trống ⇒ không có bộ bơm ⇒ đường Direct cũ; chỉ một ⇒ dạng mặc định. Phiên Wayland (kể cả XWayland) không bật đường này. |
+| Riêng dạng ngắn | không thấy gì riêng | Hai dạng dùng chung `Queue`; lỗi 1 và 2 có ở cả hai. |
+
+**Lỗi 1 — ô nhập "chết" khi phím bơm không quay về.** Tái hiện (ARM64 Ubuntu 24.04, Xvfb riêng không
+WM, Fcitx5 5.1.7, fcitx5-gtk 5.1.1 đồng bộ, Chrome `--ozone-platform=x11`, addon dựng từ `main`
+2cc888f5 với `libtelexcore.so` của gói 2.0.3; một client X khác nhận hết lần bấm keycode của phím mốc bằng `XGrabKey` trong 6 giây):
+gõ `ba` rồi `s` ⇒ lần sửa "a → á" được bơm, mốc không về. Từ đó ô nhập nuốt **mọi** phím — chữ,
+Enter, ⌫, cả Ctrl+A — kể cả sau khi client kia đã thôi: mọi phím gõ trong 15 giây sau đó đều
+không tới app. Chỉ một cú click chuột vào ô (Chromium reset IM) hoặc đổi focus mới hết; nhật ký:
+`x11 edit sent`, không có `x11 edit back`, không có dòng `key` nào nữa, rồi
+`x11 edit abandoned ms=15771 held=20`. Ai chỉ dùng bàn phím sẽ thấy app "treo". Cái gì làm mất
+phím mốc ở máy người báo thì chưa biết; các cách đã biết: một chương trình khác giữ bàn phím đúng
+lúc đó (grab), X server bỏ phím (AccessX bounce keys bỏ lần bấm thứ hai của cùng một phím — đúng
+là mốc đóng của dạng mặc định; slow keys bỏ hết), client xử lý phím mà không qua IM.
+
+*Sửa.* Chờ có giới hạn, không dùng đồng hồ hẹn giờ. Khi một phím người dùng vừa bị giữ:
+`x11edit::stalled(đã chờ, im lặng)` đúng nếu đã ≥ 1 giây từ lúc bơm **và** client im ≥ 200 ms trước
+phím đó (hàng đợi X của client đã rỗng ⇒ phím của mình không nằm trong đó ⇒ phím vừa tới được gõ
+sau chúng). Cần cả hai: gõ dồn 1 272 phím một lúc thì có lần sửa mất 727 ms mới về, 1 283 phím
+bị giữ trong lúc đó (đo) — các phím tới liên tục nên dù quá 1 giây cũng không bị coi là mất.
+Đồng hồ chỉ được đọc khi đang có phím bơm trên đường ⇒ phím gặp hàng đợi rảnh không tốn gì thêm.
+Khi hết chờ (`x11Stalled`):
+
+- `Queue::giveUp`: chữ mới chỉ được commit nếu mọi ⌫ đã tới app (hoặc lần bơm không có ⌫); phím
+  của mình còn trên đường thành mồ côi (về muộn thì nuốt); **phím người dùng đang chờ được giữ
+  lại và trả theo thứ tự** — chữ không mất; phím không gõ ra chữ đang chờ (Enter, ⌫, mũi tên) bị bỏ.
+- Từ đang gõ bị quên (như sau khi dời con trỏ); ô đó dùng preedit (gạch chân) tới lần focus sau.
+  Ba lần hết chờ liên tiếp mà không lần sửa nào về ⇒ tắt đường sửa X11 tới khi khởi động lại Fcitx5.
+- Một dòng nhật ký, kể cả khi không bật `VIETTELEX_DEBUG` (chỉ số đếm và thời gian):
+  `VietTelex: x11 edit stalled kind=edit|text|replay opened=0|1 bsLeft=N held=N waited_ms=N
+  [x11Edit=short] stalls=N: …`. `opened=0`: không phím nào của mình về; `opened=1 bsLeft>0`: mất
+  giữa chừng; `opened=1 bsLeft=0`: chỉ mất mốc đóng (chữ cũ đã bị xoá, chữ mới được commit lúc này).
+
+Giới hạn còn lại: client đứng ≥ 1 giây trong khi một phím người dùng nằm trước phím của mình trong
+hàng đợi ⇒ lần sửa đó bị bỏ nhầm (sai một từ, phím về muộn bị nuốt, không phím nào của người dùng
+mất). Ô chỉ sống lại ở phím đầu tiên bấm sau một nhịp nghỉ ≥ 200 ms, sớm nhất 1 giây sau lần sửa.
+
+Đo trên nhánh `wip/197-linux-x11-hang` (cùng máy, cùng kịch bản):
+
+| Kịch bản | `main` 2cc888f5 | nhánh |
+|---|---|---|
+| Mốc bị lấy mất, dạng mặc định: `ba`, `s`, `cd` (trong giây đầu), nghỉ 1 s, `e`, ` xin chaof` | ô giữ nguyên "ba", nuốt mọi phím | "bacde xin chào" (lần sửa bị bỏ, phần sau là preedit); `stalled kind=edit opened=0 bsLeft=1 held=4 waited_ms=1799` |
+| như trên, dạng ngắn, mất mốc mở | — | "bacde xin chào"; `opened=0 bsLeft=1 held=3` |
+| dạng ngắn, chỉ mất mốc đóng | — | trong lúc chờ ô còn "b"; sau đó "bácde xin chào"; `opened=1 bsLeft=0` |
+| Đổi focus rồi quay lại sau một lần hết chờ | — | lại gõ không gạch chân, `x11 edit back ms=2` |
+| Gõ thường một câu ~110 phím: 12 và 4 ms/phím (dạng mặc định), 12 ms/phím (dạng ngắn) | — | đúng từng ký tự, 0 composition, 0 lần hết chờ |
+| Gõ dồn 1 272 phím ở 0 và 1 ms/phím (dạng mặc định) | — | đúng từng ký tự, 0 lần hết chờ (lần sửa chậm nhất 727 ms, 1 283 phím bị giữ) |
+
+Các phép đo trên chạy với ngưỡng im lặng 100 ms; sau đó ngưỡng được nâng lên 200 ms (thận trọng
+hơn với client xử lý phím theo từng đợt) và **chưa đo lại** — mọi kịch bản "mất mốc" ở trên nghỉ
+≥ 1 giây trước phím quyết định nên kết quả không đổi; test đơn vị chạy với 200 ms.
+
+**Lỗi 2 — phím bổ trợ đang giữ bị nhả giả.** Phím người dùng bấm trong lúc một lần sửa còn trên
+đường bị giữ; sau đó phím nào Session không nhận và không gõ ra chữ thì được bơm lại giữa hai mốc
+(`liftIfDown` nhả giả nếu đang xuống, rồi bấm–nhả). Với Shift / Ctrl / Alt / Super đó là sai: lần
+bấm thật đã đổi trạng thái phím bổ trợ của X server và người gõ còn đang giữ phím — sau lần nhả
+giả, phím kế tiếp tới app không còn phím bổ trợ; Caps Lock / Num Lock thì bị bật–tắt thêm một lần.
+Tái hiện (`main`): `a`, `s`, Shift↓ gửi dồn, 0,4 giây sau gõ `1` `b` khi Shift vẫn giữ ⇒ "á1b"
+(3/3 lần); nhánh: "á!B" (3/3). Ctrl giữ trong lúc sửa rồi `a`: nhánh chọn hết như mong đợi.
+*Sửa:* `x11edit::replayable` — phím bổ trợ / phím khoá không bao giờ được bơm lại (Session vẫn
+thấy phím theo thứ tự; mọi sự kiện phím sau đó mang trạng thái bổ trợ từ X server). Không liên
+quan tới "treo", nhưng làm phím tắt và chữ hoa ngay sau một chữ có dấu thỉnh thoảng sai.
+
+**Nhận ra trong nhật ký** (`VIETTELEX_DEBUG=1`; không dòng nào có chữ đã gõ):
+
+- Lỗi 1 ở bản tới 2.0.3: `x11 edit sent` không có `x11 edit back` theo sau, các dòng `key …` ngừng
+  hẳn, tới khi đổi focus mới có `x11 edit abandoned ms=<hàng nghìn> held=<n>`.
+- Từ bản có sửa: dòng `x11 edit stalled …` ở trên, rồi dòng `field … mode=0 … x11Keys=0`.
+- Fcitx5 hoặc X server đứng: dấu thời gian của mọi dòng cùng nhảy một quãng, `x11 edit back ms=`
+  lớn bất thường; không có `stalled` / `abandoned`.
+
+**Test.** `linux/common/tests/test_x11_key_edit.cpp`: `testStalledRule`, `testStalledNothingBack`,
+`testStalledClosingMarkerLost`, `testStalledTextOnly`, `testStalledReplay`, `testNotStalledWhenLate`
+(phím dồn, client chậm, lần bơm ngoài sự kiện phím), `testStalledThenLateKeys` (phím về muộn sau
+khi đã hết chờ: nuốt hết, cả hai dạng), `testGiveUpKeepsHeldKeys`, `testModifiersNotReplayed`.
+
+**Chưa kiểm / còn mở:** nguyên nhân thật ở máy người báo (chờ nhật ký và mô tả lần treo); phiên
+điều khiển từ xa thật; x86_64; bàn phím thật cho lỗi 2 (ở đây phím thật lẫn phím bơm đều đi qua
+XTest); phím không gõ ra chữ đang chờ lúc hết chờ bị bỏ chứ chưa được trả lại.
 
 ## 6. Prototype (commit này)
 

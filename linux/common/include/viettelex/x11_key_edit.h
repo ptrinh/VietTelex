@@ -216,8 +216,10 @@ inline bool replayable(const Key &k) { return !k.release && !isModifierSym(k.sym
 // swallowed as orphans). Checked only when a user key press is held (Queue::onKey → Hold): no
 // timer, nothing on the path of a key that is not held — so a field that lost our keys comes
 // back at the first key pressed after a short pause, a second after the edit at the earliest.
+// Measured (§5.6): 1 272 keys sent at once kept 1 283 key events ahead of one edit's markers for
+// 727 ms, 0.6 ms apart — the reason for `quietMs`.
 constexpr long long kStallWaitMs = 1000;
-constexpr long long kStallQuietMs = 100;
+constexpr long long kStallQuietMs = 200;
 inline bool stalled(long long waitedMs, long long quietMs) {
     return waitedMs >= kStallWaitMs && quietMs >= kStallQuietMs;
 }

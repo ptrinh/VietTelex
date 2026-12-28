@@ -343,7 +343,11 @@ key khác); áp dụng ngay (inotify). Đánh giá đầy đủ + kế hoạch k
   (XTest, không root), commit khi phím mốc quay về. Biết đồng bộ từ `/proc/<pid>/environ` của cửa
   sổ đang focus; Chrome ghi đè vùng đó ⇒ không biết ⇒ `"forward-keys"` giữ preedit, còn
   `"forward-keys-x11-sync"` (chỉ đặt trong file) coi là đồng bộ — chỉ dùng khi mọi app họ Chromium
-  đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật".
+  đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật". Phím mốc không
+  quay về (bị chương trình khác lấy mất, X server bỏ phím…): phím người dùng chỉ bị giữ tới phím
+  đầu tiên bấm sau 1 giây (và sau một nhịp nghỉ ≥ 200 ms), rồi được trả lại theo thứ tự; ô đó
+  dùng preedit tới lần focus sau, ba lần liên tiếp ⇒ đường này tắt tới khi khởi động lại Fcitx5;
+  nhật ký có dòng `VietTelex: x11 edit stalled …` (NO-UNDERLINE-SPIKE §5.6).
 - `x11_edit = "short"` (cùng mục `[experimental]`, chỉ đặt trong file; mặc định / giá trị khác =
   `"bracket"`, tức cách trên; #197, NO-UNDERLINE-SPIKE §5.4): chỉ đổi thứ tự bơm một lần sửa trên
   X11 — `[mốc↓, n×⌫ (⌫ cuối chỉ bấm), mốc2↓, ⌫↑, mốc↑, mốc2↑]` thay cho `[mốc, n×⌫, mốc]`. Chữ mới
