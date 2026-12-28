@@ -125,7 +125,7 @@ Cho app không hỗ trợ TSF tử tế (một số app Java/Qt cũ, game, RDP c
 phím tự sinh, có breaker chống cascade (bài học macOS 1.2.1: synthetic-event cascade treo bàn
 phím). Mặc định tắt; user bật theo app. Cửa sổ đích quyền cao hơn VietTelex.exe: xem §10.1.
 
-**Cửa sổ của hook và cửa sổ đang ở trước (#225, sau 2.0.6)** — áp dụng cho hook dự phòng, chế độ
+**Cửa sổ của hook và cửa sổ đang ở trước (#225, từ 2.0.7)** — áp dụng cho hook dự phòng, chế độ
 Direct và bản portable. Hook chỉ gửi chữ khi cửa sổ foreground đúng là cửa sổ mà luồng giao diện
 đã báo cho nó (`injectionAllowed`). Mỗi lần có `EVENT_SYSTEM_FOREGROUND`, **một** cửa sổ được
 đánh giá cho mọi thứ (mô tả ứng dụng, mức quyền, cửa sổ giao cho hook): cửa sổ đang ở trước lúc
@@ -142,7 +142,7 @@ dở giữ nguyên như đã gõ, các từ sau gõ bình thường; chữ sửa
 bao giờ được gửi sang cửa sổ mới. Nhật ký gỡ lỗi ghi handle cửa sổ (hex), không ghi phím hay
 chữ. Chi tiết: windows/README.md.
 
-**Hook trong cửa sổ của chính VietTelex (#225, sau 2.0.6)** — bản portable gõ trong cửa sổ của
+**Hook trong cửa sổ của chính VietTelex (#225, từ 2.0.7)** — bản portable gõ trong cửa sổ của
 mình bằng hook (ô tìm kiếm của Cài đặt, ô gõ thử ở màn hình chào: không có TIP). Trước đây ở
 đó không gõ được dấu (`a6n` vẫn là `a6n`): Windows không gọi hook bàn phím mức thấp của một tiến
 trình cho phím đi vào cửa sổ của chính tiến trình đó khi tiến trình đang đọc Raw Input từ bàn
@@ -397,7 +397,7 @@ nhóm "Gõ lẫn tiếng Anh" (phần Nâng cao) và "Chuyển Việt/Anh" của
   (log gỡ lỗi: Giới thiệu → Chẩn đoán; chế độ in-place/hook theo app: tab Ứng dụng).
 - Một instance (named mutex); lần mở thứ hai → đưa cửa sổ lên (nhường, không kill — như macOS
   `SingleInstance` "yield not kill").
-- Menu khay (#225, sau 2.0.6): thứ tự là Công cụ văn bản + Chuyển mã (nếu bật) · Chế độ game,
+- Menu khay (#225, từ 2.0.7): thứ tự là Công cụ văn bản + Chuyển mã (nếu bật) · Chế độ game,
   Khởi động cùng Windows (portable), **Ẩn biểu tượng khay** · Cài đặt, Kiểm tra cập nhật, Giới
   thiệu · **Thoát VietTelex** đứng riêng dưới vạch ngăn cuối (`app_feel.h trayMenuLayout`) — "Ẩn
   biểu tượng khay" không còn nằm sát "Thoát". Ẩn từ menu xong, ô báo nổi hiện 6 giây: "Đã ẩn biểu
