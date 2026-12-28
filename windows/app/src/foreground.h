@@ -22,6 +22,8 @@ FgApp describeWindow(HWND hwnd);
 // Vietnamese for the hook / tray (TIP prop first; see foregroundLanguage()). Portable:
 // the app's own memory unless it yields there (core/portable.h).
 bool fgVietnamese(HWND fg, const FgApp& app);
+// Debug log only, when fgVietnamese said no: why (direct_policy.h PassReason, as an int).
+int fgPassReason(HWND fg, const FgApp& app);
 // kTipLangProp on the window's root (1 VI, 2 EN, 0 none) and its thread's input language
 // (LOWORD of GetKeyboardLayout, 0 unknown).
 int fgTipProp(HWND fg);

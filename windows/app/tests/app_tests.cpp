@@ -288,6 +288,143 @@ TEST(direct_sendinput_short_count) {
     CHECK(!injectionAllowed(0, 42, false));
 }
 
+// #225 (portable, field log 2.0.3 / 2.0.5, Windows 11). The app was described from the
+// foreground EVENT's window; its integrity and the window handed to the hook came from
+// GetForegroundWindow() when the event was handled. Neither is the window the user ends up
+// in for sure; one window is evaluated for all of it now.
+TEST(foreground_evaluates_one_window_the_one_in_front) {
+    const uintptr_t browser = 0x30a12, switcher = 0x10488, explorer = 0x20c44;
+    CHECK_EQ(foregroundToEvaluate(browser, true, browser), browser);
+    // Alt+Tab: the last event names the task switcher's window, the app is in front. (The
+    // hook typed in the browser with explorer.exe's description: its Việt/Anh memory, its
+    // app mode, no address bar.)
+    CHECK_EQ(foregroundToEvaluate(switcher, true, browser), browser);
+    // An activation on its way: no foreground window. (Logged "target integrity unreadable"
+    // for a plain Explorer window: the hook was taken out, the administrator notice shown.)
+    CHECK_EQ(foregroundToEvaluate(explorer, true, 0), explorer);
+    // ...and the event's window is gone as well: nothing to evaluate, keep what we have.
+    CHECK_EQ(foregroundToEvaluate(explorer, false, 0), uintptr_t{0});
+    CHECK_EQ(foregroundToEvaluate(explorer, false, browser), browser);
+    // At start / on a settings change there is no event.
+    CHECK_EQ(foregroundToEvaluate(0, false, browser), browser);
+    CHECK_EQ(foregroundToEvaluate(0, false, 0), uintptr_t{0});
+    // A TIP handover request comes from the window in front: another one than the window
+    // evaluated last is described first; "no window" never replaces the one we have (it went
+    // to the hook as window 0, which injectionAllowed refuses for good).
+    CHECK(foregroundMovedOn(switcher, browser));
+    CHECK(!foregroundMovedOn(browser, browser));
+    CHECK(!foregroundMovedOn(browser, 0));
+    CHECK(foregroundMovedOn(0, browser));
+    CHECK(!injectionAllowed(browser, 0, false));
+    // The window in front when the event is handled may be one that is only passing: the
+    // hook looks again once the activation has settled, soon enough to be before the first key.
+    const size_t n = sizeof kForegroundSettleMs / sizeof kForegroundSettleMs[0];
+    CHECK(n >= 1 && kForegroundSettleMs[0] >= 100 && kForegroundSettleMs[0] <= 500);
+    unsigned total = 0;
+    for (size_t i = 0; i < n; ++i) total += kForegroundSettleMs[i];
+    CHECK(total <= 2000);
+}
+
+// The hook asks the UI thread to evaluate the window really in front when it is not its own.
+// A mismatch that an answer does not cure must not turn every key into a request.
+TEST(foreground_resync_asks_once_then_waits) {
+    const uintptr_t browser = 0x30a12, taskbar = 0x10488, notepad = 0x2222;
+    CHECK(ForegroundResync::differs(browser, taskbar));
+    CHECK(!ForegroundResync::differs(browser, browser));
+    CHECK(!ForegroundResync::differs(0, taskbar));  // no foreground window: nothing to ask for
+    CHECK(ForegroundResync::differs(browser, 0));   // the hook never got a window
+    ForegroundResync r;
+    CHECK(!r.ask(browser, browser, 1000));           // nothing wrong: nothing asked
+    CHECK(!r.ask(0, taskbar, 1000));
+    CHECK(r.ask(browser, taskbar, 1000));            // the first key in the wrong state
+    for (uint32_t t = 1010; t < 1000 + ForegroundResync::kSameWindowsGapMs; t += 90)
+        CHECK(!r.ask(browser, taskbar, t));          // typing on: the same two windows, no spam
+    CHECK(r.ask(browser, taskbar, 1000 + ForegroundResync::kSameWindowsGapMs));  // still wrong: once more
+    // Other windows (the answer came, then another change went unseen): not held for 2 s,
+    // only for the short gap.
+    const uint32_t t0 = 1000 + ForegroundResync::kSameWindowsGapMs;
+    CHECK(!r.ask(notepad, browser, t0 + ForegroundResync::kMinGapMs - 1));
+    CHECK(r.ask(notepad, browser, t0 + ForegroundResync::kMinGapMs));
+    // The tick count wraps after 49.7 days: differences only.
+    ForegroundResync w;
+    CHECK(w.ask(browser, taskbar, 0xFFFFFF00u));
+    CHECK(!w.ask(browser, taskbar, 0x00000010u));    // 272 ms later
+    CHECK(w.ask(browser, taskbar, 0xFFFFFF00u + ForegroundResync::kSameWindowsGapMs));
+}
+
+// When the answer comes: type from the next key only if nothing is mid-word in that window.
+TEST(foreground_resync_types_at_once_only_between_words) {
+    ForegroundResync r;
+    CHECK(!r.typesAtOnce());      // nothing known: wait for a boundary
+    r.foregroundChanged();        // a foreground event: nothing typed in that window yet
+    CHECK(r.typesAtOnce());
+    r.key(false);                 // a letter: its word is not the engine's from the start
+    CHECK(!r.typesAtOnce());
+    r.key(true);                  // ...then a space: the next word is
+    CHECK(r.typesAtOnce());
+    r.key(false);
+    r.click();                    // a click: the caret is somewhere new
+    CHECK(r.typesAtOnce());
+    r.unseen();                   // keys the hook did not see (no keyboard hook there)
+    CHECK(!r.typesAtOnce());
+}
+
+// The debug lines carry both window handles (hex) and what was done about it; no key, no text.
+TEST(foreground_mismatch_log_lines) {
+    CHECK_EQ(foregroundWindowsLog(0x30a12, 0, 0x30a12), std::string(" window 0x30a12"));  // no event
+    CHECK_EQ(foregroundWindowsLog(0x30a12, 0x30a12, 0x30a12), std::string(" window 0x30a12"));
+    CHECK_EQ(foregroundWindowsLog(0x30a12, 0x10488, 0x30a12),
+             std::string(" window 0x30a12 (the event named 0x10488)"));
+    CHECK_EQ(foregroundWindowsLog(0x30a12, 0x30a12, 0),
+             std::string(" window 0x30a12 (the event's: no foreground window)"));
+    CHECK(resyncNote(0x30a12, true) == ResyncNote::Requested);
+    CHECK(resyncNote(0x30a12, false) == ResyncNote::AlreadyRequested);
+    CHECK(resyncNote(0, false) == ResyncNote::NoForegroundWindow);
+    CHECK_EQ(foregroundMismatchLog(0x30a12, 0x10488, ResyncNote::Requested),
+             std::string("(foreground window 0x30a12, hook window 0x10488, resync requested)"));
+    CHECK_EQ(foregroundMismatchLog(0x30a12, 0x10488, ResyncNote::AlreadyRequested),
+             std::string("(foreground window 0x30a12, hook window 0x10488, resync already requested)"));
+    CHECK_EQ(foregroundMismatchLog(0, 0x10488, ResyncNote::NoForegroundWindow),
+             std::string("(foreground window none, hook window 0x10488, no resync: no foreground window)"));
+    CHECK_EQ(foregroundMismatchLog(0x30a12, 0, ResyncNote::Requested),
+             std::string("(foreground window 0x30a12, hook window none, resync requested)"));
+}
+
+// (#225) A key that goes through uncomposed says why in the debug log, once per reason and
+// window (the field log of the portable build had no line between "-> hook" and the raw
+// letters: English there, a password box, or a hook that never saw the key?).
+TEST(passed_key_log_says_why_once) {
+    CHECK(portablePassReason(true, true, false) == PassReason::VietnameseKeyboardThere);
+    CHECK(portablePassReason(false, false, false) == PassReason::English);
+    CHECK(portablePassReason(false, true, true) == PassReason::PasswordField);
+    CHECK(portablePassReason(false, true, false) == PassReason::None);
+    CHECK(portablePassReason(true, false, true) == PassReason::VietnameseKeyboardThere);  // fgVietnamese's order
+    CHECK_EQ(passedKeyLog(PassReason::English, 0x30a12),
+             std::string("key passed as typed: the app is in English (Anh) (window 0x30a12)"));
+    for (PassReason r : {PassReason::WaitingForWordBoundary, PassReason::VietnameseKeyboardThere, PassReason::English,
+                         PassReason::PasswordField, PassReason::NotVietnameseThere})
+        CHECK(passReasonText(r)[0] != 0);
+
+    PassedKeyLog log;
+    CHECK(log.due(0x30a12, 1000));            // first passed key in this window: find out why
+    CHECK(log.note(PassReason::English, 0x30a12));
+    CHECK(!log.due(0x30a12, 1100));           // the next keys: not looked up again...
+    CHECK(log.due(0x30a12, 3000));            // ...until 2 s later
+    CHECK(!log.note(PassReason::English, 0x30a12));        // same reason, same window: no line
+    CHECK(log.due(0x10488, 3100));            // another window: at once
+    CHECK(log.note(PassReason::English, 0x10488));
+    CHECK(log.due(0x10488, 5200));
+    CHECK(log.note(PassReason::PasswordField, 0x10488));   // another reason there
+    CHECK(!log.note(PassReason::None, 0x10488));
+    log.typed();                              // the hook composed a key
+    CHECK(log.due(0x10488, 5300));
+    CHECK(log.note(PassReason::PasswordField, 0x10488));   // passed again: said again
+    PassedKeyLog wrap;
+    CHECK(wrap.due(1, 0xFFFFFF00u));
+    CHECK(!wrap.due(1, 0x00000010u));         // the clock wrapped: 272 ms later
+    CHECK(wrap.due(1, 0x00000800u));
+}
+
 TEST(direct_echo_verification_console_and_uia) {
     // fake console buffer row up to the cursor
     const std::u16string row = u"C:\\Users\\me> echo thử gõ";

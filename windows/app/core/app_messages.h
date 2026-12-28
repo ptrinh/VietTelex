@@ -25,6 +25,9 @@ constexpr unsigned kMsgSwitchChord = kWmApp + 0x74;
 constexpr unsigned kMsgPredictSetting = kWmApp + 0x75;
 // text_actions.cpp: "Học từ bạn gõ" events from a TIP (HintJob::Learn): record them.
 constexpr unsigned kMsgLearnWork = kWmApp + 0x76;
+// hook_fallback.cpp (hook thread) -> main window (#225): the hook's window is not the one in
+// front; evaluate the real foreground window (hookForegroundResync).
+constexpr unsigned kMsgForegroundResync = kWmApp + 0x77;
 // (ime/src/globals.h kAppCommandMsg = WM_APP + 0x56 and main.cpp kTrayMsg = WM_APP + 0x57
 // are the other two on this window.)
 constexpr unsigned kAppCommand = kWmApp + 0x56;
@@ -33,6 +36,6 @@ constexpr unsigned kTrayCallback = kWmApp + 0x57;
 constexpr unsigned kMainWindowMessages[] = {kMsgUpdateChecked,   kMsgUpdateDownloaded, kMsgTextToolWork,
                                             kMsgTextToolClipDone, kMsgHintWork,        kAppCommand,
                                             kTrayCallback,       kMsgSwitchChord,      kMsgPredictSetting,
-                                            kMsgLearnWork};
+                                            kMsgLearnWork,       kMsgForegroundResync};
 
 }  // namespace vtx::app

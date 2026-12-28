@@ -141,12 +141,30 @@ struct WatchNeeds {
     bool mouse = false;
     bool rawInput = false;
 };
-inline WatchNeeds watchNeeds(bool typing, bool watchChord, bool chordArmed, bool suspended, bool rawChord) {
+// (#225) Windows stops calling a process's low-level keyboard hook for keys that go to that
+// process's OWN window while the process reads Raw Input from the keyboard. Portable build:
+// the hook is what types in our own windows (Settings' search box, the welcome's try box —
+// there is no TIP), and Raw Input was registered whenever the hook typed (the watchdog's
+// second signal), so nothing was composed there: the keys stayed as typed, and the watchdog
+// "reinstalled" the hook every second (field log: "keyboard hook installed (typing)" again
+// and again under VietTelexSettings, never a SendInput line). While the hook has to type in
+// a window of ours: no Raw Input. The Ctrl+Shift watcher reads the hook's keys there, the
+// watchdog has no second signal there. Not typing there (installed build: the TIP types in
+// our windows) = nothing changes.
+inline bool ownWindowNeedsHookAlone(bool typing, bool ownWindowInFront) { return typing && ownWindowInFront; }
+// The Ctrl+Shift watcher reads Raw Input (`rawChord`: the chordWatch setting) — except where
+// Raw Input is off for the reason above.
+inline bool chordReadsRawInput(bool rawChord, bool typing, bool ownWindowInFront) {
+    return rawChord && !ownWindowNeedsHookAlone(typing, ownWindowInFront);
+}
+inline WatchNeeds watchNeeds(bool typing, bool watchChord, bool chordArmed, bool suspended, bool rawChord,
+                             bool ownWindowInFront = false) {
     WatchNeeds n;
     if (suspended) return n;
-    n.keyboard = typing || (watchChord && !rawChord);
+    const bool hookAlone = ownWindowNeedsHookAlone(typing, ownWindowInFront);
+    n.keyboard = typing || (watchChord && !chordReadsRawInput(rawChord, typing, ownWindowInFront));
     n.mouse = typing || (watchChord && chordArmed);
-    n.rawInput = n.keyboard || watchChord;
+    n.rawInput = !hookAlone && (n.keyboard || watchChord);
     return n;
 }
 

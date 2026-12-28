@@ -265,3 +265,37 @@ TEST(watch_needs_no_keyboard_hook_unless_typing) {
     CHECK(chordWatchUsesRawInput("raw") && chordWatchUsesRawInput("") && chordWatchUsesRawInput("?"));
     CHECK(!chordWatchUsesRawInput("hook"));
 }
+
+// #225 (portable): nothing was composed in our own windows — Settings' search box kept
+// "a6n", the welcome's try box kept the raw keys — while the same build typed in every other
+// app. Field log: under "foreground viettelex.exe class VietTelexSettings -> hook" the
+// watchdog reinstalled the hook again and again and no edit was ever sent: Raw Input saw the
+// keys, the keyboard hook did not. Windows does not call a process's low-level keyboard hook
+// for keys to its own window while that process reads Raw Input from the keyboard.
+TEST(watch_needs_no_raw_input_while_typing_in_our_own_window) {
+    // The hook types in a window of ours (portable): keyboard hook, no Raw Input.
+    WatchNeeds n = watchNeeds(true, true, false, false, true, true);
+    CHECK(n.keyboard && n.mouse && !n.rawInput);
+    n = watchNeeds(true, false, false, false, true, true);  // Alt+Z / Win+Space user
+    CHECK(n.keyboard && n.mouse && !n.rawInput);
+    // The Ctrl+Shift watcher reads the hook's keys there, Raw Input everywhere else.
+    CHECK(!chordReadsRawInput(true, true, true));
+    CHECK(chordReadsRawInput(true, true, false));
+    CHECK(chordReadsRawInput(true, false, true));
+    CHECK(!chordReadsRawInput(false, true, false));  // chordWatch = "hook"
+    // Before the fix (and still, in every other app): Raw Input beside the hook.
+    n = watchNeeds(true, true, false, false, true, false);
+    CHECK(n.keyboard && n.rawInput);
+    // Our own window in front and the hook NOT typing there (installed build: the TIP types
+    // in our windows; the hook stays out): exactly as in any other app.
+    for (int bits = 0; bits < 16; ++bits) {
+        const bool watch = bits & 1, armed = bits & 2, suspended = bits & 4, raw = bits & 8;
+        const WatchNeeds own = watchNeeds(false, watch, armed, suspended, raw, true);
+        const WatchNeeds other = watchNeeds(false, watch, armed, suspended, raw, false);
+        CHECK(own.keyboard == other.keyboard && own.mouse == other.mouse && own.rawInput == other.rawInput);
+        CHECK(!own.keyboard || !raw);  // no keyboard hook there unless chordWatch = "hook"
+    }
+    // Suspended (game / fullscreen): nothing, as everywhere.
+    n = watchNeeds(true, true, true, true, true, true);
+    CHECK(!n.keyboard && !n.mouse && !n.rawInput);
+}

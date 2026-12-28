@@ -48,6 +48,166 @@ inline ForegroundUpdate foregroundUpdate(uintptr_t wordWindow, bool hookWanted, 
     return u;
 }
 
+// ---- (#225) The window the hook's state is about ----------------------------------------
+// EVENT_SYSTEM_FOREGROUND is handled later, on the UI thread. Neither its window nor
+// GetForegroundWindow() at that moment is the window the user ends up in for sure (field
+// log, portable build, Windows 11):
+//   * Alt+Tab ends with an event that names the task switcher's own window, 3 ms after the
+//     app's; the app is the one in front, and no further event says so;
+//   * while an activation is on its way GetForegroundWindow() answers no window at all
+//     (an Explorer window logged "target integrity unreadable": the process of "no window"
+//     cannot be read) or a window that is only passing.
+// Through 2.0.6 the app was described from the EVENT's window, and its integrity and the
+// window handed to the hook came from GetForegroundWindow(): after Alt+Tab the hook typed
+// in the browser with the task switcher's description (explorer.exe: its Việt/Anh memory,
+// its app mode, no address bar); with no foreground window the hook was taken out of a
+// plain Explorer window, with the notice about apps run as administrator.
+// One window for all of it: the one in front when the event is handled; the event's (while
+// it exists) only when nothing is in front. 0 = nothing to evaluate (the caller keeps what
+// it has). When that window was only passing, ForegroundResync below puts it right.
+inline uintptr_t foregroundToEvaluate(uintptr_t eventWindow, bool eventWindowExists, uintptr_t foregroundNow) {
+    if (foregroundNow) return foregroundNow;
+    return eventWindowExists ? eventWindow : 0;
+}
+// A TIP handover request comes from the window in front: is that another window than the
+// one evaluated last (its foreground event is late, or lost)? No foreground window right
+// now = no: the window evaluated last stays.
+inline bool foregroundMovedOn(uintptr_t evaluated, uintptr_t foregroundNow) {
+    return foregroundNow != 0 && foregroundNow != evaluated;
+}
+
+// (#225) The hook thread learns its window only from the UI thread's foreground updates.
+// One that named a passing window, or a change of foreground that raised no event, and
+// nothing put it right: injectionAllowed refused every edit until the next foreground change
+// (field log: a quick taskbar -> browser switch, then "edit dropped" for every word; the
+// user had to go to another window and back). The hook now compares the real foreground
+// window with its own
+//   * shortly after each update (kForegroundSettleMs: the activation has settled by then,
+//     usually before the user types),
+//   * at each key where no word is in progress (that key goes through untouched),
+//   * at the injection check,
+//   * and, while it does not type for its window, at each key Raw Input reports,
+// and asks the UI thread to evaluate the window really in front, with every check of a
+// foreground change (app mode, password box, yield, UIPI). injectionAllowed is unchanged: an
+// edit for a word typed in another window is never sent; only later words are typed.
+constexpr unsigned kForegroundSettleMs[] = {250, 750};  // after an update, then after the first check
+
+class ForegroundResync {
+public:
+    // Between two requests: whatever the windows / for the same two windows again (the
+    // answer changed nothing: asking at every key would only fill the log).
+    static constexpr uint32_t kMinGapMs = 250;
+    static constexpr uint32_t kSameWindowsGapMs = 2000;
+
+    // The hook's window is not the one in front. No foreground window (activation on its
+    // way): nothing to ask for — a later check sees the window.
+    static bool differs(uintptr_t foregroundNow, uintptr_t hookWindow) {
+        return foregroundNow != 0 && foregroundNow != hookWindow;
+    }
+    // True = post the request now. `nowMs`: the GetTickCount clock (wraps: differences only).
+    bool ask(uintptr_t foregroundNow, uintptr_t hookWindow, uint32_t nowMs) {
+        if (!differs(foregroundNow, hookWindow)) return false;
+        if (asked_) {
+            const bool same = foregroundNow == askedFor_ && hookWindow == askedFrom_;
+            if (nowMs - askedAt_ < (same ? kSameWindowsGapMs : kMinGapMs)) return false;
+        }
+        asked_ = true;
+        askedFor_ = foregroundNow;
+        askedFrom_ = hookWindow;
+        askedAt_ = nowMs;
+        return true;
+    }
+
+    // When the answer comes, may the hook type from the very next key? Only if nothing is
+    // mid-word in the window in front: no key since the foreground changed, or the last one
+    // was a boundary (space, Enter, navigation, a shortcut) or a click. After a letter the
+    // word on screen is one the engine did not see from its start — typing its tail would
+    // mark the wrong letter ("gia" seen as "ia"): the hook waits for the next boundary
+    // (HookArming, as for a TIP handover mid-word). Keys the hook did not see = wait.
+    void foregroundChanged() { betweenWords_ = true; }  // a foreground event: nothing typed there yet
+    void key(bool boundary) { betweenWords_ = boundary; }
+    void click() { betweenWords_ = true; }
+    void unseen() { betweenWords_ = false; }
+    bool typesAtOnce() const { return betweenWords_; }
+
+private:
+    bool asked_ = false;
+    uintptr_t askedFor_ = 0, askedFrom_ = 0;
+    uint32_t askedAt_ = 0;
+    bool betweenWords_ = false;
+};
+
+// Debug-log text (handles in hex, never a key or text): the next field log says which
+// window the hook believed in and which one was in front.
+// The end of a "foreground ..." line. `eventWindow` 0 = no event (start, a settings change,
+// a TIP handover, a resync).
+//   foregroundWindowsLog(0x30a12, 0, 0x30a12)       -> " window 0x30a12"
+//   foregroundWindowsLog(0x30a12, 0x30a12, 0x30a12) -> " window 0x30a12"
+//   foregroundWindowsLog(0x30a12, 0x10488, 0x30a12) -> " window 0x30a12 (the event named 0x10488)"
+//   foregroundWindowsLog(0x30a12, 0x30a12, 0)       -> " window 0x30a12 (the event's: no foreground window)"
+std::string foregroundWindowsLog(uintptr_t evaluated, uintptr_t eventWindow, uintptr_t foregroundNow);
+enum class ResyncNote { Requested, AlreadyRequested, NoForegroundWindow };
+inline ResyncNote resyncNote(uintptr_t foregroundNow, bool askedNow) {
+    return foregroundNow == 0 ? ResyncNote::NoForegroundWindow
+                              : askedNow ? ResyncNote::Requested : ResyncNote::AlreadyRequested;
+}
+//   foregroundMismatchLog(0x30a12, 0x10488, Requested)
+//     -> "(foreground window 0x30a12, hook window 0x10488, resync requested)"
+std::string foregroundMismatchLog(uintptr_t foregroundNow, uintptr_t hookWindow, ResyncNote note);
+
+// (#225) Why a key at a word start went through without the hook composing — one debug line
+// per reason and window, so a field log can tell "typed in English there" from "the hook
+// never saw the key". The reason and the window handle only, never the key.
+enum class PassReason {
+    None,
+    WaitingForWordBoundary,   // engaged mid-word (HookArming): typing starts at the next boundary
+    VietnameseKeyboardThere,  // portable: a Vietnamese keyboard is active in that window (yield)
+    English,                  // portable: the app's own Việt/Anh state is Anh
+    PasswordField,            // portable: a classic password box has the focus
+    NotVietnameseThere,       // installed: the TIP's state / the window's keyboard is not Việt
+};
+// Portable, same order as foreground.cpp fgVietnamese.
+inline PassReason portablePassReason(bool yields, bool storedVietnamese, bool passwordField) {
+    return yields ? PassReason::VietnameseKeyboardThere
+                  : !storedVietnamese ? PassReason::English
+                                      : passwordField ? PassReason::PasswordField : PassReason::None;
+}
+const char* passReasonText(PassReason r);
+class PassedKeyLog {
+public:
+    static constexpr uint32_t kCheckGapMs = 2000;
+    // Finding the reason costs a few window calls inside the hook callback: only for the
+    // first passed key in a window, after the hook composed again, and then every 2 s.
+    // `nowMs`: the event clock (wraps: differences only).
+    bool due(uintptr_t window, uint32_t nowMs) {
+        if (checked_ && window == checkedWindow_ && nowMs - checkedAt_ < kCheckGapMs) return false;
+        checked_ = true;
+        checkedWindow_ = window;
+        checkedAt_ = nowMs;
+        return true;
+    }
+    // True = write the line: another reason or another window than the last one written.
+    bool note(PassReason r, uintptr_t window) {
+        if (r == PassReason::None || (r == last_ && window == window_)) return false;
+        last_ = r;
+        window_ = window;
+        return true;
+    }
+    // The hook composes again: the next passed key is news.
+    void typed() {
+        last_ = PassReason::None;
+        checked_ = false;
+    }
+
+private:
+    PassReason last_ = PassReason::None;
+    uintptr_t window_ = 0, checkedWindow_ = 0;
+    uint32_t checkedAt_ = 0;
+    bool checked_ = false;
+};
+//   passedKeyLog(English, 0x30a12) -> "key passed as typed: the app is in English (Anh) (window 0x30a12)"
+std::string passedKeyLog(PassReason r, uintptr_t window);
+
 // (2) Echo verification. `before` = text the host shows immediately before the caret
 // (console buffer row up to the cursor, UIA text range); `expected` = the word Direct
 // typed. Console rows are padded with spaces only AFTER the cursor, so compare exactly.

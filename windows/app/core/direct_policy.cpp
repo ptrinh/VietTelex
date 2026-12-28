@@ -1,5 +1,7 @@
 #include "direct_policy.h"
 
+#include <cstdio>
+
 namespace vtx {
 
 bool directUsable(bool known, unsigned long target, unsigned long hook) { return known && target <= hook; }
@@ -11,6 +13,47 @@ SendOutcome classifySend(unsigned sent, unsigned total) {
 
 bool injectionAllowed(uintptr_t now, uintptr_t word, bool secureDesktop) {
     return !secureDesktop && now != 0 && now == word;
+}
+
+namespace {
+std::string hexWindow(uintptr_t w) {
+    char buf[24];
+    snprintf(buf, sizeof buf, "0x%llx", static_cast<unsigned long long>(w));
+    return buf;
+}
+}  // namespace
+
+std::string foregroundWindowsLog(uintptr_t evaluated, uintptr_t eventWindow, uintptr_t foregroundNow) {
+    std::string s = " window " + hexWindow(evaluated);
+    if (!eventWindow) return s;
+    if (eventWindow != evaluated) s += " (the event named " + hexWindow(eventWindow) + ")";
+    else if (!foregroundNow) s += " (the event's: no foreground window)";
+    return s;
+}
+
+const char* passReasonText(PassReason r) {
+    switch (r) {
+        case PassReason::None: return "";
+        case PassReason::WaitingForWordBoundary: return "waiting for a word boundary (engaged mid-word)";
+        case PassReason::VietnameseKeyboardThere: return "a Vietnamese keyboard is active in that window (the hook yields)";
+        case PassReason::English: return "the app is in English (Anh)";
+        case PassReason::PasswordField: return "password field";
+        case PassReason::NotVietnameseThere: return "not in Vietnamese there (the TIP's state / the window's keyboard)";
+    }
+    return "";
+}
+
+std::string passedKeyLog(PassReason r, uintptr_t window) {
+    return std::string("key passed as typed: ") + passReasonText(r) + " (window " + hexWindow(window) + ")";
+}
+
+std::string foregroundMismatchLog(uintptr_t foregroundNow, uintptr_t hookWindow, ResyncNote note) {
+    return "(foreground window " + (foregroundNow ? hexWindow(foregroundNow) : std::string("none")) +
+           ", hook window " + (hookWindow ? hexWindow(hookWindow) : std::string("none")) + ", " +
+           (note == ResyncNote::Requested          ? "resync requested"
+            : note == ResyncNote::AlreadyRequested ? "resync already requested"
+                                                   : "no resync: no foreground window") +
+           ")";
 }
 
 bool echoMatches(const std::u16string& before, const std::u16string& expected) {

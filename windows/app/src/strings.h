@@ -198,6 +198,9 @@ enum class S {
     ConvertSourceAuto, ConvertFromAutoDesc, ConvertAutoToUnicodeDesc,
     ConvertDoneDetected, ConvertAlreadyTarget, ConvertUnsure,
     DigitGroupSeparator,   // 200.000 / 200,000
+    // (#225) After "Ẩn biểu tượng khay" from the tray menu: how to get the icon back
+    // (floating indicator, app_feel.h kTrayHiddenNoticeMs). One line.
+    TrayHiddenNotice,
     Count
 };
 

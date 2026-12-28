@@ -41,5 +41,13 @@ void hookSetSuspended(bool on);
 // Ctrl+Shift watcher (input_switch.h): post `msg` to `wnd` (UI thread) when the chord
 // completes, whatever input method is active. Call before hookConfigure.
 void hookSetChordTarget(HWND wnd, UINT msg);
+// (#225) The hook thread typed for a window that is not the one in front (a foreground
+// update lost, or one that named another window): it posts `msg` to `wnd` (UI thread), whose
+// handler calls hookForegroundResync(). Rate-limited (direct_policy.h ForegroundResync).
+// Call before hookConfigure.
+void hookSetResyncTarget(HWND wnd, UINT msg);
+// UI thread: evaluate the window in front now, like a foreground change. Returns that window
+// when it is another one than the UI thread had (the tray state follows it), else null.
+HWND hookForegroundResync();
 
 }  // namespace vtx::app

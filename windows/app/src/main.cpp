@@ -229,23 +229,27 @@ void showTrayMenu() {
     // Công cụ văn bản first (settings textToolsInMenu): the menu's most frequent action.
     // Chuyển mã (#235) sits with them: it converts the clipboard at once, in the direction
     // last chosen in Settings (the item says which) — copy, click, paste.
-    if (g_settings.textToolsInMenu) {
-        appendTextToolsMenu(m, kTrayToolBase);
-        appendConvertMenu(m, kTrayConvert);
-        AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
+    // The order is app_feel.h trayMenuLayout (#225: "Ẩn biểu tượng khay" no longer sits next
+    // to "Thoát VietTelex").
+    const auto check = [](bool on) { return MF_STRING | (on ? MF_CHECKED : MF_UNCHECKED); };
+    for (const vtx::TrayMenuEntry e : vtx::trayMenuLayout(g_settings.textToolsInMenu, portableMode())) {
+        switch (e) {
+            case vtx::TrayMenuEntry::TextTools: appendTextToolsMenu(m, kTrayToolBase); break;
+            case vtx::TrayMenuEntry::Convert: appendConvertMenu(m, kTrayConvert); break;
+            case vtx::TrayMenuEntry::Separator: AppendMenuW(m, MF_SEPARATOR, 0, nullptr); break;
+            case vtx::TrayMenuEntry::GameMode:
+                AppendMenuW(m, check(g_settings.gameMode), kTrayGameMode, tr(S::MenuGameMode));
+                break;
+            case vtx::TrayMenuEntry::Autostart:
+                AppendMenuW(m, check(startsWithWindows(startupNow())), kTrayAutostart, tr(S::MenuAutostart));
+                break;
+            case vtx::TrayMenuEntry::HideTray: AppendMenuW(m, MF_STRING, kTrayHideTray, tr(S::MenuHideTray)); break;
+            case vtx::TrayMenuEntry::Settings: AppendMenuW(m, MF_STRING, kTraySettings, tr(S::MenuSettings)); break;
+            case vtx::TrayMenuEntry::CheckUpdate: AppendMenuW(m, MF_STRING, kTrayUpdate, tr(S::MenuCheckUpdate)); break;
+            case vtx::TrayMenuEntry::About: AppendMenuW(m, MF_STRING, kTrayAbout, tr(S::MenuAbout)); break;
+            case vtx::TrayMenuEntry::Exit: AppendMenuW(m, MF_STRING, kTrayExit, tr(S::MenuExit)); break;
+        }
     }
-    AppendMenuW(m, MF_STRING | (g_settings.gameMode ? MF_CHECKED : MF_UNCHECKED), kTrayGameMode, tr(S::MenuGameMode));
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, kTraySettings, tr(S::MenuSettings));
-    AppendMenuW(m, MF_STRING, kTrayUpdate, tr(S::MenuCheckUpdate));
-    AppendMenuW(m, MF_STRING, kTrayAbout, tr(S::MenuAbout));
-    if (portableMode()) {
-        const bool here = startsWithWindows(startupNow());
-        AppendMenuW(m, MF_STRING | (here ? MF_CHECKED : MF_UNCHECKED), kTrayAutostart, tr(S::MenuAutostart));
-    }
-    AppendMenuW(m, MF_SEPARATOR, 0, nullptr);
-    AppendMenuW(m, MF_STRING, kTrayHideTray, tr(S::MenuHideTray));
-    AppendMenuW(m, MF_STRING, kTrayExit, tr(S::MenuExit));
     POINT pt;
     GetCursorPos(&pt);
     SetForegroundWindow(g_mainWnd);
@@ -264,6 +268,8 @@ void showTrayMenu() {
             g_settings.showTrayIcon = false;
             settingsChanged();
             refreshSettingsWindow();
+            // (#225) Say how to get it back, where the icon was (its balloon went with it).
+            toastShow(tr(S::TrayHiddenNotice), vtx::kTrayHiddenNoticeMs);
             break;
         case kTrayAutostart:  // portable: point HKCU Run at this copy, or remove it
             setStartupByUser(!startsWithWindows(startupNow()));
@@ -292,15 +298,23 @@ void showBalloon(S title, const std::wstring& msg) {
     lstrcpynW(nid.szInfoTitle, tr(title), ARRAYSIZE(nid.szInfoTitle));
     lstrcpynW(nid.szInfo, msg.c_str(), ARRAYSIZE(nid.szInfo));
     nid.dwInfoFlags = NIIF_WARNING;
-    Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid);
+    const bool ok = Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid) != FALSE;
     if (nid.hIcon) DestroyIcon(nid.hIcon);
     if (!g_trayShown) SetTimer(g_mainWnd, 77, 15000, nullptr);  // drop the temporary icon
+    // (#225) In the log: a notice nobody saw may have been refused, or hidden by Windows
+    // (do not disturb, notifications off for the app) after the shell took it.
+    appLog("app", std::string("notice ") + std::to_string(static_cast<int>(title)) +
+                      (ok ? ": handed to the shell" : ": refused by the shell") +
+                      (g_trayShown ? "" : " (tray icon hidden: temporary icon)"));
 }
 
 void showElevationNotice(const std::wstring& exe, bool composes) {
     // The switch is on and this instance still runs normally (the same account's other
     // sign-in session holds the elevated one): "turn it on" would be wrong.
     const bool notRaised = g_settings.adminAtStartup && !vtx::app::processElevated();
+    // Once per app and run (hook_fallback.cpp g_warnedExes).
+    appLog("app", "notice: " + vtx::app::narrowAscii(exe) + " runs as administrator, VietTelex does not" +
+                      (composes ? " (composing there)" : " (no hook there)"));
     showBalloon(composes ? S::ElevatedComposeTitle : S::ElevatedHookTitle,
                 vtx::app::balloonText(tr(notRaised ? S::ElevatedNoticeNotRaised : S::ElevatedNoticeTurnOn), exe));
 }
@@ -672,6 +686,16 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                                     currentNotificationState()))
                     toastShow(L"V");
                 playSwitchSound(true);
+            }
+            return 0;
+        case kMsgForegroundResync:
+            // (#225) The hook found that its window is not the one in front: evaluate
+            // that one. The tray's V/E follows it (its own foreground event did not come
+            // either); our own windows never change the tray state.
+            if (HWND now = hookForegroundResync(); now && g_fgHook) {
+                DWORD pid = 0;
+                GetWindowThreadProcessId(now, &pid);
+                if (pid != GetCurrentProcessId()) fgWinEvent(nullptr, EVENT_SYSTEM_FOREGROUND, now, OBJID_WINDOW, 0, 0, 0);
             }
             return 0;
         // Restart Manager / logoff / an upgrade closing us: agree, then exit cleanly
@@ -1205,6 +1229,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     syncTrayIcon();
     hookSetElevationNotifier(showElevationNotice);
     hookSetChordTarget(g_mainWnd, kMsgSwitchChord);
+    hookSetResyncTarget(g_mainWnd, kMsgForegroundResync);
     hookConfigure(g_settings);
     textActionsConfigure();
     convertConfigure();  // registers a hotkey only if one is chosen (default: none)
