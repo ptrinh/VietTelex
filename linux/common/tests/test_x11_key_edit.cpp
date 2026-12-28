@@ -1160,6 +1160,255 @@ static void testShortWireLostAndAbandoned() {
     }
 }
 
+// ---- #197: our keys never come back -----------------------------------------------------------
+// One field as the frontend runs it (x11Intercept), with a clock: what reaches the app's text.
+// Our own keys reach the field only when the test feeds them (a lost injection feeds none).
+struct StallField {
+    Queue q;
+    Orphans o;
+    long long now = 0;
+    std::string screen;
+    int stalls = 0;
+    void edit(int n, const std::string &text) {
+        q.begin(n, text);
+        q.sentAt(now);
+    }
+    void drain() {
+        Key h;
+        while (q.nextHeld(h)) Client::applyKey(screen, h);
+    }
+    void key(const Key &k, long long at) {
+        now = at;
+        if (!o.empty() && o.take(k, kSentinel)) return;
+        const bool over = q.busy() && q.waitedTooLong(now);
+        switch (q.onKey(k, kSentinel)) {
+        case V::NotMine:
+        case V::Pass: Client::applyKey(screen, k); break;
+        case V::Commit:
+            screen += q.takeText();
+            drain();
+            break;
+        case V::Done: drain(); break;
+        case V::Hold:
+            if (over) {
+                ++stalls;
+                screen += q.giveUp(o);
+                drain();
+            }
+            break;
+        case V::Swallow: break;
+        }
+    }
+    void type(const std::string &letters, long long &at, long long step) {
+        for (char ch : letters) {
+            key(down(uint32_t(ch)), at);
+            key(up(uint32_t(ch)), at + step / 2);
+            at += step;
+        }
+    }
+};
+
+static void testStalledRule() {
+    CHECK(!stalled(0, 0));
+    CHECK(!stalled(kStallWaitMs - 1, kStallWaitMs - 1));  // merely late
+    CHECK(stalled(kStallWaitMs, kStallQuietMs));
+    CHECK(stalled(kStallWaitMs, kStallWaitMs));
+    CHECK(!stalled(60000, kStallQuietMs - 1));  // a backlog still coming in: not quiet
+    CHECK(kStallQuietMs > 0 && kStallQuietMs <= kStallWaitMs);
+    Queue q;
+    CHECK(!q.waitedTooLong(1 << 30));  // nothing out: never
+}
+
+// Nothing of ours comes back and the focus does not move. Up to 2.0.0 nothing ended that: every
+// key the user typed in the field was filtered and kept until a focus change — a dead keyboard.
+static void testStalledNothingBack() {
+    for (int n : {1, 3}) {  // either wire: the Queue never saw a key of ours
+        StallField f;
+        f.screen = "a";
+        f.edit(n, "á");
+        long long at = 40;
+        f.type("bc", at, 120);  // typed right behind the edit: waits like any held key
+        CHECK(f.screen == "a" && f.q.busy() && f.q.heldCount() == 2 && f.stalls == 0);
+        at = 900;
+        f.type("d", at, 120);  // still inside the bound
+        CHECK(f.screen == "a" && f.q.busy() && f.stalls == 0);
+        at = 1500;
+        f.type("e", at, 120);  // a second after the edit, after a pause: the wait is over
+        CHECK(f.stalls == 1 && !f.q.busy());
+        // every key the user typed arrives, in order; the edit is dropped as a whole (no ⌫ was
+        // applied, so its text is not due)
+        CHECK(f.screen == "abcde");
+        Key k;
+        CHECK(!f.q.nextHeld(k) && f.q.heldCount() == 0);
+        f.type("bd", at, 120);  // and the field goes on
+        CHECK(f.screen == "abcdebd" && f.stalls == 1);
+    }
+}
+
+// The BackSpaces were applied, the closing marker is lost (the server dropped the second press
+// of the same key: bounce keys): the old characters are gone, so the new text is due — first.
+static void testStalledClosingMarkerLost() {
+    StallField f;
+    f.screen = "a";
+    f.edit(1, "á");
+    f.key(sentinel(), 1);
+    f.key(release(0, kSentinel), 1);
+    f.key(bs(), 2);
+    f.key(release(kBackSpace, 22), 2);
+    CHECK(f.screen.empty() && f.q.backspacesDone());
+    long long at = 60;
+    f.type("b", at, 100);
+    CHECK(f.screen.empty() && f.q.busy());
+    at = 1300;
+    f.type("c", at, 100);
+    CHECK(f.stalls == 1 && f.screen == "ábc" && !f.q.busy());
+    // the closing marker turns up after all: swallowed, nothing is committed twice
+    f.key(sentinel(), at);
+    f.key(release(0, kSentinel), at);
+    CHECK(f.screen == "ábc" && f.o.empty());
+}
+
+// Text alone at a marker pair (a changed letter, no ⌫): never lost.
+static void testStalledTextOnly() {
+    StallField f;
+    f.edit(0, "ư");
+    long long at = 2000;
+    f.type("a", at, 100);
+    CHECK(f.stalls == 1 && f.screen == "ưa");
+}
+
+// A replayed key (Enter between two markers) that does not come back: the keys behind it are
+// handed on; Enter itself is gone.
+static void testStalledReplay() {
+    StallField f;
+    f.q.replayInjected(36);
+    f.q.sentAt(0);
+    long long at = 50;
+    f.type("x", at, 100);
+    CHECK(f.screen.empty());
+    at = 1200;
+    f.type("y", at, 100);
+    CHECK(f.stalls == 1 && f.screen == "xy" && !f.q.busy());
+}
+
+// Not stalled: the edit is merely late.
+static void testNotStalledWhenLate() {
+    // (1) a long backlog typed ahead of our keys: events keep coming, well past the bound —
+    // the wait goes on, and everything is handed on in order when our keys arrive
+    {
+        StallField f;
+        f.screen = "a";
+        f.edit(1, "á");
+        long long at = 1;
+        std::string typed;
+        for (int i = 0; i < 400; ++i) typed.push_back(char('b' + i % 3));
+        f.type(typed, at, 8);  // 3.2 s of key events, 4 ms apart
+        CHECK(at > 3 * kStallWaitMs && f.stalls == 0 && f.q.busy() && f.screen == "a");
+        f.key(sentinel(), at);
+        f.key(release(0, kSentinel), at);
+        f.key(bs(), at);
+        f.key(release(kBackSpace, 22), at);
+        f.key(sentinel(), at);
+        CHECK(f.stalls == 0 && f.screen == "á" + typed);
+    }
+    // (2) the client hangs for a while, no user key ahead of ours: our keys come first, however
+    // late — no user key is held, so nothing is checked
+    {
+        StallField f;
+        f.screen = "a";
+        f.edit(1, "á");
+        const long long at = 5000;
+        f.key(sentinel(), at);
+        f.key(release(0, kSentinel), at);
+        f.key(bs(), at);
+        f.key(release(kBackSpace, 22), at);
+        f.key(sentinel(), at);
+        f.key(down('b'), at + 1);
+        CHECK(f.stalls == 0 && f.screen == "áb");
+    }
+    // (3) a short hang with a user key ahead of ours: inside the bound
+    {
+        StallField f;
+        f.screen = "a";
+        f.edit(1, "á");
+        f.key(down('b'), kStallWaitMs - 1);
+        CHECK(f.stalls == 0 && f.q.busy());
+    }
+    // (4) an edit begun outside a key event (nobody put a time on it): the wait starts at the
+    // first event that meets it, whatever the clock says
+    {
+        StallField f;
+        f.q.begin(1, "á");
+        f.key(down('b'), 1000000);
+        CHECK(f.stalls == 0 && f.q.busy());
+        f.key(down('c'), 1000000 + kStallWaitMs);
+        CHECK(f.stalls == 1 && f.screen == "bc");
+    }
+    // (5) each edit has its own clock
+    {
+        StallField f;
+        f.edit(1, "á");
+        f.key(sentinel(), 5);
+        f.key(bs(), 5);
+        f.key(sentinel(), 6);
+        f.now = 100000;
+        f.edit(1, "ó");
+        f.key(down('b'), 100050);
+        CHECK(f.stalls == 0 && f.q.busy());
+    }
+}
+
+// The limit of the rule: the client hangs for more than the bound with a user key ahead of our
+// keys. The edit is given up; when our keys arrive after all they are swallowed as orphans —
+// no ⌫ of ours deletes anything, no marker commits anything, no key of the user is lost.
+static void testStalledThenLateKeys() {
+    for (Wire wire : {Wire::Bracket, Wire::Short}) {
+        StallField f;
+        f.screen = "a";
+        f.edit(1, "á");
+        f.key(down('b'), 1500);
+        CHECK(f.stalls == 1 && f.screen == "ab");
+        for (const Fake &e : editWire(wire, 1, kBs, kSentinel, kSentinel2)) f.key(wireKey(e), 1501);
+        CHECK(f.screen == "ab" && f.o.empty() && !f.q.busy());
+        f.key(down('c'), 1600);
+        f.key(bs(), 1700);  // the user's own ⌫ afterwards works
+        CHECK(f.screen == "ab");
+    }
+}
+
+// giveUp() keeps the held keys in their order, a passAfter() key first and still raw.
+static void testGiveUpKeepsHeldKeys() {
+    Queue q;
+    Orphans o;
+    q.begin(2, "eej");
+    q.passAfter(press(' ', 65));
+    CHECK(q.onKey(press('n', 57), kSentinel) == V::Hold);
+    CHECK(q.onKey(sentinel(), kSentinel) == V::Swallow);
+    CHECK(q.onKey(bs(), kSentinel) == V::Pass);
+    CHECK(q.onKey(press(0xff0d, 36), kSentinel) == V::Hold);
+    CHECK(std::string(q.kind()) == "edit" && q.opened() && q.backspacesLeft() == 1);
+    CHECK(q.giveUp(o).empty());  // one ⌫ still out: no text
+    CHECK(!q.busy() && q.heldCount() == 3 && std::string(q.kind()) == "none");
+    Key k;
+    CHECK(q.nextHeld(k) && k.sym == ' ' && k.raw);
+    CHECK(q.nextHeld(k) && k.sym == 'n' && !k.raw);
+    CHECK(q.nextHeld(k) && k.code == 36);
+    CHECK(!q.nextHeld(k));
+    // what is still out: one ⌫ and the closing marker
+    CHECK(o.take(bs(), kSentinel));
+    CHECK(o.take(sentinel(), kSentinel));
+    // abandon() is giveUp() without the held keys (a focus change: they were for the old field)
+    Queue q2;
+    Orphans o2;
+    q2.begin(0, "ư");
+    CHECK(std::string(q2.kind()) == "text");
+    CHECK(q2.onKey(press('a', 38), kSentinel) == V::Hold);
+    CHECK(q2.abandon(o2) == "ư" && q2.heldCount() == 0);
+    Queue q3;
+    q3.replayInjected(36);
+    CHECK(std::string(q3.kind()) == "replay" && !q3.opened());
+}
+
 // Random X orders with either wire, key releases on the wire and overlapping user keys (the
 // next key down before the previous one is up). User keys reach the X server before our batch,
 // after it, or — at most one — between two of its fake events. The model app applies what
@@ -1344,6 +1593,14 @@ int main() {
     testShortWireRoundTrip();
     testShortWireUserKeys();
     testShortWireLostAndAbandoned();
+    testStalledRule();
+    testStalledNothingBack();
+    testStalledClosingMarkerLost();
+    testStalledTextOnly();
+    testStalledReplay();
+    testNotStalledWhenLate();
+    testStalledThenLateKeys();
+    testGiveUpKeepsHeldKeys();
     testWireRandomOrders();
     std::printf("x11_key_edit: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail ? 1 : 0;

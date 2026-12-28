@@ -360,6 +360,12 @@ vt::x11edit::Queue *(*g_x11Queue)(fcitx::InputContext *) = [](fcitx::InputContex
 // Our injected keys still travelling after their field lost focus (x11edit::Orphans).
 vt::x11edit::Orphans g_x11Orphans;
 
+// Times in a row our keys did not come back (x11edit::stalled, #197), no edit having come back
+// in between. Each one sends its field back to the preedit until the next focus; at the third
+// X11 key edits stay off in this process: whatever takes our keys here is not a one-off.
+int g_x11Stalls = 0;
+constexpr int kX11MaxStalls = 3;
+
 // /proc/<pid>/environ of the focused X client: fcitx5-gtk in sync mode?
 vt::ClientSyncMode x11ClientSyncMode(long pid) {
     if (pid <= 0) return vt::ClientSyncMode::Unknown;
@@ -844,6 +850,12 @@ public:
         return ev;
     }
 
+    // Monotonic milliseconds for x11edit::Queue::sentAt / waitedTooLong.
+    static long long x11Ms(std::chrono::steady_clock::time_point t) {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count();
+    }
+    static long long x11NowMs() { return x11Ms(std::chrono::steady_clock::now()); }
+
     static vt::x11edit::Key x11Key(const fcitx::KeyEvent &event) {
         vt::x11edit::Key k;
         k.sym = uint32_t(event.rawKey().sym());
@@ -870,6 +882,10 @@ public:
         // The short form's second marker is the sentinel too, as far as the Queue goes.
         if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
         using V = vt::x11edit::Queue::Verdict;
+        // The wait for our keys is bounded (x11edit::stalled). The clock is read only while
+        // something of ours is out: nothing here for a key that meets an idle queue.
+        const long long nowMs = st->x11.busy() ? x11NowMs() : 0;
+        const bool waitOver = st->x11.busy() && st->x11.waitedTooLong(nowMs);
         const bool debug = vt::debuglog::enabled() && st->x11.busy();
         if (debug) ++st->x11Events;
         const V verdict = st->x11.onKey(k, keys ? keys->sentinel() : 0);
@@ -882,6 +898,7 @@ public:
         case V::Pass: return true;  // not filtered: the app gets it
         case V::Commit:
             event.filterAndAccept();
+            g_x11Stalls = 0;  // our keys do come back here
             x11NoteEnd(st, "back");
             x11Commit(st->ic, st->x11, st->x11.takeText());
             x11Drain(st);
@@ -889,14 +906,51 @@ public:
             return true;
         case V::Done:
             event.filterAndAccept();
+            g_x11Stalls = 0;
             x11NoteEnd(st, "back");
             x11Drain(st);
             x11NoteStart(st, false);
             return true;
-        case V::Swallow:
-        case V::Hold: event.filterAndAccept(); return true;
+        case V::Swallow: event.filterAndAccept(); return true;
+        case V::Hold:
+            event.filterAndAccept();
+            if (waitOver) x11Stalled(st, nowMs - st->x11.sentMs());
+            return true;
         }
         return false;
+    }
+
+    // Our keys did not come back (x11edit::stalled, #197): stop waiting for them and hand the
+    // user's held keys on, instead of keeping the field's keyboard dead until the focus moves.
+    void x11Stalled(VietTelexState *st, long long waitedMs) {
+        ++g_x11Stalls;
+        // One line, also without VIETTELEX_DEBUG — counts and times only, no key, no text.
+        // opened / bsLeft say which of our keys were lost: nothing came back (opened=0), the
+        // BackSpaces (bsLeft > 0), or only the closing marker (opened=1 bsLeft=0).
+        FCITX_WARN() << "VietTelex: x11 edit stalled kind=" << st->x11.kind() << " opened=" << int(st->x11.opened())
+                     << " bsLeft=" << st->x11.backspacesLeft() << " held=" << st->x11.heldCount()
+                     << " waited_ms=" << waitedMs
+                     << (g_x11EditShort ? " x11Edit=short" : "") << " stalls=" << g_x11Stalls
+                     << (g_x11Stalls >= kX11MaxStalls ? ": X11 key edits off until Fcitx5 restarts"
+                                                      : ": preedit until the next focus");
+        x11NoteEnd(st, "stalled");
+        std::string text = st->x11.giveUp(g_x11Orphans);
+        if (!text.empty()) x11Commit(st->ic, st->x11, text);
+        {
+            // The word in progress is not what the field shows (its last edit did not apply):
+            // forgotten, as after a caret move. Nothing is committed in Direct mode.
+            FcitxClient client(st->ic);
+            st->session.finish(client, false);
+        }
+        // What took our keys once is likely still there: this focus goes on with the preedit
+        // (x11CheckClient asks again at the next focus, up to kX11MaxStalls times).
+        st->x11Sync = vt::ClientSyncMode::No;
+        st->policy.invalidate();
+        {
+            FcitxClient client(st->ic);
+            refreshFieldFlags(st, client);
+        }
+        x11Drain(st);
     }
 
     // Held user keys, in order, until one starts something new that has to come back first.
@@ -924,6 +978,9 @@ public:
             // Not taken: the app must still get it, behind everything before it.
             if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
                 x11Commit(st->ic, st->x11, fcitx::utf8::UCS4ToUTF8(ev.unicode));
+            } else if (!st->x11On) {
+                // Not typed again after a stall (x11Stalled): our keys do not come back through
+                // this client.
             } else if (X11Keys *keys = X11Keys::forDisplay(st->ic->display()); keys && keys->replay(k.code)) {
                 st->x11.replayInjected(k.code);  // the rest waits until it is back
             }
@@ -935,6 +992,7 @@ public:
     void x11NoteStart(VietTelexState *st, bool wasBusy) {
         if (wasBusy || !st->x11.busy()) return;
         st->x11Since = std::chrono::steady_clock::now();
+        st->x11.sentAt(x11Ms(st->x11Since));
         st->x11BsDoneSet = false;
         st->x11Events = 0;
         if (vt::debuglog::enabled()) debugLog().line("x11 edit sent");
@@ -972,6 +1030,7 @@ public:
     void x11CheckClient(VietTelexState *st) {
         st->x11Sync = vt::ClientSyncMode::No;
         if (settings().noUnderline == vt::NoUnderline::Off || waylandSession_) return;
+        if (g_x11Stalls >= kX11MaxStalls) return;  // our keys keep getting lost here: preedit (x11Stalled)
         const char *fe = st->ic->frontend();
         if (!fe || std::string(fe) != "dbus" ||
             !st->ic->capabilityFlags().test(fcitx::CapabilityFlag::KeyEventOrderFix) || !vt::isChromiumApp(st->appId))

@@ -156,18 +156,20 @@ void Queue::begin(int backspaces, std::string text) {
     active_ = true;
     inside_ = false;
     edit_ = true;
-    bsLeft_ = backspaces > 0 ? backspaces : 0;
+    bsLeft_ = bsTotal_ = backspaces > 0 ? backspaces : 0;
     replayCode_ = 0;
     text_ = std::move(text);
+    timed_ = false;
 }
 
 void Queue::replayInjected(int code) {
     active_ = true;
     inside_ = false;
     edit_ = false;
-    bsLeft_ = 0;
+    bsLeft_ = bsTotal_ = 0;
     replayCode_ = code;
     text_.clear();
+    timed_ = false;
 }
 
 void Queue::passAfter(const Key &k) {
@@ -217,6 +219,12 @@ bool Queue::nextHeld(Key &out) {
 }
 
 std::string Queue::abandon(Orphans &orphans) {
+    std::string commit = giveUp(orphans);
+    held_.clear();
+    return commit;
+}
+
+std::string Queue::giveUp(Orphans &orphans) {
     std::string commit;
     if (active_) {
         // bsLeft_ only counts down between the markers: 0 = every BackSpace is through, or
@@ -225,9 +233,8 @@ std::string Queue::abandon(Orphans &orphans) {
         orphans.add(edit_ ? bsLeft_ : 0, inside_ ? 1 : 2, edit_ ? 0 : replayCode_);
     }
     active_ = inside_ = edit_ = false;
-    bsLeft_ = replayCode_ = 0;
+    bsLeft_ = bsTotal_ = replayCode_ = 0;
     text_.clear();
-    held_.clear();
     return commit;
 }
 
