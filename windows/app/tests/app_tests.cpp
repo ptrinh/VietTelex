@@ -390,6 +390,41 @@ TEST(foreground_mismatch_log_lines) {
              std::string("(foreground window 0x30a12, hook window none, resync requested)"));
 }
 
+// (#225) A key that goes through uncomposed says why in the debug log, once per reason and
+// window (the field log of the portable build had no line between "-> hook" and the raw
+// letters: English there, a password box, or a hook that never saw the key?).
+TEST(passed_key_log_says_why_once) {
+    CHECK(portablePassReason(true, true, false) == PassReason::VietnameseKeyboardThere);
+    CHECK(portablePassReason(false, false, false) == PassReason::English);
+    CHECK(portablePassReason(false, true, true) == PassReason::PasswordField);
+    CHECK(portablePassReason(false, true, false) == PassReason::None);
+    CHECK(portablePassReason(true, false, true) == PassReason::VietnameseKeyboardThere);  // fgVietnamese's order
+    CHECK_EQ(passedKeyLog(PassReason::English, 0x30a12),
+             std::string("key passed as typed: the app is in English (Anh) (window 0x30a12)"));
+    for (PassReason r : {PassReason::WaitingForWordBoundary, PassReason::VietnameseKeyboardThere, PassReason::English,
+                         PassReason::PasswordField, PassReason::NotVietnameseThere})
+        CHECK(passReasonText(r)[0] != 0);
+
+    PassedKeyLog log;
+    CHECK(log.due(0x30a12, 1000));            // first passed key in this window: find out why
+    CHECK(log.note(PassReason::English, 0x30a12));
+    CHECK(!log.due(0x30a12, 1100));           // the next keys: not looked up again...
+    CHECK(log.due(0x30a12, 3000));            // ...until 2 s later
+    CHECK(!log.note(PassReason::English, 0x30a12));        // same reason, same window: no line
+    CHECK(log.due(0x10488, 3100));            // another window: at once
+    CHECK(log.note(PassReason::English, 0x10488));
+    CHECK(log.due(0x10488, 5200));
+    CHECK(log.note(PassReason::PasswordField, 0x10488));   // another reason there
+    CHECK(!log.note(PassReason::None, 0x10488));
+    log.typed();                              // the hook composed a key
+    CHECK(log.due(0x10488, 5300));
+    CHECK(log.note(PassReason::PasswordField, 0x10488));   // passed again: said again
+    PassedKeyLog wrap;
+    CHECK(wrap.due(1, 0xFFFFFF00u));
+    CHECK(!wrap.due(1, 0x00000010u));         // the clock wrapped: 272 ms later
+    CHECK(wrap.due(1, 0x00000800u));
+}
+
 TEST(direct_echo_verification_console_and_uia) {
     // fake console buffer row up to the cursor
     const std::u16string row = u"C:\\Users\\me> echo thử gõ";

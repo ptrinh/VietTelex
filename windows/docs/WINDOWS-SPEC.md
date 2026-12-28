@@ -142,6 +142,16 @@ dở giữ nguyên như đã gõ, các từ sau gõ bình thường; chữ sửa
 bao giờ được gửi sang cửa sổ mới. Nhật ký gỡ lỗi ghi handle cửa sổ (hex), không ghi phím hay
 chữ. Chi tiết: windows/README.md.
 
+**Hook trong cửa sổ của chính VietTelex (#225, sau 2.0.6)** — bản portable gõ trong cửa sổ của
+mình bằng hook (ô tìm kiếm của Cài đặt, ô gõ thử ở màn hình chào: không có TIP). Trước đây ở
+đó không gõ được dấu (`a6n` vẫn là `a6n`): Windows không gọi hook bàn phím mức thấp của một tiến
+trình cho phím đi vào cửa sổ của chính tiến trình đó khi tiến trình đang đọc Raw Input từ bàn
+phím, mà Raw Input luôn được đăng ký khi hook gõ. Nay khi hook gõ trong cửa sổ của mình thì tắt
+Raw Input; Ctrl+Shift ở đó đọc từ hook. Nơi khác và bản cài đặt (TIP gõ trong cửa sổ của
+VietTelex, hook đứng ngoài) không đổi; cửa sổ của VietTelex vẫn luôn là Unicode khi bật TCVN3.
+Nhật ký gỡ lỗi ghi lý do một phím đi qua mà không được gõ dấu (một dòng cho mỗi lý do và cửa
+sổ, không ghi phím).
+
 ## 6. Bảng mã & đầu ra
 - Mặc định **Unicode dựng sẵn (NFC)**. Chuyển mã chỉ ở tầng xuất, engine luôn Unicode. Chưa làm:
   gõ ra Unicode tổ hợp (NFD), gõ ra VNI Windows (chuyển văn bản có sẵn sang VNI Windows: §6.2).

@@ -155,6 +155,59 @@ inline ResyncNote resyncNote(uintptr_t foregroundNow, bool askedNow) {
 //     -> "(foreground window 0x30a12, hook window 0x10488, resync requested)"
 std::string foregroundMismatchLog(uintptr_t foregroundNow, uintptr_t hookWindow, ResyncNote note);
 
+// (#225) Why a key at a word start went through without the hook composing — one debug line
+// per reason and window, so a field log can tell "typed in English there" from "the hook
+// never saw the key". The reason and the window handle only, never the key.
+enum class PassReason {
+    None,
+    WaitingForWordBoundary,   // engaged mid-word (HookArming): typing starts at the next boundary
+    VietnameseKeyboardThere,  // portable: a Vietnamese keyboard is active in that window (yield)
+    English,                  // portable: the app's own Việt/Anh state is Anh
+    PasswordField,            // portable: a classic password box has the focus
+    NotVietnameseThere,       // installed: the TIP's state / the window's keyboard is not Việt
+};
+// Portable, same order as foreground.cpp fgVietnamese.
+inline PassReason portablePassReason(bool yields, bool storedVietnamese, bool passwordField) {
+    return yields ? PassReason::VietnameseKeyboardThere
+                  : !storedVietnamese ? PassReason::English
+                                      : passwordField ? PassReason::PasswordField : PassReason::None;
+}
+const char* passReasonText(PassReason r);
+class PassedKeyLog {
+public:
+    static constexpr uint32_t kCheckGapMs = 2000;
+    // Finding the reason costs a few window calls inside the hook callback: only for the
+    // first passed key in a window, after the hook composed again, and then every 2 s.
+    // `nowMs`: the event clock (wraps: differences only).
+    bool due(uintptr_t window, uint32_t nowMs) {
+        if (checked_ && window == checkedWindow_ && nowMs - checkedAt_ < kCheckGapMs) return false;
+        checked_ = true;
+        checkedWindow_ = window;
+        checkedAt_ = nowMs;
+        return true;
+    }
+    // True = write the line: another reason or another window than the last one written.
+    bool note(PassReason r, uintptr_t window) {
+        if (r == PassReason::None || (r == last_ && window == window_)) return false;
+        last_ = r;
+        window_ = window;
+        return true;
+    }
+    // The hook composes again: the next passed key is news.
+    void typed() {
+        last_ = PassReason::None;
+        checked_ = false;
+    }
+
+private:
+    PassReason last_ = PassReason::None;
+    uintptr_t window_ = 0, checkedWindow_ = 0;
+    uint32_t checkedAt_ = 0;
+    bool checked_ = false;
+};
+//   passedKeyLog(English, 0x30a12) -> "key passed as typed: the app is in English (Anh) (window 0x30a12)"
+std::string passedKeyLog(PassReason r, uintptr_t window);
+
 // (2) Echo verification. `before` = text the host shows immediately before the caret
 // (console buffer row up to the cursor, UIA text range); `expected` = the word Direct
 // typed. Console rows are padded with spaces only AFTER the cursor, so compare exactly.

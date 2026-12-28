@@ -298,15 +298,23 @@ void showBalloon(S title, const std::wstring& msg) {
     lstrcpynW(nid.szInfoTitle, tr(title), ARRAYSIZE(nid.szInfoTitle));
     lstrcpynW(nid.szInfo, msg.c_str(), ARRAYSIZE(nid.szInfo));
     nid.dwInfoFlags = NIIF_WARNING;
-    Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid);
+    const bool ok = Shell_NotifyIconW(g_trayShown ? NIM_MODIFY : NIM_ADD, &nid) != FALSE;
     if (nid.hIcon) DestroyIcon(nid.hIcon);
     if (!g_trayShown) SetTimer(g_mainWnd, 77, 15000, nullptr);  // drop the temporary icon
+    // (#225) In the log: a notice nobody saw may have been refused, or hidden by Windows
+    // (do not disturb, notifications off for the app) after the shell took it.
+    appLog("app", std::string("notice ") + std::to_string(static_cast<int>(title)) +
+                      (ok ? ": handed to the shell" : ": refused by the shell") +
+                      (g_trayShown ? "" : " (tray icon hidden: temporary icon)"));
 }
 
 void showElevationNotice(const std::wstring& exe, bool composes) {
     // The switch is on and this instance still runs normally (the same account's other
     // sign-in session holds the elevated one): "turn it on" would be wrong.
     const bool notRaised = g_settings.adminAtStartup && !vtx::app::processElevated();
+    // Once per app and run (hook_fallback.cpp g_warnedExes).
+    appLog("app", "notice: " + vtx::app::narrowAscii(exe) + " runs as administrator, VietTelex does not" +
+                      (composes ? " (composing there)" : " (no hook there)"));
     showBalloon(composes ? S::ElevatedComposeTitle : S::ElevatedHookTitle,
                 vtx::app::balloonText(tr(notRaised ? S::ElevatedNoticeNotRaised : S::ElevatedNoticeTurnOn), exe));
 }

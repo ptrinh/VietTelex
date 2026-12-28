@@ -31,6 +31,22 @@ std::string foregroundWindowsLog(uintptr_t evaluated, uintptr_t eventWindow, uin
     return s;
 }
 
+const char* passReasonText(PassReason r) {
+    switch (r) {
+        case PassReason::None: return "";
+        case PassReason::WaitingForWordBoundary: return "waiting for a word boundary (engaged mid-word)";
+        case PassReason::VietnameseKeyboardThere: return "a Vietnamese keyboard is active in that window (the hook yields)";
+        case PassReason::English: return "the app is in English (Anh)";
+        case PassReason::PasswordField: return "password field";
+        case PassReason::NotVietnameseThere: return "not in Vietnamese there (the TIP's state / the window's keyboard)";
+    }
+    return "";
+}
+
+std::string passedKeyLog(PassReason r, uintptr_t window) {
+    return std::string("key passed as typed: ") + passReasonText(r) + " (window " + hexWindow(window) + ")";
+}
+
 std::string foregroundMismatchLog(uintptr_t foregroundNow, uintptr_t hookWindow, ResyncNote note) {
     return "(foreground window " + (foregroundNow ? hexWindow(foregroundNow) : std::string("none")) +
            ", hook window " + (hookWindow ? hexWindow(hookWindow) : std::string("none")) + ", " +

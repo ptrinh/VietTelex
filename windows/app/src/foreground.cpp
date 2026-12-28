@@ -80,6 +80,13 @@ bool fgVietnamese(HWND fg, const FgApp& app) {
     return foregroundLanguage(prop, app.console, lang == kViVN, stored);
 }
 
+int fgPassReason(HWND fg, const FgApp& app) {
+    if (fgVietnamese(fg, app)) return static_cast<int>(PassReason::None);
+    if (!portableMode()) return static_cast<int>(PassReason::NotVietnameseThere);
+    return static_cast<int>(portablePassReason(portable::yields(fgTipProp(fg), fgLangId(app)),
+                                               storedVietnamese(app.identity), focusedPasswordField(app.tid)));
+}
+
 void setPortableDefaultVietnamese(bool on) { g_portableDefaultVi.store(on); }
 
 bool focusedPasswordField(DWORD tid) {

@@ -139,6 +139,10 @@ struct HookState {
     // one (direct_policy.h ForegroundResync: rate limit, and whether typing may start at once).
     ForegroundResync resync;
     size_t settleStep = 0;  // which kForegroundSettleMs check kSettleTimer is waiting for
+    // (#225) As of the last syncHooks: the hook types in a window of ours, so Raw Input is
+    // off and the Ctrl+Shift watcher reads the hook's keys (chord_watch.h ownWindowNeedsHookAlone).
+    bool hookAlone = false;
+    PassedKeyLog passedLog;  // debug log: why keys go through uncomposed, once per reason and window
 };
 HookState* h = nullptr;        // hook thread only
 DWORD g_hookTid = 0;
@@ -251,7 +255,10 @@ void markNoDirect(DWORD tid, const char* why);
 void publishArmed();
 
 // The Ctrl+Shift watcher, whichever way it sees keys (hook thread).
-bool chordArmed() { return h->rawChord ? h->rawWatch.armed() : h->chord.armed(); }
+// (#225) Raw Input, or — chordWatch = "hook", and wherever the hook types in a window of
+// ours (chord_watch.h ownWindowNeedsHookAlone) — the keyboard hook's own keys.
+bool chordOnRawInput() { return chordReadsRawInput(h->rawChord, h->wanted, h->ownForeground); }
+bool chordArmed() { return chordOnRawInput() ? h->rawWatch.armed() : h->chord.armed(); }
 void chordDisarm() {
     h->chord.disarm();
     h->rawWatch.click();
@@ -577,7 +584,7 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (isOwnInjected(kb->dwExtraInfo)) return CallNextHookEx(nullptr, code, wp, lp);  // never re-process ours
     h->watchdog.lowLevelKey(GetTickCount64());
     const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
-    if (h->watchChord && !h->rawChord && !(kb->flags & LLKHF_INJECTED)) {
+    if (h->watchChord && !chordOnRawInput() && !(kb->flags & LLKHF_INJECTED)) {
         // GetAsyncKeyState is not updated for this event yet: apply it ourselves.
         if (isChordModifierVk(kb->vkCode)) {
             uint8_t before = 0;
@@ -689,8 +696,16 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (!armedForKey || (!h->session.wordActive() && !foregroundVietnamese())) {
         h->trail.invalidate();  // not typed by us (English, yielding, password field...)
         h->adoption.drop();
+        // (#225) Why, once per reason and window (debug log; never the key).
+        if (appLogging() && h->passedLog.due(reinterpret_cast<uintptr_t>(h->fgHwnd), kb->time)) {
+            const PassReason why = !armedForKey ? PassReason::WaitingForWordBoundary
+                                                : static_cast<PassReason>(fgPassReason(h->fgHwnd, h->app));
+            if (h->passedLog.note(why, reinterpret_cast<uintptr_t>(h->fgHwnd)))
+                hookLog(passedKeyLog(why, reinterpret_cast<uintptr_t>(h->fgHwnd)));
+        }
         return passKey(code, wp, lp, *kb, k);
     }
+    h->passedLog.typed();
     // Chromium address bar (#173): the user's ⌫ may only remove the inline suggestion, not a
     // letter. It goes through; the hook no longer knows the word — forget it (and the trail).
     if (k.kind == KeyKind::Backspace && userBackspaceDropsWord(addressBarEdits())) {
@@ -913,12 +928,24 @@ void removeHooks() {
     setRawInput(false);
 }
 
-WatchNeeds needs() { return watchNeeds(h->wanted, h->watchChord, chordArmed(), h->suspended, h->rawChord); }
+WatchNeeds needs() {
+    return watchNeeds(h->wanted, h->watchChord, chordArmed(), h->suspended, h->rawChord, h->ownForeground);
+}
 // Keyboard hook: typing (h->wanted), or the chord watcher in its "hook" mode; never while
 // suspended.
 bool hooksNeeded() { return needs().keyboard; }
 
 void syncHooks() {
+    // (#225) The watcher changes its source (our own window came to the front or left it,
+    // with the hook typing there): what the other source armed is void.
+    if (const bool alone = ownWindowNeedsHookAlone(h->wanted, h->ownForeground); alone != h->hookAlone) {
+        h->hookAlone = alone;
+        chordDisarm();
+        if (appLogging())
+            hookLog(alone ? "our own window in front: Raw Input off while the hook types there (Windows would not "
+                            "call the keyboard hook); Ctrl+Shift read from the hook"
+                          : "Raw Input back (the hook no longer types in a window of ours)");
+    }
     const WatchNeeds n = needs();
     HINSTANCE inst = GetModuleHandleW(nullptr);
     if (n.keyboard && !h->kbHook) {
@@ -944,6 +971,8 @@ void syncHooks() {
 
 // The watchdog saw Windows drop the keyboard hook (LowLevelHooksTimeout): reinstall.
 void reinstallHooks() {
+    // (#225) Said in the log: "keyboard hook installed" alone read like a normal install.
+    hookLog("keyboard hook saw no key for 1 s while Raw Input saw one: reinstalling");
     h->trail.invalidate();  // keys typed while the hook was gone were not seen
     removeLowLevelHooks();  // raw input stays: it is alive (it just told us)
     syncHooks();
@@ -1039,7 +1068,7 @@ LRESULT CALLBACK sinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             ri.header.dwType == RIM_TYPEKEYBOARD) {
             const RAWKEYBOARD& rk = ri.data.keyboard;
             const bool down = !(rk.Flags & RI_KEY_BREAK);
-            if (h->watchChord && h->rawChord && !h->suspended) rawChordKey(rk, down, ri.header.hDevice == nullptr);
+            if (h->watchChord && chordOnRawInput() && !h->suspended) rawChordKey(rk, down, ri.header.hDevice == nullptr);
             // (#225) The hook does not type for its window (no keyboard hook then: no key is
             // seen there). If that window is not the one in front, the one in front may want
             // the hook: have it evaluated. After the key, never in front of it.
@@ -1109,6 +1138,10 @@ DWORD WINAPI hookThreadMain(void*) {
                         }
                     }
                     applyWanted(f->install);
+                    // (#225) A window of ours came to the front or left it: Raw Input goes /
+                    // comes back (chord_watch.h ownWindowNeedsHookAlone) even when the hook
+                    // stays installed (applyWanted then changes nothing).
+                    syncHooks();
                     const bool typing = f->install && f->direct;
                     const bool inlineAc = typing && f->inlineAutocomplete;
                     if (inlineAc != h->inlineAutocomplete)
