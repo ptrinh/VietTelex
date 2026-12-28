@@ -978,9 +978,10 @@ public:
             // Not taken: the app must still get it, behind everything before it.
             if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
                 x11Commit(st->ic, st->x11, fcitx::utf8::UCS4ToUTF8(ev.unicode));
-            } else if (!st->x11On) {
-                // Not typed again after a stall (x11Stalled): our keys do not come back through
-                // this client.
+            } else if (!st->x11On || !vt::x11edit::replayable(k)) {
+                // Not typed again: a modifier / lock key (x11edit::replayable — the server has
+                // its state, a fake tap would end it under the user's finger), and any key
+                // after a stall (x11Stalled: our keys do not come back through this client).
             } else if (X11Keys *keys = X11Keys::forDisplay(st->ic->display()); keys && keys->replay(k.code)) {
                 st->x11.replayInjected(k.code);  // the rest waits until it is back
             }

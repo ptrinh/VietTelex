@@ -190,6 +190,15 @@ bool ownKey(const Key &k, uint32_t unicode, bool ctrlAltSuper, const std::string
 // be made safe at that point, see above; rules 1 and 2 keep a commit from being in flight).
 bool textBehindCommit(const Key &k, uint32_t unicode, bool ctrlAltSuper);
 
+// A held key press the Session did not take is typed again through the X server, between two
+// markers (Queue::replayInjected) — but never a modifier or lock key. Its real press already
+// changed the server's modifier state and the user may still be holding it: releasing it (a
+// fake press of a key that is down is a repeat, so the frontend lifts it first) and tapping it
+// ends Shift / Ctrl / Alt under the user's finger — the next key arrives without it (Ctrl+Enter
+// became Enter, a capital a small letter) — and toggles Caps Lock back. Nothing is lost by not
+// typing it again: every later key event carries the modifier state from the server.
+inline bool replayable(const Key &k) { return !k.release && !isModifierSym(k.sym); }
+
 // How long user keys are held for keys of ours that do not come back (#197). Our keys are in
 // the client's X queue ahead of every key typed after them and the client hands its queue over
 // in order, so a user key waits for one round of ours: milliseconds. When ours are lost on the

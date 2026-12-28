@@ -588,7 +588,7 @@ struct Client {
     std::string screen;
     bool filteredPress = false;  // the last key press was filtered …
     Key lastFiltered;            // … and this is it
-    int rawLetters = 0, markers = 0, texts = 0;
+    int rawLetters = 0, markers = 0, texts = 0, replays = 0;
 
     static bool letter(const Key &k) { return k.sym >= 'a' && k.sym <= 'e'; }
     static void applyKey(std::string &s, const Key &k) {
@@ -659,9 +659,10 @@ struct Client {
             if (!h.raw && session(h, false, own)) continue;
             if (h.sym >= 0x20 && h.sym < 0x7f) {
                 commit(std::string(1, char(h.sym)));
-            } else {
+            } else if (replayable(h)) {
                 q.replayInjected(h.code);
                 inject({h});
+                ++replays;
             }
         }
     }
@@ -1160,6 +1161,33 @@ static void testShortWireLostAndAbandoned() {
     }
 }
 
+// #197, second finding: a modifier held while an edit travels was typed again through the X
+// server like any key the Session does not take — a fake release (it is down) and a tap. That
+// ends Shift / Ctrl under the user's finger: the key pressed next arrives without it.
+static void testModifiersNotReplayed() {
+    for (uint32_t sym : {0xffe1u, 0xffe2u, 0xffe3u, 0xffe4u, 0xffe9u, 0xffeau, 0xffebu, 0xffe5u, 0xff7fu, 0xfe03u})
+        CHECK(!replayable(press(sym, 50)));  // Shift, Control, Alt, Super, Caps_Lock, Num_Lock, ISO_Level3_Shift
+    CHECK(replayable(press(0xff0d, 36)));     // Enter
+    CHECK(replayable(press(kBackSpace, 22)));
+    CHECK(replayable(press(0xff51, 113)));    // Left
+    CHECK(replayable(press(0xff09, 23)));     // Tab
+    CHECK(!replayable(release(0xff0d, 36)));  // releases are never held
+    const uint32_t enter = 0xff0d, shift = 0xffe1, ctrl = 0xffe3;
+    // Shift goes down while the edit of 'z' travels, then '1': both are held. Handed on after
+    // the edit: the character is text; Shift is not sent through the X server again.
+    {
+        Client c;
+        CHECK(c.type({down('z'), down(shift), down('1'), up('z'), up('1'), up(shift)}) == "Z1");
+        CHECK(c.replays == 0);
+    }
+    // Ctrl then Enter (Ctrl+Enter): only Enter is typed again — with Ctrl still down on the server
+    {
+        Client c;
+        CHECK(c.type({down('z'), down(ctrl), down(enter)}) == "Z\n");
+        CHECK(c.replays == 1);
+    }
+}
+
 // ---- #197: our keys never come back -----------------------------------------------------------
 // One field as the frontend runs it (x11Intercept), with a clock: what reaches the app's text.
 // Our own keys reach the field only when the test feeds them (a lost injection feeds none).
@@ -1593,6 +1621,7 @@ int main() {
     testShortWireRoundTrip();
     testShortWireUserKeys();
     testShortWireLostAndAbandoned();
+    testModifiersNotReplayed();
     testStalledRule();
     testStalledNothingBack();
     testStalledClosingMarkerLost();
