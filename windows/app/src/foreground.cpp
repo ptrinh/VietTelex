@@ -71,8 +71,11 @@ bool fgVietnamese(HWND fg, const FgApp& app) {
     // (core/portable.h yields) + this app's remembered state.
     // The remembered state (in memory) before the password-box check (three window calls):
     // both only read, so the order changes nothing but the cost of a key in an English app.
-    if (portableMode())
-        return !portable::yields(prop, lang) && storedVietnamese(app.identity) && !focusedPasswordField(app.tid);
+    if (portableMode()) {
+        if (portable::yields(prop, lang) || !storedVietnamese(app.identity)) return false;
+        const FocusedField f = focusedField(app.tid);
+        return portableComposesHere(false, true, f.password, f.asTyped);
+    }
     // The per-app memory is a registry read: only when the answer depends on it (the TIP's
     // word on the window, a console and another keyboard layout each decide without it).
     const bool stored =
@@ -83,19 +86,36 @@ bool fgVietnamese(HWND fg, const FgApp& app) {
 int fgPassReason(HWND fg, const FgApp& app) {
     if (fgVietnamese(fg, app)) return static_cast<int>(PassReason::None);
     if (!portableMode()) return static_cast<int>(PassReason::NotVietnameseThere);
+    const FocusedField f = focusedField(app.tid);
     return static_cast<int>(portablePassReason(portable::yields(fgTipProp(fg), fgLangId(app)),
-                                               storedVietnamese(app.identity), focusedPasswordField(app.tid)));
+                                               storedVietnamese(app.identity), f.password, f.asTyped));
 }
 
 void setPortableDefaultVietnamese(bool on) { g_portableDefaultVi.store(on); }
 
-bool focusedPasswordField(DWORD tid) {
+FocusedField focusedField(DWORD tid) {
+    FocusedField out;
     GUITHREADINFO gi = {};
     gi.cbSize = sizeof gi;
-    if (!tid || !GetGUIThreadInfo(tid, &gi) || !gi.hwndFocus) return false;
+    if (!tid || !GetGUIThreadInfo(tid, &gi) || !gi.hwndFocus) return out;
     char cls[64] = {};
     GetClassNameA(gi.hwndFocus, cls, sizeof cls);
-    return portable::isPasswordField(cls, static_cast<uint32_t>(GetWindowLongW(gi.hwndFocus, GWL_STYLE)));
+    out.password = portable::isPasswordField(cls, static_cast<uint32_t>(GetWindowLongW(gi.hwndFocus, GWL_STYLE)));
+    DWORD pid = 0;
+    GetWindowThreadProcessId(gi.hwndFocus, &pid);
+    out.asTyped = fieldMarkedAsTyped(reinterpret_cast<uintptr_t>(GetPropW(gi.hwndFocus, kAsTypedProp)), pid);
+    return out;
+}
+
+bool focusedPasswordField(DWORD tid) { return focusedField(tid).password; }
+
+void markFieldAsTyped(HWND field) {
+    if (field)
+        SetPropW(field, kAsTypedProp, reinterpret_cast<HANDLE>(static_cast<UINT_PTR>(GetCurrentProcessId())));
+}
+
+void unmarkFieldAsTyped(HWND field) {
+    if (field) RemovePropW(field, kAsTypedProp);
 }
 
 bool storedVietnamese(const std::wstring& identity) {

@@ -399,10 +399,14 @@ TEST(passed_key_log_says_why_once) {
     CHECK(portablePassReason(false, true, true) == PassReason::PasswordField);
     CHECK(portablePassReason(false, true, false) == PassReason::None);
     CHECK(portablePassReason(true, false, true) == PassReason::VietnameseKeyboardThere);  // fgVietnamese's order
+    // (2.0.8) A field marked "keys as typed" (our Settings: a program's file name).
+    CHECK(portablePassReason(false, true, false, true) == PassReason::AsTypedField);
+    CHECK(portablePassReason(false, true, true, true) == PassReason::PasswordField);
+    CHECK(portablePassReason(false, false, false, true) == PassReason::English);
     CHECK_EQ(passedKeyLog(PassReason::English, 0x30a12),
              std::string("key passed as typed: the app is in English (Anh) (window 0x30a12)"));
     for (PassReason r : {PassReason::WaitingForWordBoundary, PassReason::VietnameseKeyboardThere, PassReason::English,
-                         PassReason::PasswordField, PassReason::NotVietnameseThere})
+                         PassReason::PasswordField, PassReason::AsTypedField, PassReason::NotVietnameseThere})
         CHECK(passReasonText(r)[0] != 0);
 
     PassedKeyLog log;
@@ -1366,4 +1370,14 @@ TEST(default_input_method_override) {
           DefaultInputAdvice::MakeVietTelexDefault);
     CHECK(defaultInputAdvice(SwitchHotkey::CtrlShift, 0x042A, OverrideState::None) == DefaultInputAdvice::None);
     CHECK(defaultInputAdvice(SwitchHotkey::WinSpace, enUS, OverrideState::Other) == DefaultInputAdvice::None);
+}
+
+// (2.0.8) Portable: the hook types in our own windows; "notepad.exe" in Settings -> Ứng dụng
+// came out "notepad.ễ". A field marked "keys as typed" is left alone like a password box.
+TEST(portable_hook_leaves_as_typed_fields_alone) {
+    CHECK(portableComposesHere(false, true, false, false));   // an ordinary field: composed
+    CHECK(!portableComposesHere(false, true, false, true));   // marked: keys as typed
+    CHECK(!portableComposesHere(false, true, true, false));   // password box, as before
+    CHECK(!portableComposesHere(false, false, false, false)); // the app is in English
+    CHECK(!portableComposesHere(true, true, false, false));   // a Vietnamese keyboard is active there
 }

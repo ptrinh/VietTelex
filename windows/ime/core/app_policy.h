@@ -37,6 +37,17 @@ constexpr const wchar_t* kDirectOnProp = L"VietTelex.DirectOn";
 // GetWindowThreadProcessId names the CLIENT (cmd.exe) thread, whose keyboard layout says
 // nothing about conhost's input method.
 constexpr const wchar_t* kTipLangProp = L"VietTelex.Lang";
+// (2.0.8) A field that takes its keys AS TYPED — a program's file name, the key of a
+// shortcut: Settings -> Ứng dụng turned "notepad.exe" into "notepad.ễ". The process that
+// owns the field marks it: SetProp(field, kAsTypedProp, its own process id). The text
+// service (it runs in that process) classifies such a field Literal, exactly like a
+// read-only or disabled one; the portable build's hook passes its keys through like a
+// password box's. The value must name the window's own process: a mark another process put
+// on a window it does not own means nothing. Compared on 32 bits (a process id).
+constexpr const wchar_t* kAsTypedProp = L"VietTelex.AsTyped";
+inline bool fieldMarkedAsTyped(uintptr_t propValue, uint32_t windowProcessId) {
+    return windowProcessId != 0 && static_cast<uint32_t>(propValue) == windowProcessId;
+}
 // (2026-11) kDirectOnProp and kSuspendProp (game_ipc.h) sit on OTHER processes' windows and
 // are removed only by a clean exit of VietTelex.exe. Their value is the app's main window
 // (kAppWindowClass), and the TIP honours one only while that is the live app window: after
@@ -166,13 +177,15 @@ struct ContextInfo {
     bool unicodeWindow = true;    // IsWindowUnicode(focus); ANSI windows mangle Unicode
     bool editControl = true;      // focus window is an Edit / RichEdit (isEditControlClass)
     bool wpf = false;             // focus window is a WPF HwndSource (isWpfWindowClass)
+    bool asTyped = false;         // the field's own process marked it kAsTypedProp (2.0.8)
 };
 
 enum class HostText : uint8_t {
     Normal,           // app policy decides (in-place by default, verified)
     NormalViaParent,  // read / edit through the transitory-extension parent context
     CompositionOnly,  // no usable surrounding text: compose, never read back
-    Literal,          // keys pass through untouched (read-only, disabled, ANSI window)
+    Literal,          // keys pass through untouched (read-only, disabled, ANSI window,
+                      // a field marked "as typed")
     Ignore,           // no context at all: do not eat keys
 };
 HostText classifyContext(const ContextInfo& c);
@@ -185,7 +198,7 @@ HostText classifyContext(const ContextInfo& c);
 // Unicode output an ANSI window stays as it always was (English only). Never a disabled or
 // read-only context.
 inline bool ansiWindowGoesToHook(bool tcvn3, const ContextInfo& c) {
-    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly;
+    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly && !c.asTyped;
 }
 
 // Focus window is a classic Edit / RichEdit control or a superclass of one (WinForms

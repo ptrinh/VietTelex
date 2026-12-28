@@ -38,6 +38,7 @@ const char* passReasonText(PassReason r) {
         case PassReason::VietnameseKeyboardThere: return "a Vietnamese keyboard is active in that window (the hook yields)";
         case PassReason::English: return "the app is in English (Anh)";
         case PassReason::PasswordField: return "password field";
+        case PassReason::AsTypedField: return "field marked to take its keys as typed";
         case PassReason::NotVietnameseThere: return "not in Vietnamese there (the TIP's state / the window's keyboard)";
     }
     return "";

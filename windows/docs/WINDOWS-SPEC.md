@@ -152,6 +152,15 @@ VietTelex, hook đứng ngoài) không đổi; cửa sổ của VietTelex vẫn 
 Nhật ký gỡ lỗi ghi lý do một phím đi qua mà không được gõ dấu (một dòng cho mỗi lý do và cửa
 sổ, không ghi phím).
 
+**Ô nhận phím đúng như đã gõ trong cửa sổ của VietTelex (từ 2.0.8)** — ô tên chương trình ở Cài
+đặt → Ứng dụng (`notepad.exe`, `zalo.me`) và ô "gõ" của bảng gõ tắt nhận phím nguyên vẹn; bản
+2.0.7 biến `notepad.exe` thành `notepad.ễ`. Cửa sổ tự đánh dấu ô bằng thuộc tính
+`VietTelex.AsTyped` (giá trị = mã tiến trình của chính cửa sổ đó; dấu do tiến trình khác đặt
+không có nghĩa): TIP xếp ô đó vào loại Literal như ô chỉ đọc, hook của bản portable để phím đi
+qua như ở ô mật khẩu. Vẫn gõ tiếng Việt: ô tìm cài đặt, ô "thành" của gõ tắt, ô gõ thử ở màn
+hình chào. Các mục còn lại của Cài đặt là công tắc, danh sách chọn và nút (phím tắt chuyển
+Việt/Anh là danh sách chọn, không phải ô gõ); hộp chọn tệp là hộp thoại của Windows.
+
 **Đổi bàn phím đi rồi về trong lúc hook đang gõ thay TIP (từ 2.0.8)** — việc "nhường ô cho hook"
 có hai bên cùng nhớ: TIP ("tôi đã xin") và hook ("TIP đã xin tôi"). Win+Space sang bàn phím khác
 rồi về không sinh ra lần đổi focus nào, nên TIP tự kết thúc lời xin ngay lúc bị tắt (và lần nữa

@@ -1102,3 +1102,46 @@ TEST(handover_round_trip_in_the_address_bar_leaves_one_typist) {
     plain.focusMoved();
     CHECK(!plain.bothType());
 }
+
+// ---- (2.0.8) a field marked "keys as typed" ------------------------------------------------
+// Settings -> Ứng dụng, installed 2.0.7: "notepad.exe" typed into the program-name box came
+// out "notepad.ễ" — the text service composed in a field that takes a file name. The field's
+// own process marks it (kAsTypedProp = its process id) and the context is Literal, like a
+// read-only or disabled one.
+TEST(as_typed_field_is_literal) {
+    ContextInfo edit;  // our Settings' classic Edit: transitory, with a readable parent
+    edit.transitory = true;
+    edit.hasParent = true;
+    edit.parentTransitory = false;
+    CHECK(classifyContext(edit) == HostText::NormalViaParent);  // the search box: composed
+    edit.asTyped = true;
+    CHECK(classifyContext(edit) == HostText::Literal);          // the program-name box: as typed
+    ContextInfo web;  // any other kind of context too
+    web.transitory = true;
+    web.asTyped = true;
+    CHECK(classifyContext(web) == HostText::Literal);
+    ContextInfo none;
+    none.hasContext = false;
+    none.asTyped = true;
+    CHECK(classifyContext(none) == HostText::Ignore);
+    // TCVN3 in an ANSI window goes to the hook — never a field marked as typed.
+    ContextInfo ansi;
+    ansi.unicodeWindow = false;
+    CHECK(ansiWindowGoesToHook(true, ansi));
+    ansi.asTyped = true;
+    CHECK(!ansiWindowGoesToHook(true, ansi));
+    // The log line says so (and is unchanged for every other field).
+    CHECK(describeContext(edit, HostText::Literal, u"Edit").find(" asTyped 1") != std::string::npos);
+    edit.asTyped = false;
+    CHECK(describeContext(edit, HostText::NormalViaParent, u"Edit").find("asTyped") == std::string::npos);
+}
+
+TEST(as_typed_mark_must_name_the_windows_own_process) {
+    CHECK(fieldMarkedAsTyped(4242, 4242));
+    CHECK(!fieldMarkedAsTyped(0, 4242));      // no mark
+    CHECK(!fieldMarkedAsTyped(1, 4242));      // a mark that names nobody / another process
+    CHECK(!fieldMarkedAsTyped(4243, 4242));
+    CHECK(!fieldMarkedAsTyped(0, 0));         // process unknown: never
+    // 32 bits: the value read back by a WOW64 text service.
+    CHECK(fieldMarkedAsTyped(static_cast<uintptr_t>(0x10a8), 0x10a8));
+}

@@ -32,6 +32,18 @@ unsigned fgLangId(const FgApp& app);
 void setPortableDefaultVietnamese(bool on);
 // The thread's focused control is a classic Win32 password box (core/portable.h).
 bool focusedPasswordField(DWORD tid);
+// The thread's focused control: a classic password box, and / or a field its own process
+// marked "keys as typed" (ime/core/app_policy.h kAsTypedProp). One GetGUIThreadInfo.
+struct FocusedField {
+    bool password = false;
+    bool asTyped = false;
+};
+FocusedField focusedField(DWORD tid);
+// Our own windows: this field takes its keys as typed (a program's file name, a shortcut's
+// key) — the text service (installed) and the hook (portable) both leave it alone. Unmark
+// before the window goes (WM_NCDESTROY).
+void markFieldAsTyped(HWND field);
+void unmarkFieldAsTyped(HWND field);
 
 // HKCU\Software\VietTelex\AppLanguage\<identity>, default true (portable: settings.ini).
 bool storedVietnamese(const std::wstring& identity);

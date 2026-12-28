@@ -164,13 +164,23 @@ enum class PassReason {
     VietnameseKeyboardThere,  // portable: a Vietnamese keyboard is active in that window (yield)
     English,                  // portable: the app's own Việt/Anh state is Anh
     PasswordField,            // portable: a classic password box has the focus
+    AsTypedField,             // portable: the field's own process marked it "keys as typed" (2.0.8)
     NotVietnameseThere,       // installed: the TIP's state / the window's keyboard is not Việt
 };
 // Portable, same order as foreground.cpp fgVietnamese.
-inline PassReason portablePassReason(bool yields, bool storedVietnamese, bool passwordField) {
+inline PassReason portablePassReason(bool yields, bool storedVietnamese, bool passwordField,
+                                     bool asTypedField = false) {
     return yields ? PassReason::VietnameseKeyboardThere
                   : !storedVietnamese ? PassReason::English
-                                      : passwordField ? PassReason::PasswordField : PassReason::None;
+                                      : passwordField ? PassReason::PasswordField
+                                                      : asTypedField ? PassReason::AsTypedField : PassReason::None;
+}
+// Portable: does the hook compose the word that starts now? (foreground.cpp fgVietnamese.)
+// Not where a Vietnamese keyboard is active, not in an app in English, not in a password box,
+// and (2.0.8) not in a field marked "keys as typed" (app_policy.h kAsTypedProp: a program's
+// file name in our own Settings came out "notepad.ễ").
+inline bool portableComposesHere(bool yields, bool storedVietnamese, bool passwordField, bool asTypedField) {
+    return portablePassReason(yields, storedVietnamese, passwordField, asTypedField) == PassReason::None;
 }
 const char* passReasonText(PassReason r);
 class PassedKeyLog {

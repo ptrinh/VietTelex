@@ -953,6 +953,10 @@ void TextService::evaluateHost(ITfContext* ctx) {
             c.editControl = isEditControlClass(reinterpret_cast<const char16_t*>(real),
                                                reinterpret_cast<const char16_t*>(cls));
             c.wpf = isWpfWindowClass(reinterpret_cast<const char16_t*>(cls));
+            // A field its own process marked "keys as typed" (app_policy.h kAsTypedProp).
+            DWORD focusPid = 0;
+            GetWindowThreadProcessId(focus, &focusPid);
+            c.asTyped = fieldMarkedAsTyped(reinterpret_cast<uintptr_t>(GetPropW(focus, kAsTypedProp)), focusPid);
         }
     }
     if (dm) dm->Release();
