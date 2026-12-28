@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.4",
   "build": 184,
   "windows": {
-    "version": "2.0.6",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.6/VietTelex-2.0.6-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.6/VietTelex-2.0.6-arm64.msi",
-    "notes": "- Chuyển mã: bảng mã nguồn mới \"Tự nhận\" (mặc định). VietTelex tự nhận văn bản trong clipboard là Unicode, TCVN3 (ABC) hay VNI Windows, bạn chỉ cần chọn bảng mã đích. - Khi không chắc (văn bản quá ngắn, chỉ có ký hiệu, tiếng nước ngoài), VietTelex không chuyển và báo để bạn tự chọn bảng mã nguồn.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.6/VietTelex-2.0.6-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.6/VietTelex-2.0.6-portable-arm64.zip"
+    "version": "2.0.7",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-arm64.msi",
+    "notes": "- Sửa lỗi sau khi chuyển cửa sổ (nhất là sang trình duyệt) có lúc gõ không ra dấu cho tới khi chuyển cửa sổ lần nữa. Lỗi gặp ở bản portable và ở các ứng dụng đặt chế độ Trực tiếp. - Bản portable: gõ được dấu trong ô tìm của Cài đặt và ô gõ thử. - Menu khay: \"Ẩn biểu tượng khay\" không còn nằm sát \"Thoát\". Ẩn xong có thông báo cách hiện lại: mở VietTelex lần nữa, trang Chung.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.3",
