@@ -115,6 +115,8 @@ private:
     // (no app, UIPI, NoDirect) — app_policy.h omniboxStepAtWordStart.
     DirectAsk askDirectForAddressBar();
     DirectAsk askDirectAdopting(const char* why, bool inlineAutocomplete);
+    void endHandover(const char* when);  // Deactivate / re-activation: both sides (app_policy.h)
+    void resetFieldLatches();            // ...and the field is evaluated afresh
     bool javaWordGoesToHook();  // (#225) Java AWT word start: true = nothing composes here
     void publishTypedWord();  // kTypedWordProp on the focus root (typed_word.h)
     void clearTypedWord();

@@ -242,6 +242,27 @@ inline bool handoverAskStands(bool asked, uint32_t askedInActivation, uint32_t a
     return asked && askedInActivation == activation;
 }
 
+// (2.0.8, Edge: garbage after Win+Space in the address bar) A handover is known to two sides:
+// this text service ("I asked the hook") and VietTelex.exe's hook ("the TIP asked me"). The
+// 2026-12 rule above forgot the ask on this side only. Still in the same window, the hook
+// went on typing (address-bar mode included) while the text service — nothing asked, no
+// focus change to release at — typed too once the focus moved to a field it composes in: both
+// typed every word of a page's text box until a window switch.
+// The ask ends where the keyboard is switched away (Deactivate; again at a re-activation, in
+// case it was not), on BOTH sides: forgotten here, and released on the hook's side when this
+// thread's window is the one in front. Not in front = the hook dropped it at the window
+// change, and what it holds now belongs to another window — never released from here.
+// Window handles as integers; 0 = none.
+enum class HandoverEnd : uint8_t {
+    Nothing,          // nothing asked
+    Forget,           // forgotten here; the hook's side belongs to the window in front
+    ForgetAndRelease  // forgotten here and the hook told (AppCommand::DirectMode, 0)
+};
+inline HandoverEnd handoverEndsWithoutFocusChange(bool asked, uintptr_t focusRoot, uintptr_t foreground) {
+    if (!asked) return HandoverEnd::Nothing;
+    return focusRoot != 0 && focusRoot == foreground ? HandoverEnd::ForgetAndRelease : HandoverEnd::Forget;
+}
+
 // One debug-log line describing a classified context (1.3.16, once per focus change):
 // "context: transitory 1 hasParent 1 parentTransitory 0 editControl 0 wpf 1 cuasEmulated 0
 // host 1 class HwndWrapper[...]". Non-ASCII class characters are written as '?'.

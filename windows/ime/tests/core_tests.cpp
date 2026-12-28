@@ -1042,3 +1042,63 @@ TEST(settings_auto_circumflex_extension_bit) {
     b[6] = 33;
     CHECK(!deserialize(b.data(), b.size(), r));
 }
+
+// ---- (2.0.8) a handover ends on both sides when the keyboard is switched away -------------
+// Edge, installed 2.0.7: address bar (typed by the hook) -> Win+Space to ENG and back -> click
+// a text box of the page: the text service and the hook both typed every word. The text
+// service had forgotten its ask at the re-activation without telling the hook, so the focus
+// change that followed released nothing.
+TEST(handover_ends_on_both_sides_without_a_focus_change) {
+    const uintptr_t edge = 0x1601d4, other = 0x2202;
+    // In front (Win+Space leaves the window where it is): forgotten AND the hook released.
+    CHECK(handoverEndsWithoutFocusChange(true, edge, edge) == HandoverEnd::ForgetAndRelease);
+    // Not in front: the hook dropped it at the window change; what it holds is another
+    // window's — never released from a background thread.
+    CHECK(handoverEndsWithoutFocusChange(true, edge, other) == HandoverEnd::Forget);
+    CHECK(handoverEndsWithoutFocusChange(true, edge, 0) == HandoverEnd::Forget);
+    CHECK(handoverEndsWithoutFocusChange(true, 0, 0) == HandoverEnd::Forget);  // no focus window at all
+    // Nothing asked: nothing to do, nothing posted.
+    CHECK(handoverEndsWithoutFocusChange(false, edge, edge) == HandoverEnd::Nothing);
+    CHECK(handoverEndsWithoutFocusChange(false, 0, 0) == HandoverEnd::Nothing);
+}
+
+namespace {
+// The two sides of a handover, as text_service.cpp and hook_fallback.cpp keep them.
+struct HandoverSides {
+    bool tipAsked = false;    // TextService::directWanted_
+    bool hookHolds = false;   // UiState::directFromTip
+    void ask() { tipAsked = hookHolds = true; }
+    // Deactivate / re-activation (TextService::endHandover).
+    void keyboardSwitched(uintptr_t focusRoot, uintptr_t foreground) {
+        const HandoverEnd end = handoverEndsWithoutFocusChange(tipAsked, focusRoot, foreground);
+        if (end != HandoverEnd::Nothing) tipAsked = false;
+        if (end == HandoverEnd::ForgetAndRelease) hookHolds = false;
+    }
+    // OnSetFocus: releases only what this side still knows it asked.
+    void focusMoved() {
+        if (tipAsked) hookHolds = false;
+        tipAsked = false;
+    }
+    // The text service composes where it asked nothing; the hook types where it holds a
+    // handover: both at once = every word typed twice.
+    bool bothType() const { return !tipAsked && hookHolds; }
+};
+}  // namespace
+
+TEST(handover_round_trip_in_the_address_bar_leaves_one_typist) {
+    const uintptr_t edge = 0x1601d4;
+    HandoverSides s;
+    s.ask();                        // address bar: the hook types
+    s.keyboardSwitched(edge, edge); // Win+Space to ENG
+    CHECK(!s.bothType());
+    s.keyboardSwitched(edge, edge); // ...and back (the same object, or a new one: nothing left)
+    CHECK(!s.bothType());
+    s.focusMoved();                 // click the page's text box
+    CHECK(!s.bothType());
+    CHECK(!s.hookHolds);
+    // Without the round trip, as before: the focus change releases.
+    HandoverSides plain;
+    plain.ask();
+    plain.focusMoved();
+    CHECK(!plain.bothType());
+}

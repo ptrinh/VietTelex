@@ -152,6 +152,17 @@ VietTelex, hook đứng ngoài) không đổi; cửa sổ của VietTelex vẫn 
 Nhật ký gỡ lỗi ghi lý do một phím đi qua mà không được gõ dấu (một dòng cho mỗi lý do và cửa
 sổ, không ghi phím).
 
+**Đổi bàn phím đi rồi về trong lúc hook đang gõ thay TIP (từ 2.0.8)** — việc "nhường ô cho hook"
+có hai bên cùng nhớ: TIP ("tôi đã xin") và hook ("TIP đã xin tôi"). Win+Space sang bàn phím khác
+rồi về không sinh ra lần đổi focus nào, nên TIP tự kết thúc lời xin ngay lúc bị tắt (và lần nữa
+lúc được bật lại nếu còn sót), **ở cả hai bên**: quên ở phía mình và báo hook thôi
+(`handoverEndsWithoutFocusChange`); chỉ báo khi cửa sổ của luồng đó đang ở trước — không ở trước
+thì hook đã tự bỏ lúc đổi cửa sổ, thứ nó đang giữ là của cửa sổ khác. Ô được xét lại từ đầu ở từ
+kế tiếp như sau một lần đổi focus (các chốt theo focus cũng xoá: `resetFieldLatches`). Bản
+2.0.4–2.0.7 chỉ quên ở phía TIP: trong Edge, gõ ở thanh địa chỉ, Win+Space sang ENG rồi về, bấm
+vào một ô văn bản của trang ⇒ TIP và hook cùng gõ mọi từ (`tiếng viet đduog…`) cho tới khi đổi
+cửa sổ.
+
 ## 6. Bảng mã & đầu ra
 - Mặc định **Unicode dựng sẵn (NFC)**. Chuyển mã chỉ ở tầng xuất, engine luôn Unicode. Chưa làm:
   gõ ra Unicode tổ hợp (NFD), gõ ra VNI Windows (chuyển văn bản có sẵn sang VNI Windows: §6.2).
@@ -191,7 +202,7 @@ snapshot), áp dụng cho mọi ứng dụng.
   lấy ngôn ngữ của layout từ handle bàn phím, hook gửi, với mỗi byte, đúng ký tự mà code page
   đó giải ra byte ấy (`tcvn3::AnsiMap`) — cửa sổ nhận nguyên byte TCVN3. Không kiểm tra chữ
   dội lại ở các cửa sổ này. Đổi bàn phím đi rồi về (Win+Space) thì TIP xin hook lại từ đầu
-  (`handoverAskStands`).
+  (`handoverAskStands`; từ 2.0.8 lời xin cũ kết thúc ở cả hai bên, xem §5.3).
 - **Giới hạn**: game đọc phím thô (DirectInput, `GetAsyncKeyState`) không gõ được bằng bộ gõ
   nào; ứng dụng không có TSF cần chế độ hook theo app (§5.3) hoặc bản portable. Bật TCVN3 thì
   ứng dụng Unicode hiện chữ sai — đây là cài đặt chung, chưa có ngoại lệ theo app.

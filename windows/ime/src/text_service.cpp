@@ -145,18 +145,13 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
                     " rule " + std::to_string(static_cast<int>(config::appMode())));
     // This same object, activated again (Win+Space away and back): the handover it asked for
     // before is void (app_policy.h handoverAskStands) — no focus change told it so meanwhile.
+    // Deactivate ended it on both sides already; whatever is left is ended the same way here.
     ++activation_;
-    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_)) {
-        directActive_ = false;
-        directWanted_ = false;
-        directFocus_ = nullptr;
-        directInWpf_ = false;
-        directAdopt_ = false;
-        directInlineAc_ = false;
-        keysPassAsTyped_ = false;
-        contextLogged_ = false;
-        config::log("activated again: the handover asked before is void -> asked afresh at the next word");
-    }
+    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_))
+        endHandover("activated again");
+    // ...and the field is evaluated as after a focus change: what this object settled for
+    // the focus it had (a new object starts with all of these clear).
+    resetFieldLatches();
 
     if (!initThreadMgrSink() || !initKeySink()) {
         Deactivate();
@@ -179,8 +174,56 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     return S_OK;
 }
 
+// (2.0.8) The keyboard is switched away, or this object is back after it: no focus change is
+// reported in between, so a handover ends here — on this side and, while this thread's window
+// is the one in front, on the hook's (app_policy.h handoverEndsWithoutFocusChange).
+void TextService::endHandover(const char* when) {
+    HWND f = GetFocus();
+    HWND root = f ? GetAncestor(f, GA_ROOT) : nullptr;
+    const HandoverEnd end =
+        handoverEndsWithoutFocusChange(directActive_ || directWanted_, reinterpret_cast<uintptr_t>(root),
+                                       reinterpret_cast<uintptr_t>(GetForegroundWindow()));
+    if (end == HandoverEnd::Nothing) return;
+    directActive_ = false;
+    directWanted_ = false;
+    directFocus_ = nullptr;
+    directInWpf_ = false;
+    directAdopt_ = false;
+    directInlineAc_ = false;
+    keysPassAsTyped_ = false;
+    contextLogged_ = false;
+    if (end == HandoverEnd::ForgetAndRelease)
+        if (HWND app = FindWindowW(kAppWindowClass, nullptr))
+            PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectMode), 0);
+    if (config::logging())
+        config::log(std::string(when) +
+                    (end == HandoverEnd::ForgetAndRelease
+                         ? ": the handover asked before ends -> hook released, asked afresh at the next word"
+                         : ": the handover asked before ends (window not in front: the hook dropped it at the "
+                           "window change) -> asked afresh at the next word"));
+}
+
+// What this object settled for the focused field (asked the hook / gave up on it / logged):
+// cleared when the keyboard comes back, as OnSetFocus clears it for a new field — else a
+// field the hook typed in ("not a text field", an Edit whose store misreads, an address bar
+// settled on composition) is never offered to the hook again in this focus.
+void TextService::resetFieldLatches() {
+    parentFailed_ = false;
+    directBlockedLogged_ = false;
+    notTextFieldLogged_ = false;
+    addressBarHandover_ = false;
+    addressBarCompose_ = false;
+    addressBarProbed_ = false;
+    javaHandover_ = false;
+    javaCompose_ = false;
+    hostOffLogged_ = false;
+    testClaim_.reset();
+    hostEval_.invalidate();
+}
+
 STDMETHODIMP TextService::Deactivate() {
-    config::log("deactivated");  // a later "activated" = a new instance: per-app latches start over
+    config::log("deactivated");  // a later "activated" = usually a new instance (not always: ActivateEx)
+    endHandover("deactivated");
     suspendPosted_ = 0;
     hideHint();
     dropHintWork();
