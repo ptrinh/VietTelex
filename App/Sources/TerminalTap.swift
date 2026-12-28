@@ -878,6 +878,9 @@ enum SecureFieldDetector {
     private static var cached = false
     private static var lastCheckNs: UInt64 = 0
     private static var refreshing = false
+    // A scan can finish after IMKit has activated a different field. Its verdict
+    // must not make the previous field's cache fresh again (including password state).
+    private static var focusGeneration: UInt64 = 0
     /// Consecutive identical verdicts — see DetectorBackoff.
     private static var stableRuns = 0
     private static let ttlNs: UInt64 = 300_000_000        // 300ms: focus changes must be seen fast
@@ -890,20 +893,21 @@ enum SecureFieldDetector {
     /// engine only rewrites text from the SECOND key of a syllable onward).
     static var isSecure: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableRuns)
             let needsRefresh = now &- lastCheckNs >= ttl && !refreshing
             if needsRefresh { refreshing = true }
-            return (needsRefresh, cached)
+            return (needsRefresh, cached, focusGeneration)
         }
         if stale {
             scanQueue.async {
                 let secure = scan()
                 lock.withLock {
+                    refreshing = false
+                    guard generation == focusGeneration else { return }
                     stableRuns = secure == cached ? stableRuns + 1 : 0
                     cached = secure
                     lastCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshing = false
                 }
             }
         }
@@ -917,7 +921,13 @@ enum SecureFieldDetector {
     /// Vietnamese character every time. A stale `false` for one key is harmless — the
     /// engine only starts REWRITING text from the second key of a syllable.
     /// Also drops the TTL backoff: the new field must be scanned at the base TTL.
-    static func invalidate() { lock.withLock { lastCheckNs = 0; stableRuns = 0 } }
+    static func invalidate() {
+        lock.withLock {
+            focusGeneration &+= 1
+            lastCheckNs = 0
+            stableRuns = 0
+        }
+    }
 
     #if DEBUG
     static func _testSetCached(_ value: Bool) {
@@ -1039,6 +1049,7 @@ enum FocusedFieldDetector {
     private static var cachedHost: String?
     private static var lastCheckNs: UInt64 = 0
     private static var refreshing = false
+    private static var focusGeneration: UInt64 = 0
     /// Consecutive identical verdicts — see DetectorBackoff. Separate counters for the
     /// two verdicts this type caches (selection-replace and "is a real text input").
     private static var stableRuns = 0
@@ -1058,6 +1069,7 @@ enum FocusedFieldDetector {
     /// the base TTL, however stable the previous field's answer had become.
     static func invalidate() {
         lock.withLock {
+            focusGeneration &+= 1
             cached = false
             // Same asymmetry as `cached`: one keystroke of in-place in a Docs canvas
             // is the mild failure; forcing marked into an unknown field is not.
@@ -1069,9 +1081,11 @@ enum FocusedFieldDetector {
             cachedWebArea = false
             cachedHost = nil
             lastCheckNs = 0
+            cachedTextInput = false
+            lastTextCheckNs = 0
             stableRuns = 0
-            // Backoff only — the timestamps/values of the isTextInput verdict keep the
-            // shipped semantics untouched.
+            // Text-input eligibility belongs to this field too. Never carry an old
+            // remote client's text-field verdict into its session canvas.
             stableTextRuns = 0
         }
     }
@@ -1171,11 +1185,11 @@ enum FocusedFieldDetector {
     /// True → the focused field should use selection-replace; false → in-place.
     static var wantsSelection: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableRuns)
             let needsRefresh = now &- lastCheckNs >= ttl && !refreshing
             if needsRefresh { refreshing = true }
-            return (needsRefresh, cached)
+            return (needsRefresh, cached, focusGeneration)
         }
         if stale {
             scanQueue.async {
@@ -1194,6 +1208,8 @@ enum FocusedFieldDetector {
                     DebugLog.log("field-scan \(front): wantsSelection=\(wants) marked=\(marked) passthrough=\(passthrough) emptyReset=\(emptyReset) webArea=\(webArea) host=\(host ?? "?") roles=[\(roleChain())]")
                 }
                 lock.withLock {
+                    refreshing = false
+                    guard generation == focusGeneration else { return }
                     stableRuns = (wants == cached && marked == cachedMarked
                                   && passthrough == cachedPassthrough
                                   && emptyReset == cachedEmptyReset
@@ -1205,7 +1221,6 @@ enum FocusedFieldDetector {
                     cachedWebArea = webArea
                     cachedHost = host
                     lastCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshing = false
                 }
             }
         }
@@ -1276,20 +1291,21 @@ enum FocusedFieldDetector {
 
     static var isTextInput: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableTextRuns)
             let needsRefresh = now &- lastTextCheckNs >= ttl && !refreshingText
             if needsRefresh { refreshingText = true }
-            return (needsRefresh, cachedTextInput)
+            return (needsRefresh, cachedTextInput, focusGeneration)
         }
         if stale {
             scanQueue.async {
                 let isText = scanTextInput()
                 lock.withLock {
+                    refreshingText = false
+                    guard generation == focusGeneration else { return }
                     stableTextRuns = isText == cachedTextInput ? stableTextRuns + 1 : 0
                     cachedTextInput = isText
                     lastTextCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshingText = false
                 }
             }
         }

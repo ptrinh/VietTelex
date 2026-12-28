@@ -22,6 +22,23 @@ Package không có dependency, không cần Xcode GUI.
 
 ## 2. VietTelex.app (input method)
 
+### Focus-change cache regression without Xcode
+
+With macOS Command Line Tools installed, run:
+
+```bash
+python3 Scripts/test-focus-scan-races.py
+```
+
+The test extracts the current secure-field and field-routing cache code from
+`TerminalTap.swift` and controls the asynchronous Accessibility scan boundary.
+It checks that a result started before focus invalidation cannot republish the old
+field's verdict, and that a subsequent scan still publishes normally. Password
+state is tested in both directions; routing and text-input eligibility are also
+covered. The harness does not register an input method or inspect typed text.
+This is a focused regression check, not a replacement for the app's hosted tests
+and manual typing checks below. The macOS app CI job also runs this regression.
+
 Xcode project được sinh từ `project.yml`:
 
 ```bash

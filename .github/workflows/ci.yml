@@ -64,6 +64,8 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - name: Focus scan cache regression
+        run: python3 Scripts/test-focus-scan-races.py
       - name: Install XcodeGen
         # Unpinned (security-scan finding 2026-08-11, low): resolves whatever the
         # CURRENT Homebrew formula is. Low priority while this workflow builds
