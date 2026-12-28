@@ -24,11 +24,15 @@
 #ifndef TF_PROFILETYPE_KEYBOARDLAYOUT
 #define TF_PROFILETYPE_KEYBOARDLAYOUT 0x0002
 #endif
-#ifndef TF_IPPMF_FORSESSION
-#define TF_IPPMF_FORSESSION 0x00000001
+// ActivateProfile's flags come from core/input_switch.h (sessionSelectFlags): the mingw-w64
+// msctf.h has none, and the fallback that stood here had TF_IPPMF_FORSESSION wrong
+// (0x00000001 = TF_IPPMF_ENABLEPROFILE). A header that does define them must agree.
+#ifdef TF_IPPMF_FORSESSION
+static_assert(TF_IPPMF_FORSESSION == vtx::kIppmfForSession, "TF_IPPMF_FORSESSION");
 #endif
-#ifndef TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE
-#define TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE 0x00000004
+#ifdef TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE
+static_assert(TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE == vtx::kIppmfDontCareCurrentInputLanguage,
+              "TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE");
 #endif
 
 namespace vtx::app {
@@ -270,8 +274,7 @@ bool selectVietTelexForSession() {
     if (!guidFrom(vtx::reg::kClsid, clsid) || !guidFrom(vtx::reg::kProfile, profile)) return false;
     return withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
         return SUCCEEDED(mgr->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, static_cast<LANGID>(vtx::reg::kLangId),
-                                              clsid, profile, nullptr,
-                                              TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE));
+                                              clsid, profile, nullptr, vtx::sessionSelectFlags()));
     });
 }
 
@@ -280,7 +283,7 @@ bool activateLayoutForSession(uintptr_t hkl) {
     return withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
         return SUCCEEDED(mgr->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, static_cast<LANGID>(hkl & 0xFFFF),
                                               GUID_NULL, GUID_NULL, reinterpret_cast<HKL>(hkl),
-                                              TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE));
+                                              vtx::sessionSelectFlags()));
     });
 }
 

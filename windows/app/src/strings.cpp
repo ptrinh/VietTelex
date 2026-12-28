@@ -558,6 +558,11 @@ const Pair kStrings[] = {
     // Starting VietTelex again while it runs opens Settings (Start menu / the portable exe).
     {L"Đã ẩn biểu tượng khay. Hiện lại: mở VietTelex lần nữa, trang Chung.",
      L"Tray icon hidden. To bring it back: start VietTelex again, General page."},
+    // Welcome: the keyboard in use is not VietTelex yet (Windows did not follow the request).
+    {L"Bàn phím đang dùng chưa phải VietTelex. Bấm \"Chọn VietTelex\", hoặc nhấn Win+Space rồi chọn VietTelex.",
+     L"The keyboard in use is not VietTelex yet. Click \"Select VietTelex\", or press Win+Space and pick VietTelex."},
+    {L"Chọn VietTelex", L"Select VietTelex"},
+    {L"Đã chọn VietTelex. Gõ thử ở ô phía trên.", L"VietTelex is selected. Try typing in the box above."},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

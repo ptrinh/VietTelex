@@ -116,6 +116,49 @@ enum class ForeignChord { Ignore, ActivateVietTelex, RelayToTip };
 // different root than the frame, and its thread layout is still vi-VN.
 ForeignChord foreignChordAction(SwitchHotkey h, int tipProp, unsigned fgLangId, bool suspended);
 
+// ---- ITfInputProcessorProfileMgr::ActivateProfile flags (2.0.8) ---------------------------
+// The Windows SDK's msctf.h values. The mingw-w64 header the release is built with does not
+// define them, and the fallback written for it had TF_IPPMF_FORSESSION = 0x00000001 — that
+// is TF_IPPMF_ENABLEPROFILE. So "select VietTelex for the session" never asked for the
+// session: it enabled the profile and marked it for the calling thread only (first start
+// after install on a machine with an English keyboard: the welcome's try box stayed ENG
+// until Win+Space; installed 2.0.7).
+constexpr uint32_t kIppmfForProcess = 0x10000000;
+constexpr uint32_t kIppmfForSession = 0x20000000;
+constexpr uint32_t kIppmfEnableProfile = 0x00000001;
+constexpr uint32_t kIppmfDisableProfile = 0x00000002;
+// "If the current input language does not match the profile's, only MARK the profile: it is
+// activated when that language is switched to" (without it the call fails in that case).
+// So on an English keyboard ActivateProfile switches nothing by itself and still returns
+// S_OK: the language switch has to follow (WM_INPUTLANGCHANGEREQUEST, welcomeSelectStep).
+constexpr uint32_t kIppmfDontCareCurrentInputLanguage = 0x00000004;
+// What selectVietTelexForSession / activateLayoutForSession pass: for the session, and no
+// failure when another language is current. Never ENABLE/DISABLE: the user's list is
+// changed only by InstallLayoutOrTip (addKeyboardForUser), never as a side effect.
+constexpr uint32_t sessionSelectFlags() { return kIppmfForSession | kIppmfDontCareCurrentInputLanguage; }
+
+// ---- the welcome window selects VietTelex once it is in front (2.0.8) -----------------------
+// planKeyboardAtStart's "select" runs before any window of ours exists: on a machine whose
+// current input language is English it can only mark the profile (above), and
+// SetDefaultLayoutOrTip is for threads started later. The first thing the user does is type
+// in the welcome's try box — "tieengs vieetj" stayed raw there until Win+Space.
+// Once the welcome window is active, on its own thread: mark the profile again, then ask
+// Windows for the Vietnamese input language in the try box (the taskbar button's own
+// message), and CHECK: the text service puts kTipLangProp on the window it is active in.
+// `tipActiveHere` = that property is on the welcome window; `requests` = language requests
+// made so far (each followed by a short wait). After kWelcomeSelectRequests without the
+// text service showing up the window says so and offers the action (a button + Win+Space) —
+// it never claims "ready" over a keyboard that is still English.
+// Portable: no text service; the hook types in the box whatever the keyboard.
+enum class WelcomeSelect { Done, Request, AskUser };
+constexpr int kWelcomeSelectRequests = 3;
+constexpr unsigned kWelcomeSelectWaitMs = 350;  // between a request and its check
+constexpr WelcomeSelect welcomeSelectStep(bool portable, bool tipActiveHere, int requests) {
+    return portable || tipActiveHere ? WelcomeSelect::Done
+                                     : requests < kWelcomeSelectRequests ? WelcomeSelect::Request
+                                                                         : WelcomeSelect::AskUser;
+}
+
 // The input-locale handle to request for Vietnamese: the first HKL of the user's list whose
 // language is vi-VN (GetKeyboardLayoutList), 0 = VietTelex/Vietnamese is not in the list.
 uintptr_t pickVietnameseHkl(const uintptr_t* hkls, size_t count);

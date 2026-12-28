@@ -10,6 +10,7 @@
 
 #include "app_feel.h"
 #include "idle_trim.h"
+#include "input_switch.h"
 #include "onboarding.h"
 #include "portable.h"
 #include "switch_sound.h"
@@ -213,6 +214,65 @@ TEST(feel_tray_left_click) {
 }
 
 // ---------------------------------------------------------------- §4 welcome "Xử lý" row
+
+// (2.0.8) First start after install, English keyboard only: the taskbar stayed ENG and the
+// welcome's try box took "tieengs vieetj" raw until Win+Space.
+// 1. "Select for the session" never asked for the session: the fallback for a header without
+//    the flags had TF_IPPMF_FORSESSION = 1, which is TF_IPPMF_ENABLEPROFILE. The values are
+//    the Windows SDK's (msctf.h).
+TEST(feel_session_select_flags_are_the_sdk_values) {
+    CHECK_EQ(kIppmfForProcess, 0x10000000u);
+    CHECK_EQ(kIppmfForSession, 0x20000000u);
+    CHECK_EQ(kIppmfEnableProfile, 0x00000001u);
+    CHECK_EQ(kIppmfDisableProfile, 0x00000002u);
+    CHECK_EQ(kIppmfDontCareCurrentInputLanguage, 0x00000004u);
+    const uint32_t f = sessionSelectFlags();
+    CHECK_EQ(f, 0x20000004u);                 // 2.0.7 passed 0x00000005
+    CHECK(f & kIppmfForSession);
+    CHECK(f & kIppmfDontCareCurrentInputLanguage);
+    CHECK(!(f & kIppmfEnableProfile));        // the user's list is never changed as a side effect
+    CHECK(!(f & kIppmfDisableProfile));
+    CHECK(!(f & kIppmfForProcess));
+}
+
+// 2. With another input language current, ActivateProfile only marks the profile; the
+//    welcome window, once in front, requests the Vietnamese input language in its try box
+//    and checks that the text service is active there — and says so when Windows does not
+//    follow, instead of "ready" over an English keyboard.
+TEST(feel_welcome_selects_the_keyboard_and_checks) {
+    // Installed, the text service not active in the window: request, a few times.
+    CHECK(welcomeSelectStep(false, false, 0) == WelcomeSelect::Request);
+    CHECK(welcomeSelectStep(false, false, 1) == WelcomeSelect::Request);
+    CHECK(welcomeSelectStep(false, false, kWelcomeSelectRequests - 1) == WelcomeSelect::Request);
+    // Windows did not follow: the window says so and offers the action.
+    CHECK(welcomeSelectStep(false, false, kWelcomeSelectRequests) == WelcomeSelect::AskUser);
+    CHECK(welcomeSelectStep(false, false, kWelcomeSelectRequests + 5) == WelcomeSelect::AskUser);
+    // Active here (at once, after a request, or after the user's own Win+Space): done.
+    CHECK(welcomeSelectStep(false, true, 0) == WelcomeSelect::Done);
+    CHECK(welcomeSelectStep(false, true, 1) == WelcomeSelect::Done);
+    CHECK(welcomeSelectStep(false, true, kWelcomeSelectRequests) == WelcomeSelect::Done);
+    // Portable: no text service, the hook types in the box whatever the keyboard.
+    CHECK(welcomeSelectStep(true, false, 0) == WelcomeSelect::Done);
+    CHECK(welcomeSelectStep(true, false, kWelcomeSelectRequests) == WelcomeSelect::Done);
+    CHECK(kWelcomeSelectRequests >= 2);
+    // The whole wait before the window speaks up stays short.
+    CHECK(kWelcomeSelectRequests * kWelcomeSelectWaitMs <= 2000u);
+}
+
+TEST(feel_welcome_select_row_strings) {
+    app::setEnglish(false);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectAsk)).find(L"Win+Space") != std::wstring::npos);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectAsk)).find(app::tr(app::S::WelcomeSelectButton)) !=
+          std::wstring::npos);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectButton)) == L"Chọn VietTelex");
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectDone)).find(L"VietTelex") != std::wstring::npos);
+    app::setEnglish(true);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectAsk)).find(L"Win+Space") != std::wstring::npos);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectAsk)).find(app::tr(app::S::WelcomeSelectButton)) !=
+          std::wstring::npos);
+    CHECK(std::wstring(app::tr(app::S::WelcomeSelectButton)) == L"Select VietTelex");
+    app::setEnglish(false);
+}
 
 TEST(feel_welcome_resolve_row) {
     // Third-party kinds by property, not by name (this file names no other input method).
