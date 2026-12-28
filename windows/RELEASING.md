@@ -54,6 +54,18 @@ az ad app federated-credential create --id <AZURE_CLIENT_ID> --parameters '{
 (dạng `repo:<owner>/<repo>:environment:release`; tài khoản dùng định danh bất biến thì có thêm id sau
 `@`). App đó phải có vai trò "Artifact Signing Certificate Profile Signer" trên certificate profile.
 
+## Bản MSI thử từ một nhánh (không ký)
+
+Để thử một thay đổi trên máy thử trước khi gộp: workflow `windows-test-msi.yml` build MSI và bản
+portable **không ký** từ bất kỳ nhánh nào của repo (cùng script, `release.sh --unsigned`), không dùng
+secret, không phát hành gì; kết quả là artifact của lượt chạy (giữ 3 ngày).
+
+```
+gh workflow run windows-test-msi.yml --ref main -f ref=wip/<nhánh> -f version=2.0.79
+```
+
+Muốn thử đường nâng cấp thì chọn số phiên bản cao hơn bản đã phát hành (MSI không cài đè lên bản cao hơn).
+
 ## Phát hành tại máy (dự phòng)
 
 `windows/scripts/release.sh --version X.Y.Z` (cần Docker, msitools, jsign, osslsigncode, `az login`),
