@@ -45,6 +45,13 @@ uintptr_t pickVietnameseHkl(const uintptr_t* hkls, size_t count) {
     return 0;
 }
 
+uintptr_t pickVietTelexHkl(const uintptr_t* hkls, size_t count, uint32_t substituteLayout) {
+    const uint32_t ours = ((substituteLayout & 0xFFFF) << 16) | kLangViVN;
+    for (size_t i = 0; hkls && i < count; ++i)
+        if (static_cast<uint32_t>(hkls[i]) == ours) return hkls[i];
+    return pickVietnameseHkl(hkls, hkls ? count : 0);
+}
+
 DefaultInputAdvice defaultInputAdvice(SwitchHotkey h, unsigned defaultLangId) {
     if (h != SwitchHotkey::CtrlShift && h != SwitchHotkey::AltZ) return DefaultInputAdvice::None;
     if (defaultLangId == 0 || defaultLangId == kLangViVN) return DefaultInputAdvice::None;

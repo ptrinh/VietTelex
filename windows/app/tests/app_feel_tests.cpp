@@ -259,6 +259,26 @@ TEST(feel_welcome_selects_the_keyboard_and_checks) {
     CHECK(kWelcomeSelectRequests * kWelcomeSelectWaitMs <= 2000u);
 }
 
+// Windows' own Vietnamese keyboard loaded next to VietTelex (left in the session by an older
+// uninstall): the request goes to VietTelex's input locale, not to the first Vietnamese one.
+TEST(feel_welcome_requests_viettelex_input_locale) {
+    const uint32_t us = 0x04090409;  // registration.h kSubstituteLayout
+    const uintptr_t both[] = {0x04090409, 0x042A042A, 0x0409042A};
+    CHECK(pickVietTelexHkl(both, 3, us) == 0x0409042A);
+    CHECK(pickVietnameseHkl(both, 3) == 0x042A042A);  // the plain picker: the first
+    const uintptr_t onlyOurs[] = {0x04090409, 0x0409042A};
+    CHECK(pickVietTelexHkl(onlyOurs, 2, us) == 0x0409042A);
+    // Ours is not there under that form: the first Vietnamese one, as before.
+    const uintptr_t other[] = {0x04090409, 0x042A042A};
+    CHECK(pickVietTelexHkl(other, 2, us) == 0x042A042A);
+    const uintptr_t none[] = {0x04090409};
+    CHECK(pickVietTelexHkl(none, 1, us) == 0);
+    CHECK(pickVietTelexHkl(nullptr, 0, us) == 0);
+    // A sign-extended handle (64-bit) still matches on its 32 bits.
+    const uintptr_t wide[] = {static_cast<uintptr_t>(0xFFFFFFFF0409042AULL)};
+    if (sizeof(uintptr_t) == 8) CHECK(pickVietTelexHkl(wide, 1, us) == wide[0]);
+}
+
 TEST(feel_welcome_select_row_strings) {
     app::setEnglish(false);
     CHECK(std::wstring(app::tr(app::S::WelcomeSelectAsk)).find(L"Win+Space") != std::wstring::npos);

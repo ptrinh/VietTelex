@@ -97,6 +97,10 @@ TEST(langclean_plan_never_removes_the_users_own_language) {
           LangCleanup::RestoreWindowsKeyboard);
     // The only language of the list.
     CHECK(planLanguageCleanup(list({{"vi", {kOurs}}}), kOurs, "vi").action == LangCleanup::RestoreWindowsKeyboard);
+    // A second Vietnamese language of the user's own in the list: ours is not removed as a
+    // language (layouts and CTF entries are keyed by the language id both share).
+    CHECK(planLanguageCleanup(list({kEnUs, {"vi", {kOurs}}, {"vi-VN", {kWindowsVietnameseSpec}}}), kOurs, "vi").action ==
+          LangCleanup::RestoreWindowsKeyboard);
 }
 
 // ---- after Windows' own call: what is still wrong

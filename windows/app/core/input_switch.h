@@ -162,6 +162,11 @@ constexpr WelcomeSelect welcomeSelectStep(bool portable, bool tipActiveHere, int
 // The input-locale handle to request for Vietnamese: the first HKL of the user's list whose
 // language is vi-VN (GetKeyboardLayoutList), 0 = VietTelex/Vietnamese is not in the list.
 uintptr_t pickVietnameseHkl(const uintptr_t* hkls, size_t count);
+// (2.0.8, welcome window) The same, preferring VietTelex's own input locale when Windows'
+// Vietnamese keyboard is loaded too (what an older uninstall left in the session): the
+// Vietnamese language over VietTelex's substitute layout (registration.h kSubstituteLayout,
+// the US keyboard) — low word 0x042A, high word the layout's. Else the first Vietnamese one.
+uintptr_t pickVietTelexHkl(const uintptr_t* hkls, size_t count, uint32_t substituteLayout);
 
 // "Make VietTelex the default input method" card (Kiểu gõ page). `defaultLangId` =
 // LOWORD of SPI_GETDEFAULTINPUTLANG (0 = unknown). Only for the in-TIP hotkeys: with

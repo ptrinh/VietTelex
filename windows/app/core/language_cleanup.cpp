@@ -78,7 +78,13 @@ LangCleanupPlan planLanguageCleanup(const std::vector<UserLanguage>& now, const 
     }
     const bool ours = !recordedTag.empty() && equalNoCase(recordedTag, l->tag);
     const bool first = !now.empty() && equalNoCase(now.front().tag, l->tag);
-    p.action = ours && !first && now.size() > 1 ? LangCleanup::RemoveLanguage : LangCleanup::RestoreWindowsKeyboard;
+    // Another Vietnamese language in the list ("vi" and "vi-VN"): what is removed with a
+    // language (its layouts, its CTF entries) is keyed by the language id both share.
+    size_t vietnamese = 0;
+    for (const UserLanguage& u : now)
+        if (isVietnameseTag(u.tag)) ++vietnamese;
+    p.action = ours && !first && now.size() > 1 && vietnamese == 1 ? LangCleanup::RemoveLanguage
+                                                                    : LangCleanup::RestoreWindowsKeyboard;
     return p;
 }
 

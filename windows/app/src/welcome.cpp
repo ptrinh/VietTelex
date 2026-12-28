@@ -37,6 +37,7 @@
 #include "foreground.h"
 #include "app_policy.h"
 #include "input_switch.h"
+#include "registration.h"
 #include "res/icon_ids.h"
 #include "settings_store.h"
 #include "strings.h"
@@ -216,7 +217,7 @@ void selectStep() {
             ++g_selectRequests;
             const bool marked = selectVietTelexForSession();
             const std::vector<uintptr_t> hkls = keyboardLayouts();
-            const uintptr_t vi = vtx::pickVietnameseHkl(hkls.data(), hkls.size());
+            const uintptr_t vi = vtx::pickVietTelexHkl(hkls.data(), hkls.size(), vtx::reg::kSubstituteLayout);
             const bool posted = requestInputLanguage(g_wnd, vi);
             appLog("app", "welcome: keyboard not VietTelex here -> request " + std::to_string(g_selectRequests) +
                               (marked ? ": profile marked for the session" : ": ActivateProfile failed") +

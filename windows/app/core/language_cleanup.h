@@ -67,7 +67,8 @@ struct LangCleanupPlan {
     std::string tag;  // the language our keyboard is under
 };
 // `now` = the list at uninstall, `recordedTag` = languageAddedByUs as stored ("" = none).
-// The first language of the list is the display language: never removed.
+// The first language of the list is the display language: never removed. Nor is a language
+// removed while the list holds another Vietnamese one (they share the language id).
 LangCleanupPlan planLanguageCleanup(const std::vector<UserLanguage>& now, const std::string& ourSpec,
                                     const std::string& recordedTag);
 
