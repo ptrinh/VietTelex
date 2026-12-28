@@ -80,6 +80,32 @@ enum class TrayClick {
 };
 TrayClick trayClickAction(TrayState state, bool portable);
 
+// ---- tray menu order (#225) ----------------------------------------------------------------
+// "Ẩn biểu tượng khay" sat directly above "Thoát VietTelex": aiming at Thoát, a user hid the
+// icon and did not know how to get it back. Order now: the tools (when shown), the switches
+// (Chế độ game, portable "Khởi động cùng Windows", Ẩn biểu tượng khay), the windows (Cài đặt,
+// Kiểm tra cập nhật, Giới thiệu), then Thoát alone under the last separator — the item next
+// to it only opens a window. main.cpp showTrayMenu builds the menu from this list.
+enum class TrayMenuEntry {
+    TextTools,   // "Công cụ văn bản" submenu
+    Convert,     // "Chuyển mã clipboard: …"
+    Separator,
+    GameMode,
+    Autostart,   // portable only
+    HideTray,
+    Settings,
+    CheckUpdate,
+    About,
+    Exit,
+};
+std::vector<TrayMenuEntry> trayMenuLayout(bool textToolsInMenu, bool portable);
+// After "Ẩn biểu tượng khay" from that menu, how to get the icon back is said once in the
+// floating indicator (the icon and its balloon are gone): starting VietTelex again while it
+// runs opens Settings (main.cpp: the second instance posts AppCommand::OpenSettings, installed
+// and portable alike, whatever "start hidden" says); the switch is on the Chung page.
+// A sentence, and one the user did not expect: longer than a conversion result (2 s).
+constexpr unsigned kTrayHiddenNoticeMs = 6000;
+
 // ---- §4 the minimal welcome's "Xử lý" row ---------------------------------------------------
 // Only a running Vietnamese input method or Windows' own Vietnamese keyboard in the list
 // show it (Windows' Ctrl+Shift clash alone does not: the Kiểu gõ page card covers it).

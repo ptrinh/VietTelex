@@ -28,6 +28,17 @@ bool opensSettingsAtStart(bool background, bool explicitSettings, bool startHidd
     return explicitSettings || (!background && !startHidden);
 }
 
+std::vector<TrayMenuEntry> trayMenuLayout(bool textToolsInMenu, bool portable) {
+    using E = TrayMenuEntry;
+    std::vector<E> v;
+    if (textToolsInMenu) v.insert(v.end(), {E::TextTools, E::Convert, E::Separator});
+    v.push_back(E::GameMode);
+    if (portable) v.push_back(E::Autostart);
+    v.push_back(E::HideTray);
+    v.insert(v.end(), {E::Separator, E::Settings, E::CheckUpdate, E::About, E::Separator, E::Exit});
+    return v;
+}
+
 TrayState trayStateFor(bool portable, int tipProp, bool console, unsigned fgLangId, bool storedVietnamese,
                        bool alwaysEnglish) {
     if (portable) {

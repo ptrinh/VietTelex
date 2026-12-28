@@ -555,6 +555,9 @@ const Pair kStrings[] = {
     {L"Văn bản đã là {e}, không cần chuyển.", L"The text is already {e}."},
     {L"Không nhận ra bảng mã nguồn, hãy tự chọn.", L"Source encoding unclear. Choose it yourself."},
     {L".", L","},
+    // Starting VietTelex again while it runs opens Settings (Start menu / the portable exe).
+    {L"Đã ẩn biểu tượng khay. Hiện lại: mở VietTelex lần nữa, trang Chung.",
+     L"Tray icon hidden. To bring it back: start VietTelex again, General page."},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

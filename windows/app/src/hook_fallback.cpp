@@ -60,6 +60,7 @@ enum : UINT {
 
 // ---------------------------------------------------------------- hook-thread state
 constexpr UINT_PTR kSplitTimer = 1;  // on HookState::sink: the next pending chunk (Java AWT)
+constexpr UINT_PTR kSettleTimer = 2;  // on HookState::sink: is fgHwnd still the window in front? (#225)
 bool isUnicodeInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && (in.ki.dwFlags & KEYEVENTF_UNICODE); }
 bool isKeyDownInput(const INPUT& in) { return in.type == INPUT_KEYBOARD && !(in.ki.dwFlags & KEYEVENTF_KEYUP); }
 
@@ -74,6 +75,7 @@ struct Foreground {
     bool adopt = false;   // TIP handover: the word in progress reached the app as typed (1.3.16)
     bool inlineAutocomplete = false;  // TIP handover: Chromium address bar (#173)
     bool omniboxGuess = false;        // no TIP says what the field is, in a Chromium browser window (#225)
+    bool resync = false;              // asked for by the hook thread (#225, ForegroundResync), not a foreground event
 };
 
 struct HookState {
@@ -133,6 +135,10 @@ struct HookState {
     // (#207) The last caret-moving input the hook saw (screen_view.h): the TIP's view of the
     // address bar is taken only when it was made while the browser handled that input.
     InputMoment input;
+    // (#225) fgHwnd is not the window in front: the UI thread is asked to evaluate the real
+    // one (direct_policy.h ForegroundResync: rate limit, and whether typing may start at once).
+    ForegroundResync resync;
+    size_t settleStep = 0;  // which kForegroundSettleMs check kSettleTimer is waiting for
 };
 HookState* h = nullptr;        // hook thread only
 DWORD g_hookTid = 0;
@@ -140,6 +146,8 @@ HANDLE g_hookThread = nullptr;
 HANDLE g_hookReady = nullptr;
 HWND g_chordTarget = nullptr;  // main window: receives g_chordMsg when the chord completes
 UINT g_chordMsg = 0;
+HWND g_resyncTarget = nullptr;  // main window: receives g_resyncMsg (#225, hookForegroundResync)
+UINT g_resyncMsg = 0;
 bool g_suspendedUi = false;    // UI thread: last hookSetSuspended (replayed to a new hook thread)
 
 // ---------------------------------------------------------------- UI-thread state
@@ -149,6 +157,10 @@ struct UiState {
     bool directFromTip = false;  // TIP asked for direct mode for the current field
     bool adoptTyped = false;     // ...and its word in progress passed as typed (kDirectAdoptTyped)
     bool inlineAutocomplete = false;  // ...and the field is a Chromium address bar (#173)
+    // The window evaluated last — the one fgApp describes and the hook thread is told
+    // (#225: one window for all of it, direct_policy.h foregroundToEvaluate).
+    HWND fgHwnd = nullptr;
+    std::string fgNote;  // debug log: that window, and the event's when it named another one
     std::wstring fgExe;
     FgApp fgApp;
     DWORD fgThread = 0;
@@ -254,6 +266,15 @@ void dropWord() {
     h->session.caretMoved();
     h->trail.invalidate();
     h->adoption.drop();
+}
+
+// (#225) The window in front (`fgNow`) is not the hook's: ask the UI thread to evaluate it
+// (hookForegroundResync), at most as often as ForegroundResync allows. True = asked now.
+bool askResync(uintptr_t fgNow) {
+    if (!g_resyncTarget ||
+        !h->resync.ask(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), GetTickCount()))
+        return false;
+    return PostMessageW(g_resyncTarget, g_resyncMsg, 0, 0) != FALSE;
 }
 
 // ---- Address bar guess (#225, omnibox_guess.h) ------------------------------------------
@@ -512,9 +533,15 @@ void splitTick() {
         if (settled) verifyLatestEdit();
         return;
     }
-    if (!injectionAllowed(reinterpret_cast<uintptr_t>(GetForegroundWindow()), reinterpret_cast<uintptr_t>(h->fgHwnd),
-                          false))
-        return splitDrop("foreground changed");
+    const uintptr_t fgNow = reinterpret_cast<uintptr_t>(GetForegroundWindow());
+    if (!injectionAllowed(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), false)) {
+        splitDrop("foreground changed");
+        // (#225) Have the window in front evaluated: the words after this one are typed.
+        if (askResync(fgNow) && appLogging())
+            hookLog("split correction: foreground changed " +
+                    foregroundMismatchLog(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), ResyncNote::Requested));
+        return;
+    }
     if (!injectionModifiersSafe(GetAsyncKeyState(VK_CONTROL) < 0, GetAsyncKeyState(VK_MENU) < 0,
                                 GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0))
         return splitDrop("modifier held");
@@ -609,6 +636,34 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         }
         return CallNextHookEx(nullptr, code, wp, lp);
     }
+    const bool boundary = k.kind == KeyKind::Boundary || k.kind == KeyKind::Navigation || k.kind == KeyKind::Chord ||
+                          (k.kind == KeyKind::Char && k.ch == U' ');
+    h->resync.key(boundary);  // (#225) is anything mid-word, should a resync be answered now?
+    // (#225) No word in progress: is the hook's window still the one in front? A foreground
+    // update that named a passing window, or a change that raised no event, left every later
+    // edit to be dropped at the injection check, for good. Here nothing is lost yet: the key
+    // goes through as it is, no word starts for the wrong window (its language, its password
+    // box, its address bar are another app's), and the UI thread is asked to evaluate the
+    // real one.
+    if (!h->session.wordActive()) {
+        const uintptr_t fgNow = reinterpret_cast<uintptr_t>(GetForegroundWindow());
+        if (ForegroundResync::differs(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd))) {
+            const bool asked = askResync(fgNow);
+            splitDrop("foreground changed");
+            dropWord();
+            // A letter went by unseen: its word is not the engine's, whatever the answer is
+            // (the same window after all: an activation was on its way). Typing starts at the
+            // next boundary, as after a handover mid-word.
+            if (!boundary) {
+                h->arming.engaged(false, kb->time);
+                publishArmed();
+            }
+            if (asked && appLogging())
+                hookLog("foreground window is not the hook's: key passed as typed " +
+                        foregroundMismatchLog(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), ResyncNote::Requested));
+            return CallNextHookEx(nullptr, code, wp, lp);
+        }
+    }
     // Engaged mid-focus on a TIP handover whose word passed as typed (WPF list): take that
     // word over at this first key (word_adopt.h) instead of waiting for a boundary.
     if (h->adoption.pending()) {
@@ -629,8 +684,6 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         }
     }
     // Engaged mid-focus: the TIP may be composing this word — start at the next boundary.
-    const bool boundary = k.kind == KeyKind::Boundary || k.kind == KeyKind::Navigation || k.kind == KeyKind::Chord ||
-                          (k.kind == KeyKind::Char && k.ch == U' ');
     const bool armedForKey = h->arming.key(boundary, kb->time);
     publishArmed();  // (#206) armed by this boundary: the TIP learns from when (no-op otherwise)
     if (!armedForKey || (!h->session.wordActive() && !foregroundVietnamese())) {
@@ -709,12 +762,16 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         return CallNextHookEx(nullptr, code, wp, lp);
     }
     // Focus moved between the key and the injection: the edit belongs to another
-    // window now — drop it, reset the word, let the key go.
-    if (!injectionAllowed(reinterpret_cast<uintptr_t>(GetForegroundWindow()), reinterpret_cast<uintptr_t>(h->fgHwnd),
-                          false)) {
+    // window now — drop it, reset the word, let the key go. (#225) And have the window in
+    // front evaluated: the words after this one are typed. Both handles go to the log.
+    const uintptr_t fgAtInjection = reinterpret_cast<uintptr_t>(GetForegroundWindow());
+    if (!injectionAllowed(fgAtInjection, reinterpret_cast<uintptr_t>(h->fgHwnd), false)) {
         splitDrop("foreground changed");
         dropWord();
-        hookLog("foreground changed before injection: edit dropped, word reset");
+        const bool asked = askResync(fgAtInjection);
+        hookLog("foreground changed before injection: edit dropped, word reset " +
+                foregroundMismatchLog(fgAtInjection, reinterpret_cast<uintptr_t>(h->fgHwnd),
+                                      resyncNote(fgAtInjection, asked)));
         return CallNextHookEx(nullptr, code, wp, lp);
     }
     // A modifier pressed since the key (or AltGr) would turn our VK_BACK into Ctrl+Backspace
@@ -777,6 +834,7 @@ LRESULT CALLBACK mouseProc(int code, WPARAM wp, LPARAM lp) {
         h->lastPressKnown = true;
         guessPress(h->lastPress, h->lastPressRoot, false);  // (#225) ...into the address bar?
         h->arming.click(reinterpret_cast<const MSLLHOOKSTRUCT*>(lp)->time);
+        h->resync.click();  // (#225) nothing is mid-word after a click
         publishArmed();
     }
     return CallNextHookEx(nullptr, code, wp, lp);
@@ -945,9 +1003,33 @@ void rawChordKey(const RAWKEYBOARD& rk, bool down, bool injected) {
     if (r.armedChanged) syncHooks();  // the mouse hook joins while Ctrl+Shift are held
 }
 
+// (#225) Some time after a foreground update (kForegroundSettleMs): the activation has
+// settled. Is the hook's window the one in front? (The update may have named a window that
+// was only passing; the last change of foreground may have raised no event.) Usually before
+// the user's first key there: no word is lost.
+void startSettleChecks() {
+    h->settleStep = 0;
+    if (h->sink) SetTimer(h->sink, kSettleTimer, kForegroundSettleMs[0], nullptr);
+}
+void settleTick() {
+    KillTimer(h->sink, kSettleTimer);
+    if (!h->suspended) {
+        const uintptr_t fgNow = reinterpret_cast<uintptr_t>(GetForegroundWindow());
+        if (askResync(fgNow) && appLogging())
+            hookLog("foreground settled on another window than the hook's " +
+                    foregroundMismatchLog(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), ResyncNote::Requested));
+    }
+    if (++h->settleStep < sizeof kForegroundSettleMs / sizeof kForegroundSettleMs[0])
+        SetTimer(h->sink, kSettleTimer, kForegroundSettleMs[h->settleStep], nullptr);
+}
+
 LRESULT CALLBACK sinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
     if (msg == WM_TIMER && wp == kSplitTimer) {
         if (h) splitTick();
+        return 0;
+    }
+    if (msg == WM_TIMER && wp == kSettleTimer) {
+        if (h) settleTick();
         return 0;
     }
     if (msg == WM_INPUT && h && h->rawInput) {
@@ -958,6 +1040,16 @@ LRESULT CALLBACK sinkProc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) {
             const RAWKEYBOARD& rk = ri.data.keyboard;
             const bool down = !(rk.Flags & RI_KEY_BREAK);
             if (h->watchChord && h->rawChord && !h->suspended) rawChordKey(rk, down, ri.header.hDevice == nullptr);
+            // (#225) The hook does not type for its window (no keyboard hook then: no key is
+            // seen there). If that window is not the one in front, the one in front may want
+            // the hook: have it evaluated. After the key, never in front of it.
+            if (down && !h->wanted && !h->suspended) {
+                h->resync.unseen();  // a key the hook knows nothing about: a word may be half typed
+                const uintptr_t fgNow = reinterpret_cast<uintptr_t>(GetForegroundWindow());
+                if (askResync(fgNow) && appLogging())
+                    hookLog("foreground window is not the hook's (hook not typing) " +
+                            foregroundMismatchLog(fgNow, reinterpret_cast<uintptr_t>(h->fgHwnd), ResyncNote::Requested));
+            }
             // Raw input sees every key; if the LL hook has not for a while, Windows removed it.
             if (down && hooksNeeded() && h->watchdog.rawKey(GetTickCount64())) reinstallHooks();
         }
@@ -1039,10 +1131,18 @@ DWORD WINAPI hookThreadMain(void*) {
                         h->input.reset();
                     } else if (!wasEngaged) {  // same window: keep state
                         h->arming.engaged(f->fresh, GetTickCount());
+                        // (#225) Asked for by the hook itself, and nothing is mid-word there
+                        // (no key since the foreground changed, or the last one was a
+                        // boundary or a click): the hook types from the next key.
+                        if (f->resync && h->resync.typesAtOnce()) h->arming.armNow(GetTickCount());
                         h->adoption.engaged(!f->fresh && f->adopt);
                         h->input.reset();  // (#207) no input seen since the hook engaged here
                     }
                     publishArmed();
+                    // (#225) A foreground event: nothing typed there yet. Then look again
+                    // once the activation has settled.
+                    if (f->fresh) h->resync.foregroundChanged();
+                    startSettleChecks();
                     break;
                 }
                 case kCmdDisableHere:
@@ -1142,9 +1242,9 @@ bool guessesAddressBar() {
 // except "Luôn tiếng Anh" apps and password boxes, and stays out wherever the installed
 // VietTelex keyboard (or another Vietnamese keyboard) is active. fgVietnamese re-checks the
 // yield and the password box at each word start (Win+Space / Tab within one window).
-void publishForegroundPortable(bool fresh) {
+void publishForegroundPortable(bool fresh, bool resync) {
     const AppMode mode = resolveAppMode(narrow(u->fgExe), u->settings.appModes);
-    HWND fg = GetForegroundWindow();
+    HWND fg = u->fgHwnd;  // (#225) the window u->fgApp describes
     DWORD pid = 0, fgRid = 0, ourRid = 0x2000;
     if (fg) GetWindowThreadProcessId(fg, &pid);
     const bool known = processIntegrity(pid, fgRid);
@@ -1166,18 +1266,20 @@ void publishForegroundPortable(bool fresh) {
     }
     if (appLogging())
         appLog("hook", "portable foreground " + narrowAscii(u->fgExe) + " class " + u->fgApp.windowClass + " -> " +
-                           (hookOn ? "hook" : "no hook") + " (" + why + ")" + (fresh ? "" : " [mid-focus]"));
+                           (hookOn ? "hook" : "no hook") + " (" + why + ")" + (fresh ? "" : " [mid-focus]") +
+                           (resync ? " [resync]" : "") + u->fgNote);
     if (!hookOn && !g_hookThread) return;
     ensureHookThread();
     auto* f = new Foreground{u->fgApp, u->fgExe, u->fgThread, fg, hookOn, plan.direct, fresh};
     f->omniboxGuess = hookOn && guessesAddressBar();
+    f->resync = resync;
     if (!PostThreadMessageW(g_hookTid, kCmdForeground, 0, reinterpret_cast<LPARAM>(f))) delete f;
 }
 
-void publishForeground(bool fresh) {
-    if (portableMode()) return publishForegroundPortable(fresh);
+void publishForeground(bool fresh, bool resync = false) {
+    if (portableMode()) return publishForegroundPortable(fresh, resync);
     const AppMode mode = resolveAppMode(narrow(u->fgExe), u->settings.appModes);
-    HWND fg = GetForegroundWindow();
+    HWND fg = u->fgHwnd;  // (#225) as in the portable path
     DWORD pid = 0, fgRid = 0, ourRid = 0x2000;
     if (fg) GetWindowThreadProcessId(fg, &pid);
     const bool known = processIntegrity(pid, fgRid);
@@ -1212,7 +1314,8 @@ void publishForeground(bool fresh) {
                            std::to_string(static_cast<int>(mode)) + (u->directFromTip ? " +tip-handover" : "") +
                            (u->directFromTip && u->inlineAutocomplete ? " (address bar)" : "") +
                            " -> " + (hookOn ? (direct ? "DIRECT (hook types)" : "hookFallback") : "no hook") + " (" +
-                           why + ")" + rid + (fresh ? "" : " [mid-focus]"));
+                           why + ")" + rid + (fresh ? "" : " [mid-focus]") + (resync ? " [resync]" : "") +
+                           u->fgNote);
     }
     directVerifyFocusChanged();
     if (!hookOn && !g_hookThread) return;  // nothing to hook, and no hook thread to tell
@@ -1220,18 +1323,44 @@ void publishForeground(bool fresh) {
     auto* f = new Foreground{u->fgApp, u->fgExe, u->fgThread, fg,          hookOn,
                              direct,   fresh,    u->adoptTyped, u->directFromTip && u->inlineAutocomplete};
     f->omniboxGuess = hookOn && !u->directFromTip && guessesAddressBar();  // the TIP knows its field
+    f->resync = resync;
     if (!PostThreadMessageW(g_hookTid, kCmdForeground, 0, reinterpret_cast<LPARAM>(f))) delete f;
 }
 
-void onForeground(HWND hwnd) {
-    if (!u || !hwnd) return;
+// `hwnd` becomes the window the UI thread's picture is about: the app described, and the
+// window the hook thread is told (publishForeground). `eventWindow`: the window the
+// foreground event named (null = no event), for the debug log.
+void describeForeground(HWND hwnd, HWND eventWindow, HWND foregroundNow) {
+    u->fgHwnd = hwnd;
+    u->fgNote = foregroundWindowsLog(reinterpret_cast<uintptr_t>(hwnd), reinterpret_cast<uintptr_t>(eventWindow),
+                                     reinterpret_cast<uintptr_t>(foregroundNow));
     u->fgApp = describeWindow(hwnd);
     u->fgExe = u->fgApp.identity;
     u->fgThread = u->fgApp.tid;
+}
+
+// The window now described is evaluated from scratch. `fresh`: a foreground change; false =
+// asked for by the hook thread (`resync`), which then waits for a word boundary unless
+// nothing is mid-word there.
+void evaluateForeground(bool fresh, bool resync) {
     u->directFromTip = false;  // a new window: the TIP re-evaluates its field
     u->adoptTyped = false;
     u->inlineAutocomplete = false;
-    publishForeground(true);
+    publishForeground(fresh, resync);
+}
+
+// EVENT_SYSTEM_FOREGROUND for `hwnd` (or the window in front at start / on a settings
+// change). (#225) ONE window is evaluated — described, checked, handed to the hook: the one
+// in front now; the event's only when nothing is in front (direct_policy.h
+// foregroundToEvaluate).
+void onForeground(HWND hwnd) {
+    if (!u) return;
+    HWND now = GetForegroundWindow();
+    HWND target = reinterpret_cast<HWND>(foregroundToEvaluate(
+        reinterpret_cast<uintptr_t>(hwnd), hwnd && IsWindow(hwnd), reinterpret_cast<uintptr_t>(now)));
+    if (!target) return;
+    describeForeground(target, hwnd, now);
+    evaluateForeground(true, false);
 }
 
 void CALLBACK winEventProc(HWINEVENTHOOK, DWORD event, HWND hwnd, LONG idObject, LONG, DWORD, DWORD) {
@@ -1256,11 +1385,24 @@ void hookConfigure(const Settings& s) {
     if (!u->fgHook)
         u->fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, winEventProc, 0, 0,
                                     WINEVENT_OUTOFCONTEXT | (portableMode() ? 0 : WINEVENT_SKIPOWNPROCESS));
-    onForeground(GetForegroundWindow());
+    // (#225) Nothing in front right now (an activation on its way): the window evaluated
+    // last is evaluated again with the new settings; its foreground event follows.
+    if (HWND now = GetForegroundWindow()) onForeground(now);
+    else if (u->fgHwnd) publishForeground(false);
 }
 
 void hookSetDirectFromTip(bool on, bool adoptTyped, bool inlineAutocomplete) {
     if (!u || u->directFromTip == on) return;
+    // (#225) A request comes from the TIP of the window in front. When that is not the window
+    // evaluated last (its foreground event is late, or lost), describe it first: the handover
+    // would go out with the previous app's description. No foreground window right now: the
+    // window evaluated last stays (it used to go out as "no window": every edit dropped).
+    // A release is about the window the handover was for: nothing to look up.
+    if (on) {
+        HWND now = GetForegroundWindow();
+        if (foregroundMovedOn(reinterpret_cast<uintptr_t>(u->fgHwnd), reinterpret_cast<uintptr_t>(now)))
+            describeForeground(now, nullptr, now);
+    }
     u->directFromTip = on;
     u->adoptTyped = on && adoptTyped;
     u->inlineAutocomplete = on && inlineAutocomplete;
@@ -1295,6 +1437,29 @@ void hookNoteHandoverBlocked() {
 void hookSetChordTarget(HWND wnd, UINT msg) {
     g_chordTarget = wnd;
     g_chordMsg = msg;
+}
+
+void hookSetResyncTarget(HWND wnd, UINT msg) {
+    g_resyncTarget = wnd;
+    g_resyncMsg = msg;
+}
+
+// (#225) The hook thread found that its window is not the one in front. Evaluate the
+// window that is in front NOW, as a foreground change would (app mode, password box, yield,
+// UIPI), except that the hook waits for a word boundary when a word may be half typed there.
+HWND hookForegroundResync() {
+    if (!u) return nullptr;
+    HWND now = GetForegroundWindow();
+    if (!now) return nullptr;  // activation on its way: the hook asks again at a later key
+    if (now == u->fgHwnd) {
+        // Already the window evaluated last (its update was on its way to the hook thread, or
+        // never got there): tell the hook again; a TIP handover in this window stays.
+        publishForeground(false, true);
+        return nullptr;
+    }
+    describeForeground(now, nullptr, now);
+    evaluateForeground(false, true);
+    return now;
 }
 
 void hookDisableCurrentField() {

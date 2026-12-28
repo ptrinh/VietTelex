@@ -67,6 +67,7 @@ struct HookRig {
     Screen screen;
     bool english = false;  // Việt/Anh state of the foreground app
     int reopens = 0;
+    bool injected = false;  // the last key made the hook send an edit (SendInput)
 
     explicit HookRig(bool vni = false) {
         st.vniMode = vni;
@@ -106,6 +107,7 @@ struct HookRig {
         }
     }
     void send(const KeyInput& k, char c) {
+        injected = false;
         if (k.kind == KeyKind::Modifier || k.kind == KeyKind::Other) {
             if (k.kind == KeyKind::Other) trail.invalidate();
             return;
@@ -136,8 +138,9 @@ struct HookRig {
         const bool eaten = s.handleKey(k, sink);
         if (!eaten) appKey(k, c);  // passed, or replayed at the end of the batch
         trail.after(k, s, true, eaten, sink.sent);
+        injected = sink.sent;
     }
-    void key(char c) {
+    static KeyInput classify(char c) {
         KeyInput k;
         switch (c) {
             case '\b': k.kind = KeyKind::Backspace; break;
@@ -147,8 +150,11 @@ struct HookRig {
             case kF2: k.kind = KeyKind::Other; break;
             default: k.kind = KeyKind::Char; k.ch = static_cast<unsigned char>(c); break;
         }
-        send(k, c);
+        return k;
     }
+    void key(char c) { send(classify(c), c); }
+    // A key the hook lets through untouched (CallNextHookEx): only the app sees it.
+    void passToApp(char c) { appKey(classify(c), c); }
     void type(const char* keys) {
         for (const char* p = keys; *p; ++p) key(*p);
     }
@@ -471,4 +477,164 @@ TEST(hook_foreground_switch_between_hooked_windows_starts_a_new_word) {
     const ForegroundUpdate first = foregroundUpdate(notepad, false, notepad);
     CHECK(!first.resetWord && !first.keepArming);
     CHECK(foregroundUpdate(0, false, notepad).resetWord);
+}
+
+// ---- #225 (portable): the hook's window is not the window in front ------------------------
+// Field log (2.0.3, 2.0.5): after a quick taskbar -> browser switch the log says "-> hook",
+// then EVERY edit is "foreground changed before injection: edit dropped" until the next
+// foreground change; "pha62n" stays as typed. The hook thread held a window that was not
+// the one in front and nothing ever put it right. keyboardProc's foreground checks and the
+// settle check around the rig: `heal` = the fix (the hook asks for the real window to be
+// evaluated, direct_policy.h ForegroundResync); without it, the behaviour up to 2.0.6.
+namespace {
+struct FrontRig {
+    HookRig r{true};  // VNI, as in the report
+    uintptr_t hookWindow = 0, front = 0;
+    bool heal = true;
+    ForegroundResync resync;
+    HookArming arming;
+    uint32_t now = 1000;
+    int asks = 0, dropped = 0;
+
+    // A foreground update just reached the hook thread: `hook` is its window, `inFront` the
+    // window really in front.
+    FrontRig(uintptr_t hook, uintptr_t inFront, bool fix) : hookWindow(hook), front(inFront), heal(fix) {
+        arming.engaged(true);  // a foreground change: armed at once
+        resync.foregroundChanged();
+    }
+    void ask() {
+        if (heal && resync.ask(front, hookWindow, now)) ++asks;
+    }
+    // kSettleTimer: some time after the update, before the user types.
+    void settle() {
+        now += kForegroundSettleMs[0];
+        ask();
+    }
+    void key(char c) {
+        now += 100;
+        const bool boundary = c == ' ' || c == kEnter;
+        resync.key(boundary);
+        // No word in progress: the hook's window must be the one in front.
+        if (heal && !r.s.wordActive() && ForegroundResync::differs(front, hookWindow)) {
+            ask();
+            r.click();  // dropWord
+            if (!boundary) arming.engaged(false);  // a letter went by unseen
+            r.passToApp(c);
+            return;
+        }
+        if (!arming.key(boundary)) {  // engaged mid-word: nothing until a boundary
+            r.trail.invalidate();
+            r.passToApp(c);
+            return;
+        }
+        const Screen before = r.screen;
+        r.key(c);
+        if (!r.injected) return;
+        if (injectionAllowed(front, hookWindow, false)) return;
+        // The edit is for another window: never sent. The key goes through, the word is reset.
+        r.screen = before;
+        ++dropped;
+        r.click();
+        r.passToApp(c);
+        ask();
+    }
+    void type(const char* keys) {
+        for (const char* p = keys; *p; ++p) key(*p);
+    }
+    // The UI thread answers (hookForegroundResync -> kCmdForeground, marked as a resync): the
+    // window in front is the hook's now; another window = the word and the context go.
+    void answer() {
+        if (hookWindow != front) {
+            r.click();
+            r.focusChange();
+            arming.engaged(false);  // not a foreground change: a word may be half typed there
+            if (resync.typesAtOnce()) arming.armNow();
+        }
+        hookWindow = front;
+    }
+    std::string text() const { return r.text(); }
+};
+}  // namespace
+
+TEST(hook_window_not_in_front_heals_itself) {
+    const uintptr_t passing = 0x10488, browser = 0x30a12;
+    const std::string word = fresh("pha62n ", true);
+    CHECK_EQ(word, std::string("phần "));
+
+    // Up to 2.0.6: every edit dropped, word after word, for as long as the user stays there.
+    FrontRig old(passing, browser, false);
+    old.settle();
+    old.type("pha62n pha62n pha62n ");
+    CHECK_EQ(old.text(), std::string("pha62n pha62n pha62n "));
+    CHECK(old.dropped >= 3);  // each word's first edit; the rest of the word is then plain keys
+    CHECK_EQ(old.asks, 0);
+
+    // Fixed, the usual case: the check after the update sees it before the first key — the
+    // answer finds nothing mid-word, the first word is typed.
+    FrontRig s(passing, browser, true);
+    s.settle();
+    CHECK_EQ(s.asks, 1);
+    s.answer();
+    s.type("pha62n pha62n ");
+    CHECK_EQ(s.text(), word + word);
+    CHECK_EQ(s.dropped, 0);
+    CHECK_EQ(s.asks, 1);
+
+    // A letter typed before that check: the key asks; its word stays as typed (the engine
+    // never saw its first letter — typing the rest could mark the wrong letter), the next
+    // word is typed.
+    FrontRig a(passing, browser, true);
+    a.type("p");
+    CHECK_EQ(a.asks, 1);
+    a.answer();
+    a.type("ha62n pha62n ");
+    CHECK_EQ(a.text(), "pha62n " + word);
+    CHECK_EQ(a.dropped, 0);
+    CHECK_EQ(a.asks, 1);
+
+    // A boundary first (space, Enter): nothing is mid-word, the first word is typed.
+    FrontRig b(passing, browser, true);
+    b.type("\n");
+    b.answer();
+    b.type("pha62n ");
+    CHECK_EQ(b.text(), "\n" + word);
+
+    // The UI thread is busy (no answer yet): keys go through as typed, one request, no edit
+    // for the wrong window — then typed from the first boundary after the answer.
+    FrontRig c(passing, browser, true);
+    c.type("pha62n pha");
+    CHECK_EQ(c.asks, 1);
+    CHECK_EQ(c.dropped, 0);
+    c.answer();
+    c.type("62n pha62n ");
+    CHECK_EQ(c.text(), "pha62n pha62n " + word);
+
+    // The window in front for a moment only was the hook's again when the answer came (an
+    // activation on its way): the letter that went by keeps its word as typed all the same.
+    FrontRig t(browser, passing, true);
+    t.type("p");
+    t.front = browser;
+    t.answer();
+    t.type("ha62n pha62n ");
+    CHECK_EQ(t.text(), "pha62n " + word);
+
+    // The foreground changed under a word in progress (no update reached the hook): the edit
+    // for the old window's word is still never sent to the new one; the words after it are.
+    FrontRig d(browser, browser, true);
+    d.type("pha");
+    d.front = passing;
+    d.type("6");
+    CHECK_EQ(d.dropped, 1);
+    CHECK_EQ(d.asks, 1);
+    CHECK_EQ(d.text(), std::string("pha6"));
+    d.answer();
+    d.type("2n pha62n ");
+    CHECK_EQ(d.text(), "pha62n " + word);
+
+    // Nothing wrong: nothing asked, nothing changed.
+    FrontRig e(browser, browser, true);
+    e.settle();
+    e.type("pha62n pha62n ");
+    CHECK_EQ(e.text(), word + word);
+    CHECK_EQ(e.asks, 0);
 }

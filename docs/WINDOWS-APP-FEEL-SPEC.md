@@ -98,7 +98,7 @@ Lựa chọn phụ cho máy không có quyền cài / muốn thử nhanh. Bản 
 | Mục | Lõi (test host) | Win32 |
 |---|---|---|
 | 1. Cài xong là gõ được | `app_feel.h planKeyboardAtStart`: thiếu trong danh sách / lần đầu ⇒ thêm + mặc định + chọn; sau "Thoát" ⇒ chọn lại; người cũ đã có VietTelex ⇒ không đụng | `main.cpp ensureKeyboardAtStart`, `tip_control.cpp` (`vietTelexInUserList`, `selectVietTelexForSession` = `ActivateProfile(TF_IPPMF_FORSESSION)`) |
-| 2. Khay mặc định bật cho người mới, chữ V/E, bấm trái đổi Việt/Anh | `isNewUser` / `applyNewUserDefaults`; `trayClickAction` | `main.cpp trayLeftClick` (bấm đúp = Cài đặt); menu thêm "Thoát VietTelex" |
+| 2. Khay mặc định bật cho người mới, chữ V/E, bấm trái đổi Việt/Anh | `isNewUser` / `applyNewUserDefaults`; `trayClickAction` | `main.cpp trayLeftClick` (bấm đúp = Cài đặt); menu thêm "Thoát VietTelex", thứ tự theo `trayMenuLayout` (#225: "Ẩn biểu tượng khay" không nằm sát "Thoát"; ẩn xong có ô báo cách hiện lại) |
 | 3. Trạng thái "đang tắt" | `trayStateFor` (V / E / Off) | biểu tượng mờ (`CreateDimmedIcon`), tooltip; bấm trái = chọn lại VietTelex. Không thông báo |
 | 4. Màn chào một trang | `welcomeResolveRow` (chỉ bộ gõ khác đang chạy / "Vietnamese Telex" của Windows) | `welcome.cpp` viết lại; "Xử lý…" mở hộp xung đột sẵn có. Hồ sơ gõ không còn trong luồng chào (người mới = mặc định, chỉnh trong Cài đặt) |
 | 5. Thoát từ khay | `pickExitLayout` (bàn phím trước đó ⇒ US ⇒ không phải tiếng Việt) | `quitFromTray`: chọn lại cho phiên + cờ `reselectOnStart` |

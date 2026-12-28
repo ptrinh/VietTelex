@@ -438,6 +438,52 @@ TEST(feel_new_strings) {
     app::setEnglish(false);
 }
 
+// #225: "Ẩn biểu tượng khay" sat directly above "Thoát VietTelex"; a user aiming at Thoát hid
+// the icon and could not find the way back. Thoát is alone under the last separator, the
+// item next to it only opens a window, and the notice after hiding says how to undo it.
+TEST(feel_tray_menu_keeps_hide_away_from_exit) {
+    using E = TrayMenuEntry;
+    for (int tools = 0; tools < 2; ++tools) {
+        for (int portable = 0; portable < 2; ++portable) {
+            const std::vector<E> m = trayMenuLayout(tools != 0, portable != 0);
+            const size_t n = m.size();
+            CHECK(n >= 8);
+            if (n < 8) continue;
+            CHECK(m[n - 1] == E::Exit);
+            CHECK(m[n - 2] == E::Separator);
+            CHECK(m[n - 3] == E::About);  // opens a window: harmless when hit by mistake
+            size_t hide = n, count[10] = {};
+            for (size_t i = 0; i < n; ++i) {
+                ++count[static_cast<size_t>(m[i])];
+                if (m[i] == E::HideTray) hide = i;
+                if (i) CHECK(!(m[i] == E::Separator && m[i - 1] == E::Separator));
+            }
+            CHECK(hide + 4 < n);  // a separator and three items between it and Thoát
+            // Every item exactly once; the tools and the portable switch only where they belong.
+            for (E e : {E::GameMode, E::HideTray, E::Settings, E::CheckUpdate, E::About, E::Exit})
+                CHECK_EQ(count[static_cast<size_t>(e)], size_t{1});
+            CHECK_EQ(count[static_cast<size_t>(E::TextTools)], size_t(tools));
+            CHECK_EQ(count[static_cast<size_t>(E::Convert)], size_t(tools));
+            CHECK_EQ(count[static_cast<size_t>(E::Autostart)], size_t(portable));
+            CHECK(m[0] != E::Separator);
+        }
+    }
+    // The notice: one line, both languages, names the way back (start VietTelex again -> the
+    // Chung page, where the switch is) and stays long enough to be read.
+    CHECK(kTrayHiddenNoticeMs >= 5000);
+    app::setEnglish(false);
+    const std::wstring vi = app::tr(app::S::TrayHiddenNotice);
+    CHECK(vi.find(L"VietTelex") != std::wstring::npos);
+    CHECK(vi.find(app::tr(app::S::TabAbout)) != std::wstring::npos);  // "Chung"
+    CHECK(vi.find(L'\n') == std::wstring::npos && vi.size() <= 80);
+    app::setEnglish(true);
+    const std::wstring en = app::tr(app::S::TrayHiddenNotice);
+    CHECK(en.find(L"VietTelex") != std::wstring::npos);
+    CHECK(en.find(app::tr(app::S::TabAbout)) != std::wstring::npos);  // "General"
+    CHECK(en.find(L'\n') == std::wstring::npos && en.size() <= 80);
+    app::setEnglish(false);
+}
+
 // The rewritten Windows guide pages (spec item 6) never name another Vietnamese input
 // method: behaviour is described instead. Names stored ROT13 (as settings_pages_tests).
 TEST(feel_guide_pages_name_no_other_input_method) {
