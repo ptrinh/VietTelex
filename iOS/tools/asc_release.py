@@ -8,12 +8,13 @@ are never printed or written anywhere:
 
   asc_release.py notes X.Y.Z --check          validate iOS/release-notes/X.Y.Z.json
   asc_release.py submit X.Y.Z BUILD           wait for the uploaded build, attach, send for review
+  asc_release.py withdraw-rejected            cancel a submission App Review sent back (submit does it too)
   asc_release.py ci-signing FILE OUTDIR       (one-off, ci-secrets-setup.sh) FILE.csr: create a
                                               CI distribution certificate; FILE.pem: use that
                                               existing one. Creates the App Store profiles.
   asc_release.py --self-test
 
-`submit`: when the previous version is still open (waiting for review, or withdrawn), it is
+`submit`: when the previous version is still open (waiting for review, rejected, or withdrawn), it is
 withdrawn and RENAMED to the new version, and the new notes are put in front of the notes it
 already carries — users who never got that version still read what it changed.
 """
@@ -128,6 +129,27 @@ def load_notes(version):
 
 
 # ---------------------------------------------------------------- submit
+def withdraw_rejected(app):
+    """A submission App Review sent back (UNRESOLVED_ISSUES) still counts as in progress: no
+    new one can be opened next to it. Cancel it; its version stays open for the next submit."""
+    d = must(*call("GET", "/v1/reviewSubmissions?filter[app]=%s&filter[platform]=IOS&filter[state]=UNRESOLVED_ISSUES"
+                   % app), "list rejected submissions")
+    for sub in d["data"]:
+        s, r = call("PATCH", "/v1/reviewSubmissions/" + sub["id"],
+                    {"data": {"type": "reviewSubmissions", "id": sub["id"], "attributes": {"canceled": True}}})
+        print("withdraw rejected submission:", s, [e.get("detail") for e in r.get("errors", [])])
+        if s >= 300:
+            sys.exit("the rejected submission could not be withdrawn")
+        for _ in range(40):
+            g = must(*call("GET", "/v1/reviewSubmissions/" + sub["id"]), "submission state")
+            state = g["data"]["attributes"]["state"]
+            if state == "COMPLETE":
+                break
+            time.sleep(15)
+        else:
+            sys.exit("the rejected submission is still %s" % state)
+
+
 def app_id():
     d = must(*call("GET", "/v1/apps?filter[bundleId]=%s&fields[apps]=bundleId" % APP_BUNDLE), "find app")
     for a in d["data"]:
@@ -165,6 +187,7 @@ def submit(version, build):
         else:
             sys.exit("the pending version did not leave the review queue")
 
+    withdraw_rejected(app)
     mine = versions(app, version=version)
     merged = False
     if mine:
@@ -304,6 +327,8 @@ def main(a):
     if len(a) == 3 and a[0] == "notes" and a[2] == "--check" and re.fullmatch(r"\d+\.\d+\.\d+", a[1]):
         n = load_notes(a[1])
         return print("%s: %s" % (a[1], ", ".join("%s %d" % (l, len(n[l])) for l in LOCALES)))
+    if a == ["withdraw-rejected"]:
+        return withdraw_rejected(app_id())
     if len(a) == 3 and a[0] == "submit":
         return submit(a[1], a[2])
     if len(a) == 3 and a[0] == "ci-signing":

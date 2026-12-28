@@ -3,6 +3,7 @@
 
   asc_preview.py upload --type IPHONE_67 --poster 00:00:06:15 vi=<file.mp4> en-US=<file.mp4>
   asc_preview.py list
+  asc_preview.py remove [--type IPHONE_67]     # gỡ preview khỏi phiên bản đang mở (mọi ngôn ngữ)
 
 Phiên bản đang chờ duyệt sẽ được rút về trước (preview chỉ sửa được khi phiên bản đang mở);
 lượt phát hành kế tiếp (asc_release.py submit) đổi tên phiên bản đó và nộp lại. Preview cũ
@@ -101,7 +102,7 @@ def upload(loc_id, ptype, path, poster):
 
 
 def main(a):
-    if not a or a[0] not in ("upload", "list"):
+    if not a or a[0] not in ("upload", "list", "remove"):
         sys.exit(__doc__)
     app = A.app_id()
     if a[0] == "list":
@@ -112,6 +113,19 @@ def main(a):
                 for t, (_sid, ps) in sorted(preview_sets(lid).items()):
                     print("  %s %s: %s" % (loc, t, [(p.get("fileName"), (p.get("assetDeliveryState") or {}).get("state"))
                                                     for _i, p in ps]))
+        return
+    if a[0] == "remove":
+        # App Review từ chối preview (2.3.4): gỡ cả bộ preview, ảnh chụp màn hình giữ nguyên.
+        only = a[2] if len(a) == 3 and a[1] == "--type" else None
+        if len(a) > 1 and not only:
+            sys.exit(__doc__)
+        vid = open_version(app, withdraw=False)
+        for loc, lid in sorted(localizations(vid).items()):
+            for t, (sid, ps) in sorted(preview_sets(lid).items()):
+                if only and t != only:
+                    continue
+                s, _r = A.call("DELETE", "/v1/appPreviewSets/" + sid)
+                print("  %s %s: removed %d preview(s): %s" % (loc, t, len(ps), s))
         return
     ptype, poster, files = "IPHONE_67", "00:00:05:00", {}
     it = iter(a[1:])
