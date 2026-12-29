@@ -3,12 +3,12 @@
   "url": "https://github.com/ptrinh/viettelex/releases/tag/v2.0.4",
   "build": 184,
   "windows": {
-    "version": "2.0.7",
-    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-x64.msi",
-    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-arm64.msi",
-    "notes": "- Sửa lỗi sau khi chuyển cửa sổ (nhất là sang trình duyệt) có lúc gõ không ra dấu cho tới khi chuyển cửa sổ lần nữa. Lỗi gặp ở bản portable và ở các ứng dụng đặt chế độ Trực tiếp. - Bản portable: gõ được dấu trong ô tìm của Cài đặt và ô gõ thử. - Menu khay: \"Ẩn biểu tượng khay\" không còn nằm sát \"Thoát\". Ẩn xong có thông báo cách hiện lại: mở VietTelex lần nữa, trang Chung.",
-    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-portable-x64.zip",
-    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.7/VietTelex-2.0.7-portable-arm64.zip"
+    "version": "2.0.8",
+    "x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.8/VietTelex-2.0.8-x64.msi",
+    "arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.8/VietTelex-2.0.8-arm64.msi",
+    "notes": "- Sửa lỗi gõ ra chữ lặp, sai dấu (kiểu \"tiếng viet đduog\") trong trình duyệt sau khi đổi bàn phím sang ENG rồi quay lại VietTelex; trước đây phải chuyển cửa sổ mới hết. - Sửa lỗi phím tắt (Ctrl+A, Ctrl+S, Ctrl+F…) bấm ngay sau một từ không có tác dụng ở Notepad cũ và một số ứng dụng kiểu cũ. - Cài xong mở lần đầu: VietTelex được chọn sẵn, ô gõ thử ở màn chào ra dấu ngay, không phải bấm Win+Space. - Bàn phím \"VIE Vietnamese\" của Windows không còn tự hiện cạnh VietTelex sau mỗi hộp xin quyền quản trị (UAC). - Nâng cấp không làm VietTelex tắt nữa: đang chạy thì cài xong chạy lại, kể cả khi cập nhật bằng winget. - Gỡ cài đặt trả danh sách ngôn ngữ và thứ tự bàn phím của Windows về như trước khi cài; không còn sót \"VIE Vietnamese\" và không còn gõ ra chữ lạ sau khi gỡ. - Cài đặt → Ứng dụng: gõ tên chương trình như notepad.exe không còn bị biến thành \"notepad.ễ\". - Cài đặt: ô tìm kiếm gõ đúng \"gõ tắt\" khi bấm sang từ ô Nội dung của trang Gõ tắt.",
+    "portable_x64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.8/VietTelex-2.0.8-portable-x64.zip",
+    "portable_arm64": "https://github.com/ptrinh/viettelex/releases/download/windows-v2.0.8/VietTelex-2.0.8-portable-arm64.zip"
   },
   "linux": {
     "version": "2.0.4",
