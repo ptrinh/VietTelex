@@ -31,14 +31,23 @@ unsigned removeKeyboardAtUninstall();
 // when the window in front is on it). `leaving`: the uninstall, before VietTelex's keyboard
 // is taken out — the windows go to a layout that is not Vietnamese. Nothing happens when
 // the list may stand behind the layout.
+//   Other Vietnamese keyboards in the list (Windows' own Vietnamese Telex next to VietTelex):
+// Windows' layout is stray when none of them stands on it (vietnameseTextServices), and the
+// windows on it are sent back to VietTelex only when `vietTelexInFrontBefore` — VietTelex was
+// the keyboard in front before the desktop switched; else the layout is only unloaded
+// (language_cleanup.h strayWindowsAreSent).
 struct SessionRepairDone {
     int found = 0;     // stray layouts
     int unloaded = 0;  // UnloadKeyboardLayout said yes
     int asked = 0;     // window threads asked onto the other layout
     int left = 0;      // stray layouts still loaded afterwards
     bool sessionSwitched = false;
+    bool windowsSent = true;  // false: only unloaded, Windows picked where the windows went
 };
-SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving = false);
+SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving = false,
+                                       bool vietTelexInFrontBefore = false);
+// The Vietnamese text services of this machine with the layout each types through.
+std::vector<TextServiceLayout> vietnameseTextServices();
 // HKCU\Control Panel\International\User Profile as a list (tags in order, input specs).
 std::vector<UserLanguage> readUserLanguages();
 // Make VietTelex Windows' default input method for this user (SetDefaultLayoutOrTip, then

@@ -439,29 +439,51 @@ BOOL CALLBACK askOffStrayLayout(HWND h, LPARAM lp) {
 // layout itself — a window that ignores the request, or runs elevated (the message does not
 // reach it from a normal process), is moved by Windows to another loaded layout when the
 // stray one is unloaded, which may not be the one asked for.
-SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving) {
+SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving,
+                                       bool vietTelexInFrontBefore) {
     SessionRepairDone done;
     const std::string spec = asciiOf(tipSpec());
     const std::vector<uintptr_t> loaded = keyboardLayouts();
-    const vtx::SessionRepair plan = vtx::planSessionRepair(loaded, readUserLanguages(), spec,
+    const std::vector<vtx::UserLanguage> list = readUserLanguages();
+    // Other Vietnamese keyboards in the list: what each stands on decides (asked only then).
+    const bool others = vtx::otherVietnameseKeyboardListed(list, spec);
+    const std::vector<vtx::TextServiceLayout> services =
+        others ? vietnameseTextServices() : std::vector<vtx::TextServiceLayout>();
+    const vtx::SessionRepair plan = vtx::planSessionRepair(loaded, list, spec,
                                                            (vtx::reg::kSubstituteLayout >> 16) & 0xFFFF, preferred,
-                                                           leaving);
+                                                           leaving, services);
     done.found = static_cast<int>(plan.unload.size());
-    if (plan.unload.empty()) return done;
+    if (plan.unload.empty()) {
+        // Said once per run: Windows' layout is loaded next to other Vietnamese keyboards and
+        // stays — the list names it, or what one of them stands on is not known.
+        static bool said = false;
+        bool windowsLayout = false;
+        for (uintptr_t hkl : loaded) windowsLayout = windowsLayout || vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl);
+        if (others && windowsLayout && !said) {
+            said = true;
+            appLog("app", "session: Windows' Vietnamese layout is loaded and left alone (a Vietnamese keyboard of the "
+                          "list stands on it, or the layout of one is not known; " +
+                              std::to_string(services.size()) + " Vietnamese text service(s) known)");
+        }
+        return done;
+    }
     auto stray = [&](uintptr_t hkl) {
         for (uintptr_t s : plan.unload)
             if (vtx::sameLayout(s, hkl)) return true;
         return false;
     };
+    // Another Vietnamese keyboard is in the list and VietTelex was not the one in front: the
+    // layout is only unloaded, Windows picks what the windows on it fall onto.
+    done.windowsSent = vtx::strayWindowsAreSent(leaving, others, vietTelexInFrontBefore);
     // The window in front is on it: the session goes to the other keyboard with it.
     HWND fg = GetForegroundWindow();
     const DWORD fgThread = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
     const bool vietTelex = ((plan.activate & 0xFFFF) == vtx::reg::kLangId);
-    if (fgThread &&
+    if (done.windowsSent && fgThread &&
         vtx::threadNeedsAnotherLayout(reinterpret_cast<uintptr_t>(GetKeyboardLayout(fgThread)), plan, loaded))
         done.sessionSwitched = vietTelex ? selectVietTelexForSession() : activateLayoutForSession(plan.activate);
     AskOff ask{&plan, &loaded, {}};
-    EnumWindows(askOffStrayLayout, reinterpret_cast<LPARAM>(&ask));
+    if (done.windowsSent) EnumWindows(askOffStrayLayout, reinterpret_cast<LPARAM>(&ask));
     done.asked = static_cast<int>(ask.threads.size());
     if (done.asked) Sleep(150);  // let the windows act on the request before their layout goes
     // New threads start with the default input language: never a layout that is going.
@@ -478,6 +500,8 @@ SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, 
     appLog("app", "session: " + std::to_string(done.found) + " Vietnamese layout(s) loaded that the list does not name -> " +
                       std::to_string(done.unloaded) + " unloaded, " + std::to_string(done.asked) +
                       " window thread(s) asked onto " + target + (done.sessionSwitched ? ", session switched" : "") +
+                      (done.windowsSent ? "" : " (none asked: another Vietnamese keyboard is in the list and VietTelex "
+                                               "was not the one in front, Windows picks)") +
                       (done.left ? ", " + std::to_string(done.left) + " still loaded" : ""));
     return done;
 }
@@ -673,6 +697,30 @@ bool vietTelexInUserList(bool& registered) {
         return true;
     });
     return enabled;
+}
+
+// The Vietnamese text services Windows knows on this machine and the layout each types
+// through (language_cleanup.h TextServiceLayout): hklSubstitute, 0 = none.
+std::vector<vtx::TextServiceLayout> vietnameseTextServices() {
+    std::vector<vtx::TextServiceLayout> out;
+    withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
+        IEnumTfInputProcessorProfiles* en = nullptr;
+        if (FAILED(mgr->EnumProfiles(static_cast<LANGID>(vtx::reg::kLangId), &en)) || !en) return false;
+        TF_INPUTPROCESSORPROFILE pr;
+        ULONG got = 0;
+        while (en->Next(1, &pr, &got) == S_OK && got == 1) {
+            if (pr.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR) continue;
+            wchar_t clsid[64] = {}, profile[64] = {};
+            if (!StringFromGUID2(pr.clsid, clsid, 64) || !StringFromGUID2(pr.guidProfile, profile, 64)) continue;
+            vtx::TextServiceLayout t;
+            t.spec = "042A:" + asciiOf(clsid) + asciiOf(profile);
+            t.substitute = static_cast<uintptr_t>(reinterpret_cast<ULONG_PTR>(pr.hklSubstitute) & 0xFFFFFFFFu);
+            out.push_back(t);
+        }
+        en->Release();
+        return true;
+    });
+    return out;
 }
 
 std::vector<unsigned> otherEnabledTextServiceLangs() {

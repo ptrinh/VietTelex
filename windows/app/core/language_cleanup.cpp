@@ -271,19 +271,76 @@ bool sameLayout(uintptr_t a, uintptr_t b) {
     return static_cast<uint32_t>(a) == static_cast<uint32_t>(b);
 }
 
+bool layoutOfListedKeyboard(const std::string& spec, const std::vector<TextServiceLayout>& services,
+                            uintptr_t& hkl) {
+    static const char kPrefix[] = "042A:";
+    const size_t n = sizeof kPrefix - 1;
+    if (spec.size() <= n || !equalNoCase(spec.substr(0, n), kPrefix)) return false;
+    const std::string rest = spec.substr(n);
+    if (rest[0] == '{') {  // a text service: the layout it types through
+        for (const TextServiceLayout& t : services) {
+            if (!sameSpec(t.spec, spec)) continue;
+            const uintptr_t word = t.substitute ? ((t.substitute >> 16) & 0xFFFF) : kVietnameseLangId;
+            hkl = (word << 16) | kVietnameseLangId;
+            return true;
+        }
+        return false;
+    }
+    if (rest.size() != 8) return false;
+    unsigned long klid = 0;
+    for (char c : rest) {
+        const char l = lower(c);
+        const int d = (l >= '0' && l <= '9') ? l - '0' : (l >= 'a' && l <= 'f') ? l - 'a' + 10 : -1;
+        if (d < 0) return false;
+        klid = (klid << 4) | static_cast<unsigned long>(d);
+    }
+    if (klid >> 16) return false;  // a layout variant: its handle is not its id
+    hkl = (static_cast<uintptr_t>(klid & 0xFFFF) << 16) | kVietnameseLangId;
+    return true;
+}
+
+bool otherVietnameseKeyboardListed(const std::vector<UserLanguage>& list, const std::string& ourSpec) {
+    for (const UserLanguage& l : list)
+        if (isVietnameseTag(l.tag) && othersThan(l, ourSpec) > 0) return true;
+    return false;
+}
+
+bool strayWindowsAreSent(bool leaving, bool otherVietnameseListed, bool vietTelexInFrontBefore) {
+    return leaving || !otherVietnameseListed || vietTelexInFrontBefore;
+}
+
 std::vector<uintptr_t> strayVietnameseLayouts(const std::vector<uintptr_t>& loaded,
                                               const std::vector<UserLanguage>& list, const std::string& ourSpec,
-                                              unsigned ourLayoutWord) {
-    bool oursListed = false;
+                                              unsigned ourLayoutWord,
+                                              const std::vector<TextServiceLayout>& services) {
+    bool oursListed = false, others = false;
+    std::vector<uintptr_t> behind;  // what the other Vietnamese keyboards of the list stand on
     for (const UserLanguage& l : list) {
         if (!isVietnameseTag(l.tag)) continue;
-        if (l.inputs.empty() || othersThan(l, ourSpec) > 0) return {};  // may be that keyboard's layout
-        oursListed = true;
+        if (l.inputs.empty()) return {};  // Windows stands the language's own layout behind it
+        for (const std::string& i : l.inputs) {
+            if (sameSpec(i, ourSpec)) {
+                oursListed = true;
+                continue;
+            }
+            others = true;
+            uintptr_t hkl = 0;
+            if (!layoutOfListedKeyboard(i, services, hkl)) return {};  // may be that keyboard's layout
+            behind.push_back(hkl);
+        }
     }
     std::vector<uintptr_t> out;
     for (uintptr_t hkl : loaded) {
         if (!hkl || (hkl & 0xFFFF) != kVietnameseLangId) continue;
-        if (oursListed && ((hkl >> 16) & 0xFFFF) == (ourLayoutWord & 0xFFFF)) continue;  // VietTelex's own
+        if (others) {
+            // Other keyboards in the list: only Windows' own layout is judged.
+            if (!sameLayout(hkl, kWindowsVietnameseHkl)) continue;
+            bool stoodOn = false;
+            for (uintptr_t b : behind) stoodOn = stoodOn || sameLayout(b, hkl);
+            if (stoodOn) continue;
+        } else if (oursListed && ((hkl >> 16) & 0xFFFF) == (ourLayoutWord & 0xFFFF)) {
+            continue;  // VietTelex's own
+        }
         bool dup = false;
         for (uintptr_t o : out) dup = dup || sameLayout(o, hkl);
         if (!dup) out.push_back(hkl);
@@ -303,9 +360,10 @@ bool threadNeedsAnotherLayout(uintptr_t threadHkl, const SessionRepair& plan, co
 
 SessionRepair planSessionRepair(const std::vector<uintptr_t>& loaded, const std::vector<UserLanguage>& list,
                                 const std::string& ourSpec, unsigned ourLayoutWord,
-                                const std::vector<uintptr_t>& preferred, bool leaving) {
+                                const std::vector<uintptr_t>& preferred, bool leaving,
+                                const std::vector<TextServiceLayout>& services) {
     SessionRepair r;
-    const std::vector<uintptr_t> stray = strayVietnameseLayouts(loaded, list, ourSpec, ourLayoutWord);
+    const std::vector<uintptr_t> stray = strayVietnameseLayouts(loaded, list, ourSpec, ourLayoutWord, services);
     if (stray.empty()) return r;
     auto usable = [&](uintptr_t hkl) {
         if (!hkl) return false;

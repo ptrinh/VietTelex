@@ -397,6 +397,99 @@ TEST(langclean_session_never_unloads_what_the_list_may_stand_behind) {
     CHECK(strayVietnameseLayouts({kEng, 0x040C040C}, list({kEnUs}), kOurs, kOurWord).empty());
 }
 
+// Field test of 2.0.80: en-US + Windows' own Vietnamese Telex keyboard (a text service that
+// types through the US layout) + VietTelex. A consent prompt left Windows' plain layout
+// loaded and the window in front on it ("tieengs 12" -> "tieengs ăâ"); the list names no
+// "042A:0000042A", yet "another Vietnamese keyboard is listed" meant hands off.
+TEST(langclean_session_windows_layout_goes_when_only_text_services_are_listed) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::vector<TextServiceLayout> services = {{telex, 0x04090409}};
+    const std::vector<UserLanguage> both = list({kEnUs, {"vi", {telex, kOurs}}});
+    CHECK(strayVietnameseLayouts({kEng, kVieOurs, kVieWindows}, both, kOurs, kOurWord, services) ==
+          (std::vector<uintptr_t>{kVieWindows}));
+    // The specs of the list compare without case.
+    const std::vector<TextServiceLayout> lower = {
+        {"042a:{c2cb2cf0-af47-413e-9780-8bc3a3c16068}{5fb02ec5-0a77-4684-b4fa-def8a2195628}", 0x04090409}};
+    CHECK_EQ(strayVietnameseLayouts({kEng, kVieOurs, kVieWindows}, both, kOurs, kOurWord, lower).size(), size_t(1));
+    // The repair: the layout goes, VietTelex's handle (shared with that keyboard) stays.
+    const SessionRepair r = planSessionRepair({kEng, kVieOurs, kVieWindows}, both, kOurs, kOurWord, {kVieOurs}, false, services);
+    CHECK(r.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(r.activate, kVieOurs);
+    // The uninstall on that machine (exit code without bit 256 before): before our keyboard
+    // leaves, and after it — the other keyboard's layout handle is never touched.
+    const SessionRepair pre = planSessionRepair({kEng, kVieOurs, kVieWindows}, both, kOurs, kOurWord, {kEng}, true, services);
+    CHECK(pre.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(pre.activate, kEng);
+    const SessionRepair post =
+        planSessionRepair({kEng, kVieOurs, kVieWindows}, list({kEnUs, {"vi", {telex}}}), kOurs, kOurWord, {kEng}, false, services);
+    CHECK(post.unload == (std::vector<uintptr_t>{kVieWindows}));
+    // A plain US layout listed under Vietnamese stands on 0409042A, not on Windows' layout.
+    CHECK_EQ(strayVietnameseLayouts({kEng, kVieOurs, kVieWindows}, list({kEnUs, {"vi", {"042A:00000409", kOurs}}}), kOurs,
+                                    kOurWord, services).size(),
+             size_t(1));
+}
+
+TEST(langclean_session_windows_layout_stays_when_the_list_names_it) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::string bare = "042A:{11111111-2222-3333-4444-555555555555}{66666666-7777-8888-9999-AAAAAAAAAAAA}";
+    const std::vector<TextServiceLayout> services = {{telex, 0x04090409}, {bare, 0}};
+    const std::vector<uintptr_t> loaded = {kEng, kVieOurs, kVieWindows};
+    // "042A:0000042A" in the list: the user's own Windows keyboard — untouched.
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {kWindowsVietnameseSpec, kOurs}}}), kOurs, kOurWord, services).empty());
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {telex, "042a:0000042a", kOurs}}}), kOurs, kOurWord, services).empty());
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {kOurs}}, {"vi-VN", {kWindowsVietnameseSpec}}}), kOurs, kOurWord,
+                                 services).empty());
+    // A text service with no substitute layout types through the language's own layout.
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {bare, kOurs}}}), kOurs, kOurWord, services).empty());
+    // A keyboard whose layout is not known (a service the machine does not report, a layout
+    // variant): nothing is judged, as before.
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {telex, kOurs}}}), kOurs, kOurWord, {}).empty());
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {"042A:0001042A", kOurs}}}), kOurs, kOurWord, services).empty());
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {"something else", kOurs}}}), kOurs, kOurWord, services).empty());
+    // With other keyboards listed, only Windows' own layout is ever judged.
+    const uintptr_t variant = 0xF0C1042A;
+    CHECK(strayVietnameseLayouts({kEng, kVieOurs, variant}, list({kEnUs, {"vi", {telex, kOurs}}}), kOurs, kOurWord, services).empty());
+}
+
+TEST(langclean_layout_of_a_listed_keyboard) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::vector<TextServiceLayout> services = {{telex, 0x04090409}};
+    uintptr_t hkl = 0;
+    CHECK(layoutOfListedKeyboard(kWindowsVietnameseSpec, services, hkl) && hkl == kWindowsVietnameseHkl);
+    CHECK(layoutOfListedKeyboard("042A:00000409", services, hkl) && hkl == 0x0409042A);
+    CHECK(layoutOfListedKeyboard(telex, services, hkl) && hkl == kVieOurs);
+    CHECK(!layoutOfListedKeyboard(telex, {}, hkl));
+    CHECK(!layoutOfListedKeyboard("042A:0001042A", services, hkl));
+    CHECK(!layoutOfListedKeyboard("042A:", services, hkl));
+    CHECK(!layoutOfListedKeyboard("0409:00000409", services, hkl));
+    CHECK(!layoutOfListedKeyboard("042A:0000042G", services, hkl));
+    CHECK(otherVietnameseKeyboardListed(list({kEnUs, {"vi", {telex, kOurs}}}), kOurs));
+    CHECK(!otherVietnameseKeyboardListed(list({kEnUs, {"vi", {kOursLower}}}), kOurs));
+    CHECK(!otherVietnameseKeyboardListed(list({kEnUs}), kOurs));
+}
+
+// Where the windows found on the stray layout go. With VietTelex the only Vietnamese keyboard
+// they go back to it, as before; with another one in the list they do so only when VietTelex
+// was the keyboard in front before the desktop switched — else the layout is only unloaded.
+TEST(langclean_stray_windows_go_back_to_viettelex_only_when_it_was_in_front) {
+    CHECK(strayWindowsAreSent(false, false, false));  // VietTelex alone: back to it
+    CHECK(!strayWindowsAreSent(false, true, false));  // another keyboard, not known: Windows picks
+    CHECK(strayWindowsAreSent(false, true, true));    // ...VietTelex was in front: back to it
+    CHECK(strayWindowsAreSent(true, true, false));    // uninstall: to the keyboard used before
+    FrontBeforeSwitch f;
+    CHECK(!f.vietTelexWasInFront());  // nothing sampled (app start, end of an install)
+    f.sample(false, true);            // the desktop switches away: VietTelex in front
+    f.sample(true, false);            // ...and comes back: the window is on Windows' layout
+    CHECK(f.vietTelexWasInFront());
+    f.used();
+    CHECK(!f.vietTelexWasInFront());
+    f.sample(false, false);  // the other Vietnamese keyboard, or English, was in front
+    f.sample(true, false);
+    CHECK(!f.vietTelexWasInFront());
+    f.sample(false, true);  // a later switch replaces it
+    CHECK(f.vietTelexWasInFront());
+}
+
 // The welcome's "Gỡ": a Vietnamese keyboard layout that is only loaded in the session.
 TEST(langclean_remove_row_unloads_only_vietnamese_layouts) {
     const std::vector<uintptr_t> found = {0x042A042A, 0x04090409, 0, 0x042A042A, 0xF0C1042A};

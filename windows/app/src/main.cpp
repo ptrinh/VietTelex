@@ -151,8 +151,18 @@ void repairSessionForVietTelex(const char* when);
 #endif
 // The active desktop changed (to or from a consent prompt, the lock screen): arm the one
 // session check (kTimerSessionRepair). Installed build only.
+//   What is in front is noted at each switch (language_cleanup.h FrontBeforeSwitch): our text
+// service marks the window it is active in (kTipLangProp). On a machine that lists another
+// Vietnamese keyboard too, the windows the prompt left on Windows' own layout go back to
+// VietTelex only when VietTelex was the keyboard in front before.
 HWINEVENTHOOK g_desktopHook = nullptr;
+vtx::FrontBeforeSwitch g_frontBeforeSwitch;
 void CALLBACK desktopSwitchEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    if (HWND fg = GetForegroundWindow()) {
+        const DWORD tid = GetWindowThreadProcessId(fg, nullptr);
+        const uintptr_t hkl = tid ? reinterpret_cast<uintptr_t>(GetKeyboardLayout(tid)) : 0;
+        g_frontBeforeSwitch.sample(vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl), fgTipProp(fg) != 0);
+    }
     if (g_mainWnd) SetTimer(g_mainWnd, kTimerSessionRepair, kSessionRepairDelayMs, nullptr);
 }
 
@@ -924,11 +934,16 @@ void repairSessionForVietTelex(const char* when) {
     if (!vietTelexInUserList(registered)) return;
     const std::vector<uintptr_t> hkls = keyboardLayouts();
     const SessionRepairDone d =
-        repairSessionLayouts({vtx::pickVietTelexHkl(hkls.data(), hkls.size(), vtx::reg::kSubstituteLayout)});
-    if (d.found)
+        repairSessionLayouts({vtx::pickVietTelexHkl(hkls.data(), hkls.size(), vtx::reg::kSubstituteLayout)}, false,
+                             g_frontBeforeSwitch.vietTelexWasInFront());
+    if (d.found) {
+        g_frontBeforeSwitch.used();
         appLog("app", std::string(when) + ": Windows' Vietnamese layout was loaded without being in the list -> " +
-                          (d.left ? "still loaded" : "unloaded") + ", VietTelex " +
-                          (d.sessionSwitched ? "selected for the session" : "asked for in the windows that were on it"));
+                          (d.left ? "still loaded" : "unloaded") +
+                          (!d.windowsSent      ? ", the windows that were on it left to Windows"
+                           : d.sessionSwitched ? ", VietTelex selected for the session"
+                                               : ", VietTelex asked for in the windows that were on it"));
+    }
 }
 bool g_settingsArg = false;  // --settings: opens Settings even with "start hidden" on (#159)
 
