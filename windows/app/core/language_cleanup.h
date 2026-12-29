@@ -178,8 +178,9 @@ std::vector<std::pair<std::string, std::string>> preloadInOrder(
 // language, that account has no VietTelex under it, so Windows loads the language's default
 // layout — for the whole session, until sign-out. GetKeyboardLayoutList before the prompt:
 // 04090409 0409042a; after it: + 042a042a. Removing the keyboard through Windows' call does
-// NOT load it (measured with a window on VietTelex in front), nor does an uninstall whose
-// prompt comes up while English is selected.
+// NOT load it (measured with a window on VietTelex in front). The prompt loads it also when
+// the English keyboard is in front at that moment (measured on 2.0.80), and Windows does the
+// same to its own Vietnamese Telex keyboard on a machine without VietTelex.
 //   Every install, upgrade and uninstall starts with such a prompt, which is how the reports
 // came in: after the uninstall the list was right but "VIE" stayed and was the active
 // layout (the windows on VietTelex fell onto the one Vietnamese layout left); after an

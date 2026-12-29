@@ -922,12 +922,13 @@ bool readRestartMark(bool clear) {
     return set;
 }
 
-// Windows' own Vietnamese layout loaded in the session although the list holds only
-// VietTelex under Vietnamese (a consent prompt while VietTelex was in use loads it — the one
-// of an upgrade included, core/language_cleanup.h): unloaded, the windows left on it asked
-// back onto VietTelex (tip_control.h repairSessionLayouts). Nothing when the list may stand
-// behind it. Run at the end of an install, at every start, and after the desktop came back
-// from a consent prompt / the lock screen.
+// Windows' own Vietnamese layout loaded in the session although no keyboard of the list
+// stands on it (a consent prompt loads it — the one of an upgrade included,
+// core/language_cleanup.h): unloaded. The windows left on it are asked back onto VietTelex
+// when VietTelex is the only Vietnamese keyboard of the list, or was the one in front before
+// the desktop switched (g_frontBeforeSwitch); otherwise Windows picks. Nothing when the list
+// may stand behind it. Run at the end of an install, at every start, and after the desktop
+// came back from a consent prompt / the lock screen.
 void repairSessionForVietTelex(const char* when) {
     if (portableMode() || runningAsSystem()) return;
     bool registered = false;
