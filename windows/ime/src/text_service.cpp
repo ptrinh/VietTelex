@@ -145,18 +145,13 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
                     " rule " + std::to_string(static_cast<int>(config::appMode())));
     // This same object, activated again (Win+Space away and back): the handover it asked for
     // before is void (app_policy.h handoverAskStands) — no focus change told it so meanwhile.
+    // Deactivate ended it on both sides already; whatever is left is ended the same way here.
     ++activation_;
-    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_)) {
-        directActive_ = false;
-        directWanted_ = false;
-        directFocus_ = nullptr;
-        directInWpf_ = false;
-        directAdopt_ = false;
-        directInlineAc_ = false;
-        keysPassAsTyped_ = false;
-        contextLogged_ = false;
-        config::log("activated again: the handover asked before is void -> asked afresh at the next word");
-    }
+    if ((directActive_ || directWanted_) && !handoverAskStands(true, directAskActivation_, activation_))
+        endHandover("activated again");
+    // ...and the field is evaluated as after a focus change: what this object settled for
+    // the focus it had (a new object starts with all of these clear).
+    resetFieldLatches();
 
     if (!initThreadMgrSink() || !initKeySink()) {
         Deactivate();
@@ -179,8 +174,56 @@ STDMETHODIMP TextService::ActivateEx(ITfThreadMgr* ptim, TfClientId tid, DWORD f
     return S_OK;
 }
 
+// (2.0.8) The keyboard is switched away, or this object is back after it: no focus change is
+// reported in between, so a handover ends here — on this side and, while this thread's window
+// is the one in front, on the hook's (app_policy.h handoverEndsWithoutFocusChange).
+void TextService::endHandover(const char* when) {
+    HWND f = GetFocus();
+    HWND root = f ? GetAncestor(f, GA_ROOT) : nullptr;
+    const HandoverEnd end =
+        handoverEndsWithoutFocusChange(directActive_ || directWanted_, reinterpret_cast<uintptr_t>(root),
+                                       reinterpret_cast<uintptr_t>(GetForegroundWindow()));
+    if (end == HandoverEnd::Nothing) return;
+    directActive_ = false;
+    directWanted_ = false;
+    directFocus_ = nullptr;
+    directInWpf_ = false;
+    directAdopt_ = false;
+    directInlineAc_ = false;
+    keysPassAsTyped_ = false;
+    contextLogged_ = false;
+    if (end == HandoverEnd::ForgetAndRelease)
+        if (HWND app = FindWindowW(kAppWindowClass, nullptr))
+            PostMessageW(app, kAppCommandMsg, static_cast<WPARAM>(AppCommand::DirectMode), 0);
+    if (config::logging())
+        config::log(std::string(when) +
+                    (end == HandoverEnd::ForgetAndRelease
+                         ? ": the handover asked before ends -> hook released, asked afresh at the next word"
+                         : ": the handover asked before ends (window not in front: the hook dropped it at the "
+                           "window change) -> asked afresh at the next word"));
+}
+
+// What this object settled for the focused field (asked the hook / gave up on it / logged):
+// cleared when the keyboard comes back, as OnSetFocus clears it for a new field — else a
+// field the hook typed in ("not a text field", an Edit whose store misreads, an address bar
+// settled on composition) is never offered to the hook again in this focus.
+void TextService::resetFieldLatches() {
+    parentFailed_ = false;
+    directBlockedLogged_ = false;
+    notTextFieldLogged_ = false;
+    addressBarHandover_ = false;
+    addressBarCompose_ = false;
+    addressBarProbed_ = false;
+    javaHandover_ = false;
+    javaCompose_ = false;
+    hostOffLogged_ = false;
+    testClaim_.reset();
+    hostEval_.invalidate();
+}
+
 STDMETHODIMP TextService::Deactivate() {
-    config::log("deactivated");  // a later "activated" = a new instance: per-app latches start over
+    config::log("deactivated");  // a later "activated" = usually a new instance (not always: ActivateEx)
+    endHandover("deactivated");
     suspendPosted_ = 0;
     hideHint();
     dropHintWork();
@@ -910,6 +953,10 @@ void TextService::evaluateHost(ITfContext* ctx) {
             c.editControl = isEditControlClass(reinterpret_cast<const char16_t*>(real),
                                                reinterpret_cast<const char16_t*>(cls));
             c.wpf = isWpfWindowClass(reinterpret_cast<const char16_t*>(cls));
+            // A field its own process marked "keys as typed" (app_policy.h kAsTypedProp).
+            DWORD focusPid = 0;
+            GetWindowThreadProcessId(focus, &focusPid);
+            c.asTyped = fieldMarkedAsTyped(reinterpret_cast<uintptr_t>(GetPropW(focus, kAsTypedProp)), focusPid);
         }
     }
     if (dm) dm->Release();
@@ -1276,12 +1323,16 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     directBlockedLogged_ = false;
     reachCache_.reset();
     retypeLogged_ = false;
+    retypeEcho_.reset();
+    testClaimed_ = false;
     notTextFieldLogged_ = false;
     contextLogged_ = false;
     keyRepeat_.reset();
     keyRepeatLogged_ = false;
     noEdit_.clear();
     noEditLogged_ = false;
+    otherContextLogged_ = false;
+    keyCtx_ = 0;  // the next key says where it is handled
     typedWord_.clear();  // a new element: its word starts afresh
     clearTypedWord();
     bool keptPassAsTyped = false;  // a WPF list handover kept: keys still pass as typed there
@@ -1445,18 +1496,50 @@ void TextService::resolveActiveApp() {
     config::setActiveApp(name);
 }
 
-STDMETHODIMP TextService::OnPushContext(ITfContext*) {
-    ITfDocumentMgr* dm = nullptr;
-    if (threadMgr_ && SUCCEEDED(threadMgr_->GetFocus(&dm)) && dm) {
-        hookTextEditSink(dm);
-        dm->Release();
+STDMETHODIMP TextService::OnPushContext(ITfContext* ctx) { return contextStackChanged(ctx, false); }
+
+STDMETHODIMP TextService::OnPopContext(ITfContext* ctx) { return contextStackChanged(ctx, true); }
+
+// A context of this thread was pushed / popped. Only one that what is typed lives in drops
+// the word and moves the text-edit sink (app_policy.h contextChangeConcernsTyping): an Edit
+// the app destroys while the user types in another one is none of this word's business.
+HRESULT TextService::contextStackChanged(ITfContext* ctx, bool popped) {
+    ITfDocumentMgr* focus = nullptr;
+    if (threadMgr_) threadMgr_->GetFocus(&focus);
+    ITfDocumentMgr* doc = nullptr;
+    if (ctx) ctx->GetDocumentMgr(&doc);
+    ITfDocumentMgr* editDoc = nullptr;
+    if (targetCtx_) targetCtx_->GetDocumentMgr(&editDoc);
+    ContextChange c;
+    c.popped = popped;
+    c.context = reinterpret_cast<uintptr_t>(ctx);
+    c.document = reinterpret_cast<uintptr_t>(doc);
+    c.focusDocument = reinterpret_cast<uintptr_t>(focus);
+    c.keyContext = keyCtx_;
+    c.editContext = reinterpret_cast<uintptr_t>(targetCtx_);
+    c.editDocument = reinterpret_cast<uintptr_t>(editDoc);
+    c.compositionContext = reinterpret_cast<uintptr_t>(compositionContext_);
+    c.sinkContext = reinterpret_cast<uintptr_t>(editSinkContext_);
+    const bool concerns = contextChangeConcernsTyping(c);
+    SafeRelease(doc);
+    SafeRelease(editDoc);
+    if (!concerns) {
+        SafeRelease(focus);
+        if (session_.wordActive() && !otherContextLogged_) {
+            otherContextLogged_ = true;  // once per focus
+            config::log(popped ? "context popped in another document mid-word -> word kept"
+                               : "context pushed in another document mid-word -> word kept");
+        }
+        return S_OK;
+    }
+    if (focus) {
+        hookTextEditSink(focus);
+        focus->Release();
     }
     if (session_.wordActive()) config::log("context pushed / popped mid-word -> word dropped");
     session_.reset();
     return S_OK;
 }
-
-STDMETHODIMP TextService::OnPopContext(ITfContext* ctx) { return OnPushContext(ctx); }
 
 // ---------------------------------------------------------------- text edit sink
 
@@ -1649,8 +1732,11 @@ constexpr UINT_PTR kTimerRetype = 0x564B;  // (#173) press the retyped Enter (ke
 // drops such keys (session.h hostDropsPassedKeys). Marked kInjectedMagic: this TIP and the
 // hook let it through untouched. SendInput into our own process: UIPI never applies.
 bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, const char* why, bool releaseFirst) {
-    INPUT in[3] = {};
+    INPUT in[9] = {};
     UINT n = 2;
+    uint8_t wrapped = 0;  // modifiers pressed around the key (keymap.h retypeModifiers)
+    uint8_t heldAtKey = 0, downNow = 0;
+    bool virtualKey = false;
     switch (passedKeyRetype(k)) {
         case PassedKeyRetype::None:
             return false;
@@ -1667,14 +1753,35 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
             WORD scan = static_cast<WORD>((static_cast<uintptr_t>(lp) >> 16) & 0xFF);
             if (!scan) scan = static_cast<WORD>(MapVirtualKeyW(vkey, MAPVK_VK_TO_VSC));
             const DWORD ext = (static_cast<uintptr_t>(lp) & (1u << 24)) ? KEYEVENTF_EXTENDEDKEY : 0;
+            // (2.0.8) The key lands behind everything typed since — the release of its Ctrl /
+            // Shift / Alt included (Ctrl+A after a word typed "a"): a modifier the key was
+            // typed with (the thread's key state, as of this key event) that is no longer down
+            // (the asynchronous state, where the retyped key joins the queue) goes with it.
+            // The #173 path (releaseFirst, Enter pressed again by a timer) stays as it was.
+            virtualKey = true;
+            heldAtKey = heldModifiers(0, false);
+            if (GetAsyncKeyState(VK_CONTROL) < 0) downNow |= kModCtrl;
+            if (GetAsyncKeyState(VK_SHIFT) < 0) downNow |= kModShift;
+            if (GetAsyncKeyState(VK_MENU) < 0) downNow |= kModAlt;
+            if (!releaseFirst) wrapped = retypeModifiers(heldAtKey, downNow);
             // releaseFirst (#173): the physical key is still down, a bare key-down would be a repeat.
-            const RetypeStrokes strokes = retypeStrokes(releaseFirst);
-            n = static_cast<UINT>(strokes.count);
-            for (int i = 0; i < strokes.count; ++i) {
+            const RetypePlan plan = retypePlan(releaseFirst, wrapped);
+            n = static_cast<UINT>(plan.count);
+            for (int i = 0; i < plan.count; ++i) {
+                const RetypeStroke what = plan.ev[i].what;
                 in[i].type = INPUT_KEYBOARD;
-                in[i].ki.wVk = vkey;
-                in[i].ki.wScan = scan;
-                in[i].ki.dwFlags = ext | (strokes.up[i] ? KEYEVENTF_KEYUP : 0);
+                if (what == RetypeStroke::Key) {
+                    in[i].ki.wVk = vkey;
+                    in[i].ki.wScan = scan;
+                    in[i].ki.dwFlags = ext;
+                } else {
+                    const WORD mod = what == RetypeStroke::Ctrl    ? VK_CONTROL
+                                     : what == RetypeStroke::Shift ? VK_SHIFT
+                                                                   : VK_MENU;
+                    in[i].ki.wVk = mod;
+                    in[i].ki.wScan = static_cast<WORD>(MapVirtualKeyW(mod, MAPVK_VK_TO_VSC));
+                }
+                if (plan.ev[i].up) in[i].ki.dwFlags |= KEYEVENTF_KEYUP;
                 in[i].ki.dwExtraInfo = kInjectedMagic;
             }
             break;
@@ -1684,14 +1791,17 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
     // retypeDelayMs). Without the tool window (secure mode) it is typed at once, as before.
     UINT now = n;
     const unsigned delay = retypeDelayMs(static_cast<uint32_t>(wp), releaseFirst);
-    if (delay && n == 3 && toolWnd_) {
+    if (delay && n == 3 && !wrapped && toolWnd_) {
         sendRetypeLater();  // an Enter still waiting goes first
         now = 1;
         retypeLater_[0] = in[1];
         retypeLater_[1] = in[2];
         retypeLaterCount_ = 2;
     }
+    // The key comes back to this TIP: its own, with or without the marker (RetypeEcho).
+    if (virtualKey) retypeEcho_.sent(static_cast<uint64_t>(wp), GetTickCount64());
     const bool ok = SendInput(now, in, sizeof(INPUT)) == now;
+    if (!ok) retypeEcho_.reset();
     if (retypeLaterCount_ && now == 1) {
         if (!ok || !SetTimer(toolWnd_, kTimerRetype, delay, nullptr)) {
             retypeLaterCount_ = 0;
@@ -1703,6 +1813,14 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
         config::log(!ok ? "retyping a claimed key failed (SendInput)"
                         : why ? why : "IMM host: claimed key let through -> retyped (#134)");
     }
+    // Every retyped virtual key (a shortcut, Enter, Tab, an arrow after a word — never the
+    // key itself): what was held, what is down, what went out.
+    if (virtualKey && config::logging())
+        config::log(std::string("retype: ") + keyClassForLog(static_cast<uint32_t>(wp), heldAtKey) +
+                    ", held at the key: " + modifiersForLog(heldAtKey) + ", down now: " + modifiersForLog(downNow) +
+                    ", sent: " + (wrapped ? modifiersForLog(wrapped) + " pressed around the key" : std::string("the key alone")) +
+                    " (" + std::to_string(n) + " events" + (releaseFirst ? ", released first" : "") +
+                    (ok ? ")" : ", SendInput failed)"));
     return ok;
 }
 
@@ -1762,14 +1880,46 @@ bool TextService::keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp) {
     return true;
 }
 
+// Is this key-down ours — typed by the hook, or retyped by this TIP? The marker says so
+// (kInjectedMagic); for the key this TIP retyped, so does its own record (tip_caches.h
+// RetypeEcho: at an IMM host's test-key the marker is not the current key's). Called once per
+// OnTestKeyDown / OnKeyDown. Debug log: how the retyped key came back, never the key.
+bool TextService::ownKeyDown(bool atTest, WPARAM wp, LPARAM lp) {
+    const bool marker = isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()));
+    if (isModifierVk(static_cast<uint32_t>(wp))) return marker;
+    const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
+                                static_cast<uint32_t>(GetMessageTime())};
+    const bool echo = atTest ? retypeEcho_.atTest(id, GetTickCount64()) : retypeEcho_.atKeyDown(id, GetTickCount64());
+    // The retyped key may come with Ctrl / Shift pressed around it by us (retypePlan), and
+    // those may not show the marker either: the key between them disarms the Ctrl+Shift
+    // switch exactly as a typed key does (prepareKey).
+    if (echo) chord_.disarm();
+    if (!config::logging()) return marker || echo;
+    const uint8_t mods = heldModifiers(0, false);
+    if (echo) {
+        config::log(std::string("retyped key back at ") + (atTest ? "the test-key: " : "key-down: ") +
+                    keyClassForLog(static_cast<uint32_t>(wp), mods) + ", modifiers " + modifiersForLog(mods) +
+                    (marker ? ", marker seen" : ", marker NOT seen") + " -> ours, not claimed, passed to the app");
+    } else if (marker && !atTest && testClaimed_ && id == testClaimedId_) {
+        // Not the key this TIP retyped (the hook's, or one retyped longer ago than the record
+        // lasts) and the test had claimed it: a host that turns claimed keys into processed
+        // keys drops it here.
+        config::log(std::string("key with our marker at key-down was CLAIMED at the test-key (no marker there): ") +
+                    keyClassForLog(static_cast<uint32_t>(wp), mods) + ", modifiers " + modifiersForLog(mods) +
+                    " -> let through now; lost if the host made it a processed key");
+    }
+    return marker || echo;
+}
+
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
+    ownKey_ = ownKeyDown(true, wp, lp);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207: nothing in flight before this key (session.h setKeyAfterPause, AsyncKeyClock:
         // arrows put no text in flight). Never for a key our hook / retype injected.
-        session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp),
-                                                isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))));
+        session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp), ownKey_));
         // (#225) ...and whether a mouse button was pressed since the previous key.
         session_.setKeyAfterPointer(pointer_.key(mouseButtons()));
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
@@ -1780,11 +1930,13 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     keyRepeat_.begin(id);
     const HRESULT hr = testKeyDownBody(ctx, wp, eaten);
     if (!*eaten) keyRepeat_.testDeclined(id);
+    testClaimed_ = *eaten != FALSE;
+    testClaimedId_ = id;
     return hr;
 }
 
 HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
-    if (isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))) {  // typed by our hook
+    if (ownKey_) {  // typed by our hook, or retyped by this TIP (ownKeyDown)
         // The hook's edits (or a key this TIP retyped): the raw record no longer says what
         // the screen shows (typed_word.h).
         if (!isModifierVk(static_cast<uint32_t>(wp))) typedWord_.invalidate();
@@ -1889,10 +2041,11 @@ void TextService::noteTypedKeyAtKeyDown(WPARAM wp) {
 STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
+    ownKey_ = ownKeyDown(false, wp, lp);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
-        if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))))
-            session_.setKeyAfterPause(true);
+        if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), ownKey_)) session_.setKeyAfterPause(true);
         if (pointer_.key(mouseButtons())) session_.setKeyAfterPointer(true);  // (#225)
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
@@ -1905,7 +2058,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
 }
 
 HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
-    if (isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))) return S_OK;
+    if (ownKey_) return S_OK;  // the hook's, or the key this TIP retyped (ownKeyDown)
     altZLatch_.noteKey(static_cast<uint32_t>(wp), true);  // hosts that skip OnTestKeyDown
     noteTypedKeyAtKeyDown(wp);                            // idem: the raw record of the word
     if (hintKeyAct_ >= 0 || hint_) {
@@ -2076,6 +2229,7 @@ STDMETHODIMP TextService::OnTestKeyUp(ITfContext*, WPARAM wp, LPARAM, BOOL* eate
     const uint32_t vkey = static_cast<uint32_t>(wp);
     altZLatch_.noteKey(vkey, false);  // Z / Alt released: the next Alt+Z toggles again
     keyRepeat_.keyUp(static_cast<uint64_t>(wp));
+    retypeEcho_.keyUp(static_cast<uint64_t>(wp));
     if (isModifierVk(vkey)) onModifierEvent(vkey, false);
     return S_OK;
 }
@@ -2085,6 +2239,7 @@ STDMETHODIMP TextService::OnKeyUp(ITfContext*, WPARAM wp, LPARAM, BOOL* eaten) {
     *eaten = FALSE;
     altZLatch_.noteKey(static_cast<uint32_t>(wp), false);  // hosts that skip OnTestKeyUp
     keyRepeat_.keyUp(static_cast<uint64_t>(wp));
+    retypeEcho_.keyUp(static_cast<uint64_t>(wp));
     return S_OK;
 }
 

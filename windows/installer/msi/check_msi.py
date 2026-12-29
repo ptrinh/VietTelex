@@ -248,6 +248,15 @@ def ca_problems(cas, sequences, files, dirs, binaries=frozenset(), conditions=No
             if not (init is not None and rf is not None and init < n < rf):
                 problems.append(f'{table}: CleanupUser at {n} must be after InstallInitialize ({init}) '
                                 f'and before RemoveFiles ({rf})')
+            # 2.0.7: at 3400 it ran after RemoveRegistryValues (2600) had removed the text
+            # service's registration, so Windows' own call could no longer take the keyboard
+            # out of the user's language list: uninstall left "vi" with a keyboard that no
+            # longer existed.
+            rrv = seq.get('RemoveRegistryValues')
+            if rrv is not None and rrv >= 0 and n >= rrv:
+                problems.append(f'{table}: CleanupUser at {n} must be before RemoveRegistryValues ({rrv}): '
+                                f'it removes the keyboard from the user\'s list while the text service is '
+                                f'still registered')
     return problems
 
 
@@ -299,6 +308,44 @@ def ice77_ice12_problems(cas, seq, dirs):
     return problems
 
 
+LAUNCH_APP_CONDITION = 'NOT REMOVE AND NOT REINSTALL AND UILevel >= 4'
+
+
+def restart_problems(cas, seq, conds):
+    """The app comes back after an install that closed it (2.0.8): QuitApp is told whether
+    the run is an uninstall and marks "a running app was closed"; SetupUser is told the UI
+    level and REINSTALL and starts the app again when LaunchApp will not. The VM round:
+    `msiexec /i <newer> /passive` over a running VietTelex left it stopped."""
+    problems = []
+    if 'SetupUser' not in cas:
+        return problems
+    quit_target = cas['QuitApp']['Target'] or ''
+    setup_target = cas['SetupUser']['Target'] or ''
+    if '--remove=[REMOVE]' not in quit_target:
+        problems.append('QuitApp needs --remove=[REMOVE]: it must tell an uninstall (no restart) from an '
+                        'install / upgrade (the app it closes is started again at the end)')
+    if '--ui=[UILevel]' not in setup_target or '--reinstall=[REINSTALL]' not in setup_target:
+        problems.append('SetupUser needs --ui=[UILevel] --reinstall=[REINSTALL]: without them it cannot '
+                        'tell whether LaunchApp starts the app, and a quiet upgrade leaves VietTelex stopped')
+    if cas['SetupUser']['Type'] & (1024 | 0x80):  # deferred / asynchronous
+        problems.append('SetupUser must be immediate and wait for the exe (it runs as the user and '
+                        'starts the app again)')
+    q, su, fin = seq.get('QuitApp'), seq.get('SetupUser'), seq.get('InstallFinalize')
+    if su is None or fin is None or q is None or not (q < fin < su):
+        problems.append(f'SetupUser at {su} must run after InstallFinalize ({fin}): the app it starts '
+                        'again must be the new one, fully installed')
+    if 'LaunchApp' in cas:
+        la = seq.get('LaunchApp')
+        if la is None or su is None or la <= su:
+            problems.append(f'LaunchApp at {la} must run after SetupUser ({su})')
+        cond = ' '.join((conds.get('LaunchApp') or '').split())
+        if cond != LAUNCH_APP_CONDITION:
+            problems.append(f'LaunchApp condition is "{cond}", expected "{LAUNCH_APP_CONDITION}": '
+                            'SetupUser (setup_helper_logic launchAppRuns) decides by the same rule '
+                            'whether it starts the app itself — change both together')
+    return problems
+
+
 def upgrade_order_problems(cas, seq, binaries, conds=None):
     conds = conds or {}
     """Upgrade-in-place rules: the running app is closed before files are validated;
@@ -315,6 +362,7 @@ def upgrade_order_problems(cas, seq, binaries, conds=None):
             problems.append(f'QuitApp at {q} must run before InstallValidate ({iv}), or files stay in use')
         if t & 1024:
             problems.append('QuitApp must be immediate (runs as the user, before the script)')
+        problems += restart_problems(cas, seq, conds)
     if 'ReleaseTip' in cas:
         r, t = seq.get('ReleaseTip'), cas['ReleaseTip']['Type']
         if not (t & 1024) or not (t & 2048):

@@ -169,7 +169,7 @@ AppMode resolveAppMode(const std::string& exe, const std::map<std::string, AppMo
 
 HostText classifyContext(const ContextInfo& c) {
     if (!c.hasContext) return HostText::Ignore;
-    if (c.keyboardDisabled || c.readOnly || !c.unicodeWindow) return HostText::Literal;
+    if (c.keyboardDisabled || c.readOnly || !c.unicodeWindow || c.asTyped) return HostText::Literal;
     if (c.console) return HostText::CompositionOnly;
     if (!c.transitory) return HostText::Normal;
     if (c.hasParent) return c.parentTransitory ? HostText::CompositionOnly : HostText::NormalViaParent;
@@ -219,8 +219,8 @@ std::string describeContext(const ContextInfo& c, HostText host, const std::u16s
     if (!c.hasContext) s += " none";
     s += std::string(" transitory") + b(c.transitory) + " hasParent" + b(c.hasParent) + " parentTransitory" +
          b(c.parentTransitory) + " editControl" + b(c.editControl) + " wpf" + b(c.wpf) + " cuasEmulated" +
-         b(c.cuasEmulated) + " readOnly" + b(c.readOnly) + " host " + std::to_string(static_cast<int>(host)) +
-         " class ";
+         b(c.cuasEmulated) + " readOnly" + b(c.readOnly) + (c.asTyped ? " asTyped 1" : "") + " host " +
+         std::to_string(static_cast<int>(host)) + " class ";
     for (char16_t ch : focusClass) s += (ch >= 0x20 && ch < 0x7F) ? static_cast<char>(ch) : '?';
     if (focusClass.empty()) s += "-";
     return s;

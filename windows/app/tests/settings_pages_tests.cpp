@@ -1203,3 +1203,17 @@ TEST(settings_pages_copyright_line) {
     CHECK(copyrightLine(2026) == L"\u00A9 2026 Phil Trinh");
     CHECK(copyrightLine(2031) == L"\u00A9 2031 Phil Trinh");
 }
+
+// ---- (2.0.8) fields of our own windows that take their keys as typed ----------------------
+// Settings -> Ứng dụng, installed 2.0.7: "notepad.exe" typed into the program-name box came
+// out "notepad.ễ". A program's file name / a website's host is matched letter for letter:
+// that box is marked (app_policy.h kAsTypedProp). Everything else stays composed: the search
+// box, the welcome's try box, a shortcut's expansion — and a shortcut's key: the first build
+// of the rule made it as-typed too, the owner decided it composes Vietnamese as before.
+TEST(own_fields_only_the_program_name_takes_keys_as_typed) {
+    CHECK(takesKeysAsTyped(OwnTextField::AppName));
+    CHECK(!takesKeysAsTyped(OwnTextField::ShortcutKey));
+    CHECK(!takesKeysAsTyped(OwnTextField::ShortcutValue));
+    CHECK(!takesKeysAsTyped(OwnTextField::Search));
+    CHECK(!takesKeysAsTyped(OwnTextField::WelcomeTry));
+}

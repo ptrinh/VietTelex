@@ -94,6 +94,7 @@ struct HookState {
     bool direct = false;
     FgApp app;
     HookArming arming;
+    bool sending = false;      // inside the hook's own SendInput (its events come back through keyboardProc)
     HWND ackHwnd = nullptr;    // window carrying kDirectOnProp (the TIP stays out there)
     bool ownForeground = false;  // the foreground window is ours (Settings): Unicode there (tcvn3.h)
     uint32_t armedPublished = 0;  // kDirectArmedProp value on ackHwnd (0 = none; #206)
@@ -497,7 +498,9 @@ void splitDrop(const char* why) {
 SendOutcome splitSend(std::vector<INPUT>& ev) {
     if (ev.empty()) return SendOutcome::Ok;
     const UINT total = static_cast<UINT>(ev.size());
+    h->sending = true;
     const UINT sent = SendInput(total, ev.data(), sizeof(INPUT));
+    h->sending = false;
     const SendOutcome out = classifySend(sent, total);
     if (out != SendOutcome::Ok) {
         hookLog("SendInput " + std::to_string(sent) + "/" + std::to_string(total) + " events (split correction)");
@@ -581,7 +584,21 @@ LRESULT passKey(int code, WPARAM wp, LPARAM lp, const KBDLLHOOKSTRUCT& kb, const
 LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
     if (code != HC_ACTION || !h) return CallNextHookEx(nullptr, code, wp, lp);
     const auto* kb = reinterpret_cast<const KBDLLHOOKSTRUCT*>(lp);
-    if (isOwnInjected(kb->dwExtraInfo)) return CallNextHookEx(nullptr, code, wp, lp);  // never re-process ours
+    if (isOwnInjected(kb->dwExtraInfo)) {  // never re-process ours
+        // Debug log (2.0.8): a key with the marker that this hook did not send — one the text
+        // service retyped for the app (#134). Its class and the modifiers, never the key.
+        if (!h->sending && appLogging() && (wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN)) {
+            uint8_t mods = 0;
+            if (GetAsyncKeyState(VK_CONTROL) < 0) mods |= kModCtrl;
+            if (GetAsyncKeyState(VK_SHIFT) < 0) mods |= kModShift;
+            if (GetAsyncKeyState(VK_MENU) < 0) mods |= kModAlt;
+            if (GetAsyncKeyState(VK_LWIN) < 0 || GetAsyncKeyState(VK_RWIN) < 0) mods |= kModWin;
+            hookLog(std::string("key with our marker, not from the hook's own typing (retyped by the text service, or a text tool): ") +
+                    keyClassForLog(kb->vkCode, mods) + ", modifiers down " + modifiersForLog(mods) +
+                    " -> passed on untouched (hook " + (h->arming.armed() ? "armed" : "not armed") + ")");
+        }
+        return CallNextHookEx(nullptr, code, wp, lp);
+    }
     h->watchdog.lowLevelKey(GetTickCount64());
     const bool down = wp == WM_KEYDOWN || wp == WM_SYSKEYDOWN;
     if (h->watchChord && !chordOnRawInput() && !(kb->flags & LLKHF_INJECTED)) {
@@ -811,7 +828,9 @@ LRESULT CALLBACK keyboardProc(int code, WPARAM wp, LPARAM lp) {
         return 1;
     }
     const UINT total = static_cast<UINT>(sink.inputs.size());
+    h->sending = true;
     const UINT sent = SendInput(total, sink.inputs.data(), sizeof(INPUT));
+    h->sending = false;
     const SendOutcome out = classifySend(sent, total);
     if (appLogging())
         hookLog("SendInput " + std::to_string(sent) + "/" + std::to_string(total) + " events (" +

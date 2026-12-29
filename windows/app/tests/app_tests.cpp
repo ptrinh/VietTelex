@@ -185,6 +185,50 @@ TEST(update_handoff_sequence) {
     CHECK(updateLogName("1.1.0") == std::wstring(L"update-1.1.0.log"));
 }
 
+
+// VM round (2.0.8): VietTelex.exe was running, `msiexec /i <newer>.msi /passive` — and it
+// was not running afterwards. QuitApp closes it and LaunchApp only runs with UILevel >= 4.
+TEST(install_restarts_the_app_it_closed) {
+    // QuitApp marks only a run that closed something and leaves the product installed.
+    CHECK(marksRestartAfterInstall(1, false));
+    CHECK(marksRestartAfterInstall(2, false));
+    CHECK(!marksRestartAfterInstall(0, false));  // nothing was running: nothing to bring back
+    CHECK(!marksRestartAfterInstall(1, true));   // uninstall
+    HelperArgs a = parseHelperArgs({L"--remove=", L"--quit-app"});  // install / upgrade: [REMOVE] is empty
+    CHECK(a.quitApp && !a.uninstall);
+    a = parseHelperArgs({L"--remove=ALL", L"--quit-app"});
+    CHECK(a.quitApp && a.uninstall);
+
+    // SetupUser's command line as the MSI formats it.
+    InstallRunArgs passive = parseInstallRunArgs({L"--setup-user", L"--ui=3", L"--reinstall="});
+    CHECK_EQ(passive.uiLevel, 3);
+    CHECK(!passive.reinstall);
+    const InstallRunArgs quiet = parseInstallRunArgs({L"--setup-user", L"--ui=2", L"--reinstall="});
+    const InstallRunArgs full = parseInstallRunArgs({L"--setup-user", L"--ui=5", L"--reinstall="});
+    const InstallRunArgs reduced = parseInstallRunArgs({L"--setup-user", L"--ui=4", L"--reinstall="});
+    const InstallRunArgs repair = parseInstallRunArgs({L"--setup-user", L"--ui=5", L"--reinstall=ALL"});
+    const InstallRunArgs old = parseInstallRunArgs({L"--setup-user"});  // a 2.0.7 command line
+    CHECK_EQ(old.uiLevel, -1);
+    CHECK_EQ(parseInstallRunArgs({L"--ui=x"}).uiLevel, -1);
+    CHECK_EQ(parseInstallRunArgs({L"--ui="}).uiLevel, -1);
+
+    // The report: passive upgrade over a running app -> it comes back.
+    CHECK(startsAppAfterInstall(true, passive, false));
+    CHECK(startsAppAfterInstall(true, quiet, false));
+    CHECK(startsAppAfterInstall(true, repair, false));  // LaunchApp never runs on a repair
+    CHECK(startsAppAfterInstall(true, old, false));     // level unknown: better twice asked than never
+    // Full / reduced UI: LaunchApp opens Settings — not a second start.
+    CHECK(launchAppRuns(full) && launchAppRuns(reduced));
+    CHECK(!launchAppRuns(passive) && !launchAppRuns(quiet) && !launchAppRuns(repair) && !launchAppRuns(old));
+    CHECK(!startsAppAfterInstall(true, full, false));
+    CHECK(!startsAppAfterInstall(true, reduced, false));
+    // It was not running before: a quiet install starts nothing (as before).
+    CHECK(!startsAppAfterInstall(false, passive, false));
+    CHECK(!startsAppAfterInstall(false, quiet, false));
+    // Active Setup (a sign-in) never starts it: the Run entry does.
+    CHECK(!startsAppAfterInstall(true, passive, true));
+}
+
 TEST(helper_release_never_touches_newer_dlls) {
     CHECK_EQ(tipDllVersion(L"VietTelexTIP.dll"), std::string("0"));
     CHECK_EQ(tipDllVersion(L"VietTelexTIP_arm64.dll"), std::string("0"));
@@ -399,10 +443,14 @@ TEST(passed_key_log_says_why_once) {
     CHECK(portablePassReason(false, true, true) == PassReason::PasswordField);
     CHECK(portablePassReason(false, true, false) == PassReason::None);
     CHECK(portablePassReason(true, false, true) == PassReason::VietnameseKeyboardThere);  // fgVietnamese's order
+    // (2.0.8) A field marked "keys as typed" (our Settings: a program's file name).
+    CHECK(portablePassReason(false, true, false, true) == PassReason::AsTypedField);
+    CHECK(portablePassReason(false, true, true, true) == PassReason::PasswordField);
+    CHECK(portablePassReason(false, false, false, true) == PassReason::English);
     CHECK_EQ(passedKeyLog(PassReason::English, 0x30a12),
              std::string("key passed as typed: the app is in English (Anh) (window 0x30a12)"));
     for (PassReason r : {PassReason::WaitingForWordBoundary, PassReason::VietnameseKeyboardThere, PassReason::English,
-                         PassReason::PasswordField, PassReason::NotVietnameseThere})
+                         PassReason::PasswordField, PassReason::AsTypedField, PassReason::NotVietnameseThere})
         CHECK(passReasonText(r)[0] != 0);
 
     PassedKeyLog log;
@@ -823,6 +871,32 @@ TEST(excel_cell_every_word_typed_once_with_the_arming_time) {
     pacedOld.fix = false;
     pacedOld.hookFrom = 1;
     CHECK(pacedOld.type("vieetj tieengs nawm ") == u"việt tiếng năm ");
+}
+
+// (2.0.8) After an uninstall, programs that still had the text service loaded wrote a new
+// %LOCALAPPDATA%\\VietTelex\\debug.log, folder and all. Only VietTelex.exe creates the folder; a
+// text service host writes nowhere when the folder is gone, and stops logging when the
+// settings snapshot is gone.
+TEST(debug_log_text_service_never_brings_the_folder_back) {
+    // VietTelex.exe: as before — creates the folder, then the file, temp folder as a last resort.
+    for (LogFolder f : {LogFolder::Exists, LogFolder::Missing, LogFolder::Unknown}) {
+        const LogOpenPlan app = logOpenPlan(true, f);
+        CHECK(app.createFolder && app.primary && app.temp);
+    }
+    // The text service in some program: never creates the folder...
+    for (LogFolder f : {LogFolder::Exists, LogFolder::Missing, LogFolder::Unknown})
+        CHECK(!logOpenPlan(false, f).createFolder);
+    // ...writes where it exists (temp folder when it may not write there: AppContainer)...
+    CHECK(logOpenPlan(false, LogFolder::Exists).primary && logOpenPlan(false, LogFolder::Exists).temp);
+    CHECK(logOpenPlan(false, LogFolder::Unknown).primary && logOpenPlan(false, LogFolder::Unknown).temp);
+    // ...and nowhere at all once it is gone.
+    const LogOpenPlan gone = logOpenPlan(false, LogFolder::Missing);
+    CHECK(!gone.createFolder && !gone.primary && !gone.temp);
+    // The snapshot is gone: logging stops in that process; otherwise it stays as it was.
+    CHECK(!loggingAfterSnapshotCheck(true, true));
+    CHECK(loggingAfterSnapshotCheck(true, false));
+    CHECK(!loggingAfterSnapshotCheck(false, false));
+    CHECK(!loggingAfterSnapshotCheck(false, true));
 }
 
 TEST(debug_log_line_format_and_rotation) {
@@ -1366,4 +1440,14 @@ TEST(default_input_method_override) {
           DefaultInputAdvice::MakeVietTelexDefault);
     CHECK(defaultInputAdvice(SwitchHotkey::CtrlShift, 0x042A, OverrideState::None) == DefaultInputAdvice::None);
     CHECK(defaultInputAdvice(SwitchHotkey::WinSpace, enUS, OverrideState::Other) == DefaultInputAdvice::None);
+}
+
+// (2.0.8) Portable: the hook types in our own windows; "notepad.exe" in Settings -> Ứng dụng
+// came out "notepad.ễ". A field marked "keys as typed" is left alone like a password box.
+TEST(portable_hook_leaves_as_typed_fields_alone) {
+    CHECK(portableComposesHere(false, true, false, false));   // an ordinary field: composed
+    CHECK(!portableComposesHere(false, true, false, true));   // marked: keys as typed
+    CHECK(!portableComposesHere(false, true, true, false));   // password box, as before
+    CHECK(!portableComposesHere(false, false, false, false)); // the app is in English
+    CHECK(!portableComposesHere(true, true, false, false));   // a Vietnamese keyboard is active there
 }

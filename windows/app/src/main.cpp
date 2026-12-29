@@ -67,6 +67,11 @@ Settings g_settings;
 
 namespace {
 constexpr UINT_PTR kTimerIdleTrim = 0x5601;  // core/idle_trim.h
+// The desktop came back from a consent prompt / the lock screen: look once for Windows'
+// Vietnamese layout that the prompt loaded (repairSessionForVietTelex). One timer, re-armed
+// by every switch — the check runs when the desktop has settled, never while typing.
+constexpr UINT_PTR kTimerSessionRepair = 0x5603;
+constexpr UINT kSessionRepairDelayMs = 400;
 int g_trimRetries = 0;
 }  // namespace
 
@@ -140,6 +145,26 @@ bool g_stateVietnamese = true;  // == (g_trayState == Vietnamese)
 HWND g_lastAppWnd = nullptr;    // last foreground window that was not a shell surface
 HWINEVENTHOOK g_fgHook = nullptr;
 void CALLBACK fgWinEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
+void repairSessionForVietTelex(const char* when);
+#ifndef EVENT_SYSTEM_DESKTOPSWITCH
+#define EVENT_SYSTEM_DESKTOPSWITCH 0x0020
+#endif
+// The active desktop changed (to or from a consent prompt, the lock screen): arm the one
+// session check (kTimerSessionRepair). Installed build only.
+//   What is in front is noted at each switch (language_cleanup.h FrontBeforeSwitch): our text
+// service marks the window it is active in (kTipLangProp). On a machine that lists another
+// Vietnamese keyboard too, the windows the prompt left on Windows' own layout go back to
+// VietTelex only when VietTelex was the keyboard in front before.
+HWINEVENTHOOK g_desktopHook = nullptr;
+vtx::FrontBeforeSwitch g_frontBeforeSwitch;
+void CALLBACK desktopSwitchEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    if (HWND fg = GetForegroundWindow()) {
+        const DWORD tid = GetWindowThreadProcessId(fg, nullptr);
+        const uintptr_t hkl = tid ? reinterpret_cast<uintptr_t>(GetKeyboardLayout(tid)) : 0;
+        g_frontBeforeSwitch.sample(vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl), fgTipProp(fg) != 0);
+    }
+    if (g_mainWnd) SetTimer(g_mainWnd, kTimerSessionRepair, kSessionRepairDelayMs, nullptr);
+}
 
 // Default style: the V/E badge (icon_ids.h trayBadge); "keyboard" = the chosen glyph.
 // Off: the V glyph, faded.
@@ -709,6 +734,11 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 autoUpdateTick();
                 return 0;
             }
+            if (wp == kTimerSessionRepair) {
+                KillTimer(h, kTimerSessionRepair);
+                repairSessionForVietTelex("desktop switch");
+                return 0;
+            }
             if (wp == 77) {
                 KillTimer(h, 77);
                 NOTIFYICONDATAW nid = {};
@@ -750,6 +780,11 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case kMsgUpdateChecked: onUpdateChecked(reinterpret_cast<UpdateInfo*>(lp)); return 0;
         case kMsgUpdateDownloaded: onDownloaded(wp, reinterpret_cast<wchar_t*>(lp)); return 0;
         case WM_DESTROY:
+            if (g_desktopHook) {
+                UnhookWinEvent(g_desktopHook);
+                g_desktopHook = nullptr;
+            }
+            KillTimer(h, kTimerSessionRepair);
             debugContextShutdown();
             gameShutdown();
             toastShutdown();
@@ -874,6 +909,43 @@ int waitInstall(unsigned long pid, bool uninstall) {
 unsigned long g_waitPid = 0;
 bool g_waitUninstall = false;  // --wait-install <pid> --uninstall
 SetupTrigger g_setupTrigger = SetupTrigger::Installer;
+vtx::InstallRunArgs g_installRun;  // --setup-user --ui=[UILevel] --reinstall=[REINSTALL]
+
+// QuitApp's mark "the installer closed a running app" (setup_helper_logic.h); `clear` takes
+// it away. Read straight from the registry: the helper that writes it has no settings store.
+bool readRestartMark(bool clear) {
+    DWORD v = 0, sz = sizeof v;
+    const bool set = RegGetValueW(HKEY_CURRENT_USER, vtx::kRestartMarkKey, vtx::kRestartMarkValue, RRF_RT_REG_DWORD,
+                                  nullptr, &v, &sz) == ERROR_SUCCESS &&
+                     v != 0;
+    if (clear) RegDeleteKeyValueW(HKEY_CURRENT_USER, vtx::kRestartMarkKey, vtx::kRestartMarkValue);
+    return set;
+}
+
+// Windows' own Vietnamese layout loaded in the session although no keyboard of the list
+// stands on it (a consent prompt loads it — the one of an upgrade included,
+// core/language_cleanup.h): unloaded. The windows left on it are asked back onto VietTelex
+// when VietTelex is the only Vietnamese keyboard of the list, or was the one in front before
+// the desktop switched (g_frontBeforeSwitch); otherwise Windows picks. Nothing when the list
+// may stand behind it. Run at the end of an install, at every start, and after the desktop
+// came back from a consent prompt / the lock screen.
+void repairSessionForVietTelex(const char* when) {
+    if (portableMode() || runningAsSystem()) return;
+    bool registered = false;
+    if (!vietTelexInUserList(registered)) return;
+    const std::vector<uintptr_t> hkls = keyboardLayouts();
+    const SessionRepairDone d =
+        repairSessionLayouts({vtx::pickVietTelexHkl(hkls.data(), hkls.size(), vtx::reg::kSubstituteLayout)}, false,
+                             g_frontBeforeSwitch.vietTelexWasInFront());
+    if (d.found) {
+        g_frontBeforeSwitch.used();
+        appLog("app", std::string(when) + ": Windows' Vietnamese layout was loaded without being in the list -> " +
+                          (d.left ? "still loaded" : "unloaded") +
+                          (!d.windowsSent      ? ", the windows that were on it left to Windows"
+                           : d.sessionSwitched ? ", VietTelex selected for the session"
+                                               : ", VietTelex asked for in the windows that were on it"));
+    }
+}
 bool g_settingsArg = false;  // --settings: opens Settings even with "start hidden" on (#159)
 
 unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot) {
@@ -888,6 +960,7 @@ unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot)
             g_waitUninstall = vtx::parseWatcherUninstallArg(all);
         }
         vtx::parseSetupUserArgs(all, g_setupTrigger);
+        g_installRun = vtx::parseInstallRunArgs(all);
     }
     for (int i = 1; argv && i < argc; ++i) {
         std::wstring a = argv[i];
@@ -996,6 +1069,7 @@ void ensureKeyboardAtStart(bool firstRun) {
     if (p.makeDefault) made = setDefaultKeyboardForUser();
     if (p.select) selected = selectVietTelexForSession();
     if (ks.reselectPending) writeFlag(L"reselectOnStart", false);
+    repairSessionForVietTelex("start");
     appLog("app", std::string("keyboard at start: ") + (ks.portable ? "portable, untouched"
                                                        : !ks.tipRegistered ? "TIP not registered"
                                                        : ks.inUserList ? "in list" : "missing") +
@@ -1075,6 +1149,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         appSetLogging(g_settings.debugLogging);
         saveSettings(g_settings);  // publish the snapshot for the TIP
         runUserSetup(g_setupTrigger);
+        const bool activeSetup = g_setupTrigger == vtx::SetupTrigger::ActiveSetup;
+        // The install's own consent prompt may have loaded Windows' Vietnamese layout.
+        if (!activeSetup) repairSessionForVietTelex("installer");
+        // The installer closed the running app (QuitApp's mark) and its LaunchApp will not
+        // start it (quiet / passive install, repair): it comes back as it was, in the tray.
+        const bool marked = readRestartMark(true);
+        if (vtx::startsAppAfterInstall(marked, g_installRun, activeSetup)) {
+            appLog("app", "installer: the app was running before the install -> started again (background)");
+            ShellExecuteW(nullptr, L"open", selfExePath().c_str(), L"--background", nullptr, SW_SHOWNORMAL);
+        }
         return 0;  // never UI here: Active Setup runs before the desktop exists
     }
     if (oneShot == 3) return setProfileIcon(g_profileIconArg);  // elevated helper
@@ -1083,7 +1167,10 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         // Wait for a running app to exit first: it saves learned words at exit, which would
         // put a file back after the erase below.
         closeRunningApps(GetCurrentProcessId(), vtx::kQuitGraceMs);
-        removeKeyboardForUser();
+        // The keyboard leaves the user's list — and the language with it when VietTelex added
+        // it (core/language_cleanup.h). Before the erase: it reads the record made at the add.
+        // SYSTEM has no list of its own (an uninstall pushed by a management tool).
+        const unsigned cleaned = (isPortable || runningAsSystem()) ? 0 : removeKeyboardAtUninstall();
         setAutostart(false);
         if (readFlag(L"adminAtStartup")) adminTaskRemove();  // #225 (the MSI helper removes every user's too)
         eraseUserData();
@@ -1091,7 +1178,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         const std::wstring as = std::wstring(L"Software\\Microsoft\\Active Setup\\Installed Components\\") +
                                 widen(vtx::kActiveSetupGuid);
         RegDeleteTreeW(HKEY_CURRENT_USER, as.c_str());
-        return 0;
+        // What was done to the language list, as bits (language_cleanup.h CleanupBits): the
+        // debug log was just erased; the MSI ignores the code and writes it in its own log.
+        return static_cast<int>(cleaned);
     }
 
     // Single instance: a second launch hands its request to the first and leaves
@@ -1198,6 +1287,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     // §1: the keyboard is there, the default and selected — before any window shows.
     ensureKeyboardAtStart(welcome == vtx::WelcomeAction::Show);
+    if (!isPortable) readRestartMark(true);  // a mark an abandoned install left: this start is the restart
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof wc;
@@ -1216,6 +1306,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // Công cụ văn bản: the TIP hands over the selection with WM_COPYDATA (text_tool_ipc.h).
     ChangeWindowMessageFilterEx(g_mainWnd, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    if (!isPortable)
+        g_desktopHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr,
+                                        desktopSwitchEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
     // The tray's first state: the app in front now (it may be on another keyboard: "off").
     if (HWND fg = GetForegroundWindow(); fg && !isShellSurface(fg)) {
         DWORD pid = 0;

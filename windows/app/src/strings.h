@@ -201,6 +201,9 @@ enum class S {
     // (#225) After "Ẩn biểu tượng khay" from the tray menu: how to get the icon back
     // (floating indicator, app_feel.h kTrayHiddenNoticeMs). One line.
     TrayHiddenNotice,
+    // (2.0.8) Welcome: Windows did not switch to VietTelex by itself — say so, offer the
+    // action; and the line once it is selected.
+    WelcomeSelectAsk, WelcomeSelectButton, WelcomeSelectDone,
     Count
 };
 

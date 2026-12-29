@@ -6,13 +6,16 @@
 #include <msctf.h>
 
 #include <cstdio>
+#include <cwchar>
 
 #include <string>
 
 #include "foreground.h"
 #include "input_switch.h"
+#include "language_cleanup.h"
 #include "portable.h"
 #include "registration.h"
+#include "settings_store.h"
 
 // Windows SDK msctf.h values (older mingw-w64 headers lack some).
 #ifndef TF_IPP_FLAG_ENABLED
@@ -24,11 +27,15 @@
 #ifndef TF_PROFILETYPE_KEYBOARDLAYOUT
 #define TF_PROFILETYPE_KEYBOARDLAYOUT 0x0002
 #endif
-#ifndef TF_IPPMF_FORSESSION
-#define TF_IPPMF_FORSESSION 0x00000001
+// ActivateProfile's flags come from core/input_switch.h (sessionSelectFlags): the mingw-w64
+// msctf.h has none, and the fallback that stood here had TF_IPPMF_FORSESSION wrong
+// (0x00000001 = TF_IPPMF_ENABLEPROFILE). A header that does define them must agree.
+#ifdef TF_IPPMF_FORSESSION
+static_assert(TF_IPPMF_FORSESSION == vtx::kIppmfForSession, "TF_IPPMF_FORSESSION");
 #endif
-#ifndef TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE
-#define TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE 0x00000004
+#ifdef TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE
+static_assert(TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE == vtx::kIppmfDontCareCurrentInputLanguage,
+              "TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE");
 #endif
 
 namespace vtx::app {
@@ -124,8 +131,465 @@ unsigned defaultInputLangId() {
     return LOWORD(reinterpret_cast<ULONG_PTR>(hkl));
 }
 
-bool addKeyboardForUser() { return callInstall(tipSpec(), 0); }
+// ---------------------------------------------------------------- the user's language list
+// (core/language_cleanup.h) HKCU\Control Panel\International\User Profile: `Languages` and
+// one key per tag whose value names are the input methods. Read here; written only by
+// Windows' own call — and, at uninstall, put right by hand where that call left it wrong.
+namespace {
+constexpr wchar_t kUserProfileKey[] = L"Control Panel\\International\\User Profile";
+constexpr wchar_t kLanguageRecord[] = L"viLanguageAddedByUs";  // HKCU\Software\VietTelex
+constexpr wchar_t kRecordUsersOwn[] = L"-";                    // "the language is the user's own"
+// The order of HKCU\Keyboard Layout\Preload before VietTelex first added its keyboard
+// ("00000409,0000042a"; language_cleanup.h preloadOrderRestored). HKCU\Software\VietTelex.
+constexpr wchar_t kPreloadRecord[] = L"preloadBeforeUs";
+constexpr wchar_t kPreloadKey[] = L"Keyboard Layout\\Preload";
+
+std::string asciiOf(const std::wstring& w) {
+    std::string s;
+    for (wchar_t c : w) s.push_back(c < 0x80 ? static_cast<char>(c) : '?');
+    return s;
+}
+std::wstring widenAsciiStr(const std::string& s) { return std::wstring(s.begin(), s.end()); }
+
+std::vector<std::wstring> readMultiSz(HKEY root, const wchar_t* key, const wchar_t* value) {
+    std::vector<std::wstring> out;
+    DWORD bytes = 0;
+    if (RegGetValueW(root, key, value, RRF_RT_REG_MULTI_SZ, nullptr, nullptr, &bytes) != ERROR_SUCCESS || bytes < 2)
+        return out;
+    std::vector<wchar_t> buf(bytes / sizeof(wchar_t) + 2, 0);
+    bytes = static_cast<DWORD>(buf.size() * sizeof(wchar_t));
+    if (RegGetValueW(root, key, value, RRF_RT_REG_MULTI_SZ, nullptr, buf.data(), &bytes) != ERROR_SUCCESS) return out;
+    for (const wchar_t* p = buf.data(); *p; p += wcslen(p) + 1) out.emplace_back(p);
+    return out;
+}
+
+// Value names of a key (and, with `data`, their REG_SZ data; "" for other types).
+std::vector<std::pair<std::wstring, std::wstring>> readValues(HKEY root, const std::wstring& key) {
+    std::vector<std::pair<std::wstring, std::wstring>> out;
+    HKEY k;
+    if (RegOpenKeyExW(root, key.c_str(), 0, KEY_QUERY_VALUE, &k) != ERROR_SUCCESS) return out;
+    for (DWORD i = 0;; ++i) {
+        wchar_t name[256];
+        DWORD nameLen = 256, type = 0;
+        wchar_t data[256] = {};
+        DWORD dataBytes = sizeof data - sizeof(wchar_t);
+        const LONG r = RegEnumValueW(k, i, name, &nameLen, nullptr, &type, reinterpret_cast<BYTE*>(data), &dataBytes);
+        if (r == ERROR_NO_MORE_ITEMS) break;
+        if (r != ERROR_SUCCESS && r != ERROR_MORE_DATA) break;
+        out.emplace_back(std::wstring(name, nameLen), (r == ERROR_SUCCESS && type == REG_SZ) ? std::wstring(data) : L"");
+    }
+    RegCloseKey(k);
+    return out;
+}
+
+std::vector<std::wstring> readSubkeys(HKEY root, const std::wstring& key) {
+    std::vector<std::wstring> out;
+    HKEY k;
+    if (RegOpenKeyExW(root, key.c_str(), 0, KEY_ENUMERATE_SUB_KEYS, &k) != ERROR_SUCCESS) return out;
+    for (DWORD i = 0;; ++i) {
+        wchar_t name[256];
+        DWORD len = 256;
+        if (RegEnumKeyExW(k, i, name, &len, nullptr, nullptr, nullptr, nullptr) != ERROR_SUCCESS) break;
+        out.emplace_back(name, len);
+    }
+    RegCloseKey(k);
+    return out;
+}
+
+std::wstring regString(HKEY root, const std::wstring& key, const wchar_t* value) {
+    wchar_t buf[256] = {};
+    DWORD sz = sizeof buf - sizeof(wchar_t);
+    if (RegGetValueW(root, key.c_str(), value, RRF_RT_REG_SZ, nullptr, buf, &sz) != ERROR_SUCCESS) return L"";
+    return buf;
+}
+
+bool sameNoCase(const std::wstring& a, const std::wstring& b) {
+    return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_EQUAL;
+}
+
+// The tag list as a one-line count for the log (tags and specs are not typed text, but the
+// log needs no more than this).
+std::string describeList(const std::vector<vtx::UserLanguage>& list, const std::string& ourSpec) {
+    std::string s = std::to_string(list.size()) + " language(s)";
+    for (const vtx::UserLanguage& l : list) {
+        if (!vtx::isVietnameseTag(l.tag)) continue;
+        bool ours = false;
+        for (const std::string& i : l.inputs) ours = ours || vtx::sameSpec(i, ourSpec);
+        s += ", " + l.tag + " with " + std::to_string(l.inputs.size()) + " keyboard(s)" + (ours ? " (VietTelex among them)" : "");
+    }
+    return s;
+}
+}  // namespace
+
+std::vector<vtx::UserLanguage> readUserLanguages() {
+    std::vector<vtx::UserLanguage> out;
+    for (const std::wstring& tag : readMultiSz(HKEY_CURRENT_USER, kUserProfileKey, L"Languages")) {
+        vtx::UserLanguage l;
+        l.tag = asciiOf(tag);
+        for (const auto& v : readValues(HKEY_CURRENT_USER, std::wstring(kUserProfileKey) + L"\\" + tag))
+            if (v.first.find(L':') != std::wstring::npos) l.inputs.push_back(asciiOf(v.first));  // "042A:…"
+        out.push_back(std::move(l));
+    }
+    return out;
+}
+
+// Adds the keyboard and, the first time, records whether the Vietnamese language it sits
+// under came with it (language_cleanup.h languageAddedByUs) — uninstall takes back only
+// what VietTelex added. The first record stands: a later add (the keyboard was removed by
+// hand and comes back) does not rewrite it.
+namespace {
+bool specListed(const std::vector<vtx::UserLanguage>& list, const std::string& spec) {
+    for (const vtx::UserLanguage& l : list)
+        for (const std::string& i : l.inputs)
+            if (vtx::sameSpec(i, spec)) return true;
+    return false;
+}
+
+// Keyboard Layout\Preload: the numbered values, in order.
+std::vector<std::pair<std::string, std::string>> readPreload() {
+    std::vector<std::pair<std::string, std::string>> raw;
+    for (const auto& v : readValues(HKEY_CURRENT_USER, kPreloadKey)) raw.emplace_back(asciiOf(v.first), asciiOf(v.second));
+    return vtx::preloadInOrder(raw);
+}
+}  // namespace
+
+bool addKeyboardForUser() {
+    const std::string spec = asciiOf(tipSpec());
+    const bool recordNow = readString(kLanguageRecord).empty();
+    const bool recordOrder = readString(kPreloadRecord).empty();
+    const std::vector<vtx::UserLanguage> before =
+        (recordNow || recordOrder) ? readUserLanguages() : std::vector<vtx::UserLanguage>();
+    // The sign-in order as the user had it: only when this add is the one that brings the
+    // keyboard in (an upgrade finds it listed — the order is already ours, nothing to learn).
+    std::vector<std::string> orderBefore;
+    const bool learnOrder = recordOrder && !specListed(before, spec);
+    if (learnOrder)
+        for (const auto& kv : readPreload()) orderBefore.push_back(kv.second);
+    const bool ok = callInstall(tipSpec(), 0);
+    if (ok && learnOrder && !orderBefore.empty() && specListed(readUserLanguages(), spec))
+        writeString(kPreloadRecord, widenAsciiStr(vtx::preloadRecord(orderBefore)));
+    if (recordNow && ok) {
+        const std::vector<vtx::UserLanguage> after = readUserLanguages();
+        const std::string tag = vtx::languageAddedByUs(before, after, spec);
+        const bool listed = specListed(after, spec);
+        if (listed) {  // nothing is recorded about a list the keyboard did not reach
+            writeString(kLanguageRecord, tag.empty() ? std::wstring(kRecordUsersOwn) : widenAsciiStr(tag));
+            appLog("app", "keyboard added: " + describeList(after, spec) +
+                              (tag.empty() ? " -> the Vietnamese language was the user's own (uninstall keeps it)"
+                                           : " -> the language " + tag + " came with VietTelex (uninstall removes it "
+                                                                          "if nothing else is under it)"));
+        }
+    }
+    return ok;
+}
+
 bool removeKeyboardForUser() { return callInstall(tipSpec(), ILOT_UNINSTALL_); }
+
+namespace {
+constexpr wchar_t kCtfKey[] = L"Software\\Microsoft\\CTF";
+constexpr wchar_t kKeyboardCategory[] = L"{34745C63-B2F0-4784-8B67-5E12C8701A31}";  // GUID_TFCAT_TIP_KEYBOARD
+constexpr wchar_t kViLangKey[] = L"0x0000042a";
+
+// Numbered entries (subkeys with a REG_SZ `value`, or values with REG_SZ data) naming
+// `target`: the trailing ones go (language_cleanup.h sortOrderKeysToDelete).
+int dropTrailingSubkeys(const std::wstring& key, const wchar_t* value, const std::string& target) {
+    std::vector<std::pair<std::string, std::string>> numbered;
+    for (const std::wstring& sub : readSubkeys(HKEY_CURRENT_USER, key))
+        numbered.emplace_back(asciiOf(sub), asciiOf(regString(HKEY_CURRENT_USER, key + L"\\" + sub, value)));
+    int n = 0;
+    for (const std::string& name : vtx::sortOrderKeysToDelete(numbered, target))
+        if (RegDeleteTreeW(HKEY_CURRENT_USER, (key + L"\\" + widenAsciiStr(name)).c_str()) == ERROR_SUCCESS) ++n;
+    return n;
+}
+
+// Per-user CTF entries that still name VietTelex (HKCU only; the machine's are the MSI's).
+int dropCtfLeftovers(bool languageGone) {
+    const std::wstring ctf = kCtfKey;
+    const std::wstring clsid = widenAsciiStr(vtx::reg::kClsid);
+    int n = 0;
+    if (RegDeleteTreeW(HKEY_CURRENT_USER, (ctf + L"\\TIP\\" + clsid).c_str()) == ERROR_SUCCESS) ++n;
+    const std::wstring item = ctf + L"\\SortOrder\\AssemblyItem\\" + kViLangKey;
+    const std::wstring assembly = ctf + L"\\Assemblies\\" + kViLangKey;
+    if (languageGone) {
+        if (RegDeleteTreeW(HKEY_CURRENT_USER, item.c_str()) == ERROR_SUCCESS) ++n;
+        if (RegDeleteTreeW(HKEY_CURRENT_USER, assembly.c_str()) == ERROR_SUCCESS) ++n;
+        // SortOrder\Language: "0000000N" = "0000042a" — the trailing one(s) only.
+        std::vector<std::pair<std::string, std::string>> langs;
+        const std::wstring order = ctf + L"\\SortOrder\\Language";
+        for (const auto& v : readValues(HKEY_CURRENT_USER, order)) langs.emplace_back(asciiOf(v.first), asciiOf(v.second));
+        for (const std::string& name : vtx::sortOrderKeysToDelete(langs, "0000042a"))
+            if (RegDeleteKeyValueW(HKEY_CURRENT_USER, order.c_str(), widenAsciiStr(name).c_str()) == ERROR_SUCCESS) ++n;
+        return n;
+    }
+    n += dropTrailingSubkeys(item + L"\\" + kKeyboardCategory, L"CLSID", vtx::reg::kClsid);
+    // The language's remembered default: gone when it is VietTelex (Windows writes it again
+    // for whatever is chosen next).
+    const std::wstring def = assembly + L"\\" + kKeyboardCategory;
+    if (sameNoCase(regString(HKEY_CURRENT_USER, def, L"Default"), clsid) &&
+        RegDeleteTreeW(HKEY_CURRENT_USER, def.c_str()) == ERROR_SUCCESS)
+        ++n;
+    return n;
+}
+
+// The language VietTelex added leaves the list by hand: its key, its tag in `Languages`, its
+// layouts in Keyboard Layout\Preload (+ Substitutes), and the Vietnamese layouts still
+// loaded in this session.
+bool dropLanguageByHand(const std::string& tag) {
+    const std::wstring wtag = widenAsciiStr(tag);
+    std::vector<std::string> tags;
+    for (const std::wstring& t : readMultiSz(HKEY_CURRENT_USER, kUserProfileKey, L"Languages")) tags.push_back(asciiOf(t));
+    const std::vector<std::string> kept = vtx::languagesWithout(tags, tag);
+    if (kept.empty() || kept.size() == tags.size()) return false;
+    std::vector<wchar_t> multi;
+    for (const std::string& t : kept) {
+        for (char c : t) multi.push_back(static_cast<wchar_t>(c));
+        multi.push_back(0);
+    }
+    multi.push_back(0);
+    if (RegSetKeyValueW(HKEY_CURRENT_USER, kUserProfileKey, L"Languages", REG_MULTI_SZ, multi.data(),
+                        static_cast<DWORD>(multi.size() * sizeof(wchar_t))) != ERROR_SUCCESS)
+        return false;
+    RegDeleteTreeW(HKEY_CURRENT_USER, (std::wstring(kUserProfileKey) + L"\\" + wtag).c_str());
+
+    const wchar_t* const kPreload = L"Keyboard Layout\\Preload";
+    const wchar_t* const kSubstitutes = L"Keyboard Layout\\Substitutes";
+    std::vector<std::pair<std::string, std::string>> preload;
+    for (const auto& v : readValues(HKEY_CURRENT_USER, kPreload)) preload.emplace_back(asciiOf(v.first), asciiOf(v.second));
+    std::vector<std::string> subs;
+    for (const auto& v : readValues(HKEY_CURRENT_USER, kSubstitutes)) subs.push_back(asciiOf(v.first));
+    const vtx::PreloadRewrite rw = vtx::preloadWithoutVietnamese(preload, subs);
+    if (rw.changed) {
+        for (const auto& v : preload) RegDeleteKeyValueW(HKEY_CURRENT_USER, kPreload, widenAsciiStr(v.first).c_str());
+        for (size_t i = 0; i < rw.preload.size(); ++i) {
+            const std::wstring name = std::to_wstring(i + 1), data = widenAsciiStr(rw.preload[i]);
+            RegSetKeyValueW(HKEY_CURRENT_USER, kPreload, name.c_str(), REG_SZ, data.c_str(),
+                            static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t)));
+        }
+        for (const std::string& s : rw.dropSubstitutes)
+            RegDeleteKeyValueW(HKEY_CURRENT_USER, kSubstitutes, widenAsciiStr(s).c_str());
+    }
+    for (uintptr_t hkl : keyboardLayouts())
+        if ((hkl & 0xFFFF) == vtx::reg::kLangId) UnloadKeyboardLayout(reinterpret_cast<HKL>(hkl));
+    return true;
+}
+
+bool ourSpecListed(const std::vector<vtx::UserLanguage>& list, const std::string& spec) {
+    return specListed(list, spec);
+}
+
+// Keyboard Layout\Preload back in the order recorded before VietTelex's first add
+// (language_cleanup.h preloadOrderRestored; no record: preloadVietnameseBehind): the same
+// values under the same numbers, in another order. True = the registry was changed.
+bool restorePreloadOrder() {
+    const std::vector<std::string> recorded = vtx::parsePreloadRecord(asciiOf(readString(kPreloadRecord)));
+    const std::vector<std::pair<std::string, std::string>> now = readPreload();
+    std::vector<std::string> values;
+    for (const auto& kv : now) values.push_back(kv.second);
+    std::vector<std::string> want = values;
+    if (!recorded.empty()) {
+        want = vtx::preloadOrderRestored(values, recorded);
+    } else {
+        // No record (keyboard added by 2.0.7 or older): the order of the language list —
+        // Vietnamese behind the others unless it is the user's first language.
+        const std::vector<vtx::UserLanguage> list = readUserLanguages();
+        if (!list.empty() && !vtx::isVietnameseTag(list.front().tag)) want = vtx::preloadVietnameseBehind(values);
+    }
+    if (want == values || want.size() != now.size()) return false;
+    bool ok = true;
+    for (size_t i = 0; i < now.size(); ++i) {
+        if (want[i] == values[i]) continue;
+        const std::wstring name = widenAsciiStr(now[i].first), data = widenAsciiStr(want[i]);
+        ok = RegSetKeyValueW(HKEY_CURRENT_USER, kPreloadKey, name.c_str(), REG_SZ, data.c_str(),
+                             static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS &&
+             ok;
+    }
+    appLog("app", std::string("sign-in order of the layouts put back ") +
+                      (recorded.empty() ? "in the order of the language list (no record)" : "as before VietTelex") +
+                      (ok ? "" : " (failed)"));
+    return ok;
+}
+
+struct AskOff {
+    const vtx::SessionRepair* plan;
+    const std::vector<uintptr_t>* loaded;
+    std::vector<DWORD> threads;  // asked once each
+};
+
+// A visible top-level window whose thread is on a layout that is going (or gone): asked onto
+// the plan's layout (WM_INPUTLANGCHANGEREQUEST, what the taskbar's language button sends).
+BOOL CALLBACK askOffStrayLayout(HWND h, LPARAM lp) {
+    auto* a = reinterpret_cast<AskOff*>(lp);
+    if (!IsWindowVisible(h)) return TRUE;
+    const DWORD tid = GetWindowThreadProcessId(h, nullptr);
+    if (!tid) return TRUE;
+    for (DWORD t : a->threads)
+        if (t == tid) return TRUE;
+    if (vtx::threadNeedsAnotherLayout(reinterpret_cast<uintptr_t>(GetKeyboardLayout(tid)), *a->plan, *a->loaded) &&
+        requestInputLanguage(h, a->plan->activate))
+        a->threads.push_back(tid);
+    return TRUE;
+}
+}  // namespace
+
+// The session follows the list (language_cleanup.h planSessionRepair). What this process can
+// reach: the session's set of loaded layouts (UnloadKeyboardLayout works from any process
+// of the session), the session's input method (ActivateProfile: the window in front and
+// those opened later), the default for new threads (SPI_SETDEFAULTINPUTLANG), and a REQUEST
+// to each window whose thread is on a stray layout. What it cannot: set another thread's
+// layout itself — a window that ignores the request, or runs elevated (the message does not
+// reach it from a normal process), is moved by Windows to another loaded layout when the
+// stray one is unloaded, which may not be the one asked for.
+SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving,
+                                       bool vietTelexInFrontBefore) {
+    SessionRepairDone done;
+    const std::string spec = asciiOf(tipSpec());
+    const std::vector<uintptr_t> loaded = keyboardLayouts();
+    const std::vector<vtx::UserLanguage> list = readUserLanguages();
+    // Other Vietnamese keyboards in the list: what each stands on decides (asked only then).
+    const bool others = vtx::otherVietnameseKeyboardListed(list, spec);
+    const std::vector<vtx::TextServiceLayout> services =
+        others ? vietnameseTextServices() : std::vector<vtx::TextServiceLayout>();
+    const vtx::SessionRepair plan = vtx::planSessionRepair(loaded, list, spec,
+                                                           (vtx::reg::kSubstituteLayout >> 16) & 0xFFFF, preferred,
+                                                           leaving, services);
+    done.found = static_cast<int>(plan.unload.size());
+    if (plan.unload.empty()) {
+        // Said once per run: Windows' layout is loaded next to other Vietnamese keyboards and
+        // stays — the list names it, or what one of them stands on is not known.
+        static bool said = false;
+        bool windowsLayout = false;
+        for (uintptr_t hkl : loaded) windowsLayout = windowsLayout || vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl);
+        if (others && windowsLayout && !said) {
+            said = true;
+            appLog("app", "session: Windows' Vietnamese layout is loaded and left alone (a Vietnamese keyboard of the "
+                          "list stands on it, or the layout of one is not known; " +
+                              std::to_string(services.size()) + " Vietnamese text service(s) known)");
+        }
+        return done;
+    }
+    auto stray = [&](uintptr_t hkl) {
+        for (uintptr_t s : plan.unload)
+            if (vtx::sameLayout(s, hkl)) return true;
+        return false;
+    };
+    // Another Vietnamese keyboard is in the list and VietTelex was not the one in front: the
+    // layout is only unloaded, Windows picks what the windows on it fall onto.
+    done.windowsSent = vtx::strayWindowsAreSent(leaving, others, vietTelexInFrontBefore);
+    // The window in front is on it: the session goes to the other keyboard with it.
+    HWND fg = GetForegroundWindow();
+    const DWORD fgThread = fg ? GetWindowThreadProcessId(fg, nullptr) : 0;
+    const bool vietTelex = ((plan.activate & 0xFFFF) == vtx::reg::kLangId);
+    if (done.windowsSent && fgThread &&
+        vtx::threadNeedsAnotherLayout(reinterpret_cast<uintptr_t>(GetKeyboardLayout(fgThread)), plan, loaded))
+        done.sessionSwitched = vietTelex ? selectVietTelexForSession() : activateLayoutForSession(plan.activate);
+    AskOff ask{&plan, &loaded, {}};
+    if (done.windowsSent) EnumWindows(askOffStrayLayout, reinterpret_cast<LPARAM>(&ask));
+    done.asked = static_cast<int>(ask.threads.size());
+    if (done.asked) Sleep(150);  // let the windows act on the request before their layout goes
+    // New threads start with the default input language: never a layout that is going.
+    if (stray(defaultInputHkl())) {
+        HKL def = reinterpret_cast<HKL>(plan.activate);
+        SystemParametersInfoW(SPI_SETDEFAULTINPUTLANG, 0, &def, SPIF_SENDCHANGE);
+    }
+    for (uintptr_t hkl : plan.unload)
+        if (UnloadKeyboardLayout(reinterpret_cast<HKL>(hkl))) ++done.unloaded;
+    for (uintptr_t hkl : keyboardLayouts())
+        if (stray(hkl)) ++done.left;
+    char target[16];
+    std::snprintf(target, sizeof target, "%08x", static_cast<unsigned>(plan.activate & 0xFFFFFFFFu));
+    appLog("app", "session: " + std::to_string(done.found) + " Vietnamese layout(s) loaded that the list does not name -> " +
+                      std::to_string(done.unloaded) + " unloaded, " + std::to_string(done.asked) +
+                      " window thread(s) asked onto " + target + (done.sessionSwitched ? ", session switched" : "") +
+                      (done.windowsSent ? "" : " (none asked: another Vietnamese keyboard is in the list and VietTelex "
+                                               "was not the one in front, Windows picks)") +
+                      (done.left ? ", " + std::to_string(done.left) + " still loaded" : ""));
+    return done;
+}
+
+// Uninstall, as the user (language_cleanup.h): the keyboard leaves the list; the language
+// leaves only if VietTelex added it and nothing else is under it; per-user references to
+// VietTelex go. Windows' own call first (the text service must still be registered: the MSI
+// runs this before it removes the registration), the registry only for what that left wrong.
+unsigned removeKeyboardAtUninstall() {
+    unsigned bits = 0;
+    const std::string spec = asciiOf(tipSpec());
+    const std::wstring stored = readString(kLanguageRecord);
+    const std::string recorded = stored == kRecordUsersOwn ? std::string() : asciiOf(stored);
+    const std::vector<vtx::UserLanguage> now = readUserLanguages();
+    const vtx::LangCleanupPlan plan = vtx::planLanguageCleanup(now, spec, recorded);
+    appLog("app", "uninstall, language list: " + describeList(now, spec) + " -> plan " +
+                      std::to_string(static_cast<int>(plan.action)) + (recorded.empty() ? " (no record: the language is the user's)" : ""));
+    if (plan.action != vtx::LangCleanup::Nothing) bits |= vtx::kCleanupKeyboardWasListed;
+    // The session first (language_cleanup.h): the consent prompt of this uninstall loaded
+    // Windows' own Vietnamese layout when VietTelex was the keyboard in use. It goes before
+    // our keyboard does — otherwise the windows that are on VietTelex fall onto it, the one
+    // Vietnamese layout left — and the windows already on it go to the keyboard used before
+    // VietTelex.
+    const uintptr_t previous = static_cast<uintptr_t>(readQword(L"previousKeyboard", 0));
+    int unloaded = 0;
+    if (plan.action != vtx::LangCleanup::Nothing) unloaded += repairSessionLayouts({previous}, true).unloaded;
+    // The user's language never stays without a keyboard: Windows' own goes in first.
+    if (plan.action == vtx::LangCleanup::RestoreWindowsKeyboard)
+        callInstall(widenAsciiStr(vtx::kWindowsVietnameseSpec), 0);
+    callInstall(tipSpec(), ILOT_UNINSTALL_);
+    std::vector<vtx::UserLanguage> after = readUserLanguages();
+    if ((bits & vtx::kCleanupKeyboardWasListed) && !ourSpecListed(after, spec)) bits |= vtx::kCleanupApiRemoved;
+    vtx::LangLeftover left = vtx::languageLeftover(after, plan, spec);
+    if (left.dropLanguage) {
+        // Windows put its own keyboard under the language we are removing: ask Windows first.
+        callInstall(widenAsciiStr(vtx::kWindowsVietnameseSpec), ILOT_UNINSTALL_);
+        after = readUserLanguages();
+        left = vtx::languageLeftover(after, plan, spec);
+    }
+    bool languageGone = plan.action == vtx::LangCleanup::RemoveLanguage && !plan.tag.empty();
+    for (const vtx::UserLanguage& l : after)
+        if (languageGone && vtx::sameSpec(l.tag, plan.tag)) languageGone = false;
+    const std::wstring langKey = std::wstring(kUserProfileKey) + L"\\" + widenAsciiStr(left.tag);
+    if (left.dropLanguage) {
+        if (dropLanguageByHand(left.tag)) {
+            bits |= vtx::kCleanupRegistryFixed;
+            languageGone = true;
+        }
+    } else {
+        if (left.dropOurInput) {
+            for (const auto& v : readValues(HKEY_CURRENT_USER, langKey))
+                if (vtx::sameSpec(asciiOf(v.first), spec) &&
+                    RegDeleteKeyValueW(HKEY_CURRENT_USER, langKey.c_str(), v.first.c_str()) == ERROR_SUCCESS)
+                    bits |= vtx::kCleanupRegistryFixed;
+        }
+        if (left.writeWindowsKeyboard) {
+            const DWORD one = 1;
+            if (RegSetKeyValueW(HKEY_CURRENT_USER, langKey.c_str(), widenAsciiStr(vtx::kWindowsVietnameseSpec).c_str(),
+                                REG_DWORD, &one, sizeof one) == ERROR_SUCCESS)
+                bits |= vtx::kCleanupRegistryFixed;
+        }
+    }
+    const int ctf = dropCtfLeftovers(languageGone);
+    // "Override for default input method" naming a keyboard that is gone.
+    const bool wasDefault = inputMethodOverride() == OverrideState::VietTelex;
+    if (wasDefault && RegDeleteKeyValueW(HKEY_CURRENT_USER, kUserProfileKey, L"InputMethodOverride") == ERROR_SUCCESS)
+        bits |= vtx::kCleanupOverrideCleared;
+    const std::vector<vtx::UserLanguage> end = readUserLanguages();
+    if (ourSpecListed(end, spec)) bits |= vtx::kCleanupStillListed;
+    if (languageGone) bits |= vtx::kCleanupLanguageRemoved;
+    if (!(bits & vtx::kCleanupStillListed) && vtx::languageKeepsAnotherKeyboard(end, plan.tag, spec))
+        bits |= vtx::kCleanupWindowsKeyboardKept;
+    // The sign-in order of the layouts as it was before VietTelex: only while VietTelex was
+    // the default (it is what moved the Vietnamese entry to the front) — a default the user
+    // chose since is theirs.
+    if (wasDefault && restorePreloadOrder()) bits |= vtx::kCleanupPreloadRestored;
+    // Tell running programs the international settings changed (what Windows' own settings
+    // page sends); not waited for.
+    if (bits & (vtx::kCleanupRegistryFixed | vtx::kCleanupPreloadRestored))
+        SendNotifyMessageW(HWND_BROADCAST, WM_SETTINGCHANGE, 0, reinterpret_cast<LPARAM>(L"intl"));
+    // ...and once more against the list as it is now (no Vietnamese language left: every
+    // Vietnamese layout still loaded goes; the user's own Vietnamese keyboard: nothing does).
+    unloaded += repairSessionLayouts({previous, defaultInputHkl()}).unloaded;
+    if (unloaded > 0) bits |= vtx::kCleanupSessionRepaired;
+    appLog("app", "uninstall, language list after: " + describeList(end, spec) + ", per-user CTF entries removed " +
+                      std::to_string(ctf) + ", result bits " + std::to_string(bits));
+    return bits;
+}
 bool removeLayoutOrTipForUser(const std::wstring& spec) { return !spec.empty() && callInstall(spec, ILOT_UNINSTALL_); }
 
 bool runningAsSystem() {
@@ -235,6 +699,30 @@ bool vietTelexInUserList(bool& registered) {
     return enabled;
 }
 
+// The Vietnamese text services Windows knows on this machine and the layout each types
+// through (language_cleanup.h TextServiceLayout): hklSubstitute, 0 = none.
+std::vector<vtx::TextServiceLayout> vietnameseTextServices() {
+    std::vector<vtx::TextServiceLayout> out;
+    withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
+        IEnumTfInputProcessorProfiles* en = nullptr;
+        if (FAILED(mgr->EnumProfiles(static_cast<LANGID>(vtx::reg::kLangId), &en)) || !en) return false;
+        TF_INPUTPROCESSORPROFILE pr;
+        ULONG got = 0;
+        while (en->Next(1, &pr, &got) == S_OK && got == 1) {
+            if (pr.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR) continue;
+            wchar_t clsid[64] = {}, profile[64] = {};
+            if (!StringFromGUID2(pr.clsid, clsid, 64) || !StringFromGUID2(pr.guidProfile, profile, 64)) continue;
+            vtx::TextServiceLayout t;
+            t.spec = "042A:" + asciiOf(clsid) + asciiOf(profile);
+            t.substitute = static_cast<uintptr_t>(reinterpret_cast<ULONG_PTR>(pr.hklSubstitute) & 0xFFFFFFFFu);
+            out.push_back(t);
+        }
+        en->Release();
+        return true;
+    });
+    return out;
+}
+
 std::vector<unsigned> otherEnabledTextServiceLangs() {
     GUID clsid;
     std::vector<unsigned> out;
@@ -270,8 +758,7 @@ bool selectVietTelexForSession() {
     if (!guidFrom(vtx::reg::kClsid, clsid) || !guidFrom(vtx::reg::kProfile, profile)) return false;
     return withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
         return SUCCEEDED(mgr->ActivateProfile(TF_PROFILETYPE_INPUTPROCESSOR, static_cast<LANGID>(vtx::reg::kLangId),
-                                              clsid, profile, nullptr,
-                                              TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE));
+                                              clsid, profile, nullptr, vtx::sessionSelectFlags()));
     });
 }
 
@@ -280,7 +767,7 @@ bool activateLayoutForSession(uintptr_t hkl) {
     return withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
         return SUCCEEDED(mgr->ActivateProfile(TF_PROFILETYPE_KEYBOARDLAYOUT, static_cast<LANGID>(hkl & 0xFFFF),
                                               GUID_NULL, GUID_NULL, reinterpret_cast<HKL>(hkl),
-                                              TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE));
+                                              vtx::sessionSelectFlags()));
     });
 }
 

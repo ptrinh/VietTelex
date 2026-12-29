@@ -97,7 +97,7 @@ Lựa chọn phụ cho máy không có quyền cài / muốn thử nhanh. Bản 
 
 | Mục | Lõi (test host) | Win32 |
 |---|---|---|
-| 1. Cài xong là gõ được | `app_feel.h planKeyboardAtStart`: thiếu trong danh sách / lần đầu ⇒ thêm + mặc định + chọn; sau "Thoát" ⇒ chọn lại; người cũ đã có VietTelex ⇒ không đụng | `main.cpp ensureKeyboardAtStart`, `tip_control.cpp` (`vietTelexInUserList`, `selectVietTelexForSession` = `ActivateProfile(TF_IPPMF_FORSESSION)`) |
+| 1. Cài xong là gõ được | `app_feel.h planKeyboardAtStart`: thiếu trong danh sách / lần đầu ⇒ thêm + mặc định + chọn; sau "Thoát" ⇒ chọn lại; người cũ đã có VietTelex ⇒ không đụng | `main.cpp ensureKeyboardAtStart`, `tip_control.cpp` (`vietTelexInUserList`, `selectVietTelexForSession` = `ActivateProfile(TF_IPPMF_FORSESSION)`); từ 2.0.8 màn chào tự chọn VietTelex khi đã ở trước (`input_switch.h welcomeSelectStep`, xem "Bổ sung sau bản cài 2.0.7") |
 | 2. Khay mặc định bật cho người mới, chữ V/E, bấm trái đổi Việt/Anh | `isNewUser` / `applyNewUserDefaults`; `trayClickAction` | `main.cpp trayLeftClick` (bấm đúp = Cài đặt); menu thêm "Thoát VietTelex", thứ tự theo `trayMenuLayout` (#225: "Ẩn biểu tượng khay" không nằm sát "Thoát"; ẩn xong có ô báo cách hiện lại) |
 | 3. Trạng thái "đang tắt" | `trayStateFor` (V / E / Off) | biểu tượng mờ (`CreateDimmedIcon`), tooltip; bấm trái = chọn lại VietTelex. Không thông báo |
 | 4. Màn chào một trang | `welcomeResolveRow` (chỉ bộ gõ khác đang chạy / "Vietnamese Telex" của Windows) | `welcome.cpp` viết lại; "Xử lý…" mở hộp xung đột sẵn có. Hồ sơ gõ không còn trong luồng chào (người mới = mặc định, chỉnh trong Cài đặt) |
@@ -117,6 +117,29 @@ Windows và tự đặt "Override for default input method" = VietTelex):
   chọn ngay. Hộp xung đột gộp thành một nút cho mọi bàn phím đó. Phần mềm bên thứ ba không bao giờ bị
   đụng tới; bộ gõ khác đang chạy vẫn là dòng "Xử lý…".
 
+**Bổ sung sau bản cài 2.0.7** (Windows 11, máy chỉ có bàn phím en-US: cài xong mở từ Start, màn
+chào hiện "Đã sẵn sàng" nhưng thanh tác vụ vẫn ENG, ô gõ thử nhận `tieengs vieetj` nguyên vẹn cho
+tới khi Win+Space):
+- Cờ của `ActivateProfile` sai: header mingw-w64 không có `TF_IPPMF_*`, giá trị dự phòng tự viết
+  cho `TF_IPPMF_FORSESSION` là `0x00000001` — đó là `TF_IPPMF_ENABLEPROFILE`. Lời gọi "chọn cho
+  phiên" vì vậy chưa bao giờ xin cho phiên. Nay lấy giá trị của Windows SDK từ
+  `input_switch.h` (`kIppmfForSession = 0x20000000`, `sessionSelectFlags`), có test; "Thoát" trả
+  bàn phím cũ (`activateLayoutForSession`) dùng chung cờ nên cũng được sửa.
+- Kể cả với cờ đúng: khi ngôn ngữ nhập hiện tại khác (máy đang ENG), `ActivateProfile` với
+  `TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE` chỉ **đánh dấu** bộ gõ để dùng khi chuyển sang ngôn ngữ
+  đó, vẫn trả S_OK (nhật ký ghi "selected"); và lúc đó chưa có cửa sổ nào của VietTelex.
+  `SetDefaultLayoutOrTip` chỉ áp dụng cho luồng tạo sau.
+- Sửa: màn chào, khi đã ở trước, tự làm trên luồng của mình: đánh dấu bộ gõ, gửi yêu cầu đổi sang
+  ngôn ngữ nhập tiếng Việt cho ô gõ thử (`WM_INPUTLANGCHANGEREQUEST`, như nút ngôn ngữ ở thanh
+  tác vụ), rồi **kiểm tra** TIP đã chạy trong cửa sổ (thuộc tính `VietTelex.Lang`). Tối đa 3 lần,
+  cách nhau 350 ms (`welcomeSelectStep`). Windows không theo ⇒ màn chào nói rõ "Bàn phím đang dùng
+  chưa phải VietTelex" kèm nút **Chọn VietTelex** và nhắc Win+Space; khi người dùng tự chọn được
+  thì dòng đó đổi thành "Đã chọn VietTelex". Không đổi gì thêm ở bàn phím mặc định của người dùng
+  ngoài mục 1. Với thiết lập mặc định của Windows (một bộ gõ cho mọi cửa sổ) yêu cầu này đổi bàn
+  phím của cả phiên — đúng mục 1; khi bật "bộ gõ riêng cho từng cửa sổ" thì chỉ cửa sổ màn chào đổi.
+- Chưa kiểm trên Windows thật: yêu cầu đổi ngôn ngữ có chuyển được luồng của màn chào sang
+  VietTelex hay không; khởi động nền (không có cửa sổ) chỉ có phần sửa cờ.
+
 **Chưa chạy trên Windows thật** (chỉ ctest host + biên dịch chéo llvm-mingw x86/x64/ARM64, TIP
 498 KB < 520 KB): chọn bàn phím cho phiên/cửa sổ (`ActivateProfile`, `WM_INPUTLANGCHANGEREQUEST`)
 và Thoát trả bàn phím cũ; bấm trái khay đổi Việt/Anh (TIP đọc lại trạng thái khi app lấy lại focus);
@@ -124,3 +147,23 @@ biểu tượng mờ; màn chào mới; toàn bộ bản portable (hook mọi ap
 `settings.ini` cạnh exe / `%APPDATA%`, nhường bản cài, autostart). Ô mật khẩu của trình duyệt/UWP
 không thấy được từ hook — bản portable chỉ nhận ra ô mật khẩu Win32 (ghi trong HDSD). Đổi phím
 chuyển sang Alt+Z không có tác dụng ở bản portable (chỉ Ctrl+Shift và bấm khay).
+
+**Bổ sung 2.0.8 (vòng thử trên máy ảo, bản cài đặt):**
+- **"VIE Vietnamese" tự hiện cạnh VietTelex.** Đã đo: mỗi hộp xin quyền (UAC) hiện ra trong lúc
+  VietTelex đang là bàn phím của phiên làm Windows nạp bàn phím tiếng Việt của chính nó vào phiên
+  (tới khi đăng xuất). VietTelex gỡ nó khỏi phiên khi danh sách của người dùng không có bàn phím
+  tiếng Việt nào khác: lúc khởi động, cuối lượt cài/nâng cấp, sau khi màn hình quay lại từ hộp xin
+  quyền, và lúc gỡ cài đặt (cửa sổ đang ở trên nó được chuyển về VietTelex, lúc gỡ thì về bàn phím
+  dùng trước đó). Lõi: `language_cleanup.h planSessionRepair`; Win32: `repairSessionLayouts`.
+  Máy có thêm bàn phím tiếng Việt khác trong danh sách (ví dụ bàn phím Telex của Windows): vẫn gỡ
+  bàn phím `042A042A` khi không bàn phím nào trong danh sách đứng trên nó; cửa sổ chỉ được đưa
+  về VietTelex khi VietTelex đang ở phía trước ngay trước hộp xin quyền, không thì để Windows tự
+  chọn (`strayWindowsAreSent`, `FrontBeforeSwitch`).
+- **Phím tắt ngay sau một từ không bị mất.** Ở app IMM (Notepad cũ, cửa sổ Cài đặt của VietTelex),
+  Ctrl+A / Shift+Tab… bấm ngay sau từ đầu tiên phải được TIP gõ lại; phím gõ lại tới sau lúc nhả
+  Ctrl, quay lại thành phím chữ, bị chính TIP nhận rồi thả nên app bỏ mất (không chạy phím tắt,
+  không ra chữ). Nay TIP nhớ phím mình gõ lại và không nhận nó (`tip_caches.h RetypeEcho`), và
+  phím bổ trợ đã nhả được bấm kèm quanh phím gõ lại (`keymap.h retypeModifiers`).
+- **Nâng cấp không làm tắt VietTelex.** Lượt cài nào đã đóng VietTelex đang chạy thì cuối lượt chạy
+  lại ở nền, kể cả `msiexec /passive`, `/qn`, winget (`setup_helper_logic.h startsAppAfterInstall`).
+- **Gỡ cài đặt trả thứ tự bàn phím lúc đăng nhập** về như trước khi cài (`preloadOrderRestored`).

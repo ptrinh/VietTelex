@@ -152,6 +152,34 @@ VietTelex, hook đứng ngoài) không đổi; cửa sổ của VietTelex vẫn 
 Nhật ký gỡ lỗi ghi lý do một phím đi qua mà không được gõ dấu (một dòng cho mỗi lý do và cửa
 sổ, không ghi phím).
 
+**Ô nhận phím đúng như đã gõ trong cửa sổ của VietTelex (từ 2.0.8)** — chỉ ô tên chương trình /
+trang web ở Cài đặt → Ứng dụng (`notepad.exe`, `zalo.me`) nhận phím nguyên vẹn; bản 2.0.7 biến
+`notepad.exe` thành `notepad.ễ`. Cửa sổ tự đánh dấu ô bằng thuộc tính
+`VietTelex.AsTyped` (giá trị = mã tiến trình của chính cửa sổ đó; dấu do tiến trình khác đặt
+không có nghĩa): TIP xếp ô đó vào loại Literal như ô chỉ đọc, hook của bản portable để phím đi
+qua như ở ô mật khẩu. Vẫn gõ tiếng Việt: ô tìm cài đặt, cả hai ô của gõ tắt ("gõ" và "thành" —
+ô "gõ" vẫn gõ có dấu như trước, `ddc` ra `đc`), ô gõ thử ở màn hình chào. Các mục còn lại của Cài đặt là công tắc, danh sách chọn và nút (phím tắt chuyển
+Việt/Anh là danh sách chọn, không phải ô gõ); hộp chọn tệp là hộp thoại của Windows.
+
+**Ô khác bị huỷ giữa chừng không làm mất từ đang gõ (từ 2.0.8)** — bấm thẳng từ ô "Nội dung" của
+gõ tắt sang ô tìm kiếm của Cài đặt rồi gõ `gox tawts` ra `gotát` (bản 2.0.7 cũng vậy): chữ cái
+đầu làm trang được dựng lại, ô vừa rời bị huỷ, Windows báo "context bị gỡ" và TIP bỏ từ đang gõ
+với **mọi** thông báo như vậy trên luồng. Nay chỉ bỏ từ khi thay đổi nằm ở đúng nơi đang gõ
+(context của phím vừa gõ, của ô, của composition, hoặc context mới đè lên tài liệu đang focus);
+context của ô khác bị gỡ thì từ giữ nguyên. Lõi: `ime/core/app_policy.h`
+`contextChangeConcernsTyping`.
+
+**Đổi bàn phím đi rồi về trong lúc hook đang gõ thay TIP (từ 2.0.8)** — việc "nhường ô cho hook"
+có hai bên cùng nhớ: TIP ("tôi đã xin") và hook ("TIP đã xin tôi"). Win+Space sang bàn phím khác
+rồi về không sinh ra lần đổi focus nào, nên TIP tự kết thúc lời xin ngay lúc bị tắt (và lần nữa
+lúc được bật lại nếu còn sót), **ở cả hai bên**: quên ở phía mình và báo hook thôi
+(`handoverEndsWithoutFocusChange`); chỉ báo khi cửa sổ của luồng đó đang ở trước — không ở trước
+thì hook đã tự bỏ lúc đổi cửa sổ, thứ nó đang giữ là của cửa sổ khác. Ô được xét lại từ đầu ở từ
+kế tiếp như sau một lần đổi focus (các chốt theo focus cũng xoá: `resetFieldLatches`). Bản
+2.0.4–2.0.7 chỉ quên ở phía TIP: trong Edge, gõ ở thanh địa chỉ, Win+Space sang ENG rồi về, bấm
+vào một ô văn bản của trang ⇒ TIP và hook cùng gõ mọi từ (`tiếng viet đduog…`) cho tới khi đổi
+cửa sổ.
+
 ## 6. Bảng mã & đầu ra
 - Mặc định **Unicode dựng sẵn (NFC)**. Chuyển mã chỉ ở tầng xuất, engine luôn Unicode. Chưa làm:
   gõ ra Unicode tổ hợp (NFD), gõ ra VNI Windows (chuyển văn bản có sẵn sang VNI Windows: §6.2).
@@ -191,7 +219,7 @@ snapshot), áp dụng cho mọi ứng dụng.
   lấy ngôn ngữ của layout từ handle bàn phím, hook gửi, với mỗi byte, đúng ký tự mà code page
   đó giải ra byte ấy (`tcvn3::AnsiMap`) — cửa sổ nhận nguyên byte TCVN3. Không kiểm tra chữ
   dội lại ở các cửa sổ này. Đổi bàn phím đi rồi về (Win+Space) thì TIP xin hook lại từ đầu
-  (`handoverAskStands`).
+  (`handoverAskStands`; từ 2.0.8 lời xin cũ kết thúc ở cả hai bên, xem §5.3).
 - **Giới hạn**: game đọc phím thô (DirectInput, `GetAsyncKeyState`) không gõ được bằng bộ gõ
   nào; ứng dụng không có TSF cần chế độ hook theo app (§5.3) hoặc bản portable. Bật TCVN3 thì
   ứng dụng Unicode hiện chữ sai — đây là cài đặt chung, chưa có ngoại lệ theo app.
@@ -548,6 +576,68 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
 - **MSI per-machine** (WiX v4): cài 3 kiến trúc DLL, `regsvr32`-equivalent qua custom action
   (`ITfInputProcessorProfileMgr::RegisterProfile`), thêm VietTelex vào danh sách bàn phím của
   user hiện tại (`InstallLayoutOrTip`), gỡ sạch khi uninstall (unregister + xoá HKCU tuỳ chọn).
+- **Gỡ cài đặt trả danh sách ngôn ngữ về như trước khi VietTelex thêm bàn phím (từ 2.0.8).** Bàn
+  phím VietTelex luôn rời danh sách. Ngôn ngữ `vi` chỉ bị gỡ khi chính VietTelex đã thêm nó (ghi
+  nhận lúc thêm bàn phím: `HKCU\Software\VietTelex\viLanguageAddedByUs`) **và** không còn bàn phím
+  nào khác bên dưới **và** nó không phải ngôn ngữ đứng đầu danh sách. Ngôn ngữ tiếng Việt người
+  dùng có từ trước hoặc tự thêm thì luôn giữ; nếu VietTelex là bàn phím duy nhất của nó thì bàn
+  phím tiếng Việt của Windows được đặt vào thay. Không có ghi nhận (bàn phím do bản ≤ 2.0.7 thêm)
+  = coi là ngôn ngữ của người dùng; ngôn ngữ **đã có sẵn trong danh sách lúc ghi nhận** (nâng cấp
+  từ 2.0.7, cài lại) cũng vậy, dù bên dưới chỉ có bàn phím VietTelex — không ai biết ai đã thêm
+  nó. **Nói gọn cho người dùng:** ai đã cài VietTelex từ bản 2.0.7 trở về trước thì sau khi gỡ,
+  "Tiếng Việt" vẫn còn trong danh sách ngôn ngữ của Windows, kèm bàn phím tiếng Việt của Windows.
+  Muốn bỏ: Cài đặt Windows → Thời gian & ngôn ngữ → Ngôn ngữ & khu vực → Tiếng Việt → Gỡ bỏ. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
+  khi TIP còn đăng ký: `CleanupUser` đứng trước `RemoveRegistryValues` trong MSI), chỉ sửa
+  registry phần Windows để sót; kèm xoá các mục CTF theo người dùng còn trỏ VietTelex và
+  `InputMethodOverride` nếu đang trỏ VietTelex. Chỉ người dùng chạy gỡ cài đặt được dọn; người
+  dùng khác của máy và lượt gỡ bằng tài khoản SYSTEM là giới hạn đã biết. Lõi:
+  `app/core/language_cleanup.h`; chi tiết và mã thoát của `--cleanup-user`: windows/README.md
+  ("Uninstall and the language list"). Phần sửa registry chưa kiểm trên Windows thật.
+- **Thứ tự bàn phím lúc đăng nhập được trả lại (từ 2.0.8).** Đặt VietTelex làm mặc định đẩy mục
+  tiếng Việt lên đầu `HKCU\Keyboard Layout\Preload`. Thứ tự trước lần thêm bàn phím đầu tiên được
+  ghi lại (`preloadBeforeUs`); lúc gỡ, nếu mặc định đang là VietTelex, các mục đã ghi trở về đúng
+  thứ tự cũ, mục người dùng thêm sau giữ nguyên chỗ, không thêm bớt mục nào. Không có ghi nhận
+  (bàn phím do bản ≤ 2.0.7 thêm): mục tiếng Việt lùi ra sau các mục khác — theo thứ tự danh sách
+  ngôn ngữ — trừ khi tiếng Việt là ngôn ngữ đứng đầu, để lần đăng nhập sau không mở đầu bằng bàn
+  phím tiếng Việt của Windows.
+- **Bàn phím "VIE Vietnamese" của Windows tự xuất hiện trong phiên (đã đo, 2.0.8).** Không phải do
+  gỡ hay nâng cấp: mỗi lần **hộp xin quyền (UAC) hiện ra trong lúc VietTelex đang là bàn phím của
+  phiên**, Windows nạp bàn phím tiếng Việt của chính nó (HKL `042A042A`) vào phiên cho tới khi
+  đăng xuất — hộp đó chạy ở màn hình bảo mật dưới tài khoản khác, tài khoản ấy không có VietTelex.
+  Cài, nâng cấp, gỡ đều mở đầu bằng một hộp như vậy. Quy tắc: bàn phím tiếng Việt đang nạp mà
+  **không bàn phím nào trong danh sách của người dùng đứng sau** thì bị gỡ khỏi phiên; cửa sổ
+  đang ở trên nó được chuyển sang bàn phím khác trước (VietTelex khi còn cài, bàn phím dùng trước
+  VietTelex khi gỡ). Hộp đó nạp bàn phím này cả khi bàn phím tiếng Anh đang ở phía trước, và
+  Windows làm y như vậy với bàn phím Telex của chính nó trên máy không cài VietTelex.
+  **Danh sách có thêm bàn phím tiếng Việt khác:** chỉ xét bàn phím `042A042A` của Windows, và chỉ
+  gỡ khi không bàn phím nào trong danh sách đứng trên nó — mục `042A:0000042A` đứng trên nó; một
+  text service đứng trên layout thay thế của nó (Windows báo qua `EnumProfiles`; `04090409` là
+  cùng handle `0409042A` với VietTelex), không có layout thay thế thì đứng trên chính `042A042A`.
+  Không biết một bàn phím đứng trên gì thì không đụng tới, như trước. Cửa sổ đang ở trên bàn phím
+  bị gỡ chỉ được đưa về VietTelex khi VietTelex là bàn phím ở phía trước ngay trước lúc màn hình
+  chuyển sang hộp xin quyền; không thì chỉ gỡ, Windows tự chọn bàn phím cho cửa sổ đó (người
+  dùng có thể đang dùng bàn phím tiếng Việt kia).
+  Chạy lúc gỡ (trước và sau khi bỏ bàn phím), cuối mỗi lần cài/nâng cấp, mỗi lần VietTelex khởi
+  động, và 0,4 giây sau khi màn hình chính quay lại từ hộp xin quyền / màn hình khoá (không nằm
+  trên đường gõ). Không làm được: ép cửa sổ khác đổi bàn phím — chỉ gửi yêu cầu; cửa sổ chạy quyền
+  quản trị không nhận yêu cầu, Windows tự chuyển nó khi bàn phím kia bị gỡ.
+- **Phím tắt bấm ngay sau một từ không bị mất (từ 2.0.8).** Ở app IMM (Notepad cũ, cửa sổ Cài đặt
+  của VietTelex) từ đầu tiên sau khi đổi ô do TIP gõ; phím tắt kết thúc từ đó (Ctrl+A, Ctrl+S,
+  Shift+Tab, Shift+mũi tên…) bị app nuốt nên TIP chốt từ rồi gõ lại phím. Phím gõ lại xếp cuối
+  hàng đợi phím: nếu Ctrl đã nhả trước đó (bấm nhanh, hoặc phần mềm gửi phím) nó quay lại thành
+  một phím chữ thường. Ở app IMM, TIP không nhận ra đó là phím của chính mình lúc được hỏi lần
+  đầu nên nhận nó như chữ mở đầu một từ, rồi lại nhận ra ở bước sau và thả ra — app loại IMM bỏ
+  luôn phím đó: phím tắt không chạy và cũng không ra chữ nào (khi hook đã tiếp quản ô đó thì ra
+  chữ "a"). Nay TIP ghi nhớ phím mình vừa gõ lại và không bao giờ nhận nó; phím bổ trợ nào được
+  giữ lúc bấm mà đã nhả thì được bấm kèm quanh phím gõ lại; phím còn đang giữ thì không đụng
+  tới; không bao giờ bấm hộ phím Win.
+- **Cài đè lúc VietTelex đang chạy thì chạy lại (từ 2.0.8).** Bộ cài phải đóng VietTelex để thay
+  file; trước đây chỉ lượt cài có giao diện đầy đủ mới mở lại (kèm Cài đặt), còn `msiexec /passive`,
+  `/qn`, winget để VietTelex tắt tới lần đăng nhập sau. Nay lượt cài nào đã đóng VietTelex đang
+  chạy thì cuối lượt chạy lại ở nền (không mở cửa sổ). Gỡ cài đặt, máy chưa chạy VietTelex, cài
+  bằng tài khoản SYSTEM: không mở.
+- TIP còn nạp trong ứng dụng sau khi gỡ không tạo lại `%LOCALAPPDATA%\VietTelex\debug.log`: chỉ
+  VietTelex.exe tạo thư mục đó; mất `settings.bin` thì tiến trình đó ngừng ghi nhật ký.
 - Kênh: GitHub Releases (cùng repo), **winget** (`ptrinh.VietTelex`), Microsoft Store
   (MSIX có khai báo TSF — giai đoạn sau, tuỳ §14).
 - Yêu cầu: Windows 10 1903+ và Windows 11, x64 + ARM64 (kèm DLL x86 cho app 32-bit).

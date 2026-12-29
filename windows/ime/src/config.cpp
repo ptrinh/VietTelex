@@ -188,9 +188,17 @@ unsigned long refresh() {
     ReleaseSRWLockShared(&g_lock);
     if (secure || path.empty()) return gen;
     WIN32_FILE_ATTRIBUTE_DATA fa;
-    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa) ||
-        CompareFileTime(&fa.ftLastWriteTime, &stamp) == 0)
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &fa)) {
+        // The snapshot is gone (uninstall erased the user's data): this process stops
+        // logging (debug_log.h loggingAfterSnapshotCheck) — it would write a new debug.log
+        // into a product that was removed. Everything else stays as loaded.
+        const DWORD e = GetLastError();
+        const bool gone = e == ERROR_FILE_NOT_FOUND || e == ERROR_PATH_NOT_FOUND;
+        if (!loggingAfterSnapshotCheck(InterlockedCompareExchange(&g_debug, 0, 0) != 0, gone))
+            InterlockedExchange(&g_debug, 0);
         return gen;
+    }
+    if (CompareFileTime(&fa.ftLastWriteTime, &stamp) == 0) return gen;
     std::vector<uint8_t> bytes;
     Settings s;
     if (!readFile(path, bytes) || !deserialize(bytes.data(), bytes.size(), s)) return gen;

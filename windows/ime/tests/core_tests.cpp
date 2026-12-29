@@ -115,6 +115,135 @@ TEST(retyped_key_is_not_a_repeat) {
     CHECK(!plain.up[0] && plain.up[1]);
 }
 
+TEST(retyped_shortcut_carries_the_modifier_released_since) {
+    // 2.0.80, classic Notepad and our own Settings (IMM hosts): a word, then Ctrl+A pressed
+    // and released in one go — the word's composition was committed, the claimed key retyped
+    // as "A" alone (retypeStrokes: 2 strokes), behind the release of Ctrl: nothing selected.
+    // The Ctrl it was typed with, no longer down, is pressed and released around it.
+    const uint8_t mods = retypeModifiers(kModCtrl, 0);
+    CHECK(mods == kModCtrl);
+    const RetypePlan p = retypePlan(false, mods);
+    CHECK(p.count == 4);
+    CHECK(p.ev[0].what == RetypeStroke::Ctrl && !p.ev[0].up);
+    CHECK(p.ev[1].what == RetypeStroke::Key && !p.ev[1].up);
+    CHECK(p.ev[2].what == RetypeStroke::Key && p.ev[2].up);
+    CHECK(p.ev[3].what == RetypeStroke::Ctrl && p.ev[3].up);
+    // Shift+Tab, Shift+arrows, Alt+key: the same.
+    CHECK(retypeModifiers(kModShift, 0) == kModShift);
+    CHECK(retypeModifiers(kModAlt, 0) == kModAlt);
+    // Ctrl+Shift+Z, both released: pressed in order, released in reverse.
+    const RetypePlan both = retypePlan(false, retypeModifiers(kModCtrl | kModShift, 0));
+    CHECK(both.count == 6);
+    CHECK(both.ev[0].what == RetypeStroke::Ctrl && !both.ev[0].up);
+    CHECK(both.ev[1].what == RetypeStroke::Shift && !both.ev[1].up);
+    CHECK(both.ev[2].what == RetypeStroke::Key && !both.ev[2].up);
+    CHECK(both.ev[3].what == RetypeStroke::Key && both.ev[3].up);
+    CHECK(both.ev[4].what == RetypeStroke::Shift && both.ev[4].up);
+    CHECK(both.ev[5].what == RetypeStroke::Ctrl && both.ev[5].up);
+}
+
+TEST(retyped_key_leaves_a_held_modifier_alone) {
+    // Ctrl still down (Ctrl+A, then C with Ctrl kept down): the key alone, as before — a
+    // release of ours would end the user's own hold.
+    CHECK(retypeModifiers(kModCtrl, kModCtrl) == 0);
+    const RetypePlan p = retypePlan(false, 0);
+    CHECK(p.count == 2);
+    CHECK(p.ev[0].what == RetypeStroke::Key && !p.ev[0].up);
+    CHECK(p.ev[1].what == RetypeStroke::Key && p.ev[1].up);
+    // Only the one released since goes with the key.
+    CHECK(retypeModifiers(kModCtrl | kModShift, kModShift) == kModCtrl);
+    // A modifier pressed since the key is not the key's.
+    CHECK(retypeModifiers(0, kModCtrl) == 0);
+    // No modifier at all (Enter, Tab, arrows): nothing added.
+    CHECK(retypeModifiers(0, 0) == 0);
+    // Win is never pressed for the user.
+    CHECK(retypeModifiers(kModWin, 0) == 0);
+    CHECK(retypeModifiers(kModWin | kModCtrl, 0) == kModCtrl);
+    // #173 (release first, then the key again): its three strokes, unchanged.
+    const RetypePlan r = retypePlan(true, 0);
+    CHECK(r.count == 3);
+    CHECK(r.ev[0].up && !r.ev[1].up && r.ev[2].up);
+}
+
+// (2.0.8, VM round: classic Notepad, the Settings window) The key this TIP retyped comes
+// back WITHOUT its marker at an IMM host's test-key. Told apart by the marker alone it was
+// taken for a typed letter, claimed, and dropped at key-down (where the marker shows): the
+// shortcut did nothing and typed nothing. The TIP's own record recognises it.
+TEST(retyped_key_is_ours_without_its_marker) {
+    const uint64_t A = 'A';
+    RetypeEcho e;
+    const RetypeEcho::Id original{A, 0x001E0001, 5000};
+    const RetypeEcho::Id back{A, 0x001E0001, 5015};
+    // Nothing retyped: a key is never ours by the record.
+    CHECK(!e.atTest(original, 5000));
+    CHECK(!e.atKeyDown(original, 5000));
+    // IMM host: the test-key only (a declined key gets no key-down), then its key-up.
+    e.sent(A, 5001);
+    CHECK(e.waiting());
+    CHECK(e.atTest(back, 5016));
+    CHECK(e.atTest(back, 5016));  // the same event offered again
+    e.keyUp(A);
+    CHECK(!e.atTest(RetypeEcho::Id{A, 0x001E0001, 5400}, 5400));  // the next press is the user's
+    // TSF host: test-key, then the key-down of the same event; once.
+    e.sent(A, 6000);
+    CHECK(e.atTest(back, 6002));
+    CHECK(e.atKeyDown(back, 6002));
+    CHECK(!e.atKeyDown(back, 6002));
+    CHECK(!e.atTest(back, 6002));
+    // A host that skips the test-key.
+    e.sent(A, 7000);
+    CHECK(e.atKeyDown(back, 7003));
+    CHECK(!e.atTest(back, 7003));
+}
+
+TEST(retyped_key_record_waits_through_releases_and_other_keys) {
+    const uint64_t A = 'A', X = 'X';
+    RetypeEcho e;
+    e.sent(A, 1000);
+    // The release of the ORIGINAL key (and of its Ctrl) arrives first: still waiting.
+    e.keyUp(A);
+    e.keyUp(0x11);
+    CHECK(e.waiting());
+    // A key typed before the retyped one was queued: not ours, still waiting.
+    CHECK(!e.atTest(RetypeEcho::Id{X, 0x002D0001, 1004}, 1004));
+    CHECK(!e.atKeyDown(RetypeEcho::Id{X, 0x002D0001, 1004}, 1004));
+    CHECK(e.waiting());
+    CHECK(e.atTest(RetypeEcho::Id{A, 0x001E0001, 1008}, 1008));
+    // Recognised at the test, then another event: the record is over.
+    CHECK(!e.atTest(RetypeEcho::Id{X, 0x002D0001, 1100}, 1100));
+    CHECK(!e.atTest(RetypeEcho::Id{A, 0x001E0001, 1200}, 1200));
+}
+
+TEST(retyped_key_record_expires) {
+    const uint64_t A = 'A';
+    RetypeEcho e;
+    e.sent(A, 1000);
+    CHECK(e.atTest(RetypeEcho::Id{A, 1, 1000 + RetypeEcho::kWindowMs}, 1000 + RetypeEcho::kWindowMs));
+    e.sent(A, 1000);
+    CHECK(!e.atTest(RetypeEcho::Id{A, 1, 2500}, 1001 + RetypeEcho::kWindowMs));  // too late: the user's key
+    CHECK(!e.waiting());
+    e.sent(A, 1000);
+    CHECK(!e.atKeyDown(RetypeEcho::Id{A, 1, 2500}, 1001 + RetypeEcho::kWindowMs));
+    e.sent(A, 1000);
+    e.reset();  // focus change
+    CHECK(!e.atTest(RetypeEcho::Id{A, 1, 1001}, 1001));
+}
+
+// The debug log names a key by its class only.
+TEST(key_class_for_the_log_never_names_the_key) {
+    CHECK(std::string(keyClassForLog('A', 0)) == "letter");
+    CHECK(std::string(keyClassForLog('A', kModShift)) == "letter");
+    CHECK(std::string(keyClassForLog('A', kModCtrl)) == "chord");
+    CHECK(std::string(keyClassForLog('S', kModAlt)) == "chord");
+    CHECK(std::string(keyClassForLog(vk::Return, 0)) == "other");
+    CHECK(std::string(keyClassForLog(vk::Tab, kModShift)) == "other");
+    CHECK(std::string(keyClassForLog(vk::Control, kModCtrl)) == "modifier");
+    CHECK(std::string(keyClassForLog(vk::Packet, 0)) == "unicode");
+    CHECK(modifiersForLog(0) == "-");
+    CHECK(modifiersForLog(kModCtrl) == "ctrl");
+    CHECK(modifiersForLog(kModCtrl | kModShift | kModAlt | kModWin) == "ctrl+shift+alt+win");
+}
+
 TEST(retyped_enter_waits_after_the_composition) {
     // #173 (1.3.33 retest): "compositionend, keydown Enter 13 repeat=false" in one instant and
     // the chat box still did not send. Enter is pressed again a moment later; Tab / Esc and the
@@ -1041,4 +1170,167 @@ TEST(settings_auto_circumflex_extension_bit) {
     // Claims 33 bools but the extension word is cut off: malformed.
     b[6] = 33;
     CHECK(!deserialize(b.data(), b.size(), r));
+}
+
+// Settings' search box, focus coming from the "Nội dung" box of Gõ tắt (Windows 11, 2.0.7):
+// the first letter rebuilds the page, the box the focus came from is destroyed and Windows
+// pops its context. The old rule dropped the word in the search box at ANY push or pop
+// (log: "context pushed / popped mid-word -> word dropped", then `gox tawts` -> `gotát`).
+TEST(context_popped_elsewhere_keeps_the_word) {
+    ContextChange c;
+    c.focusDocument = 0x1000;  // the document shared by the window's text boxes (CUAS)
+    c.keyContext = 0x1100;     // where the keys of the word arrive
+    c.editContext = 0x2100;    // the search box's transitory-extension parent
+    c.editDocument = 0x2000;
+    c.compositionContext = 0x1100;
+    c.sinkContext = 0x1100;
+    // The destroyed box's context: already off its stack (no document), none of the above.
+    c.popped = true;
+    c.context = 0x3100;
+    c.document = 0;
+    CHECK(!contextChangeConcernsTyping(c));
+    // ...also when Windows still names its document (another one of the thread).
+    c.document = 0x3000;
+    CHECK(!contextChangeConcernsTyping(c));
+    // The contexts the word lives in: dropped as before, whatever the document says.
+    for (uintptr_t own : {c.keyContext, c.editContext}) {
+        ContextChange o = c;
+        o.context = own;
+        o.document = 0;
+        CHECK(contextChangeConcernsTyping(o));
+    }
+    ContextChange comp = c;
+    comp.compositionContext = 0x4100;  // a composition in a context of its own
+    comp.context = 0x4100;
+    CHECK(contextChangeConcernsTyping(comp));
+    ContextChange sink = c;
+    sink.sinkContext = 0x5100;
+    sink.context = 0x5100;
+    CHECK(contextChangeConcernsTyping(sink));
+    // Unknown context: never keep a word over something that cannot be placed.
+    ContextChange none = c;
+    none.context = 0;
+    CHECK(contextChangeConcernsTyping(none));
+}
+
+// A context pushed over the document being typed in (a new top), or over the parent the word
+// is edited through, covers the word: dropped. Pushed onto another document: kept.
+TEST(context_pushed_over_the_typed_document_drops_the_word) {
+    ContextChange c;
+    c.focusDocument = 0x1000;
+    c.keyContext = 0x1100;
+    c.editContext = 0x2100;
+    c.editDocument = 0x2000;
+    c.context = 0x1200;
+    c.document = 0x1000;
+    CHECK(contextChangeConcernsTyping(c));
+    c.document = 0x2000;
+    CHECK(contextChangeConcernsTyping(c));
+    c.document = 0x3000;
+    CHECK(!contextChangeConcernsTyping(c));
+    c.document = 0;  // cannot be placed: kept only when it is KNOWN to be elsewhere
+    CHECK(contextChangeConcernsTyping(c));
+}
+
+// ---- (2.0.8) a handover ends on both sides when the keyboard is switched away -------------
+// Edge, installed 2.0.7: address bar (typed by the hook) -> Win+Space to ENG and back -> click
+// a text box of the page: the text service and the hook both typed every word. The text
+// service had forgotten its ask at the re-activation without telling the hook, so the focus
+// change that followed released nothing.
+TEST(handover_ends_on_both_sides_without_a_focus_change) {
+    const uintptr_t edge = 0x1601d4, other = 0x2202;
+    // In front (Win+Space leaves the window where it is): forgotten AND the hook released.
+    CHECK(handoverEndsWithoutFocusChange(true, edge, edge) == HandoverEnd::ForgetAndRelease);
+    // Not in front: the hook dropped it at the window change; what it holds is another
+    // window's — never released from a background thread.
+    CHECK(handoverEndsWithoutFocusChange(true, edge, other) == HandoverEnd::Forget);
+    CHECK(handoverEndsWithoutFocusChange(true, edge, 0) == HandoverEnd::Forget);
+    CHECK(handoverEndsWithoutFocusChange(true, 0, 0) == HandoverEnd::Forget);  // no focus window at all
+    // Nothing asked: nothing to do, nothing posted.
+    CHECK(handoverEndsWithoutFocusChange(false, edge, edge) == HandoverEnd::Nothing);
+    CHECK(handoverEndsWithoutFocusChange(false, 0, 0) == HandoverEnd::Nothing);
+}
+
+namespace {
+// The two sides of a handover, as text_service.cpp and hook_fallback.cpp keep them.
+struct HandoverSides {
+    bool tipAsked = false;    // TextService::directWanted_
+    bool hookHolds = false;   // UiState::directFromTip
+    void ask() { tipAsked = hookHolds = true; }
+    // Deactivate / re-activation (TextService::endHandover).
+    void keyboardSwitched(uintptr_t focusRoot, uintptr_t foreground) {
+        const HandoverEnd end = handoverEndsWithoutFocusChange(tipAsked, focusRoot, foreground);
+        if (end != HandoverEnd::Nothing) tipAsked = false;
+        if (end == HandoverEnd::ForgetAndRelease) hookHolds = false;
+    }
+    // OnSetFocus: releases only what this side still knows it asked.
+    void focusMoved() {
+        if (tipAsked) hookHolds = false;
+        tipAsked = false;
+    }
+    // The text service composes where it asked nothing; the hook types where it holds a
+    // handover: both at once = every word typed twice.
+    bool bothType() const { return !tipAsked && hookHolds; }
+};
+}  // namespace
+
+TEST(handover_round_trip_in_the_address_bar_leaves_one_typist) {
+    const uintptr_t edge = 0x1601d4;
+    HandoverSides s;
+    s.ask();                        // address bar: the hook types
+    s.keyboardSwitched(edge, edge); // Win+Space to ENG
+    CHECK(!s.bothType());
+    s.keyboardSwitched(edge, edge); // ...and back (the same object, or a new one: nothing left)
+    CHECK(!s.bothType());
+    s.focusMoved();                 // click the page's text box
+    CHECK(!s.bothType());
+    CHECK(!s.hookHolds);
+    // Without the round trip, as before: the focus change releases.
+    HandoverSides plain;
+    plain.ask();
+    plain.focusMoved();
+    CHECK(!plain.bothType());
+}
+
+// ---- (2.0.8) a field marked "keys as typed" ------------------------------------------------
+// Settings -> Ứng dụng, installed 2.0.7: "notepad.exe" typed into the program-name box came
+// out "notepad.ễ" — the text service composed in a field that takes a file name. The field's
+// own process marks it (kAsTypedProp = its process id) and the context is Literal, like a
+// read-only or disabled one.
+TEST(as_typed_field_is_literal) {
+    ContextInfo edit;  // our Settings' classic Edit: transitory, with a readable parent
+    edit.transitory = true;
+    edit.hasParent = true;
+    edit.parentTransitory = false;
+    CHECK(classifyContext(edit) == HostText::NormalViaParent);  // the search box: composed
+    edit.asTyped = true;
+    CHECK(classifyContext(edit) == HostText::Literal);          // the program-name box: as typed
+    ContextInfo web;  // any other kind of context too
+    web.transitory = true;
+    web.asTyped = true;
+    CHECK(classifyContext(web) == HostText::Literal);
+    ContextInfo none;
+    none.hasContext = false;
+    none.asTyped = true;
+    CHECK(classifyContext(none) == HostText::Ignore);
+    // TCVN3 in an ANSI window goes to the hook — never a field marked as typed.
+    ContextInfo ansi;
+    ansi.unicodeWindow = false;
+    CHECK(ansiWindowGoesToHook(true, ansi));
+    ansi.asTyped = true;
+    CHECK(!ansiWindowGoesToHook(true, ansi));
+    // The log line says so (and is unchanged for every other field).
+    CHECK(describeContext(edit, HostText::Literal, u"Edit").find(" asTyped 1") != std::string::npos);
+    edit.asTyped = false;
+    CHECK(describeContext(edit, HostText::NormalViaParent, u"Edit").find("asTyped") == std::string::npos);
+}
+
+TEST(as_typed_mark_must_name_the_windows_own_process) {
+    CHECK(fieldMarkedAsTyped(4242, 4242));
+    CHECK(!fieldMarkedAsTyped(0, 4242));      // no mark
+    CHECK(!fieldMarkedAsTyped(1, 4242));      // a mark that names nobody / another process
+    CHECK(!fieldMarkedAsTyped(4243, 4242));
+    CHECK(!fieldMarkedAsTyped(0, 0));         // process unknown: never
+    // 32 bits: the value read back by a WOW64 text service.
+    CHECK(fieldMarkedAsTyped(static_cast<uintptr_t>(0x10a8), 0x10a8));
 }

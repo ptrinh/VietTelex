@@ -115,6 +115,8 @@ private:
     // (no app, UIPI, NoDirect) — app_policy.h omniboxStepAtWordStart.
     DirectAsk askDirectForAddressBar();
     DirectAsk askDirectAdopting(const char* why, bool inlineAutocomplete);
+    void endHandover(const char* when);  // Deactivate / re-activation: both sides (app_policy.h)
+    void resetFieldLatches();            // ...and the field is evaluated afresh
     bool javaWordGoesToHook();  // (#225) Java AWT word start: true = nothing composes here
     void publishTypedWord();  // kTypedWordProp on the focus root (typed_word.h)
     void clearTypedWord();
@@ -203,12 +205,14 @@ private:
     HRESULT testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten);         // OnTestKeyDown body
     HRESULT keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten);   // OnKeyDown body
     bool keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp);  // tip_caches.h KeyEventRepeat
+    bool ownKeyDown(bool atTest, WPARAM wp, LPARAM lp);       // marker or tip_caches.h RetypeEcho
 
     bool initThreadMgrSink();
     void uninitThreadMgrSink();
     bool initKeySink();
     void uninitKeySink();
     void updatePreservedKey();
+    HRESULT contextStackChanged(ITfContext* ctx, bool popped);  // OnPushContext / OnPopContext
     void hookTextEditSink(ITfDocumentMgr* dm);
     void unhookTextEditSink();
     void registerDisplayAtom();
@@ -247,6 +251,10 @@ private:
     // behind by that click is no store lag.
     PointerWatch pointer_;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
+    // The context the last key was handled in (address only, no reference): a context pushed
+    // or popped elsewhere on the thread leaves the word alone (contextStackChanged).
+    uintptr_t keyCtx_ = 0;
+    bool otherContextLogged_ = false;   // "context popped in another document": once per focus
     WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
     bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)
     uint32_t carryKeyGen_ = 0;
@@ -292,6 +300,10 @@ private:
     NoEditableContext noEdit_;          // a page with no editable element (tip_caches.h)
     bool noEditLogged_ = false;         // logged once per focus
     KeyEventRepeat keyRepeat_;          // a key we let through, offered again (tip_caches.h)
+    RetypeEcho retypeEcho_;             // the key this TIP retyped, on its way back (tip_caches.h)
+    bool ownKey_ = false;               // this key-down is ours: marker, or the retyped key (ownKeyDown)
+    bool testClaimed_ = false;          // OnTestKeyDown claimed testClaimedId_ (debug log only)
+    KeyEventRepeat::Id testClaimedId_;
     mutable HookReachCache reachCache_; // UIPI answer per focus + app process (tip_caches.h)
     bool keyRepeatLogged_ = false;      // once per focus
     bool ownKeyEdit_ = false;           // inside OnKeyDown's synchronous edit session

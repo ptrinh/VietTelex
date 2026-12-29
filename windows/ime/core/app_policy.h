@@ -37,6 +37,17 @@ constexpr const wchar_t* kDirectOnProp = L"VietTelex.DirectOn";
 // GetWindowThreadProcessId names the CLIENT (cmd.exe) thread, whose keyboard layout says
 // nothing about conhost's input method.
 constexpr const wchar_t* kTipLangProp = L"VietTelex.Lang";
+// (2.0.8) A field that takes its keys AS TYPED — a program's file name or a website's
+// host: Settings -> Ứng dụng turned "notepad.exe" into "notepad.ễ". The process that
+// owns the field marks it: SetProp(field, kAsTypedProp, its own process id). The text
+// service (it runs in that process) classifies such a field Literal, exactly like a
+// read-only or disabled one; the portable build's hook passes its keys through like a
+// password box's. The value must name the window's own process: a mark another process put
+// on a window it does not own means nothing. Compared on 32 bits (a process id).
+constexpr const wchar_t* kAsTypedProp = L"VietTelex.AsTyped";
+inline bool fieldMarkedAsTyped(uintptr_t propValue, uint32_t windowProcessId) {
+    return windowProcessId != 0 && static_cast<uint32_t>(propValue) == windowProcessId;
+}
 // (2026-11) kDirectOnProp and kSuspendProp (game_ipc.h) sit on OTHER processes' windows and
 // are removed only by a clean exit of VietTelex.exe. Their value is the app's main window
 // (kAppWindowClass), and the TIP honours one only while that is the live app window: after
@@ -166,13 +177,15 @@ struct ContextInfo {
     bool unicodeWindow = true;    // IsWindowUnicode(focus); ANSI windows mangle Unicode
     bool editControl = true;      // focus window is an Edit / RichEdit (isEditControlClass)
     bool wpf = false;             // focus window is a WPF HwndSource (isWpfWindowClass)
+    bool asTyped = false;         // the field's own process marked it kAsTypedProp (2.0.8)
 };
 
 enum class HostText : uint8_t {
     Normal,           // app policy decides (in-place by default, verified)
     NormalViaParent,  // read / edit through the transitory-extension parent context
     CompositionOnly,  // no usable surrounding text: compose, never read back
-    Literal,          // keys pass through untouched (read-only, disabled, ANSI window)
+    Literal,          // keys pass through untouched (read-only, disabled, ANSI window,
+                      // a field marked "as typed")
     Ignore,           // no context at all: do not eat keys
 };
 HostText classifyContext(const ContextInfo& c);
@@ -185,7 +198,7 @@ HostText classifyContext(const ContextInfo& c);
 // Unicode output an ANSI window stays as it always was (English only). Never a disabled or
 // read-only context.
 inline bool ansiWindowGoesToHook(bool tcvn3, const ContextInfo& c) {
-    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly;
+    return tcvn3 && c.hasContext && !c.unicodeWindow && !c.keyboardDisabled && !c.readOnly && !c.asTyped;
 }
 
 // Focus window is a classic Edit / RichEdit control or a superclass of one (WinForms
@@ -220,6 +233,40 @@ bool wpfOwnsClaimedKeys(const ContextInfo& c, HostText host);
 // which the list does take) — instead of losing two words to the empty-store evidence.
 bool wpfDefaultStore(const ContextInfo& c, HostText host);
 
+// (2.0.8) A context pushed onto / popped off a document (ITfThreadMgrEventSink::OnPushContext
+// / OnPopContext): does it concern what is being typed? Every push or pop of the thread used
+// to drop the word in progress. Settings' search box showed why that is wrong: its first
+// letter rebuilds the page, which destroys the text box the focus came from (the "Nội dung"
+// box of Gõ tắt), and Windows then pops THAT box's context — the word being composed in the
+// search box was dropped mid-word, its tone key started a "new word" and the field went to
+// the hook half way: `gox tawts` gave `gotát` (debug log on Windows 11, 2.0.7).
+//   Popped: only the contexts the word lives in count — the one the last key came in, the
+// transitory-extension parent it is edited through, the composition's, the one the text-edit
+// sink listens on. A popped context is often off its stack already (no document to ask).
+//   Pushed: a new top over the focused document, or over the parent's, covers what is typed;
+// so does a push whose document cannot be read.
+// Addresses as integers; 0 = none / unknown. A null context concerns the word (as before).
+struct ContextChange {
+    bool popped = false;
+    uintptr_t context = 0;             // the context pushed / popped
+    uintptr_t document = 0;            // its document manager (0: unknown / off its stack)
+    uintptr_t focusDocument = 0;       // the thread's focused document
+    uintptr_t keyContext = 0;          // where the last key was handled
+    uintptr_t editContext = 0;         // transitory-extension parent in use (0: none)
+    uintptr_t editDocument = 0;        // ...and its document
+    uintptr_t compositionContext = 0;  // open composition's context (0: none)
+    uintptr_t sinkContext = 0;         // the text-edit sink's context
+};
+inline bool contextChangeConcernsTyping(const ContextChange& c) {
+    if (!c.context) return true;
+    if (c.context == c.keyContext || c.context == c.editContext || c.context == c.compositionContext ||
+        c.context == c.sinkContext)
+        return true;
+    if (c.popped) return false;
+    if (!c.document) return true;  // a push that cannot be placed: as before
+    return c.document == c.focusDocument || c.document == c.editDocument;
+}
+
 // (1.3.16) Does a Direct handover survive a TSF focus change (ITfThreadMgrEventSink::
 // OnSetFocus)? WPF hosts every element in one HwndSource and moves TSF focus between its
 // own documents inside it (the filter bar appearing, a list refresh): the handover asked
@@ -240,6 +287,27 @@ bool directSurvivesFocusChange(uintptr_t requestedFocus, bool requestedInWpf, ui
 // hook asked, afresh at the next word start.
 inline bool handoverAskStands(bool asked, uint32_t askedInActivation, uint32_t activation) {
     return asked && askedInActivation == activation;
+}
+
+// (2.0.8, Edge: garbage after Win+Space in the address bar) A handover is known to two sides:
+// this text service ("I asked the hook") and VietTelex.exe's hook ("the TIP asked me"). The
+// 2026-12 rule above forgot the ask on this side only. Still in the same window, the hook
+// went on typing (address-bar mode included) while the text service — nothing asked, no
+// focus change to release at — typed too once the focus moved to a field it composes in: both
+// typed every word of a page's text box until a window switch.
+// The ask ends where the keyboard is switched away (Deactivate; again at a re-activation, in
+// case it was not), on BOTH sides: forgotten here, and released on the hook's side when this
+// thread's window is the one in front. Not in front = the hook dropped it at the window
+// change, and what it holds now belongs to another window — never released from here.
+// Window handles as integers; 0 = none.
+enum class HandoverEnd : uint8_t {
+    Nothing,          // nothing asked
+    Forget,           // forgotten here; the hook's side belongs to the window in front
+    ForgetAndRelease  // forgotten here and the hook told (AppCommand::DirectMode, 0)
+};
+inline HandoverEnd handoverEndsWithoutFocusChange(bool asked, uintptr_t focusRoot, uintptr_t foreground) {
+    if (!asked) return HandoverEnd::Nothing;
+    return focusRoot != 0 && focusRoot == foreground ? HandoverEnd::ForgetAndRelease : HandoverEnd::Forget;
 }
 
 // One debug-log line describing a classified context (1.3.16, once per focus change):

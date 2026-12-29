@@ -124,6 +124,74 @@ private:
     State state_ = State::None;
 };
 
+// (2.0.8, classic Notepad and the Settings window — VM round) The key this TIP typed again
+// for the app (#134, retypeClaimedKey) comes back to the TIP like any other key. It is told
+// apart by its marker (kInjectedMagic, GetMessageExtraInfo) — but an IMM host asks
+// OnTestKeyDown while the message is still being fetched, and there the marker was not the
+// current key's: a retyped Ctrl+A whose Ctrl was up again came back as a plain letter, was
+// CLAIMED at the test (a word start), and was let through at OnKeyDown, where the marker did
+// show — a claimed key such a host has already turned into a processed key: gone, no letter,
+// no shortcut. (Once the hook had acked, the TIP claimed nothing and the same key arrived as
+// a visible letter.) So the TIP remembers what it sent: the next key-down of that key, within
+// kWindowMs, is its own with or without the marker — never claimed, at the test and at the
+// key-down of the same event.
+//   Pending survives key-ups (the release of the ORIGINAL key usually arrives first) and
+// other keys (typed before the retyped one was queued). Seen = recognised at the test; it
+// ends with the key-down of that event, its key-up, or the next other event.
+class RetypeEcho {
+public:
+    using Id = KeyEventRepeat::Id;
+    static constexpr uint64_t kWindowMs = 500;
+    // One key-down of `vk` was just sent with SendInput.
+    void sent(uint64_t vk, uint64_t nowMs) {
+        vk_ = vk;
+        deadline_ = nowMs + kWindowMs;
+        state_ = State::Pending;
+    }
+    // OnTestKeyDown of a non-modifier key: true = the key this TIP retyped.
+    bool atTest(const Id& id, uint64_t nowMs) {
+        if (state_ == State::Seen) {
+            if (id == seen_) return true;  // the same event offered again
+            state_ = State::None;
+            return false;
+        }
+        if (!pendingFor(id.wp, nowMs)) return false;
+        seen_ = id;
+        state_ = State::Seen;
+        return true;
+    }
+    // OnKeyDown of a non-modifier key (after the test, or alone in a host that skips it).
+    bool atKeyDown(const Id& id, uint64_t nowMs) {
+        if (state_ == State::Seen) {
+            state_ = State::None;
+            return id == seen_;
+        }
+        if (!pendingFor(id.wp, nowMs)) return false;
+        state_ = State::None;
+        return true;
+    }
+    void keyUp(uint64_t vk) {
+        if (state_ == State::Seen && vk == seen_.wp) state_ = State::None;
+    }
+    void reset() { state_ = State::None; }
+    bool waiting() const { return state_ == State::Pending; }
+
+private:
+    enum class State : uint8_t { None, Pending, Seen };
+    bool pendingFor(uint64_t vk, uint64_t nowMs) {
+        if (state_ != State::Pending) return false;
+        if (nowMs > deadline_) {
+            state_ = State::None;
+            return false;
+        }
+        return vk == vk_;
+    }
+    uint64_t vk_ = 0;
+    uint64_t deadline_ = 0;
+    Id seen_;
+    State state_ = State::None;
+};
+
 // (M1) The Việt/Anh state VietTelex.exe is told at a FOCUS change (AppCommand::
 // StateChanged) only feeds the optional tray icon. Post only when the tray is on and the
 // state or the focus root window differs from what this thread last told it — the app's

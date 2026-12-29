@@ -31,6 +31,27 @@ cảnh báo — khi bản đó duyệt xong chạy `windows/installer/store/subm
 Trong lúc một lượt phát hành đang chạy, đừng đẩy thay đổi file workflow lên `main`
 (xem `android/RELEASING.md`).
 
+## Đổi bộ cài (MSI) thì thử gỡ trên máy thật
+
+`check_msi.py` chỉ kiểm thứ tự và kiểu custom action. Khi đổi `viettelex.wxs.in` hoặc phần dọn
+dẹp lúc gỡ (`--cleanup-user`, `app/core/language_cleanup.h`), thử trên Windows thật trước khi
+phát hành: máy chỉ có bàn phím en-US → cài → `msiexec /x <msi> /passive /l*v un.log` →
+`Get-WinUserLanguageList` không còn `vi`, bộ chuyển bàn phím chỉ còn ENG, trong `un.log` có dòng
+`CleanupUser … returned actual error code N` (các bit của N: windows/README.md, "Uninstall and the
+language list"). Lặp lại trên máy đã có sẵn ngôn ngữ tiếng Việt: ngôn ngữ đó phải còn nguyên,
+`HKCU\Keyboard Layout\Preload` đúng thứ tự như trước khi cài.
+
+Thử cả hai lượt với **VietTelex đang được chọn ở cửa sổ phía trước lúc hộp xin quyền (UAC) hiện
+ra**: chính hộp đó làm Windows nạp bàn phím "VIE Vietnamese" vào phiên (README, "Windows' own
+Vietnamese layout in the session"); sau khi gỡ, Win+Space không được còn mục đó và cửa sổ đang mở
+gõ ra chữ thường.
+
+Nâng cấp: `msiexec /i <msi mới> /passive` đè lên bản đang chạy → sau đó `VietTelex.exe` phải đang
+chạy lại (bộ cài đóng nó để thay file, `SetupUser` mở lại ở nền khi `LaunchApp` không chạy);
+cài `/passive` lên máy chưa chạy VietTelex thì không mở. Điều kiện của `LaunchApp` trong
+`viettelex.wxs.in` và `launchAppRuns` (`app/core/setup_helper_logic.h`) phải đổi cùng nhau —
+`check_msi.py` chặn nếu lệch.
+
 ## Secret (environment `release`)
 
 Nạp một lần bằng `windows/installer/ci-secrets-setup.sh` (đọc phần đầu file): đích ký `VTX_SIGN_*` và

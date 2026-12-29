@@ -42,6 +42,7 @@ using std::min;
 #include "conflicts.h"
 #include "convert_clipboard.h"
 #include "convert_logic.h"
+#include "foreground.h"
 #include "game_logic.h"
 #include "macro_import.h"
 #include "icons.h"
@@ -1532,13 +1533,17 @@ LRESULT CALLBACK editSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, 
             InvalidateRect(h, nullptr, TRUE);
             InvalidateRect(GetParent(h), nullptr, FALSE);  // frame accent line
             break;
+        case WM_NCDESTROY: unmarkFieldAsTyped(h); break;
         default: break;
     }
     return r;
 }
 
-HWND makeEdit(int id, const wchar_t* cue) {
+// `field`: what is typed there (settings_pages.h OwnTextField) — a program's file name takes
+// its keys as typed; a shortcut's key and its expansion are Vietnamese text.
+HWND makeEdit(int id, const wchar_t* cue, OwnTextField field) {
     HWND h = makeCtl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, id);
+    if (takesKeysAsTyped(field)) markFieldAsTyped(h);
     applyControlTheme(h, L"DarkMode_CFD");
     SetWindowSubclass(h, editSubclass, 1, reinterpret_cast<DWORD_PTR>(cue));
     g_edits.push_back(h);
@@ -1768,8 +1773,9 @@ void createControls() {
             const bool sc = g_tab == 2;
             g_list = sc ? makeList(IdScList, tr(S::ShortcutKey), tr(S::ShortcutValue))
                         : makeList(IdAppList, tr(S::AppExe), tr(S::AppModeLabel));
-            g_edit1 = sc ? makeEdit(IdScKey, tr(S::ShortcutKey)) : makeEdit(IdAppExe, tr(S::AppExe));
-            if (sc) g_edit2 = makeEdit(IdScValue, tr(S::ShortcutValue));
+            g_edit1 = sc ? makeEdit(IdScKey, tr(S::ShortcutKey), OwnTextField::ShortcutKey)
+                         : makeEdit(IdAppExe, tr(S::AppExe), OwnTextField::AppName);
+            if (sc) g_edit2 = makeEdit(IdScValue, tr(S::ShortcutValue), OwnTextField::ShortcutValue);
             else g_combo = makeCombo(IdAppMode, kModeLabels, kModeCount);
             g_blockButtons.push_back(makeButton(tr(S::Add), sc ? IdScAdd : IdAppAdd, kBtnPrimary));
             g_blockButtons.push_back(makeButton(tr(S::Remove), sc ? IdScRemove : IdAppRemove));
