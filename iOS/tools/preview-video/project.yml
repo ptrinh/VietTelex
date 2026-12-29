@@ -1,0 +1,29 @@
+# XCUITest "người bấm phím" cho video App Preview: bấm THẬT lên app VietTelex + bàn phím VietTelex
+# trên simulator trong lúc `simctl io recordVideo` quay màn hình. Không thuộc project chính —
+# project sinh ra nằm ở iOS/build/preview-video/drv (xem record.sh).
+name: PreviewDrv
+options:
+  bundleIdPrefix: com.viettelex.previewdrv
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    CODE_SIGN_STYLE: Automatic
+targets:
+  Driver:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Driver]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.viettelex.previewdrv.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: Driver/Driver-Bridging-Header.h
+schemes:
+  Driver:
+    build:
+      targets:
+        Driver: [test]
+    test:
+      targets: [Driver]
