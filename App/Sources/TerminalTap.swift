@@ -878,6 +878,9 @@ enum SecureFieldDetector {
     private static var cached = false
     private static var lastCheckNs: UInt64 = 0
     private static var refreshing = false
+    // A scan can finish after IMKit has activated a different field. Its verdict
+    // must not make the previous field's cache fresh again (including password state).
+    private static var focusGeneration: UInt64 = 0
     /// Consecutive identical verdicts — see DetectorBackoff.
     private static var stableRuns = 0
     private static let ttlNs: UInt64 = 300_000_000        // 300ms: focus changes must be seen fast
@@ -890,24 +893,34 @@ enum SecureFieldDetector {
     /// engine only rewrites text from the SECOND key of a syllable onward).
     static var isSecure: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableRuns)
             let needsRefresh = now &- lastCheckNs >= ttl && !refreshing
             if needsRefresh { refreshing = true }
-            return (needsRefresh, cached)
+            return (needsRefresh, cached, focusGeneration)
         }
-        if stale {
-            scanQueue.async {
-                let secure = scan()
-                lock.withLock {
-                    stableRuns = secure == cached ? stableRuns + 1 : 0
-                    cached = secure
-                    lastCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshing = false
-                }
-            }
-        }
+        if stale { startScan(for: generation) }
         return value
+    }
+
+    /// One background scan on behalf of focus generation `generation`. If the focus
+    /// moved while it ran, its verdict belongs to the field that was left: it is
+    /// dropped, and a scan for the field focused NOW starts at once instead of
+    /// waiting for the next read — which would be the first key typed there.
+    /// `refreshing` stays set across that hand-over, so reads start no second scan.
+    private static func startScan(for generation: UInt64) {
+        scanQueue.async {
+            let secure = scan()
+            let current: UInt64? = lock.withLock {
+                guard generation == focusGeneration else { return focusGeneration }
+                refreshing = false
+                stableRuns = secure == cached ? stableRuns + 1 : 0
+                cached = secure
+                lastCheckNs = DispatchTime.now().uptimeNanoseconds
+                return nil
+            }
+            if let current { startScan(for: current) }
+        }
     }
 
     /// Forget the cached answer (focus/app switch) so the next read re-scans. Unlike
@@ -917,7 +930,13 @@ enum SecureFieldDetector {
     /// Vietnamese character every time. A stale `false` for one key is harmless — the
     /// engine only starts REWRITING text from the second key of a syllable.
     /// Also drops the TTL backoff: the new field must be scanned at the base TTL.
-    static func invalidate() { lock.withLock { lastCheckNs = 0; stableRuns = 0 } }
+    static func invalidate() {
+        lock.withLock {
+            focusGeneration &+= 1
+            lastCheckNs = 0
+            stableRuns = 0
+        }
+    }
 
     #if DEBUG
     static func _testSetCached(_ value: Bool) {
@@ -1039,6 +1058,7 @@ enum FocusedFieldDetector {
     private static var cachedHost: String?
     private static var lastCheckNs: UInt64 = 0
     private static var refreshing = false
+    private static var focusGeneration: UInt64 = 0
     /// Consecutive identical verdicts — see DetectorBackoff. Separate counters for the
     /// two verdicts this type caches (selection-replace and "is a real text input").
     private static var stableRuns = 0
@@ -1058,6 +1078,7 @@ enum FocusedFieldDetector {
     /// the base TTL, however stable the previous field's answer had become.
     static func invalidate() {
         lock.withLock {
+            focusGeneration &+= 1
             cached = false
             // Same asymmetry as `cached`: one keystroke of in-place in a Docs canvas
             // is the mild failure; forcing marked into an unknown field is not.
@@ -1069,9 +1090,11 @@ enum FocusedFieldDetector {
             cachedWebArea = false
             cachedHost = nil
             lastCheckNs = 0
+            cachedTextInput = false
+            lastTextCheckNs = 0
             stableRuns = 0
-            // Backoff only — the timestamps/values of the isTextInput verdict keep the
-            // shipped semantics untouched.
+            // Text-input eligibility belongs to this field too. Never carry an old
+            // remote client's text-field verdict into its session canvas.
             stableTextRuns = 0
         }
     }
@@ -1171,45 +1194,56 @@ enum FocusedFieldDetector {
     /// True → the focused field should use selection-replace; false → in-place.
     static var wantsSelection: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableRuns)
             let needsRefresh = now &- lastCheckNs >= ttl && !refreshing
             if needsRefresh { refreshing = true }
-            return (needsRefresh, cached)
+            return (needsRefresh, cached, focusGeneration)
         }
-        if stale {
-            scanQueue.async {
-                pokeChromiumAX()
-                let (wants, marked, passthrough, emptyReset, webArea, host) = scan()
-                // Diagnostic (debug logging only, and off the keystroke path): WHY this
-                // verdict. A browser whose AX tree we cannot read falls back to
-                // selection-replace for EVERY field — including page content, where each
-                // tone edit then shows as a visible flicker (Zen report 2026-07-27, where
-                // pinning the app to in-place was "cực kì mượt"). Without the role chain in
-                // the log there is no way to tell "toolbar, correctly detected" from "read
-                // nothing, guessed". Role names only — never text or values. `host` names
-                // the site for a future report on an unrecognized editor (2026-08-06).
-                if AppState.shared.debugLogging {
-                    let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
-                    DebugLog.log("field-scan \(front): wantsSelection=\(wants) marked=\(marked) passthrough=\(passthrough) emptyReset=\(emptyReset) webArea=\(webArea) host=\(host ?? "?") roles=[\(roleChain())]")
-                }
-                lock.withLock {
-                    stableRuns = (wants == cached && marked == cachedMarked
-                                  && passthrough == cachedPassthrough
-                                  && emptyReset == cachedEmptyReset
-                                  && webArea == cachedWebArea) ? stableRuns + 1 : 0
-                    cached = wants
-                    cachedMarked = marked
-                    cachedPassthrough = passthrough
-                    cachedEmptyReset = emptyReset
-                    cachedWebArea = webArea
-                    cachedHost = host
-                    lastCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshing = false
-                }
-            }
-        }
+        if stale { startScan(for: generation) }
         return value
+    }
+
+    /// One background scan on behalf of focus generation `generation` (see
+    /// SecureFieldDetector.startScan). A verdict that arrives after the focus moved is
+    /// dropped and a scan for the current field starts at once: `prefetch()` at
+    /// activation is exactly such a scan, and the app-switch observer can invalidate
+    /// again while it runs — without the hand-over nothing would scan until the first
+    /// key, and the first word would run on the default verdict again.
+    private static func startScan(for generation: UInt64) {
+        scanQueue.async {
+            pokeChromiumAX()
+            let (wants, marked, passthrough, emptyReset, webArea, host) = scan()
+            // Diagnostic (debug logging only, and off the keystroke path): WHY this
+            // verdict. A browser whose AX tree we cannot read falls back to
+            // selection-replace for EVERY field — including page content, where each
+            // tone edit then shows as a visible flicker (Zen report 2026-07-27, where
+            // pinning the app to in-place was "cực kì mượt"). Without the role chain in
+            // the log there is no way to tell "toolbar, correctly detected" from "read
+            // nothing, guessed". Role names only — never text or values. `host` names
+            // the site for a future report on an unrecognized editor (2026-08-06).
+            if AppState.shared.debugLogging {
+                let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "?"
+                DebugLog.log("field-scan \(front): wantsSelection=\(wants) marked=\(marked) passthrough=\(passthrough) emptyReset=\(emptyReset) webArea=\(webArea) host=\(host ?? "?") roles=[\(roleChain())]")
+            }
+            let current: UInt64? = lock.withLock {
+                guard generation == focusGeneration else { return focusGeneration }
+                refreshing = false
+                stableRuns = (wants == cached && marked == cachedMarked
+                              && passthrough == cachedPassthrough
+                              && emptyReset == cachedEmptyReset
+                              && webArea == cachedWebArea) ? stableRuns + 1 : 0
+                cached = wants
+                cachedMarked = marked
+                cachedPassthrough = passthrough
+                cachedEmptyReset = emptyReset
+                cachedWebArea = webArea
+                cachedHost = host
+                lastCheckNs = DispatchTime.now().uptimeNanoseconds
+                return nil
+            }
+            if let current { startScan(for: current) }
+        }
     }
 
     /// Chromium builds its web-content AX tree only when an assistive client
@@ -1276,25 +1310,38 @@ enum FocusedFieldDetector {
 
     static var isTextInput: Bool {
         let now = DispatchTime.now().uptimeNanoseconds
-        let (stale, value): (Bool, Bool) = lock.withLock {
+        let (stale, value, generation): (Bool, Bool, UInt64) = lock.withLock {
             let ttl = DetectorBackoff.ttl(base: ttlNs, stableRuns: stableTextRuns)
             let needsRefresh = now &- lastTextCheckNs >= ttl && !refreshingText
             if needsRefresh { refreshingText = true }
-            return (needsRefresh, cachedTextInput)
+            return (needsRefresh, cachedTextInput, focusGeneration)
         }
-        if stale {
-            scanQueue.async {
-                let isText = scanTextInput()
-                lock.withLock {
-                    stableTextRuns = isText == cachedTextInput ? stableTextRuns + 1 : 0
-                    cachedTextInput = isText
-                    lastTextCheckNs = DispatchTime.now().uptimeNanoseconds
-                    refreshingText = false
-                }
-            }
-        }
+        if stale { startTextScan(for: generation) }
         return value
     }
+
+    /// Same hand-over as `startScan(for:)`, for the text-input verdict.
+    private static func startTextScan(for generation: UInt64) {
+        scanQueue.async {
+            let isText = scanTextInput()
+            let current: UInt64? = lock.withLock {
+                guard generation == focusGeneration else { return focusGeneration }
+                refreshingText = false
+                stableTextRuns = isText == cachedTextInput ? stableTextRuns + 1 : 0
+                cachedTextInput = isText
+                lastTextCheckNs = DispatchTime.now().uptimeNanoseconds
+                return nil
+            }
+            if let current { startTextScan(for: current) }
+        }
+    }
+
+    #if DEBUG
+    /// Read the text-input cache WITHOUT kicking a refresh (a plain `isTextInput` read
+    /// would), and whether a scan has stamped it since the last invalidate().
+    static var _testTextInputCached: Bool { lock.withLock { cachedTextInput } }
+    static var _testTextInputIsFresh: Bool { lock.withLock { lastTextCheckNs != 0 } }
+    #endif
 
     private static func scanTextInput() -> Bool {
         guard let element = focusedElementForScan() else { return false }
