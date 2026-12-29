@@ -1,3 +1,33 @@
+viettelex (2.0.4) UNRELEASED; urgency=medium
+
+  * Chế độ thử nghiệm "Bỏ gạch chân trong Chrome/Electron" trên X11: ô nhập
+    không còn bị "chết" (gõ gì cũng không ra cho tới khi bấm chuột sang chỗ
+    khác) khi phím sửa dấu của bộ gõ bị chương trình khác lấy mất. Bộ gõ chờ
+    khoảng một giây rồi trả lại các chữ bạn đã gõ và dùng chữ gạch chân cho
+    ô đó.
+  * Cùng chế độ đó: giữ Shift hoặc Ctrl ngay sau một chữ có dấu không còn bị
+    nhả giữa chừng, nên chữ hoa, ký tự như "!" và phím tắt ra đúng.
+  * Bỏ tuỳ chọn thử nghiệm x11_edit = "short" (có từ 2.0.0): không giúp gõ
+    nhanh hơn. Dòng cũ trong file cấu hình được bỏ qua, không cần xoá.
+  * Khi dùng máy qua phần mềm điều khiển từ xa, nên để chữ gạch chân (tắt
+    "Bỏ gạch chân"): gõ mượt hơn.
+  * ---
+  * Experimental "No underline in Chrome/Electron" mode on X11: the text box
+    no longer goes "dead" (nothing you type appears until you click
+    elsewhere) when another program takes the keys VietTelex uses to fix a
+    tone. VietTelex waits about one second, then gives back the letters you
+    typed and uses underlined text for that box.
+  * Same mode: holding Shift or Ctrl right after an accented letter is no
+    longer released under your finger, so capitals, characters such as "!"
+    and shortcuts come out right.
+  * Removed the experimental option x11_edit = "short" (added in 2.0.0): it
+    did not make typing faster. An old line in the config file is ignored;
+    you do not need to delete it.
+  * When using the computer through remote-control software, keep underlined
+    text (turn "No underline" off): typing is smoother.
+
+ -- VietTelex Maintainers <maintainers@viettelex.invalid>  Tue, 29 Dec 2026 14:00:00 +0700
+
 viettelex (2.0.3) UNRELEASED; urgency=medium
 
   * Teencode cho kiểu gõ VNI: bật Teencode thì "f" thay được "ph" ở đầu từ,
