@@ -594,7 +594,10 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
 - **Thứ tự bàn phím lúc đăng nhập được trả lại (từ 2.0.8).** Đặt VietTelex làm mặc định đẩy mục
   tiếng Việt lên đầu `HKCU\Keyboard Layout\Preload`. Thứ tự trước lần thêm bàn phím đầu tiên được
   ghi lại (`preloadBeforeUs`); lúc gỡ, nếu mặc định đang là VietTelex, các mục đã ghi trở về đúng
-  thứ tự cũ, mục người dùng thêm sau giữ nguyên chỗ, không thêm bớt mục nào.
+  thứ tự cũ, mục người dùng thêm sau giữ nguyên chỗ, không thêm bớt mục nào. Không có ghi nhận
+  (bàn phím do bản ≤ 2.0.7 thêm): mục tiếng Việt lùi ra sau các mục khác — theo thứ tự danh sách
+  ngôn ngữ — trừ khi tiếng Việt là ngôn ngữ đứng đầu, để lần đăng nhập sau không mở đầu bằng bàn
+  phím tiếng Việt của Windows.
 - **Bàn phím "VIE Vietnamese" của Windows tự xuất hiện trong phiên (đã đo, 2.0.8).** Không phải do
   gỡ hay nâng cấp: mỗi lần **hộp xin quyền (UAC) hiện ra trong lúc VietTelex đang là bàn phím của
   phiên**, Windows nạp bàn phím tiếng Việt của chính nó (HKL `042A042A`) vào phiên cho tới khi

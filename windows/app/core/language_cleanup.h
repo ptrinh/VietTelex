@@ -154,6 +154,13 @@ bool languageKeepsAnotherKeyboard(const std::vector<UserLanguage>& end, const st
 // its place. Nothing is added or dropped. Returns `current` when nothing moves.
 std::vector<std::string> preloadOrderRestored(const std::vector<std::string>& current,
                                               const std::vector<std::string>& recorded);
+// No recorded order (the keyboard was added by 2.0.7 or older, which kept no record): with
+// VietTelex's default gone the order follows the language list again, as Windows keeps it
+// when nothing overrides it — the Vietnamese entries go behind the others, in their order.
+// The caller leaves the list alone when Vietnamese is the user's first language. Without
+// this an upgrader's language (kept, with Windows' keyboard: nobody knows who added it)
+// stayed FIRST: the next sign-in would start on Windows' Vietnamese keyboard.
+std::vector<std::string> preloadVietnameseBehind(const std::vector<std::string>& current);
 // The record: the values joined with ',' ("00000409,0000042a"); "" for an empty list.
 std::string preloadRecord(const std::vector<std::string>& values);
 std::vector<std::string> parsePreloadRecord(const std::string& record);

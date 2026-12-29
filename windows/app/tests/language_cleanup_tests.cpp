@@ -290,6 +290,21 @@ TEST(langclean_preload_order_is_put_back) {
     CHECK(preloadOrderRestored({}, {"00000409"}).empty());
 }
 
+// An upgrade from 2.0.7 has no recorded order, and its language stays at uninstall (with
+// Windows' keyboard: nobody knows who added it). VietTelex's default had put the Vietnamese
+// entry first; left there, the next sign-in would start on Windows' Vietnamese keyboard.
+TEST(langclean_preload_without_a_record_follows_the_language_list) {
+    using V = std::vector<std::string>;
+    CHECK(preloadVietnameseBehind({"0000042a", "00000409"}) == (V{"00000409", "0000042a"}));
+    CHECK(preloadVietnameseBehind({"0000042A", "00000409", "0000040c"}) == (V{"00000409", "0000040c", "0000042A"}));
+    CHECK(preloadVietnameseBehind({"00000409", "d001042a", "0000040c", "0000042a"}) ==
+          (V{"00000409", "0000040c", "d001042a", "0000042a"}));
+    // Already behind, only Vietnamese, or empty: as it is.
+    CHECK(preloadVietnameseBehind({"00000409", "0000042a"}) == (V{"00000409", "0000042a"}));
+    CHECK(preloadVietnameseBehind({"0000042a"}) == (V{"0000042a"}));
+    CHECK(preloadVietnameseBehind({}).empty());
+}
+
 TEST(langclean_preload_record_round_trip) {
     using V = std::vector<std::string>;
     CHECK_EQ(preloadRecord({"00000409", "0000042a"}), std::string("00000409,0000042a"));

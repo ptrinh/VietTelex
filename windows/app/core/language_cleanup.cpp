@@ -259,6 +259,14 @@ std::vector<std::string> preloadOrderRestored(const std::vector<std::string>& cu
     return out;
 }
 
+std::vector<std::string> preloadVietnameseBehind(const std::vector<std::string>& current) {
+    std::vector<std::string> out, vietnamese;
+    for (const std::string& v : current) (isVietnameseKlid(v) ? vietnamese : out).push_back(v);
+    if (out.empty()) return current;  // only Vietnamese layouts: nothing to put in front
+    out.insert(out.end(), vietnamese.begin(), vietnamese.end());
+    return out;
+}
+
 bool sameLayout(uintptr_t a, uintptr_t b) {
     return static_cast<uint32_t>(a) == static_cast<uint32_t>(b);
 }

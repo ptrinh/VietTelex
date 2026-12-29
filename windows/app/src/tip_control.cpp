@@ -378,15 +378,22 @@ bool ourSpecListed(const std::vector<vtx::UserLanguage>& list, const std::string
 }
 
 // Keyboard Layout\Preload back in the order recorded before VietTelex's first add
-// (language_cleanup.h preloadOrderRestored): the same values under the same numbers, in
-// another order. True = the registry was changed.
+// (language_cleanup.h preloadOrderRestored; no record: preloadVietnameseBehind): the same
+// values under the same numbers, in another order. True = the registry was changed.
 bool restorePreloadOrder() {
     const std::vector<std::string> recorded = vtx::parsePreloadRecord(asciiOf(readString(kPreloadRecord)));
-    if (recorded.empty()) return false;
     const std::vector<std::pair<std::string, std::string>> now = readPreload();
     std::vector<std::string> values;
     for (const auto& kv : now) values.push_back(kv.second);
-    const std::vector<std::string> want = vtx::preloadOrderRestored(values, recorded);
+    std::vector<std::string> want = values;
+    if (!recorded.empty()) {
+        want = vtx::preloadOrderRestored(values, recorded);
+    } else {
+        // No record (keyboard added by 2.0.7 or older): the order of the language list —
+        // Vietnamese behind the others unless it is the user's first language.
+        const std::vector<vtx::UserLanguage> list = readUserLanguages();
+        if (!list.empty() && !vtx::isVietnameseTag(list.front().tag)) want = vtx::preloadVietnameseBehind(values);
+    }
     if (want == values || want.size() != now.size()) return false;
     bool ok = true;
     for (size_t i = 0; i < now.size(); ++i) {
@@ -396,7 +403,9 @@ bool restorePreloadOrder() {
                              static_cast<DWORD>((data.size() + 1) * sizeof(wchar_t))) == ERROR_SUCCESS &&
              ok;
     }
-    appLog("app", std::string("sign-in order of the layouts put back as before VietTelex") + (ok ? "" : " (failed)"));
+    appLog("app", std::string("sign-in order of the layouts put back ") +
+                      (recorded.empty() ? "in the order of the language list (no record)" : "as before VietTelex") +
+                      (ok ? "" : " (failed)"));
     return ok;
 }
 
