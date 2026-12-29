@@ -43,10 +43,16 @@ struct SessionRepairDone {
     int left = 0;      // stray layouts still loaded afterwards
     bool sessionSwitched = false;
     bool windowsSent = true;  // false: only unloaded, Windows picked where the windows went
+    bool otherVietnamese = false;  // another Vietnamese keyboard is in the list
+    // Other Vietnamese keyboard listed, windows sent back to VietTelex: was the text service
+    // active in the window in front afterwards (1), not (0: profile activated once more), or
+    // not looked at (-1).
+    int vietTelexActiveAfter = -1;
 };
 SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving = false,
                                        bool vietTelexInFrontBefore = false);
-// The Vietnamese text services of this machine with the layout each types through.
+// Every Vietnamese text service registered on this machine, as Windows reports it (enabled
+// for the user or not; substitute layout or none).
 std::vector<TextServiceLayout> vietnameseTextServices();
 // HKCU\Control Panel\International\User Profile as a list (tags in order, input specs).
 std::vector<UserLanguage> readUserLanguages();

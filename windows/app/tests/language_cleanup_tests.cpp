@@ -439,7 +439,8 @@ TEST(langclean_session_windows_layout_stays_when_the_list_names_it) {
     CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {telex, "042a:0000042a", kOurs}}}), kOurs, kOurWord, services).empty());
     CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {kOurs}}, {"vi-VN", {kWindowsVietnameseSpec}}}), kOurs, kOurWord,
                                  services).empty());
-    // A text service with no substitute layout types through the language's own layout.
+    // A text service with no substitute layout reported does not say what it stands on: with
+    // no other witness (sign-in layouts, the session) nothing is judged.
     CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {bare, kOurs}}}), kOurs, kOurWord, services).empty());
     // A keyboard whose layout is not known (a service the machine does not report, a layout
     // variant): nothing is judged, as before.
@@ -459,6 +460,8 @@ TEST(langclean_layout_of_a_listed_keyboard) {
     CHECK(layoutOfListedKeyboard("042A:00000409", services, hkl) && hkl == 0x0409042A);
     CHECK(layoutOfListedKeyboard(telex, services, hkl) && hkl == kVieOurs);
     CHECK(!layoutOfListedKeyboard(telex, {}, hkl));
+    CHECK(!layoutOfListedKeyboard(telex, {{telex, 0}}, hkl));  // no substitute reported: it does not say
+    CHECK(layoutOfListedKeyboard(telex, {{telex, 0x042A042A}}, hkl) && hkl == kWindowsVietnameseHkl);
     CHECK(!layoutOfListedKeyboard("042A:0001042A", services, hkl));
     CHECK(!layoutOfListedKeyboard("042A:", services, hkl));
     CHECK(!layoutOfListedKeyboard("0409:00000409", services, hkl));
@@ -466,6 +469,154 @@ TEST(langclean_layout_of_a_listed_keyboard) {
     CHECK(otherVietnameseKeyboardListed(list({kEnUs, {"vi", {telex, kOurs}}}), kOurs));
     CHECK(!otherVietnameseKeyboardListed(list({kEnUs, {"vi", {kOursLower}}}), kOurs));
     CHECK(!otherVietnameseKeyboardListed(list({kEnUs}), kOurs));
+}
+
+// (2.0.8, second field test) en-US + Windows' Vietnamese Telex keyboard + VietTelex. That text
+// service reports no substitute layout, and the first rule read "none" as "stands on the
+// language's own layout": 042A042A was left alone after every consent prompt, although the
+// session with that keyboard alone was 04090409 0409042a. Now "none" says nothing, and what a
+// sign-in loads (Preload through Substitutes) is heard.
+TEST(langclean_session_windows_layout_goes_when_the_sign_in_does_without_it) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::vector<UserLanguage> both = list({kEnUs, {"vi", {telex, kOurs}}});
+    const std::vector<uintptr_t> loaded = {kEng, kVieOurs, kVieWindows};
+    LayoutEvidence ev;
+    ev.services = {{telex, 0, true, true}};  // listed, enabled, no substitute reported
+    // The old rule's whole evidence: nothing is unloaded (this is what the field test showed).
+    CHECK(strayVietnameseLayouts(loaded, both, kOurs, kOurWord, ev).empty());
+    CHECK(judgeWindowsLayout(both, kOurs, ev) == WindowsLayoutVerdict::NoEvidence);
+    // The sign-in: Vietnamese on the US layout.
+    ev.signIn = vietnameseSignInLayouts({{"1", "00000409"}, {"2", "0000042a"}}, {{"0000042a", "00000409"}});
+    CHECK(ev.signIn == SignInLayouts::WithoutWindowsLayout);
+    CHECK(judgeWindowsLayout(both, kOurs, ev) == WindowsLayoutVerdict::StraySignIn);
+    CHECK(strayVietnameseLayouts(loaded, both, kOurs, kOurWord, ev) == (std::vector<uintptr_t>{kVieWindows}));
+    const SessionRepair r = planSessionRepair(loaded, both, kOurs, kOurWord, {kVieOurs}, false, ev);
+    CHECK(r.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(r.activate, kVieOurs);
+    // The uninstall there (211 without bit 256 in the field test): before and after our
+    // keyboard leaves the list.
+    CHECK(planSessionRepair(loaded, both, kOurs, kOurWord, {kEng}, true, ev).unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK(planSessionRepair(loaded, list({kEnUs, {"vi", {telex}}}), kOurs, kOurWord, {kEng}, false, ev).unload ==
+          (std::vector<uintptr_t>{kVieWindows}));
+    // A service registered on the machine but not in the user's list is never asked.
+    const std::string elsewhere = "042A:{11111111-2222-3333-4444-555555555555}{66666666-7777-8888-9999-AAAAAAAAAAAA}";
+    ev.services.push_back({elsewhere, 0x042A042A, false, true});
+    CHECK(judgeWindowsLayout(both, kOurs, ev) == WindowsLayoutVerdict::StraySignIn);
+    // Only Windows' own layout is ever judged in this case.
+    CHECK(strayVietnameseLayouts({kEng, kVieOurs, uintptr_t(0xF0C1042A)}, both, kOurs, kOurWord, ev).empty());
+}
+
+// Each list shape, with every witness against the layout's removal heard first.
+TEST(langclean_session_windows_layout_stays_when_anything_stands_on_it) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::vector<uintptr_t> loaded = {kEng, kVieOurs, kVieWindows};
+    LayoutEvidence without;
+    without.services = {{telex, 0, true, true}};
+    without.signIn = SignInLayouts::WithoutWindowsLayout;
+    without.seenWithout = {telex, kWindowsVietnameseSpec};
+    // The list names Windows' own keyboard: untouched whatever else is known.
+    const std::vector<UserLanguage> named = list({kEnUs, {"vi", {telex, kWindowsVietnameseSpec, kOurs}}});
+    CHECK(judgeWindowsLayout(named, kOurs, without) == WindowsLayoutVerdict::ListNamesIt);
+    CHECK(strayVietnameseLayouts(loaded, named, kOurs, kOurWord, without).empty());
+    // A listed text service reports it as its substitute layout.
+    LayoutEvidence onIt = without;
+    onIt.services = {{telex, 0x042A042A, true, true}};
+    const std::vector<UserLanguage> both = list({kEnUs, {"vi", {telex, kOurs}}});
+    CHECK(judgeWindowsLayout(both, kOurs, onIt) == WindowsLayoutVerdict::ServiceStandsOnIt);
+    CHECK(strayVietnameseLayouts(loaded, both, kOurs, kOurWord, onIt).empty());
+    // A sign-in loads it: that outweighs what the session showed and what the services say.
+    LayoutEvidence signIn;
+    signIn.services = {{telex, 0x04090409, true, true}};
+    signIn.seenWithout = {telex};
+    signIn.signIn = SignInLayouts::WithWindowsLayout;
+    CHECK(judgeWindowsLayout(both, kOurs, signIn) == WindowsLayoutVerdict::SignInLoadsIt);
+    CHECK(strayVietnameseLayouts(loaded, both, kOurs, kOurWord, signIn).empty());
+    // A Vietnamese language with no keyboard: Windows stands its own layout behind it.
+    CHECK(judgeWindowsLayout(list({kEnUs, {"vi", {telex, kOurs}}, {"vi-VN", {}}}), kOurs, without) ==
+          WindowsLayoutVerdict::LanguageEmpty);
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {telex, kOurs}}, {"vi-VN", {}}}), kOurs, kOurWord, without).empty());
+    // No other Vietnamese keyboard: not this rule's case (VietTelex alone keeps its own rule).
+    CHECK(judgeWindowsLayout(list({kEnUs, {"vi", {kOurs}}}), kOurs, without) == WindowsLayoutVerdict::NotJudged);
+    CHECK(strayVietnameseLayouts(loaded, list({kEnUs, {"vi", {kOurs}}}), kOurs, kOurWord, without) ==
+          (std::vector<uintptr_t>{kVieWindows}));
+    CHECK(verdictIsStray(WindowsLayoutVerdict::StraySignIn) && verdictIsStray(WindowsLayoutVerdict::StraySeen) &&
+          verdictIsStray(WindowsLayoutVerdict::StrayServices));
+    CHECK(!verdictIsStray(WindowsLayoutVerdict::NoEvidence) && !verdictIsStray(WindowsLayoutVerdict::SignInLoadsIt) &&
+          !verdictIsStray(WindowsLayoutVerdict::ListNamesIt) && !verdictIsStray(WindowsLayoutVerdict::NotJudged));
+}
+
+TEST(langclean_sign_in_layouts_read_through_substitutes) {
+    using P = std::vector<std::pair<std::string, std::string>>;
+    // Vietnamese on the US layout (a text service with a US substitute, or one Windows stands on it).
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}, {"2", "0000042a"}}, P{{"0000042a", "00000409"}}) ==
+          SignInLayouts::WithoutWindowsLayout);
+    CHECK(vietnameseSignInLayouts(P{{"1", "0000042A"}, {"2", "00000409"}}, P{{"0000042a", "00000409"}}) ==
+          SignInLayouts::WithoutWindowsLayout);  // names compare without case
+    // Not substituted: Windows' own layout is loaded at sign-in.
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}, {"2", "0000042a"}}, P{}) == SignInLayouts::WithWindowsLayout);
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}, {"2", "0000042a"}}, P{{"00000409", "00020409"}}) ==
+          SignInLayouts::WithWindowsLayout);
+    // Two Vietnamese entries: the plain one, and a made-up id on the US layout.
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}, {"2", "0000042a"}, {"3", "d001042a"}}, P{{"d001042a", "00000409"}}) ==
+          SignInLayouts::WithWindowsLayout);
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}, {"2", "0000042a"}, {"3", "d001042a"}},
+                                  P{{"0000042a", "00000409"}, {"d001042a", "0000042a"}}) == SignInLayouts::WithWindowsLayout);
+    CHECK(vietnameseSignInLayouts(P{{"1", "d001042a"}}, P{{"d001042a", "00000409"}}) == SignInLayouts::WithoutWindowsLayout);
+    // Not understood: no Vietnamese entry, a made-up id without its substitute, a broken value.
+    CHECK(vietnameseSignInLayouts(P{{"1", "00000409"}}, P{}) == SignInLayouts::Unknown);
+    CHECK(vietnameseSignInLayouts(P{}, P{}) == SignInLayouts::Unknown);
+    CHECK(vietnameseSignInLayouts(P{{"1", "d001042a"}}, P{}) == SignInLayouts::Unknown);
+    CHECK(vietnameseSignInLayouts(P{{"1", "0000042a"}}, P{{"0000042a", "us"}}) == SignInLayouts::Unknown);
+    CHECK(vietnameseSignInLayouts(P{{"1", "42a"}}, P{}) == SignInLayouts::Unknown);
+}
+
+// The session itself as a witness: a keyboard that was in the list while Vietnamese layouts
+// were loaded and Windows' own was not does without it.
+TEST(langclean_session_windows_layout_goes_when_the_keyboards_were_seen_without_it) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    const std::string other = "042A:{11111111-2222-3333-4444-555555555555}{66666666-7777-8888-9999-AAAAAAAAAAAA}";
+    const std::vector<UserLanguage> both = list({kEnUs, {"vi", {telex, kOurs}}});
+    std::vector<std::string> seen;
+    noteSeenWithoutWindowsLayout(seen, {kEng, kVieOurs, kVieWindows}, both, kOurs);  // already there: says nothing
+    CHECK(seen.empty());
+    noteSeenWithoutWindowsLayout(seen, {kEng}, both, kOurs);  // no Vietnamese layout at all: says nothing
+    CHECK(seen.empty());
+    noteSeenWithoutWindowsLayout(seen, {kEng, kVieOurs}, both, kOurs);
+    noteSeenWithoutWindowsLayout(seen, {kEng, kVieOurs}, both, kOurs);  // once each, never ours
+    CHECK(seen == (std::vector<std::string>{telex}));
+    LayoutEvidence ev;
+    ev.seenWithout = seen;
+    CHECK(judgeWindowsLayout(both, kOurs, ev) == WindowsLayoutVerdict::StraySeen);
+    CHECK(strayVietnameseLayouts({kEng, kVieOurs, kVieWindows}, both, kOurs, kOurWord, ev) ==
+          (std::vector<uintptr_t>{kVieWindows}));
+    // A keyboard added since was not seen: nothing is judged.
+    const std::vector<UserLanguage> three = list({kEnUs, {"vi", {telex, other, kOurs}}});
+    CHECK(judgeWindowsLayout(three, kOurs, ev) == WindowsLayoutVerdict::NoEvidence);
+    CHECK(strayVietnameseLayouts({kEng, kVieOurs, kVieWindows}, three, kOurs, kOurWord, ev).empty());
+}
+
+// The debug log: one line per keyboard considered, ids and GUIDs only.
+TEST(langclean_listed_keyboards_described_for_the_log) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    LayoutEvidence ev;
+    ev.services = {{telex, 0, true, true}};
+    const std::vector<std::string> lines =
+        describeListedKeyboards(list({kEnUs, {"vi", {telex, kWindowsVietnameseSpec, kOurs}}}), kOurs, ev);
+    CHECK_EQ(lines.size(), size_t(2));  // never ours, never another language's
+    CHECK(lines[0] == "in the list: " + telex + ", text service, enabled, no substitute reported, not seen without "
+                                                "Windows' layout -> does not say what it stands on");
+    CHECK(lines[1] == std::string("in the list: 042A:0000042A, layout, not seen without Windows' layout -> stands on "
+                                  "042a042a (Windows' own layout)"));
+    ev.services = {{telex, 0x04090409, false, true}};
+    ev.seenWithout = {telex};
+    CHECK(describeListedKeyboards(list({kEnUs, {"vi", {telex, kOurs}}}), kOurs, ev)[0] ==
+          "in the list: " + telex + ", text service, NOT enabled, substitute 04090409, seen without Windows' layout -> "
+                                    "stands on 0409042a");
+    CHECK(describeListedKeyboards(list({kEnUs, {"vi", {telex, kOurs}}}), kOurs, LayoutEvidence())[0] ==
+          "in the list: " + telex + ", text service, not reported by Windows, not seen without Windows' layout -> does "
+                                    "not say what it stands on");
+    CHECK(std::string(verdictForLog(WindowsLayoutVerdict::StraySignIn)).find("stray") == 0);
+    CHECK(std::string(verdictForLog(WindowsLayoutVerdict::NoEvidence)).find("left alone") == 0);
 }
 
 // Where the windows found on the stray layout go. With VietTelex the only Vietnamese keyboard

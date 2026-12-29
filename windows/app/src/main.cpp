@@ -25,6 +25,7 @@
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <cstdio>
 #include <string>
 #include <vector>
 
@@ -161,7 +162,17 @@ void CALLBACK desktopSwitchEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, 
     if (HWND fg = GetForegroundWindow()) {
         const DWORD tid = GetWindowThreadProcessId(fg, nullptr);
         const uintptr_t hkl = tid ? reinterpret_cast<uintptr_t>(GetKeyboardLayout(tid)) : 0;
-        g_frontBeforeSwitch.sample(vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl), fgTipProp(fg) != 0);
+        const bool onWindowsLayout = vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl);
+        g_frontBeforeSwitch.sample(onWindowsLayout, fgTipProp(fg) != 0);
+        if (appLogging()) {
+            char buf[16];
+            std::snprintf(buf, sizeof buf, "%08x", static_cast<unsigned>(hkl & 0xFFFFFFFFu));
+            appLog("app", std::string("desktop switch: window in front on ") + buf + ", VietTelex active there: " +
+                              (fgTipProp(fg) ? "yes" : "no") +
+                              (onWindowsLayout ? " (on Windows' Vietnamese layout: the earlier note is kept)" : " (noted)"));
+        }
+    } else if (appLogging()) {
+        appLog("app", "desktop switch: no window in front (the earlier note is kept)");
     }
     if (g_mainWnd) SetTimer(g_mainWnd, kTimerSessionRepair, kSessionRepairDelayMs, nullptr);
 }

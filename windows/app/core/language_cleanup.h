@@ -194,40 +194,102 @@ std::vector<std::pair<std::string, std::string>> preloadInOrder(
 //                                                      VietTelex's own (`ourLayoutWord`,
 //                                                      HIWORD of its HKL) is stray
 //   - Vietnamese holds other keyboards too          -> only Windows' own layout (042A042A) is
-//                                                      judged, and only when the layout of
-//                                                      every one of those keyboards is known
-//                                                      (layoutOfListedKeyboard): stray when
-//                                                      none of them stands on it
-//   - a Vietnamese language with no keyboard, or a
-//     keyboard whose layout is not known            -> nothing is stray
-//   The third case (2.0.8, field test): a machine that lists Windows' own Vietnamese Telex
-// keyboard — a text service, typing through the US layout like VietTelex — next to
-// VietTelex. The prompt loads 042A042A there too, the window in front is left on it
-// ("tieengs 12" -> "tieengs ăâ") and Windows does the same without VietTelex installed; the
-// list names no "042A:0000042A", so nothing stands behind that layout. Before, any other
+//                                                      judged (judgeWindowsLayout): stray
+//                                                      when nothing says a listed keyboard
+//                                                      stands on it AND something says they
+//                                                      all do without it
+//   - a Vietnamese language with no keyboard        -> nothing is stray
+//   The third case (2.0.8, field tests): a machine that lists Windows' own Vietnamese Telex
+// keyboard — a text service — next to VietTelex. The prompt loads 042A042A there too, the
+// window in front is left on it ("tieengs 12" -> "tieengs ăâ") and Windows does the same
+// without VietTelex installed; the list names no "042A:0000042A". Before, any other
 // Vietnamese keyboard in the list meant "hands off".
+//   Only the keyboards of the user's LIST are judged (what the user enabled). What each
+// stands on is not always said by the keyboard itself: on the test machine that text service
+// was listed alone with the session's layouts 04090409 0409042a — it does not stand on
+// 042A042A — yet the first rule built on the substitute layout Windows reports for a text
+// service (EnumProfiles; none reported = "the language's own layout") left the layout alone.
+// So "none reported" now says nothing, and two other witnesses are heard:
+//   - what a sign-in of this user loads: HKCU\Keyboard Layout\Preload read through
+//     \Substitutes (Windows keeps both in step with the list) — vietnameseSignInLayouts;
+//   - what the session itself showed: a keyboard that was in the list while Vietnamese
+//     layouts were loaded and 042A042A was not (noteSeenWithoutWindowsLayout).
 constexpr unsigned kVietnameseLangId = 0x042A;
 constexpr uintptr_t kWindowsVietnameseHkl = 0x042A042A;  // the layout of "042A:0000042A"
-// A Vietnamese text service of this machine and the layout it types through
-// (ITfInputProcessorProfileMgr::EnumProfiles, hklSubstitute).
+// A Vietnamese text service of this machine as Windows reports it
+// (ITfInputProcessorProfileMgr::EnumProfiles — every one registered, listed by the user or not).
 struct TextServiceLayout {
     std::string spec;          // "042A:{CLSID}{PROFILE}", as the list names it
-    uintptr_t substitute = 0;  // e.g. 04090409; 0 = none: it stands on the language's own layout
+    uintptr_t substitute = 0;  // hklSubstitute, e.g. 04090409; 0 = none reported
+    bool enabled = false;      // TF_IPP_FLAG_ENABLED (debug log only)
+    bool keyboard = true;      // a keyboard text service, not handwriting / speech (debug log only)
 };
-// The layout (HKL, 32 bits) a keyboard of a Vietnamese language stands on. False = not known.
+// The layout (HKL, 32 bits) a keyboard of a Vietnamese language says it stands on. False =
+// it does not say.
 //   "042A:0000042A"      -> 042A042A      "042A:00000409" -> 0409042A
 //   "042A:{…}{…}"        -> the service's substitute layout under Vietnamese (04090409 ->
-//                           0409042A), or 042A042A when it has none; not in `services` = unknown
+//                           0409042A); no substitute reported, or not in `services` = not said
 //   anything else (a layout variant, "042A:0001042A": its handle is made up at load time)
-//                        -> unknown
+//                        -> not said
 bool layoutOfListedKeyboard(const std::string& spec, const std::vector<TextServiceLayout>& services,
                             uintptr_t& hkl);
 // A keyboard other than ours under a Vietnamese language of the list.
 bool otherVietnameseKeyboardListed(const std::vector<UserLanguage>& list, const std::string& ourSpec);
+
+// What a sign-in of this user loads for Vietnamese: the Preload values ("1" = "00000409",
+// "2" = "0000042a") whose language is Vietnamese, each read through Substitutes
+// ("0000042a" = "00000409": the Vietnamese entry uses the US layout — handle 0409042A).
+//   WithWindowsLayout    an entry resolves to Windows' own layout (0000042a, not substituted)
+//   WithoutWindowsLayout there are Vietnamese entries and none does
+//   Unknown              no Vietnamese entry, or a value that is not understood (a made-up id
+//                        such as d001042a without its substitute)
+enum class SignInLayouts : uint8_t { Unknown, WithoutWindowsLayout, WithWindowsLayout };
+SignInLayouts vietnameseSignInLayouts(const std::vector<std::pair<std::string, std::string>>& preload,
+                                      const std::vector<std::pair<std::string, std::string>>& substitutes);
+
+// Everything known about what the listed keyboards stand on.
+struct LayoutEvidence {
+    std::vector<TextServiceLayout> services;
+    SignInLayouts signIn = SignInLayouts::Unknown;
+    std::vector<std::string> seenWithout;  // specs noted by noteSeenWithoutWindowsLayout
+    LayoutEvidence() = default;
+    LayoutEvidence(std::vector<TextServiceLayout> s) : services(std::move(s)) {}  // NOLINT: the 2.0.8 call shape
+};
+// The session shows Vietnamese layouts and not Windows' own: every other Vietnamese keyboard
+// of the list is noted in `seen` (once each) — it does without that layout. Nothing is noted
+// when no Vietnamese layout is loaded at all (then the list says nothing about the session).
+void noteSeenWithoutWindowsLayout(std::vector<std::string>& seen, const std::vector<uintptr_t>& loaded,
+                                  const std::vector<UserLanguage>& list, const std::string& ourSpec);
+
+// Windows' own layout next to other Vietnamese keyboards of the list. In this order:
+//   NotJudged          no other Vietnamese keyboard in the list (the other cases of the rule)
+//   LanguageEmpty      a Vietnamese language with no keyboard: Windows stands its own behind it
+//   ListNamesIt        "042A:0000042A" is in the list
+//   ServiceStandsOnIt  a listed text service reports it as its substitute layout
+//   SignInLoadsIt      Preload (through Substitutes) has it
+//   StraySignIn        Preload has Vietnamese entries and none is it
+//   StraySeen          every other listed keyboard was seen in a session without it
+//   StrayServices      every other listed keyboard says what it stands on, none says it
+//   NoEvidence         none of the above: left alone
+enum class WindowsLayoutVerdict : uint8_t {
+    NotJudged, LanguageEmpty, ListNamesIt, ServiceStandsOnIt, SignInLoadsIt,
+    StraySignIn, StraySeen, StrayServices, NoEvidence
+};
+WindowsLayoutVerdict judgeWindowsLayout(const std::vector<UserLanguage>& list, const std::string& ourSpec,
+                                        const LayoutEvidence& evidence);
+constexpr bool verdictIsStray(WindowsLayoutVerdict v) {
+    return v == WindowsLayoutVerdict::StraySignIn || v == WindowsLayoutVerdict::StraySeen ||
+           v == WindowsLayoutVerdict::StrayServices;
+}
+const char* verdictForLog(WindowsLayoutVerdict v);
+// One debug-log line per Vietnamese keyboard of the list other than ours (GUIDs and layout
+// ids only): text service or layout, enabled, substitute, seen without, what it says.
+std::vector<std::string> describeListedKeyboards(const std::vector<UserLanguage>& list, const std::string& ourSpec,
+                                                 const LayoutEvidence& evidence);
+
 std::vector<uintptr_t> strayVietnameseLayouts(const std::vector<uintptr_t>& loaded,
                                               const std::vector<UserLanguage>& list, const std::string& ourSpec,
-                                              unsigned ourLayoutWord,
-                                              const std::vector<TextServiceLayout>& services = {});
+                                              unsigned ourLayoutWord, const LayoutEvidence& evidence = {});
 // What to do about them: `unload` the stray layouts; before that the session and every
 // window whose thread is on one go to `activate` — the first of `preferred` that is loaded
 // and not stray, else the first loaded layout that is not stray. `leaving` (the uninstall,
@@ -241,7 +303,7 @@ struct SessionRepair {
 SessionRepair planSessionRepair(const std::vector<uintptr_t>& loaded, const std::vector<UserLanguage>& list,
                                 const std::string& ourSpec, unsigned ourLayoutWord,
                                 const std::vector<uintptr_t>& preferred, bool leaving = false,
-                                const std::vector<TextServiceLayout>& services = {});
+                                const LayoutEvidence& evidence = {});
 // Are the windows found on a stray layout sent to the plan's layout — or is the layout only
 // unloaded, and Windows picks what they fall onto?
 //   the uninstall (`leaving`)                    -> sent (to the keyboard used before VietTelex)

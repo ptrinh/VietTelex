@@ -445,28 +445,72 @@ SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, 
     const std::string spec = asciiOf(tipSpec());
     const std::vector<uintptr_t> loaded = keyboardLayouts();
     const std::vector<vtx::UserLanguage> list = readUserLanguages();
-    // Other Vietnamese keyboards in the list: what each stands on decides (asked only then).
+    // Other Vietnamese keyboards in the list: what each stands on decides (language_cleanup.h
+    // judgeWindowsLayout). Asked only then; the registry reads are two small keys.
     const bool others = vtx::otherVietnameseKeyboardListed(list, spec);
-    const std::vector<vtx::TextServiceLayout> services =
-        others ? vietnameseTextServices() : std::vector<vtx::TextServiceLayout>();
+    done.otherVietnamese = others;
+    static std::vector<std::string> seenWithout;  // this run: keyboards seen in a session without 042A042A
+    vtx::LayoutEvidence evidence;
+    std::vector<std::pair<std::string, std::string>> preload, substitutes;
+    if (others) {
+        vtx::noteSeenWithoutWindowsLayout(seenWithout, loaded, list, spec);
+        evidence.services = vietnameseTextServices();
+        preload = readPreload();
+        for (const auto& v : readValues(HKEY_CURRENT_USER, L"Keyboard Layout\\Substitutes"))
+            substitutes.emplace_back(asciiOf(v.first), asciiOf(v.second));
+        evidence.signIn = vtx::vietnameseSignInLayouts(preload, substitutes);
+        evidence.seenWithout = seenWithout;
+    }
     const vtx::SessionRepair plan = vtx::planSessionRepair(loaded, list, spec,
                                                            (vtx::reg::kSubstituteLayout >> 16) & 0xFFFF, preferred,
-                                                           leaving, services);
+                                                           leaving, evidence);
     done.found = static_cast<int>(plan.unload.size());
-    if (plan.unload.empty()) {
-        // Said once per run: Windows' layout is loaded next to other Vietnamese keyboards and
-        // stays — the list names it, or what one of them stands on is not known.
-        static bool said = false;
-        bool windowsLayout = false;
-        for (uintptr_t hkl : loaded) windowsLayout = windowsLayout || vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl);
-        if (others && windowsLayout && !said) {
-            said = true;
-            appLog("app", "session: Windows' Vietnamese layout is loaded and left alone (a Vietnamese keyboard of the "
-                          "list stands on it, or the layout of one is not known; " +
-                              std::to_string(services.size()) + " Vietnamese text service(s) known)");
+    bool windowsLayout = false;
+    for (uintptr_t hkl : loaded) windowsLayout = windowsLayout || vtx::sameLayout(hkl, vtx::kWindowsVietnameseHkl);
+    // Debug log, whenever Windows' layout is loaded next to other Vietnamese keyboards (a
+    // decision is made; a "left alone" one is said once per run and again when it changes):
+    // each keyboard considered, the witnesses, the verdict. Ids and GUIDs only.
+    if (others && windowsLayout && appLogging()) {
+        const vtx::WindowsLayoutVerdict verdict = vtx::judgeWindowsLayout(list, spec, evidence);
+        static int saidVerdict = -1;
+        if (vtx::verdictIsStray(verdict) || saidVerdict != static_cast<int>(verdict)) {
+            saidVerdict = static_cast<int>(verdict);
+            std::string layouts, sign;
+            char buf[16];
+            for (uintptr_t hkl : loaded) {
+                std::snprintf(buf, sizeof buf, "%08x ", static_cast<unsigned>(hkl & 0xFFFFFFFFu));
+                layouts += buf;
+            }
+            for (const auto& kv : preload) {
+                sign += kv.second;
+                for (const auto& sub : substitutes)
+                    if (vtx::sameSpec(sub.first, kv.second)) sign += "=>" + sub.second;
+                sign += ' ';
+            }
+            appLog("app", "session check: loaded " + layouts + "| sign-in (Preload through Substitutes) " + sign + "-> " +
+                              (evidence.signIn == vtx::SignInLayouts::WithWindowsLayout      ? "has Windows' Vietnamese layout"
+                               : evidence.signIn == vtx::SignInLayouts::WithoutWindowsLayout ? "Vietnamese without Windows' layout"
+                                                                                             : "not understood"));
+            for (const std::string& line : vtx::describeListedKeyboards(list, spec, evidence))
+                appLog("app", "session check: " + line);
+            int notListed = 0;
+            for (const vtx::TextServiceLayout& t : evidence.services) {
+                bool listed = vtx::sameSpec(t.spec, spec);
+                for (const vtx::UserLanguage& l : list)
+                    for (const std::string& i : l.inputs) listed = listed || vtx::sameSpec(i, t.spec);
+                if (listed) continue;
+                ++notListed;
+                std::snprintf(buf, sizeof buf, "%08x", static_cast<unsigned>(t.substitute & 0xFFFFFFFFu));
+                appLog("app", "session check: not in the list, not considered: " + t.spec +
+                                  (t.enabled ? ", enabled" : ", not enabled") + (t.keyboard ? "" : ", not a keyboard service") +
+                                  (t.substitute ? std::string(", substitute ") + buf : std::string(", no substitute reported")));
+            }
+            appLog("app", std::string("session check: Windows' Vietnamese layout (042a042a) -> ") + vtx::verdictForLog(verdict) +
+                              " (" + std::to_string(evidence.services.size()) + " text service(s) registered, " +
+                              std::to_string(notListed) + " not in the list)");
         }
-        return done;
     }
+    if (plan.unload.empty()) return done;
     auto stray = [&](uintptr_t hkl) {
         for (uintptr_t s : plan.unload)
             if (vtx::sameLayout(s, hkl)) return true;
@@ -495,6 +539,17 @@ SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, 
         if (UnloadKeyboardLayout(reinterpret_cast<HKL>(hkl))) ++done.unloaded;
     for (uintptr_t hkl : keyboardLayouts())
         if (stray(hkl)) ++done.left;
+    // Another Vietnamese keyboard shares VietTelex's layout handle: a layout request alone
+    // does not say WHICH of the two the window gets, and the field report showed the text
+    // service deactivated there with nothing activating it again. So look: the service marks
+    // the window it is active in (kTipLangProp); not there -> our profile is activated for
+    // the session once more, now that the stray layout is gone.
+    if (others && done.windowsSent && !leaving && vietTelex) {
+        Sleep(100);
+        HWND front = GetForegroundWindow();
+        done.vietTelexActiveAfter = (front && fgTipProp(front)) ? 1 : 0;
+        if (!done.vietTelexActiveAfter) done.sessionSwitched = selectVietTelexForSession() || done.sessionSwitched;
+    }
     char target[16];
     std::snprintf(target, sizeof target, "%08x", static_cast<unsigned>(plan.activate & 0xFFFFFFFFu));
     appLog("app", "session: " + std::to_string(done.found) + " Vietnamese layout(s) loaded that the list does not name -> " +
@@ -502,7 +557,11 @@ SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, 
                       " window thread(s) asked onto " + target + (done.sessionSwitched ? ", session switched" : "") +
                       (done.windowsSent ? "" : " (none asked: another Vietnamese keyboard is in the list and VietTelex "
                                                "was not the one in front, Windows picks)") +
-                      (done.left ? ", " + std::to_string(done.left) + " still loaded" : ""));
+                      (done.left ? ", " + std::to_string(done.left) + " still loaded" : "") +
+                      (done.vietTelexActiveAfter == 1   ? "; VietTelex active in the window in front"
+                       : done.vietTelexActiveAfter == 0 ? "; VietTelex NOT active in the window in front -> profile "
+                                                          "activated for the session again"
+                                                        : ""));
     return done;
 }
 
@@ -699,8 +758,9 @@ bool vietTelexInUserList(bool& registered) {
     return enabled;
 }
 
-// The Vietnamese text services Windows knows on this machine and the layout each types
-// through (language_cleanup.h TextServiceLayout): hklSubstitute, 0 = none.
+// Every Vietnamese text service registered on this machine (language_cleanup.h
+// TextServiceLayout): EnumProfiles lists them all — enabled for this user or not, keyboard,
+// handwriting or speech. Only those the user's list names are ever judged.
 std::vector<vtx::TextServiceLayout> vietnameseTextServices() {
     std::vector<vtx::TextServiceLayout> out;
     withProfileMgr([&](ITfInputProcessorProfileMgr* mgr) {
@@ -712,9 +772,13 @@ std::vector<vtx::TextServiceLayout> vietnameseTextServices() {
             if (pr.dwProfileType != TF_PROFILETYPE_INPUTPROCESSOR) continue;
             wchar_t clsid[64] = {}, profile[64] = {};
             if (!StringFromGUID2(pr.clsid, clsid, 64) || !StringFromGUID2(pr.guidProfile, profile, 64)) continue;
+            wchar_t category[64] = {};
+            StringFromGUID2(pr.catid, category, 64);
             vtx::TextServiceLayout t;
             t.spec = "042A:" + asciiOf(clsid) + asciiOf(profile);
             t.substitute = static_cast<uintptr_t>(reinterpret_cast<ULONG_PTR>(pr.hklSubstitute) & 0xFFFFFFFFu);
+            t.enabled = (pr.dwFlags & TF_IPP_FLAG_ENABLED) != 0;
+            t.keyboard = _wcsicmp(category, kKeyboardCategory) == 0;
             out.push_back(t);
         }
         en->Release();
