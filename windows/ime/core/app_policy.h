@@ -37,8 +37,8 @@ constexpr const wchar_t* kDirectOnProp = L"VietTelex.DirectOn";
 // GetWindowThreadProcessId names the CLIENT (cmd.exe) thread, whose keyboard layout says
 // nothing about conhost's input method.
 constexpr const wchar_t* kTipLangProp = L"VietTelex.Lang";
-// (2.0.8) A field that takes its keys AS TYPED — a program's file name, the key of a
-// shortcut: Settings -> Ứng dụng turned "notepad.exe" into "notepad.ễ". The process that
+// (2.0.8) A field that takes its keys AS TYPED — a program's file name or a website's
+// host: Settings -> Ứng dụng turned "notepad.exe" into "notepad.ễ". The process that
 // owns the field marks it: SetProp(field, kAsTypedProp, its own process id). The text
 // service (it runs in that process) classifies such a field Literal, exactly like a
 // read-only or disabled one; the portable build's hook passes its keys through like a

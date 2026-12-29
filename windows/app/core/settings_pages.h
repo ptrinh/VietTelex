@@ -185,15 +185,17 @@ bool captionInTooltip(const PageRow& r);
 // takes a name the computer matches letter for letter takes its keys as typed: the window
 // marks it (ime/core/app_policy.h kAsTypedProp) and both typists leave it alone.
 //   AppName        a program's file name ("notepad.exe") or a website's host ("zalo.me")
-//   ShortcutKey    the key of a shortcut: matched against what is typed, raw keys included
-//                  (shortcuts.h findShortcut), so "of" must stay "of" and "ddc" works as typed
+//   ShortcutKey    the key of a shortcut: Vietnamese, as it always was. The first build of
+//                  this rule made it as-typed too ("ddc" stayed "ddc"); the owner decided
+//                  against it — people write keys like "đc", "ko" the way they type them
+//                  everywhere else, and a box that stops composing reads as broken.
 //   ShortcutValue  the expansion: Vietnamese text
 //   Search         "Tìm cài đặt": Vietnamese words ("gõ tắt", "ứng dụng")
 //   WelcomeTry     the welcome window's try box: the whole point is to type Vietnamese
 // Every other input of the windows is a switch, a list or a button (no text typed).
 enum class OwnTextField { Search, AppName, ShortcutKey, ShortcutValue, WelcomeTry };
 inline bool takesKeysAsTyped(OwnTextField f) {
-    return f == OwnTextField::AppName || f == OwnTextField::ShortcutKey;
+    return f == OwnTextField::AppName;
 }
 
 // The last line of Chung, under the links: "© <year> Phil Trinh" — same form as the macOS

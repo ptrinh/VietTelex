@@ -1539,8 +1539,8 @@ LRESULT CALLBACK editSubclass(HWND h, UINT msg, WPARAM wp, LPARAM lp, UINT_PTR, 
     return r;
 }
 
-// `field`: what is typed there (settings_pages.h OwnTextField) — a program's file name and
-// a shortcut's key take their keys as typed, the expansion is Vietnamese text.
+// `field`: what is typed there (settings_pages.h OwnTextField) — a program's file name takes
+// its keys as typed; a shortcut's key and its expansion are Vietnamese text.
 HWND makeEdit(int id, const wchar_t* cue, OwnTextField field) {
     HWND h = makeCtl(L"EDIT", L"", ES_AUTOHSCROLL | WS_TABSTOP, id);
     if (takesKeysAsTyped(field)) markFieldAsTyped(h);

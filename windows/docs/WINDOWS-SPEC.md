@@ -152,13 +152,13 @@ VietTelex, hook đứng ngoài) không đổi; cửa sổ của VietTelex vẫn 
 Nhật ký gỡ lỗi ghi lý do một phím đi qua mà không được gõ dấu (một dòng cho mỗi lý do và cửa
 sổ, không ghi phím).
 
-**Ô nhận phím đúng như đã gõ trong cửa sổ của VietTelex (từ 2.0.8)** — ô tên chương trình ở Cài
-đặt → Ứng dụng (`notepad.exe`, `zalo.me`) và ô "gõ" của bảng gõ tắt nhận phím nguyên vẹn; bản
-2.0.7 biến `notepad.exe` thành `notepad.ễ`. Cửa sổ tự đánh dấu ô bằng thuộc tính
+**Ô nhận phím đúng như đã gõ trong cửa sổ của VietTelex (từ 2.0.8)** — chỉ ô tên chương trình /
+trang web ở Cài đặt → Ứng dụng (`notepad.exe`, `zalo.me`) nhận phím nguyên vẹn; bản 2.0.7 biến
+`notepad.exe` thành `notepad.ễ`. Cửa sổ tự đánh dấu ô bằng thuộc tính
 `VietTelex.AsTyped` (giá trị = mã tiến trình của chính cửa sổ đó; dấu do tiến trình khác đặt
 không có nghĩa): TIP xếp ô đó vào loại Literal như ô chỉ đọc, hook của bản portable để phím đi
-qua như ở ô mật khẩu. Vẫn gõ tiếng Việt: ô tìm cài đặt, ô "thành" của gõ tắt, ô gõ thử ở màn
-hình chào. Các mục còn lại của Cài đặt là công tắc, danh sách chọn và nút (phím tắt chuyển
+qua như ở ô mật khẩu. Vẫn gõ tiếng Việt: ô tìm cài đặt, cả hai ô của gõ tắt ("gõ" và "thành" —
+ô "gõ" vẫn gõ có dấu như trước, `ddc` ra `đc`), ô gõ thử ở màn hình chào. Các mục còn lại của Cài đặt là công tắc, danh sách chọn và nút (phím tắt chuyển
 Việt/Anh là danh sách chọn, không phải ô gõ); hộp chọn tệp là hộp thoại của Windows.
 
 **Ô khác bị huỷ giữa chừng không làm mất từ đang gõ (từ 2.0.8)** — bấm thẳng từ ô "Nội dung" của
@@ -584,7 +584,9 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   phím tiếng Việt của Windows được đặt vào thay. Không có ghi nhận (bàn phím do bản ≤ 2.0.7 thêm)
   = coi là ngôn ngữ của người dùng; ngôn ngữ **đã có sẵn trong danh sách lúc ghi nhận** (nâng cấp
   từ 2.0.7, cài lại) cũng vậy, dù bên dưới chỉ có bàn phím VietTelex — không ai biết ai đã thêm
-  nó. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
+  nó. **Nói gọn cho người dùng:** ai đã cài VietTelex từ bản 2.0.7 trở về trước thì sau khi gỡ,
+  "Tiếng Việt" vẫn còn trong danh sách ngôn ngữ của Windows, kèm bàn phím tiếng Việt của Windows.
+  Muốn bỏ: Cài đặt Windows → Thời gian & ngôn ngữ → Ngôn ngữ & khu vực → Tiếng Việt → Gỡ bỏ. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
   khi TIP còn đăng ký: `CleanupUser` đứng trước `RemoveRegistryValues` trong MSI), chỉ sửa
   registry phần Windows để sót; kèm xoá các mục CTF theo người dùng còn trỏ VietTelex và
   `InputMethodOverride` nếu đang trỏ VietTelex. Chỉ người dùng chạy gỡ cài đặt được dọn; người
