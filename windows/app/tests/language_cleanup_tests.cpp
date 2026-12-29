@@ -43,11 +43,27 @@ TEST(langclean_vietnamese_tags_and_specs) {
 TEST(langclean_record_language_that_came_with_viettelex) {
     // English only before: Windows adds `vi` for our keyboard -> it is ours.
     CHECK_EQ(languageAddedByUs(list({kEnUs}), list({kEnUs, {"vi", {kOurs}}}), kOurs), std::string("vi"));
-    // What an uninstall of 2.0.7 left (vi with only our stale keyboard): still ours.
+    // ...under whatever tag Windows chose for it.
+    CHECK_EQ(languageAddedByUs(list({kEnUs}), list({kEnUs, {"vi-VN", {kOursLower}}}), kOurs), std::string("vi-VN"));
+}
+
+// VM round on the first build of this fix: after an upgrade from 2.0.7 the record said `vi`
+// was ours. Every install runs the add (an upgrade too), and a language that held nothing
+// but our own keyboard counted as ours. Nobody knows who added a language that is already
+// there: a user who had Vietnamese, took Windows' keyboard out with the welcome's "Gỡ" and
+// upgraded would have lost the language at uninstall.
+TEST(langclean_record_never_claims_a_language_that_was_already_there) {
+    // Upgrade from 2.0.7: `vi` with our keyboard only, the add changes nothing.
+    const std::vector<UserLanguage> upgraded = list({kEnUs, {"vi", {kOurs}}});
+    CHECK_EQ(languageAddedByUs(upgraded, upgraded, kOurs), std::string());
+    // What an uninstall of 2.0.7 left (our keyboard, no longer registered), then a reinstall.
     CHECK_EQ(languageAddedByUs(list({kEnUs, {"vi", {kOursLower}}}), list({kEnUs, {"vi", {kOurs}}}), kOurs),
-             std::string("vi"));
-    // An empty leftover language: ours too.
-    CHECK_EQ(languageAddedByUs(list({kEnUs, {"vi", {}}}), list({kEnUs, {"vi", {kOurs}}}), kOurs), std::string("vi"));
+             std::string());
+    // An empty language.
+    CHECK_EQ(languageAddedByUs(list({kEnUs, {"vi", {}}}), list({kEnUs, {"vi", {kOurs}}}), kOurs), std::string());
+    // So the uninstall after such an upgrade keeps the language, with Windows' keyboard.
+    const LangCleanupPlan plan = planLanguageCleanup(upgraded, kOurs, languageAddedByUs(upgraded, upgraded, kOurs));
+    CHECK(plan.action == LangCleanup::RestoreWindowsKeyboard);
 }
 
 TEST(langclean_record_users_own_language_is_never_ours) {
@@ -227,14 +243,143 @@ TEST(langclean_ctf_sort_order_never_gets_a_hole) {
 TEST(langclean_cleanup_bits_are_distinct) {
     const unsigned all[] = {kCleanupKeyboardWasListed, kCleanupApiRemoved,          kCleanupRegistryFixed,
                             kCleanupLanguageRemoved,   kCleanupWindowsKeyboardKept, kCleanupStillListed,
-                            kCleanupOverrideCleared};
+                            kCleanupOverrideCleared,   kCleanupPreloadRestored,     kCleanupSessionRepaired};
     unsigned seen = 0;
     for (unsigned b : all) {
         CHECK(b != 0 && (b & (b - 1)) == 0);
         CHECK(!(seen & b));
         seen |= b;
     }
-    CHECK(seen < 256);  // a process exit code that fits everywhere
+}
+
+// VM round: a user's own Vietnamese language that kept its own keyboard (Windows' Telex)
+// gave code 67 — bit 16 was only set when Windows' keyboard was put in our place.
+TEST(langclean_bit_16_says_the_language_kept_another_keyboard) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    // The user's own keyboard stayed.
+    CHECK(languageKeepsAnotherKeyboard(list({kEnUs, {"vi", {telex}}}), "vi", kOurs));
+    // Windows' keyboard was put in our place.
+    CHECK(languageKeepsAnotherKeyboard(list({kEnUs, {"VI", {kWindowsVietnameseSpec}}}), "vi", kOurs));
+    // The language is gone, or still holds only ours (nothing worked), or no language at all.
+    CHECK(!languageKeepsAnotherKeyboard(list({kEnUs}), "vi", kOurs));
+    CHECK(!languageKeepsAnotherKeyboard(list({kEnUs, {"vi", {kOursLower}}}), "vi", kOurs));
+    CHECK(!languageKeepsAnotherKeyboard(list({kEnUs, {"vi", {telex}}}), "", kOurs));
+}
+
+// ---- the sign-in order (Keyboard Layout\Preload)
+
+// VM round, user with `vi` + Windows' Vietnamese Telex before the install: Preload was
+// 1=00000409 2=0000042a, after install + uninstall 1=0000042a 2=00000409.
+TEST(langclean_preload_order_is_put_back) {
+    using V = std::vector<std::string>;
+    CHECK(preloadOrderRestored({"0000042a", "00000409"}, {"00000409", "0000042a"}) == (V{"00000409", "0000042a"}));
+    // Already as it was / nothing recorded: untouched.
+    CHECK(preloadOrderRestored({"00000409", "0000042a"}, {"00000409", "0000042a"}) == (V{"00000409", "0000042a"}));
+    CHECK(preloadOrderRestored({"0000042a", "00000409"}, {}) == (V{"0000042a", "00000409"}));
+    // A layout the user added since keeps its place — also in front (their new default).
+    CHECK(preloadOrderRestored({"0000040c", "0000042a", "00000409"}, {"00000409", "0000042a"}) ==
+          (V{"0000040c", "00000409", "0000042a"}));
+    CHECK(preloadOrderRestored({"0000042a", "0000040c", "00000409"}, {"00000409", "0000042a"}) ==
+          (V{"00000409", "0000040c", "0000042a"}));
+    // A recorded layout that is gone is not brought back; the spelling now in the registry stays.
+    CHECK(preloadOrderRestored({"0000042A", "00000409"}, {"00000409", "0000040c", "0000042a"}) ==
+          (V{"00000409", "0000042A"}));
+    // A value listed twice: the list is left as it is rather than lose one.
+    CHECK(preloadOrderRestored({"00000409", "00000409", "0000042a"}, {"0000042a", "00000409"}) ==
+          (V{"00000409", "00000409", "0000042a"}));
+    CHECK(preloadOrderRestored({}, {"00000409"}).empty());
+}
+
+TEST(langclean_preload_record_round_trip) {
+    using V = std::vector<std::string>;
+    CHECK_EQ(preloadRecord({"00000409", "0000042a"}), std::string("00000409,0000042a"));
+    CHECK(parsePreloadRecord("00000409,0000042a") == (V{"00000409", "0000042a"}));
+    CHECK(parsePreloadRecord("").empty());
+    CHECK(parsePreloadRecord(",00000409,,") == (V{"00000409"}));
+    // As the registry gives them: any order, a name that is no number is not a layout slot.
+    const std::vector<std::pair<std::string, std::string>> read = {
+        {"2", "0000042a"}, {"10", "0000040c"}, {"1", "00000409"}, {"note", "x"}};
+    const auto ordered = preloadInOrder(read);
+    CHECK_EQ(ordered.size(), size_t(3));
+    CHECK_EQ(ordered[0].second, std::string("00000409"));
+    CHECK_EQ(ordered[1].second, std::string("0000042a"));
+    CHECK_EQ(ordered[2].first, std::string("10"));
+}
+
+// ---- the session after the list is right
+
+namespace {
+const uintptr_t kEng = 0x04090409, kVieWindows = 0x042A042A, kVieOurs = 0x0409042A;
+const unsigned kOurWord = 0x0409;
+}  // namespace
+
+// VM round (cases A, B, E: English-only machine): after the uninstall the list was right but
+// Win+Space still showed "VIE Vietnamese" (HKL 042A042A) and it was the active layout. The
+// uninstall's consent prompt had loaded it while VietTelex was the session's keyboard.
+TEST(langclean_session_uninstall_unloads_the_layout_windows_loaded) {
+    // Before VietTelex's keyboard is taken out (it is still in the list): the stray goes,
+    // and the windows on it go to a layout that stays — never VietTelex's own.
+    const std::vector<UserLanguage> installed = list({kEnUs, {"vi", {kOurs}}});
+    const SessionRepair pre = planSessionRepair({kVieOurs, kEng, kVieWindows}, installed, kOurs, kOurWord, {kVieOurs}, true);
+    CHECK(pre.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(pre.activate, kEng);
+    // ...only VietTelex and the stray are loaded: nowhere to go, nothing is done.
+    CHECK(planSessionRepair({kVieOurs, kVieWindows}, installed, kOurs, kOurWord, {kVieOurs}, true).unload.empty());
+    // Which threads are asked: on the stray, or on a Vietnamese layout that is gone.
+    CHECK(threadNeedsAnotherLayout(kVieWindows, pre, {kVieOurs, kEng, kVieWindows}));
+    CHECK(!threadNeedsAnotherLayout(kVieOurs, pre, {kVieOurs, kEng, kVieWindows}));  // still loaded: Windows moves it
+    CHECK(threadNeedsAnotherLayout(kVieOurs, pre, {kEng, kVieWindows}));             // gone
+    CHECK(!threadNeedsAnotherLayout(kEng, pre, {kEng, kVieWindows}));
+    CHECK(!threadNeedsAnotherLayout(0, pre, {kEng}));
+    CHECK(!threadNeedsAnotherLayout(kVieWindows, SessionRepair{}, {kEng, kVieWindows}));  // no plan: nobody is asked
+    // After the keyboard and the language are out of the list:
+    const SessionRepair r = planSessionRepair({kVieWindows, kEng}, list({kEnUs}), kOurs, kOurWord, {kEng});
+    CHECK(r.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(r.activate, kEng);
+    // VietTelex's own layout handle may linger too: no Vietnamese language is left, all go.
+    const SessionRepair both = planSessionRepair({kEng, kVieOurs, kVieWindows}, list({kEnUs}), kOurs, kOurWord, {});
+    CHECK(both.unload == (std::vector<uintptr_t>{kVieOurs, kVieWindows}));
+    CHECK_EQ(both.activate, kEng);
+    // The keyboard used before VietTelex is preferred when it is still loaded and no stray.
+    const uintptr_t fr = 0x040C040C;
+    CHECK_EQ(planSessionRepair({kEng, fr, kVieWindows}, list({kEnUs}), kOurs, kOurWord, {fr}).activate, fr);
+    CHECK_EQ(planSessionRepair({kEng, fr, kVieWindows}, list({kEnUs}), kOurs, kOurWord, {kVieWindows, 0, 0x04110411}).activate,
+             kEng);
+    // Nothing else to go to: nothing is unloaded.
+    const SessionRepair only = planSessionRepair({kVieWindows}, list({kEnUs}), kOurs, kOurWord, {});
+    CHECK(only.unload.empty() && only.activate == 0);
+    // A clean session: nothing to do.
+    CHECK(planSessionRepair({kEng}, list({kEnUs}), kOurs, kOurWord, {kEng}).unload.empty());
+}
+
+// VM round: after an upgrade from 2.0.7 the same layout was loaded (the upgrade's consent
+// prompt) and the open window typed with it; the new version unloads it at the end of the
+// install / at its start and asks that window back onto VietTelex.
+TEST(langclean_session_after_upgrade_keeps_viettelex_drops_the_stray) {
+    const SessionRepair r =
+        planSessionRepair({kEng, kVieOurs, kVieWindows}, list({kEnUs, {"vi", {kOurs}}}), kOurs, kOurWord, {kVieOurs});
+    CHECK(r.unload == (std::vector<uintptr_t>{kVieWindows}));
+    CHECK_EQ(r.activate, kVieOurs);
+    // Sign-extended handles (a 64-bit process) are the same layouts.
+    const uintptr_t wide = static_cast<uintptr_t>(static_cast<intptr_t>(static_cast<int32_t>(0xF0C1042Au)));
+    CHECK(sameLayout(wide, 0xF0C1042Au));
+    const std::vector<uintptr_t> s = strayVietnameseLayouts({wide, 0xF0C1042Au, kVieOurs}, list({kEnUs, {"vi", {kOurs}}}), kOurs, kOurWord);
+    CHECK_EQ(s.size(), size_t(1));
+}
+
+// A Vietnamese keyboard of the user's own in the list: the loaded layout may be its, so
+// nothing is judged — the user's Windows keyboard is never unloaded.
+TEST(langclean_session_never_unloads_what_the_list_may_stand_behind) {
+    const std::string telex = "042A:{C2CB2CF0-AF47-413E-9780-8BC3A3C16068}{5FB02EC5-0A77-4684-B4FA-DEF8A2195628}";
+    CHECK(strayVietnameseLayouts({kEng, kVieWindows}, list({kEnUs, {"vi", {kWindowsVietnameseSpec}}}), kOurs, kOurWord).empty());
+    CHECK(strayVietnameseLayouts({kEng, kVieWindows, kVieOurs}, list({kEnUs, {"vi", {telex, kOurs}}}), kOurs, kOurWord).empty());
+    CHECK(strayVietnameseLayouts({kEng, kVieWindows}, list({kEnUs, {"vi-VN", {telex}}}), kOurs, kOurWord).empty());
+    // A second Vietnamese tag with another keyboard: same.
+    CHECK(strayVietnameseLayouts({kEng, kVieWindows}, list({kEnUs, {"vi", {kOurs}}, {"vi-VN", {telex}}}), kOurs, kOurWord).empty());
+    // A Vietnamese language with nothing under it (Windows types it with its own layout).
+    CHECK(strayVietnameseLayouts({kEng, kVieWindows}, list({kEnUs, {"vi", {}}}), kOurs, kOurWord).empty());
+    // Other languages' layouts are never touched.
+    CHECK(strayVietnameseLayouts({kEng, 0x040C040C}, list({kEnUs}), kOurs, kOurWord).empty());
 }
 
 // The welcome's "Gỡ": a Vietnamese keyboard layout that is only loaded in the session.

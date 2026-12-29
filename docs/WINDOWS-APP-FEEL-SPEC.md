@@ -147,3 +147,14 @@ biểu tượng mờ; màn chào mới; toàn bộ bản portable (hook mọi ap
 `settings.ini` cạnh exe / `%APPDATA%`, nhường bản cài, autostart). Ô mật khẩu của trình duyệt/UWP
 không thấy được từ hook — bản portable chỉ nhận ra ô mật khẩu Win32 (ghi trong HDSD). Đổi phím
 chuyển sang Alt+Z không có tác dụng ở bản portable (chỉ Ctrl+Shift và bấm khay).
+
+**Bổ sung 2.0.8 (vòng thử trên máy ảo, bản cài đặt):**
+- **"VIE Vietnamese" tự hiện cạnh VietTelex.** Đã đo: mỗi hộp xin quyền (UAC) hiện ra trong lúc
+  VietTelex đang là bàn phím của phiên làm Windows nạp bàn phím tiếng Việt của chính nó vào phiên
+  (tới khi đăng xuất). VietTelex gỡ nó khỏi phiên khi danh sách của người dùng không có bàn phím
+  tiếng Việt nào khác: lúc khởi động, cuối lượt cài/nâng cấp, sau khi màn hình quay lại từ hộp xin
+  quyền, và lúc gỡ cài đặt (cửa sổ đang ở trên nó được chuyển về VietTelex, lúc gỡ thì về bàn phím
+  dùng trước đó). Lõi: `language_cleanup.h planSessionRepair`; Win32: `repairSessionLayouts`.
+- **Nâng cấp không làm tắt VietTelex.** Lượt cài nào đã đóng VietTelex đang chạy thì cuối lượt chạy
+  lại ở nền, kể cả `msiexec /passive`, `/qn`, winget (`setup_helper_logic.h startsAppAfterInstall`).
+- **Gỡ cài đặt trả thứ tự bàn phím lúc đăng nhập** về như trước khi cài (`preloadOrderRestored`).

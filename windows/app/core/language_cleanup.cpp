@@ -61,9 +61,7 @@ std::string languageAddedByUs(const std::vector<UserLanguage>& before, const std
                               const std::string& ourSpec) {
     const UserLanguage* now = ourLanguage(after, ourSpec);
     if (!now) return "";
-    const UserLanguage* was = findTag(before, now->tag);
-    if (!was) return now->tag;
-    return othersThan(*was, ourSpec) == 0 ? now->tag : "";
+    return findTag(before, now->tag) ? "" : now->tag;  // already there: nobody knows who added it
 }
 
 LangCleanupPlan planLanguageCleanup(const std::vector<UserLanguage>& now, const std::string& ourSpec,
@@ -180,6 +178,142 @@ std::vector<std::string> sortOrderKeysToDelete(const std::vector<std::pair<std::
         out.push_back(it->first);
     }
     return out;
+}
+
+bool languageKeepsAnotherKeyboard(const std::vector<UserLanguage>& end, const std::string& tag,
+                                  const std::string& ourSpec) {
+    const UserLanguage* l = tag.empty() ? nullptr : findTag(end, tag);
+    return l && othersThan(*l, ourSpec) > 0;
+}
+
+std::vector<std::pair<std::string, std::string>> preloadInOrder(
+    const std::vector<std::pair<std::string, std::string>>& preload) {
+    std::vector<std::pair<std::string, std::string>> out;
+    for (const auto& kv : preload)
+        if (allDigits(kv.first)) out.push_back(kv);
+    std::stable_sort(out.begin(), out.end(), [](const auto& a, const auto& b) {
+        return std::strtoul(a.first.c_str(), nullptr, 10) < std::strtoul(b.first.c_str(), nullptr, 10);
+    });
+    return out;
+}
+
+std::string preloadRecord(const std::vector<std::string>& values) {
+    std::string out;
+    for (const std::string& v : values) {
+        if (!out.empty()) out += ',';
+        out += v;
+    }
+    return out;
+}
+
+std::vector<std::string> parsePreloadRecord(const std::string& record) {
+    std::vector<std::string> out;
+    std::string cur;
+    for (char c : record) {
+        if (c == ',') {
+            if (!cur.empty()) out.push_back(cur);
+            cur.clear();
+        } else if (c != ' ') {
+            cur += c;
+        }
+    }
+    if (!cur.empty()) out.push_back(cur);
+    return out;
+}
+
+std::vector<std::string> preloadOrderRestored(const std::vector<std::string>& current,
+                                              const std::vector<std::string>& recorded) {
+    auto in = [](const std::vector<std::string>& v, const std::string& s) {
+        for (const std::string& x : v)
+            if (equalNoCase(x, s)) return true;
+        return false;
+    };
+    // The recorded entries still present, in the recorded order (each once)...
+    std::vector<std::string> want;
+    for (const std::string& r : recorded)
+        if (in(current, r) && !in(want, r)) want.push_back(r);
+    // ...go into the places such entries hold now.
+    std::vector<std::string> out = current;
+    size_t next = 0;
+    for (size_t i = 0; i < out.size() && next < want.size(); ++i) {
+        if (!in(recorded, out[i])) continue;
+        // The spelling the registry has now is kept.
+        for (const std::string& c : current)
+            if (equalNoCase(c, want[next])) {
+                out[i] = c;
+                break;
+            }
+        ++next;
+    }
+    // Never anything but the same entries in another order (a value listed twice could
+    // otherwise be lost): when in doubt the list stays as it is.
+    std::vector<std::string> a = current, b = out;
+    auto less = [](const std::string& x, const std::string& y) {
+        return std::lexicographical_compare(x.begin(), x.end(), y.begin(), y.end(),
+                                            [](char p, char q) { return lower(p) < lower(q); });
+    };
+    std::sort(a.begin(), a.end(), less);
+    std::sort(b.begin(), b.end(), less);
+    for (size_t i = 0; i < a.size(); ++i)
+        if (!equalNoCase(a[i], b[i])) return current;
+    return out;
+}
+
+bool sameLayout(uintptr_t a, uintptr_t b) {
+    return static_cast<uint32_t>(a) == static_cast<uint32_t>(b);
+}
+
+std::vector<uintptr_t> strayVietnameseLayouts(const std::vector<uintptr_t>& loaded,
+                                              const std::vector<UserLanguage>& list, const std::string& ourSpec,
+                                              unsigned ourLayoutWord) {
+    bool oursListed = false;
+    for (const UserLanguage& l : list) {
+        if (!isVietnameseTag(l.tag)) continue;
+        if (l.inputs.empty() || othersThan(l, ourSpec) > 0) return {};  // may be that keyboard's layout
+        oursListed = true;
+    }
+    std::vector<uintptr_t> out;
+    for (uintptr_t hkl : loaded) {
+        if (!hkl || (hkl & 0xFFFF) != kVietnameseLangId) continue;
+        if (oursListed && ((hkl >> 16) & 0xFFFF) == (ourLayoutWord & 0xFFFF)) continue;  // VietTelex's own
+        bool dup = false;
+        for (uintptr_t o : out) dup = dup || sameLayout(o, hkl);
+        if (!dup) out.push_back(hkl);
+    }
+    return out;
+}
+
+bool threadNeedsAnotherLayout(uintptr_t threadHkl, const SessionRepair& plan, const std::vector<uintptr_t>& loaded) {
+    if (!threadHkl || plan.unload.empty() || !plan.activate) return false;
+    for (uintptr_t s : plan.unload)
+        if (sameLayout(s, threadHkl)) return true;
+    if ((threadHkl & 0xFFFF) != kVietnameseLangId) return false;
+    for (uintptr_t l : loaded)
+        if (sameLayout(l, threadHkl)) return false;
+    return true;  // a Vietnamese layout that is gone
+}
+
+SessionRepair planSessionRepair(const std::vector<uintptr_t>& loaded, const std::vector<UserLanguage>& list,
+                                const std::string& ourSpec, unsigned ourLayoutWord,
+                                const std::vector<uintptr_t>& preferred, bool leaving) {
+    SessionRepair r;
+    const std::vector<uintptr_t> stray = strayVietnameseLayouts(loaded, list, ourSpec, ourLayoutWord);
+    if (stray.empty()) return r;
+    auto usable = [&](uintptr_t hkl) {
+        if (!hkl) return false;
+        if (leaving && (hkl & 0xFFFF) == kVietnameseLangId) return false;
+        bool isLoaded = false;
+        for (uintptr_t l : loaded) isLoaded = isLoaded || sameLayout(l, hkl);
+        for (uintptr_t s : stray)
+            if (sameLayout(s, hkl)) return false;
+        return isLoaded;
+    };
+    for (uintptr_t p : preferred)
+        if (!r.activate && usable(p)) r.activate = p;
+    for (uintptr_t l : loaded)
+        if (!r.activate && usable(l)) r.activate = l;
+    if (r.activate) r.unload = stray;  // never the only layout of the session
+    return r;
 }
 
 std::vector<uintptr_t> vietnameseLayoutsToUnload(const std::vector<uintptr_t>& stillFoundLayoutHkls) {

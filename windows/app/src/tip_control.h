@@ -23,6 +23,22 @@ bool removeKeyboardForUser();  // same with ILOT_UNINSTALL (the keyboard only)
 // (CTF, "Override for default input method"). Returns language_cleanup.h CleanupBits.
 // Call BEFORE eraseUserData (it reads the record) and while the text service is registered.
 unsigned removeKeyboardAtUninstall();
+// The session follows the list (core/language_cleanup.h planSessionRepair): Windows' own
+// Vietnamese layout (HKL 042A042A), loaded into the session by a consent prompt that came up
+// while VietTelex was the keyboard in use — every install, upgrade and uninstall starts with
+// one — although no keyboard of the user's list stands behind it, is unloaded; before that
+// the windows on it are asked onto the first usable layout of `preferred` (the session too
+// when the window in front is on it). `leaving`: the uninstall, before VietTelex's keyboard
+// is taken out — the windows go to a layout that is not Vietnamese. Nothing happens when
+// the list may stand behind the layout.
+struct SessionRepairDone {
+    int found = 0;     // stray layouts
+    int unloaded = 0;  // UnloadKeyboardLayout said yes
+    int asked = 0;     // window threads asked onto the other layout
+    int left = 0;      // stray layouts still loaded afterwards
+    bool sessionSwitched = false;
+};
+SessionRepairDone repairSessionLayouts(const std::vector<uintptr_t>& preferred, bool leaving = false);
 // HKCU\Control Panel\International\User Profile as a list (tags in order, input specs).
 std::vector<UserLanguage> readUserLanguages();
 // Make VietTelex Windows' default input method for this user (SetDefaultLayoutOrTip, then

@@ -17,7 +17,13 @@
 //     Vietnamese language the user had before, or added themselves, or made the first
 //     (display) language, always stays — with Windows' own Vietnamese keyboard when
 //     VietTelex was its only one.
-//   - No record (keyboard added by 2.0.7 or older) = the user's language: it stays.
+//   - No record (keyboard added by 2.0.7 or older) = the user's language: it stays. So does a
+//     language that was already in the list when the record was made (an upgrade from 2.0.7,
+//     a reinstall over what an older uninstall left): who added it is not known.
+//   - The session and the sign-in order follow the list: Windows' own Vietnamese layout,
+//     loaded into the session by the uninstall's consent prompt, is unloaded
+//     (planSessionRepair), and the order of Keyboard Layout\Preload the user had before
+//     VietTelex is put back (preloadOrderRestored).
 //
 // The user's language list is HKCU\Control Panel\International\User Profile: `Languages`
 // (the tags, in order) and one key per tag whose value NAMES are the input methods
@@ -46,11 +52,15 @@ bool sameSpec(const std::string& a, const std::string& b);
 // ---- the record, made when the keyboard is added -----------------------------------------
 // `before` / `after` = the list around InstallLayoutOrTip(our spec). The tag of the
 // Vietnamese language VietTelex added, "" = the language is the user's own:
-//   - the tag was not in the list before                          -> ours
-//   - it was, with nothing under it or only our own keyboard
-//     (what an uninstall of 2.0.7 or older left behind)           -> ours
-//   - it was, with any other keyboard under it                    -> the user's ("")
+//   - the tag was not in the list before   -> ours
+//   - it was, whatever is under it         -> the user's ("")
 // "" also when our keyboard is not under a Vietnamese language afterwards (the add failed).
+//   A language that was there with nothing but our own keyboard under it used to count as
+// ours ("what an older uninstall left"). On a real machine that claimed too much: every
+// install — an upgrade too — runs the add, so the first run of 2.0.8 over 2.0.7 recorded `vi`
+// as ours although nobody knows who added it; a user who had Vietnamese before, took
+// Windows' keyboard out with the welcome's "Gỡ" and upgraded would have lost the language
+// at uninstall. Unknown = the user's.
 std::string languageAddedByUs(const std::vector<UserLanguage>& before, const std::vector<UserLanguage>& after,
                               const std::string& ourSpec);
 
@@ -120,10 +130,85 @@ enum CleanupBits : unsigned {
     kCleanupApiRemoved = 2,          // InstallLayoutOrTip took it out
     kCleanupRegistryFixed = 4,       // the list had to be put right in the registry
     kCleanupLanguageRemoved = 8,     // the language VietTelex added is gone
-    kCleanupWindowsKeyboardKept = 16,  // the user's language stays with Windows' keyboard
+    kCleanupWindowsKeyboardKept = 16,  // the language stays, with a keyboard other than ours
+                                       // (the user's own, or Windows' put in our place)
     kCleanupStillListed = 32,        // our keyboard is STILL in the list (nothing worked)
-    kCleanupOverrideCleared = 64     // "Override for default input method" named VietTelex
+    kCleanupOverrideCleared = 64,    // "Override for default input method" named VietTelex
+    kCleanupPreloadRestored = 128,   // the sign-in order of the layouts was put back
+    kCleanupSessionRepaired = 256    // Vietnamese layout(s) outside the list were unloaded
 };
+// Bit 16: the Vietnamese language our keyboard was under (`tag`) is still in the list and has
+// a keyboard that is not ours. Up to the first VM round it was set only when Windows'
+// keyboard was put in our place; a language that kept the user's own keyboard said nothing.
+bool languageKeepsAnotherKeyboard(const std::vector<UserLanguage>& end, const std::string& tag,
+                                  const std::string& ourSpec);
+
+// ---- the sign-in order: HKCU\Keyboard Layout\Preload --------------------------------------
+// Making VietTelex the default (SetDefaultLayoutOrTip) moves the Vietnamese entry to the
+// front of Preload. VM report, user with `vi` + Windows' Vietnamese Telex before the
+// install: Preload was 1=00000409 2=0000042a, after install + uninstall 1=0000042a
+// 2=00000409 — the user's default language had changed for good.
+//   `current` = the values now, in numbering order; `recorded` = the order before VietTelex
+// first added its keyboard (preloadRecord). The recorded entries that are still there take
+// the places those entries hold now, in the recorded order; an entry that came later keeps
+// its place. Nothing is added or dropped. Returns `current` when nothing moves.
+std::vector<std::string> preloadOrderRestored(const std::vector<std::string>& current,
+                                              const std::vector<std::string>& recorded);
+// The record: the values joined with ',' ("00000409,0000042a"); "" for an empty list.
+std::string preloadRecord(const std::vector<std::string>& values);
+std::vector<std::string> parsePreloadRecord(const std::string& record);
+// (name, value) pairs as read from the registry -> the numbered ones ("1", "2", …) in order.
+std::vector<std::pair<std::string, std::string>> preloadInOrder(
+    const std::vector<std::pair<std::string, std::string>>& preload);
+
+// ---- the session follows the list ----------------------------------------------------------
+// Windows' own Vietnamese layout (HKL 042A042A) shows up in the SESSION although the list
+// never names it: Win+Space offers "VIE Vietnamese" next to VietTelex, and windows end up
+// typing with it (digits become letters with marks).
+//   Where it comes from — measured on the test machine (Windows 11 25H2, 2.0.6 and 2.0.7,
+// so not new): a consent prompt (UAC) shown while the session's keyboard is VietTelex. The
+// prompt runs on the secure desktop as another account; Vietnamese is the session's input
+// language, that account has no VietTelex under it, so Windows loads the language's default
+// layout — for the whole session, until sign-out. GetKeyboardLayoutList before the prompt:
+// 04090409 0409042a; after it: + 042a042a. Removing the keyboard through Windows' call does
+// NOT load it (measured with a window on VietTelex in front), nor does an uninstall whose
+// prompt comes up while English is selected.
+//   Every install, upgrade and uninstall starts with such a prompt, which is how the reports
+// came in: after the uninstall the list was right but "VIE" stayed and was the active
+// layout (the windows on VietTelex fell onto the one Vietnamese layout left); after an
+// upgrade from 2.0.7 the window that was open typed with it.
+//   UnloadKeyboardLayout from any process of the session removes it.
+//
+//   Stray = a loaded layout of the Vietnamese language that no keyboard of the list stands
+// behind. Judged only when the list leaves no doubt:
+//   - no Vietnamese language in the list            -> every Vietnamese layout is stray
+//   - Vietnamese holds only VietTelex's keyboard    -> every Vietnamese layout but
+//                                                      VietTelex's own (`ourLayoutWord`,
+//                                                      HIWORD of its HKL) is stray
+//   - Vietnamese holds any other keyboard, or none  -> nothing is stray (it may be that
+//                                                      keyboard's layout)
+constexpr unsigned kVietnameseLangId = 0x042A;
+std::vector<uintptr_t> strayVietnameseLayouts(const std::vector<uintptr_t>& loaded,
+                                              const std::vector<UserLanguage>& list, const std::string& ourSpec,
+                                              unsigned ourLayoutWord);
+// What to do about them: `unload` the stray layouts; before that the session and every
+// window whose thread is on one go to `activate` — the first of `preferred` that is loaded
+// and not stray, else the first loaded layout that is not stray. `leaving` (the uninstall,
+// before VietTelex's keyboard is taken out): never a Vietnamese layout — VietTelex's own is
+// about to go too. Nothing is unloaded when no other layout is left to go to
+// (activate == 0 -> unload empty).
+struct SessionRepair {
+    std::vector<uintptr_t> unload;
+    uintptr_t activate = 0;
+};
+SessionRepair planSessionRepair(const std::vector<uintptr_t>& loaded, const std::vector<UserLanguage>& list,
+                                const std::string& ourSpec, unsigned ourLayoutWord,
+                                const std::vector<uintptr_t>& preferred, bool leaving = false);
+// A window's thread is asked onto `activate` when its layout is one being unloaded, or a
+// Vietnamese layout that is no longer loaded at all (VietTelex's own after the uninstall).
+bool threadNeedsAnotherLayout(uintptr_t threadHkl, const SessionRepair& plan, const std::vector<uintptr_t>& loaded);
+// HKLs compare on their 32 bits (a 64-bit process sees them sign-extended).
+bool sameLayout(uintptr_t a, uintptr_t b);
 
 // ---- the welcome's "Gỡ" for a Vietnamese keyboard that is only loaded --------------------
 // After such an uninstall Windows' Vietnamese layout stayed loaded in the session without

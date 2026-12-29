@@ -582,13 +582,31 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   nào khác bên dưới **và** nó không phải ngôn ngữ đứng đầu danh sách. Ngôn ngữ tiếng Việt người
   dùng có từ trước hoặc tự thêm thì luôn giữ; nếu VietTelex là bàn phím duy nhất của nó thì bàn
   phím tiếng Việt của Windows được đặt vào thay. Không có ghi nhận (bàn phím do bản ≤ 2.0.7 thêm)
-  = coi là ngôn ngữ của người dùng. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
+  = coi là ngôn ngữ của người dùng; ngôn ngữ **đã có sẵn trong danh sách lúc ghi nhận** (nâng cấp
+  từ 2.0.7, cài lại) cũng vậy, dù bên dưới chỉ có bàn phím VietTelex — không ai biết ai đã thêm
+  nó. Dùng lời gọi của Windows trước (`InstallLayoutOrTip`, chạy
   khi TIP còn đăng ký: `CleanupUser` đứng trước `RemoveRegistryValues` trong MSI), chỉ sửa
   registry phần Windows để sót; kèm xoá các mục CTF theo người dùng còn trỏ VietTelex và
   `InputMethodOverride` nếu đang trỏ VietTelex. Chỉ người dùng chạy gỡ cài đặt được dọn; người
   dùng khác của máy và lượt gỡ bằng tài khoản SYSTEM là giới hạn đã biết. Lõi:
   `app/core/language_cleanup.h`; chi tiết và mã thoát của `--cleanup-user`: windows/README.md
   ("Uninstall and the language list"). Phần sửa registry chưa kiểm trên Windows thật.
+- **Thứ tự bàn phím lúc đăng nhập được trả lại (từ 2.0.8).** Đặt VietTelex làm mặc định đẩy mục
+  tiếng Việt lên đầu `HKCU\Keyboard Layout\Preload`. Thứ tự trước lần thêm bàn phím đầu tiên được
+  ghi lại (`preloadBeforeUs`); lúc gỡ, nếu mặc định đang là VietTelex, các mục đã ghi trở về đúng
+  thứ tự cũ, mục người dùng thêm sau giữ nguyên chỗ, không thêm bớt mục nào.
+- **Bàn phím "VIE Vietnamese" của Windows tự xuất hiện trong phiên (đã đo, 2.0.8).** Không phải do
+  gỡ hay nâng cấp: mỗi lần **hộp xin quyền (UAC) hiện ra trong lúc VietTelex đang là bàn phím của
+  phiên**, Windows nạp bàn phím tiếng Việt của chính nó (HKL `042A042A`) vào phiên cho tới khi
+  đăng xuất — hộp đó chạy ở màn hình bảo mật dưới tài khoản khác, tài khoản ấy không có VietTelex.
+  Cài, nâng cấp, gỡ đều mở đầu bằng một hộp như vậy. Quy tắc: bàn phím tiếng Việt đang nạp mà
+  **không bàn phím nào trong danh sách của người dùng đứng sau** thì bị gỡ khỏi phiên; cửa sổ
+  đang ở trên nó được chuyển sang bàn phím khác trước (VietTelex khi còn cài, bàn phím dùng trước
+  VietTelex khi gỡ). Danh sách có bàn phím tiếng Việt khác của người dùng thì không đụng tới.
+  Chạy lúc gỡ (trước và sau khi bỏ bàn phím), cuối mỗi lần cài/nâng cấp, mỗi lần VietTelex khởi
+  động, và 0,4 giây sau khi màn hình chính quay lại từ hộp xin quyền / màn hình khoá (không nằm
+  trên đường gõ). Không làm được: ép cửa sổ khác đổi bàn phím — chỉ gửi yêu cầu; cửa sổ chạy quyền
+  quản trị không nhận yêu cầu, Windows tự chuyển nó khi bàn phím kia bị gỡ.
 - **Cài đè lúc VietTelex đang chạy thì chạy lại (từ 2.0.8).** Bộ cài phải đóng VietTelex để thay
   file; trước đây chỉ lượt cài có giao diện đầy đủ mới mở lại (kèm Cài đặt), còn `msiexec /passive`,
   `/qn`, winget để VietTelex tắt tới lần đăng nhập sau. Nay lượt cài nào đã đóng VietTelex đang

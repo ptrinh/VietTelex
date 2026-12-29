@@ -67,6 +67,11 @@ Settings g_settings;
 
 namespace {
 constexpr UINT_PTR kTimerIdleTrim = 0x5601;  // core/idle_trim.h
+// The desktop came back from a consent prompt / the lock screen: look once for Windows'
+// Vietnamese layout that the prompt loaded (repairSessionForVietTelex). One timer, re-armed
+// by every switch — the check runs when the desktop has settled, never while typing.
+constexpr UINT_PTR kTimerSessionRepair = 0x5603;
+constexpr UINT kSessionRepairDelayMs = 400;
 int g_trimRetries = 0;
 }  // namespace
 
@@ -140,6 +145,16 @@ bool g_stateVietnamese = true;  // == (g_trayState == Vietnamese)
 HWND g_lastAppWnd = nullptr;    // last foreground window that was not a shell surface
 HWINEVENTHOOK g_fgHook = nullptr;
 void CALLBACK fgWinEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD);
+void repairSessionForVietTelex(const char* when);
+#ifndef EVENT_SYSTEM_DESKTOPSWITCH
+#define EVENT_SYSTEM_DESKTOPSWITCH 0x0020
+#endif
+// The active desktop changed (to or from a consent prompt, the lock screen): arm the one
+// session check (kTimerSessionRepair). Installed build only.
+HWINEVENTHOOK g_desktopHook = nullptr;
+void CALLBACK desktopSwitchEvent(HWINEVENTHOOK, DWORD, HWND, LONG, LONG, DWORD, DWORD) {
+    if (g_mainWnd) SetTimer(g_mainWnd, kTimerSessionRepair, kSessionRepairDelayMs, nullptr);
+}
 
 // Default style: the V/E badge (icon_ids.h trayBadge); "keyboard" = the chosen glyph.
 // Off: the V glyph, faded.
@@ -709,6 +724,11 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
                 autoUpdateTick();
                 return 0;
             }
+            if (wp == kTimerSessionRepair) {
+                KillTimer(h, kTimerSessionRepair);
+                repairSessionForVietTelex("desktop switch");
+                return 0;
+            }
             if (wp == 77) {
                 KillTimer(h, 77);
                 NOTIFYICONDATAW nid = {};
@@ -750,6 +770,11 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case kMsgUpdateChecked: onUpdateChecked(reinterpret_cast<UpdateInfo*>(lp)); return 0;
         case kMsgUpdateDownloaded: onDownloaded(wp, reinterpret_cast<wchar_t*>(lp)); return 0;
         case WM_DESTROY:
+            if (g_desktopHook) {
+                UnhookWinEvent(g_desktopHook);
+                g_desktopHook = nullptr;
+            }
+            KillTimer(h, kTimerSessionRepair);
             debugContextShutdown();
             gameShutdown();
             toastShutdown();
@@ -886,6 +911,25 @@ bool readRestartMark(bool clear) {
     if (clear) RegDeleteKeyValueW(HKEY_CURRENT_USER, vtx::kRestartMarkKey, vtx::kRestartMarkValue);
     return set;
 }
+
+// Windows' own Vietnamese layout loaded in the session although the list holds only
+// VietTelex under Vietnamese (a consent prompt while VietTelex was in use loads it — the one
+// of an upgrade included, core/language_cleanup.h): unloaded, the windows left on it asked
+// back onto VietTelex (tip_control.h repairSessionLayouts). Nothing when the list may stand
+// behind it. Run at the end of an install, at every start, and after the desktop came back
+// from a consent prompt / the lock screen.
+void repairSessionForVietTelex(const char* when) {
+    if (portableMode() || runningAsSystem()) return;
+    bool registered = false;
+    if (!vietTelexInUserList(registered)) return;
+    const std::vector<uintptr_t> hkls = keyboardLayouts();
+    const SessionRepairDone d =
+        repairSessionLayouts({vtx::pickVietTelexHkl(hkls.data(), hkls.size(), vtx::reg::kSubstituteLayout)});
+    if (d.found)
+        appLog("app", std::string(when) + ": Windows' Vietnamese layout was loaded without being in the list -> " +
+                          (d.left ? "still loaded" : "unloaded") + ", VietTelex " +
+                          (d.sessionSwitched ? "selected for the session" : "asked for in the windows that were on it"));
+}
 bool g_settingsArg = false;  // --settings: opens Settings even with "start hidden" on (#159)
 
 unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot) {
@@ -1009,6 +1053,7 @@ void ensureKeyboardAtStart(bool firstRun) {
     if (p.makeDefault) made = setDefaultKeyboardForUser();
     if (p.select) selected = selectVietTelexForSession();
     if (ks.reselectPending) writeFlag(L"reselectOnStart", false);
+    repairSessionForVietTelex("start");
     appLog("app", std::string("keyboard at start: ") + (ks.portable ? "portable, untouched"
                                                        : !ks.tipRegistered ? "TIP not registered"
                                                        : ks.inUserList ? "in list" : "missing") +
@@ -1089,6 +1134,8 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         saveSettings(g_settings);  // publish the snapshot for the TIP
         runUserSetup(g_setupTrigger);
         const bool activeSetup = g_setupTrigger == vtx::SetupTrigger::ActiveSetup;
+        // The install's own consent prompt may have loaded Windows' Vietnamese layout.
+        if (!activeSetup) repairSessionForVietTelex("installer");
         // The installer closed the running app (QuitApp's mark) and its LaunchApp will not
         // start it (quiet / passive install, repair): it comes back as it was, in the tray.
         const bool marked = readRestartMark(true);
@@ -1243,6 +1290,9 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // Công cụ văn bản: the TIP hands over the selection with WM_COPYDATA (text_tool_ipc.h).
     ChangeWindowMessageFilterEx(g_mainWnd, WM_COPYDATA, MSGFLT_ALLOW, nullptr);
     g_taskbarCreated = RegisterWindowMessageW(L"TaskbarCreated");
+    if (!isPortable)
+        g_desktopHook = SetWinEventHook(EVENT_SYSTEM_DESKTOPSWITCH, EVENT_SYSTEM_DESKTOPSWITCH, nullptr,
+                                        desktopSwitchEvent, 0, 0, WINEVENT_OUTOFCONTEXT);
     // The tray's first state: the app in front now (it may be on another keyboard: "off").
     if (HWND fg = GetForegroundWindow(); fg && !isShellSurface(fg)) {
         DWORD pid = 0;
