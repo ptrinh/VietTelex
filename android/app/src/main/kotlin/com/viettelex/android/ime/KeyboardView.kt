@@ -328,7 +328,7 @@ class KeyboardView(
     /** Lịch sử clipboard đang bật ⇒ bảng ☰ có nút 📋 (#175). IME đặt cùng nút 📋 của thanh gợi ý. */
     var clipAvailable = false
         set(v) { if (field != v) { field = v; refreshTemplatesPane() } }
-    var keyAreaPx = theme.dp(218f); private set
+    private var keyAreaPx = theme.dp(218f)
 
     private var keys: List<LaidKey> = emptyList()
     private var builtSig = ""
@@ -602,7 +602,14 @@ class KeyboardView(
      * Chiều cao view lúc này: vùng phím, riêng plane tìm emoji không có dải gợi ý thì cao thêm hàng
      * ô tìm (#191 — trước đây ô tìm lấy 1/5 vùng phím nên các hàng phím bị ép thấp).
      */
-    private val areaPx get() = if (plane == Plane.EMOJI_SEARCH) KeyLayout.searchAreaPx(keyAreaPx, searchInStrip) else keyAreaPx
+    private val areaPx get() = KeyLayout.viewAreaPx(plane, keyAreaPx, searchInStrip)
+    /**
+     * Chiều cao view này lúc này (px) — số [onMeasure] trả về. View gốc (ImeRootView) PHẢI cộng số này, không phải
+     * vùng phím thường: #237, ô tìm emoji không có dải gợi ý cao thêm một hàng mà view gốc không cao theo.
+     */
+    val viewHeightPx: Int get() = Math.round(areaPx)
+    /** Đang cao hơn vùng phím thường (ô tìm emoji không có dải gợi ý) — cỡ tạm, view gốc không ghi làm cỡ bàn phím. */
+    val tallerThanKeyArea: Boolean get() = areaPx > keyAreaPx
     private var search = EmojiSearchSession()
     /** Cài đặt engine cho ô tìm (IME đặt mỗi lần hiện). */
     var searchSettings = com.viettelex.keyboard.KeyboardSettings()
@@ -1076,7 +1083,7 @@ class KeyboardView(
         if (p == Plane.TEMPLATES) templatesPane.resetScroll()
         editSelecting = false
         mole?.hideNow()                     // Đập chuột: đổi bảng phím ⇒ dẹp chuột
-        if (Math.round(areaPx) != measuredHeight) requestLayout()   // vào / rời ô tìm emoji không có dải gợi ý
+        if (viewHeightPx != measuredHeight) requestLayout()   // vào / rời ô tìm emoji không có dải gợi ý
         rebuild()
         listener?.onPlaneChanged(p)
     }
@@ -1226,7 +1233,7 @@ class KeyboardView(
     fun keySpans(): List<DoubleArray> = keys.map { doubleArrayOf(it.top.toDouble(), it.bottom.toDouble()) }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
-        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), Math.round(areaPx))
+        setMeasuredDimension(MeasureSpec.getSize(widthMeasureSpec), viewHeightPx)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {

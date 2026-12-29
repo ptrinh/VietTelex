@@ -235,6 +235,16 @@ object KeyLayout {
     fun searchAreaPx(keyAreaPx: Float, inStrip: Boolean) = if (inStrip) keyAreaPx else keyAreaPx * 5f / 4f
 
     /**
+     * Chiều cao view phím của [plane] khi vùng phím thường cao [keyAreaPx]: mọi plane = [keyAreaPx], riêng plane
+     * tìm emoji theo [searchAreaPx]. MỘT nguồn cho cả KeyboardView (tự đo) lẫn ImeRootView (tổng chiều cao bàn
+     * phím) — #237: view gốc từng cộng [keyAreaPx] cho mọi plane, nên ở ô tìm emoji không có dải gợi ý view phím
+     * cao hơn chỗ được chừa đúng một hàng: hàng đáy tràn xuống dải nút ⌄/🌐 của hệ thống (Android 15+) hoặc
+     * ra ngoài cửa sổ bàn phím (Android cũ hơn).
+     */
+    fun viewAreaPx(plane: Plane, keyAreaPx: Float, searchInStrip: Boolean) =
+        if (plane == Plane.EMOJI_SEARCH) searchAreaPx(keyAreaPx, searchInStrip) else keyAreaPx
+
+    /**
      * Chiều cao một hàng phím chuẩn (khe + phím) trong vùng phím [keyAreaPx] — ngược của
      * [keyAreaDp]: K = 4u + gap + r(u − gap) ⇒ u = (K − (1 − r)·gap) / (4 + r), gap = [ROW_GAP] × [density],
      * r = [numberKeyRatio] (hàng số đủ cao: r = 1 ⇒ u = K / 5).

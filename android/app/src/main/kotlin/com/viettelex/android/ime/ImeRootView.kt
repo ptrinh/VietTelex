@@ -145,7 +145,8 @@ class ImeRootView(
         if (floating) return              // ảnh nền theo cỡ khung — onLayout lo
         // Ghi cỡ cho app cài đặt SAU lượt layout/vẽ đầu (đọc prefs runtime không nằm trong khung đầu).
         // Handler của main looper (View.post khi chưa gắn cửa sổ thì chờ tới lúc gắn).
-        android.os.Handler(android.os.Looper.getMainLooper()).post { recordPortraitSize(w, h) }
+        // Ô tìm emoji không có dải gợi ý: bàn phím TẠM cao thêm một hàng (#237) — không phải cỡ bàn phím thường, không ghi.
+        if (!keyboard.tallerThanKeyArea) android.os.Handler(android.os.Looper.getMainLooper()).post { recordPortraitSize(w, h) }
         loadWallpaperFor(w, h)
         loadThemeBgFor(w, h)
     }
@@ -588,7 +589,9 @@ class ImeRootView(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         if (floating) { measureFloating(widthMeasureSpec, heightMeasureSpec); return }
         val w = MeasureSpec.getSize(widthMeasureSpec)
-        val keyH = keyboard.keyAreaPx.roundToInt()
+        // Chiều cao view phím LÚC NÀY (ô tìm emoji không có dải gợi ý cao thêm một hàng), không phải vùng phím thường
+        // (#237: hàng đáy tràn xuống dải nút hệ thống / ra ngoài cửa sổ).
+        val keyH = keyboard.viewHeightPx
         val s = stripPx()
         val h = ImeInsets.totalHeight(s, keyH, navInset + raisePx)
         keyboard.measure(MeasureSpec.makeMeasureSpec(w, MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(keyH, MeasureSpec.EXACTLY))
@@ -614,7 +617,7 @@ class ImeRootView(
         val w = MeasureSpec.getSize(widthMeasureSpec)
         val avail = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.UNSPECIFIED)
             resources.displayMetrics.heightPixels else MeasureSpec.getSize(heightMeasureSpec)
-        val keyH = keyboard.keyAreaPx.roundToInt()
+        val keyH = keyboard.viewHeightPx
         val s = stripPx()
         val pw = FloatingKeyboard.panelWidth(w, theme.tablet, theme.landscape)
         val h = maxOf(avail, FloatingKeyboard.panelHeight(s, keyH, handlePx))

@@ -92,6 +92,34 @@ class KeyLayoutTest {
         }
     }
 
+    /**
+     * #237: view gốc chừa cho view phím đúng [KeyLayout.viewAreaPx] của plane đang hiện ⇒ hàng đáy của MỌI plane nằm
+     * trọn phía trên đệm điều hướng (dải nút ⌄/🌐 của hệ thống, Android 15+). Trước đây view gốc chừa vùng phím
+     * thường (H) cho mọi plane: ô tìm emoji không có dải gợi ý cao 5/4 H nên hàng đáy tràn xuống đệm.
+     */
+    @Test fun rootReservesTheWholeKeyViewOfEveryPlane() {
+        val pad = 48
+        for (plane in Plane.values()) for (inStrip in listOf(false, true)) for (numberRow in listOf(false, true)) {
+            val area = KeyLayout.viewAreaPx(plane, H, inStrip)
+            val strip = if (inStrip) 42 else 0
+            val total = ImeInsets.totalHeight(strip, Math.round(area), pad)
+            val keys = KeyLayout.build(LayoutConfig(plane, W, area, d, numberRow = numberRow, searchInStrip = inStrip))
+            val lowest = keys.maxOfOrNull { it.bottom } ?: continue          // EMOJI: bảng tự vẽ, không có phím
+            assertTrue("$plane strip=$inStrip numberRow=$numberRow: phím thấp nhất $lowest > đáy vùng phím ${total - pad - strip}",
+                strip + lowest <= total - pad + 0.01f)
+        }
+        // Chỉ plane tìm emoji KHÔNG có dải gợi ý cao hơn vùng phím thường — đúng một hàng ô tìm.
+        for (plane in Plane.values()) for (inStrip in listOf(false, true)) {
+            val tall = plane == Plane.EMOJI_SEARCH && !inStrip
+            near(KeyLayout.viewAreaPx(plane, H, inStrip), if (tall) H * 5f / 4f else H)
+        }
+        // Lỗi cũ: chừa H cho plane tìm ⇒ cả hàng đáy (?123 · 😊 · cách · ↵) nằm dưới mốc H, tức trong đệm điều hướng.
+        val search = KeyLayout.build(LayoutConfig(Plane.EMOJI_SEARCH, W, KeyLayout.viewAreaPx(Plane.EMOJI_SEARCH, H, false), d))
+        val bottomRow = search.filter { it.bottom == search.maxOf { k -> k.bottom } }
+        assertTrue(bottomRow.size >= 4)
+        assertTrue(bottomRow.all { it.top >= H })
+    }
+
     /** #191: ô tìm nằm trên dải gợi ý ⇒ phím plane tìm trùng khít plane chữ (không bị ép thấp). */
     @Test fun emojiSearchInStripKeepsLetterGeometry() {
         val keys = KeyLayout.build(LayoutConfig(Plane.EMOJI_SEARCH, W, H, d, searchInStrip = true))
