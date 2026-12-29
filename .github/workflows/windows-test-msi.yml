@@ -1,0 +1,67 @@
+name: Windows test MSI (unsigned)
+
+# Builds UNSIGNED installers from any branch of this repository, for trying a change on a
+# test machine before it is merged: the same script as a release
+# (windows/scripts/release.sh --unsigned), no signing, no secrets, no environment, nothing
+# published. The MSIs and portable zips are a workflow artifact (3 days).
+#
+#   gh workflow run windows-test-msi.yml --ref main -f ref=wip/<branch> -f version=2.0.79
+#
+# Pick a version above the released one when the upgrade path is part of the test (an MSI
+# does not install over a higher version); it never leaves the artifact.
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit of this repository to build
+        required: true
+        type: string
+      version:
+        description: Version to stamp (X.Y.Z)
+        required: true
+        type: string
+
+concurrency:
+  group: windows-test-msi-${{ inputs.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Unsigned installers
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      REF: ${{ inputs.ref }}
+      VERSION: ${{ inputs.version }}
+    steps:
+      - name: Check inputs
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::version must be X.Y.Z"; exit 1; }
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::ref has unexpected characters"; exit 1; }
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - name: Tools (msitools)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q msitools wixl cmake clang zip unzip
+          for t in docker cmake wixl msibuild msiinfo shasum zip unzip; do command -v "$t" >/dev/null || { echo "::error::missing tool $t"; exit 1; }; done
+      - name: Build (windows/scripts/release.sh --unsigned)
+        run: |
+          windows/scripts/release.sh --version "$VERSION" --unsigned
+          ( cd windows/dist/release && cat SHA256SUMS )
+          git rev-parse HEAD
+      - name: Installers as a workflow artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: viettelex-windows-test-${{ inputs.version }}
+          path: |
+            windows/dist/release/*.msi
+            windows/dist/release/*.zip
+            windows/dist/release/SHA256SUMS
+          retention-days: 3
+          if-no-files-found: error
