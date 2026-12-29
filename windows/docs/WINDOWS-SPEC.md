@@ -607,11 +607,26 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   Cài, nâng cấp, gỡ đều mở đầu bằng một hộp như vậy. Quy tắc: bàn phím tiếng Việt đang nạp mà
   **không bàn phím nào trong danh sách của người dùng đứng sau** thì bị gỡ khỏi phiên; cửa sổ
   đang ở trên nó được chuyển sang bàn phím khác trước (VietTelex khi còn cài, bàn phím dùng trước
-  VietTelex khi gỡ). Danh sách có bàn phím tiếng Việt khác của người dùng thì không đụng tới.
+  VietTelex khi gỡ). Hộp đó nạp bàn phím này cả khi bàn phím tiếng Anh đang ở phía trước, và
+  Windows làm y như vậy với bàn phím Telex của chính nó trên máy không cài VietTelex.
+  **Danh sách có thêm bàn phím tiếng Việt khác:** chỉ xét bàn phím `042A042A` của Windows, và chỉ
+  gỡ khi không bàn phím nào trong danh sách đứng trên nó — mục `042A:0000042A` đứng trên nó; một
+  text service đứng trên layout thay thế của nó (Windows báo qua `EnumProfiles`; `04090409` là
+  cùng handle `0409042A` với VietTelex), không có layout thay thế thì đứng trên chính `042A042A`.
+  Không biết một bàn phím đứng trên gì thì không đụng tới, như trước. Cửa sổ đang ở trên bàn phím
+  bị gỡ chỉ được đưa về VietTelex khi VietTelex là bàn phím ở phía trước ngay trước lúc màn hình
+  chuyển sang hộp xin quyền; không thì chỉ gỡ, Windows tự chọn bàn phím cho cửa sổ đó (người
+  dùng có thể đang dùng bàn phím tiếng Việt kia).
   Chạy lúc gỡ (trước và sau khi bỏ bàn phím), cuối mỗi lần cài/nâng cấp, mỗi lần VietTelex khởi
   động, và 0,4 giây sau khi màn hình chính quay lại từ hộp xin quyền / màn hình khoá (không nằm
   trên đường gõ). Không làm được: ép cửa sổ khác đổi bàn phím — chỉ gửi yêu cầu; cửa sổ chạy quyền
   quản trị không nhận yêu cầu, Windows tự chuyển nó khi bàn phím kia bị gỡ.
+- **Phím tắt bấm ngay sau một từ không bị mất (từ 2.0.8).** Ở app IMM (Notepad cũ, cửa sổ Cài đặt
+  của VietTelex) từ đầu tiên sau khi đổi ô do TIP gõ; phím tắt kết thúc từ đó (Ctrl+A, Ctrl+S,
+  Shift+Tab, Shift+mũi tên…) bị app nuốt nên TIP chốt từ rồi gõ lại phím. Phím gõ lại xếp cuối
+  hàng đợi phím: nếu Ctrl đã nhả trước đó (bấm nhanh, hoặc phần mềm gửi phím) nó tới app thành
+  chữ "a". Nay phím bổ trợ nào được giữ lúc bấm mà đã nhả thì được bấm kèm quanh phím gõ lại;
+  phím còn đang giữ thì không đụng tới; không bao giờ bấm hộ phím Win.
 - **Cài đè lúc VietTelex đang chạy thì chạy lại (từ 2.0.8).** Bộ cài phải đóng VietTelex để thay
   file; trước đây chỉ lượt cài có giao diện đầy đủ mới mở lại (kèm Cài đặt), còn `msiexec /passive`,
   `/qn`, winget để VietTelex tắt tới lần đăng nhập sau. Nay lượt cài nào đã đóng VietTelex đang

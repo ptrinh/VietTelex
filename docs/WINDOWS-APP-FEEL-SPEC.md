@@ -155,6 +155,14 @@ chuyển sang Alt+Z không có tác dụng ở bản portable (chỉ Ctrl+Shift 
   tiếng Việt nào khác: lúc khởi động, cuối lượt cài/nâng cấp, sau khi màn hình quay lại từ hộp xin
   quyền, và lúc gỡ cài đặt (cửa sổ đang ở trên nó được chuyển về VietTelex, lúc gỡ thì về bàn phím
   dùng trước đó). Lõi: `language_cleanup.h planSessionRepair`; Win32: `repairSessionLayouts`.
+  Máy có thêm bàn phím tiếng Việt khác trong danh sách (ví dụ bàn phím Telex của Windows): vẫn gỡ
+  bàn phím `042A042A` khi không bàn phím nào trong danh sách đứng trên nó; cửa sổ chỉ được đưa
+  về VietTelex khi VietTelex đang ở phía trước ngay trước hộp xin quyền, không thì để Windows tự
+  chọn (`strayWindowsAreSent`, `FrontBeforeSwitch`).
+- **Phím tắt ngay sau một từ không bị mất.** Ở app IMM (Notepad cũ, cửa sổ Cài đặt của VietTelex),
+  Ctrl+A / Shift+Tab… bấm ngay sau từ đầu tiên phải được TIP gõ lại; phím gõ lại tới sau lúc nhả
+  Ctrl nên thành chữ "a". Nay phím bổ trợ đã nhả được bấm kèm quanh phím gõ lại
+  (`keymap.h retypeModifiers`).
 - **Nâng cấp không làm tắt VietTelex.** Lượt cài nào đã đóng VietTelex đang chạy thì cuối lượt chạy
   lại ở nền, kể cả `msiexec /passive`, `/qn`, winget (`setup_helper_logic.h startsAppAfterInstall`).
 - **Gỡ cài đặt trả thứ tự bàn phím lúc đăng nhập** về như trước khi cài (`preloadOrderRestored`).
