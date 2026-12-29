@@ -343,14 +343,18 @@ key khác); áp dụng ngay (inotify). Đánh giá đầy đủ + kế hoạch k
   (XTest, không root), commit khi phím mốc quay về. Biết đồng bộ từ `/proc/<pid>/environ` của cửa
   sổ đang focus; Chrome ghi đè vùng đó ⇒ không biết ⇒ `"forward-keys"` giữ preedit, còn
   `"forward-keys-x11-sync"` (chỉ đặt trong file) coi là đồng bộ — chỉ dùng khi mọi app họ Chromium
-  đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật".
-- `x11_edit = "short"` (cùng mục `[experimental]`, chỉ đặt trong file; mặc định / giá trị khác =
-  `"bracket"`, tức cách trên; #197, NO-UNDERLINE-SPIKE §5.4): chỉ đổi thứ tự bơm một lần sửa trên
-  X11 — `[mốc↓, n×⌫ (⌫ cuối chỉ bấm), mốc2↓, ⌫↑, mốc↑, mốc2↑]` thay cho `[mốc, n×⌫, mốc]`. Chữ mới
-  vẫn được commit ở một lần **bấm** phím mốc, nhưng phím đó nằm ngay sau lần bấm ⌫ cuối: sự kiện
-  thứ 3 thay vì thứ 5 khi n = 1. Cần hai keycode trống trong bảng phím (thiếu ⇒ như mặc định).
-  Không có tác dụng khi `no_underline` không dùng cách sửa X11. `serializeConfig` chỉ ghi dòng này
-  khi nó được bật; app cài đặt không có nút và giữ nguyên dòng đó khi bật/tắt `no_underline`.
+  đều mở với biến đó, app thiếu biến sẽ gõ sai. App cài đặt coi cả hai là "bật". Phím mốc không
+  quay về (bị chương trình khác lấy mất, X server bỏ phím…): phím người dùng chỉ bị giữ tới phím
+  đầu tiên bấm sau 1 giây (và sau một nhịp nghỉ ≥ 200 ms), rồi được trả lại theo thứ tự; ô đó
+  dùng preedit tới lần focus sau, ba lần liên tiếp ⇒ đường này tắt tới khi khởi động lại Fcitx5;
+  nhật ký có dòng `VietTelex: x11 edit stalled …` (NO-UNDERLINE-SPIKE §5.6).
+- `x11_edit` (2.0.0–2.0.3: `"short"` đổi thứ tự bơm một lần sửa trên X11) **đã bỏ ở 2.0.4**: không
+  rút được độ trễ trong phiên điều khiển từ xa mà nó nhắm tới (#197, NO-UNDERLINE-SPIKE §5.4, §5.6).
+  Dòng cũ trong file được bỏ qua, không báo lỗi; `serializeConfig` không ghi khoá này nữa; app
+  cài đặt không đụng tới dòng đó.
+- **Qua phiên điều khiển từ xa nên để gạch chân (preedit).** Ở chế độ không gạch chân mỗi lần
+  sửa dấu là xoá chữ cũ rồi chèn chữ mới — hai lần vẽ lại màn hình; qua đường truyền từ xa quãng
+  giữa hai lần đó thấy rõ là một nhịp trễ, còn preedit thay chữ trong một lần vẽ (#197).
 - `x11_key_after_commit = "raw"` (cùng mục, chỉ đặt trong file; mặc định / giá trị khác =
   `"ordered"`; NO-UNDERLINE-SPIKE §5.5): lối thoát về cách cũ của đường sửa X11. Chữ commit và
   phím đi thẳng tới app là hai kênh mà app không xếp thứ tự với nhau; tới 1.0.46 phím gõ ngay sau

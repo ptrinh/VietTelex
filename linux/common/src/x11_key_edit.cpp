@@ -95,23 +95,14 @@ FocusOwner focusOwner(unsigned long focus, unsigned long activeWindow, const Win
     return {};
 }
 
-std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sentinel, int sentinel2) {
+std::vector<Fake> editWire(int backspaces, int backspaceCode, int sentinel) {
     std::vector<Fake> w;
     const int n = backspaces > 0 ? backspaces : 0;
+    w.reserve(size_t(2 * n + 4));
     auto tap = [&w](int code) {
         w.push_back({code, true});
         w.push_back({code, false});
     };
-    if (wire == Wire::Short && n > 0 && sentinel2 > 0 && sentinel2 != sentinel) {
-        w.push_back({sentinel, true});
-        for (int i = 0; i + 1 < n; ++i) tap(backspaceCode);
-        w.push_back({backspaceCode, true});
-        w.push_back({sentinel2, true});  // the commit: right behind the last ⌫ press
-        w.push_back({backspaceCode, false});
-        w.push_back({sentinel, false});
-        w.push_back({sentinel2, false});
-        return w;
-    }
     tap(sentinel);
     for (int i = 0; i < n; ++i) tap(backspaceCode);
     tap(sentinel);
@@ -156,18 +147,20 @@ void Queue::begin(int backspaces, std::string text) {
     active_ = true;
     inside_ = false;
     edit_ = true;
-    bsLeft_ = backspaces > 0 ? backspaces : 0;
+    bsLeft_ = bsTotal_ = backspaces > 0 ? backspaces : 0;
     replayCode_ = 0;
     text_ = std::move(text);
+    timed_ = false;
 }
 
 void Queue::replayInjected(int code) {
     active_ = true;
     inside_ = false;
     edit_ = false;
-    bsLeft_ = 0;
+    bsLeft_ = bsTotal_ = 0;
     replayCode_ = code;
     text_.clear();
+    timed_ = false;
 }
 
 void Queue::passAfter(const Key &k) {
@@ -217,6 +210,12 @@ bool Queue::nextHeld(Key &out) {
 }
 
 std::string Queue::abandon(Orphans &orphans) {
+    std::string commit = giveUp(orphans);
+    held_.clear();
+    return commit;
+}
+
+std::string Queue::giveUp(Orphans &orphans) {
     std::string commit;
     if (active_) {
         // bsLeft_ only counts down between the markers: 0 = every BackSpace is through, or
@@ -225,9 +224,8 @@ std::string Queue::abandon(Orphans &orphans) {
         orphans.add(edit_ ? bsLeft_ : 0, inside_ ? 1 : 2, edit_ ? 0 : replayCode_);
     }
     active_ = inside_ = edit_ = false;
-    bsLeft_ = replayCode_ = 0;
+    bsLeft_ = bsTotal_ = replayCode_ = 0;
     text_.clear();
-    held_.clear();
     return commit;
 }
 

@@ -252,7 +252,9 @@ Nút thử nghiệm **"Bỏ gạch chân trong Chrome/Electron"** (trang Ứng d
 no_underline` và — trên phiên Wayland GNOME/KDE — tự tạo lối tắt `~/.local/share/applications/*.desktop`
 có cờ IME Wayland cho các app Chrome/Electron đã cài (chỉ sửa/xoá file mang dòng
 `X-VietTelex-Generated`; tắt nút là gỡ hết). Người dùng chỉ cần mở lại app. Chi tiết:
-[SETTINGS.md §9.1](common/SETTINGS.md).
+[SETTINGS.md §9.1](common/SETTINGS.md). Khi dùng máy qua phiên điều khiển từ xa nên để tắt nút
+này (giữ gạch chân): không gạch chân thì mỗi lần sửa dấu là xoá rồi chèn, qua đường truyền từ xa
+thấy chậm hơn rõ so với chữ gạch chân.
 
 ```sh
 cd linux/settings

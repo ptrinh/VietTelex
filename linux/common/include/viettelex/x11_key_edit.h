@@ -16,11 +16,14 @@
 // handed back in order once the second S is in. Between the two S only the payload is expected;
 // a user key there would have to reach the X server between two of our fake events.
 //
-// What is injected for an edit is editWire(): the bracket form above, or the short form
-// ([experimental] x11_edit = "short", #197, docs/NO-UNDERLINE-SPIKE.md §5.4) that closes the
-// bracket with the PRESS of a second marker key right behind the last BackSpace press. The
-// Queue is the same for both: it only looks at marker presses, and both markers look alike to
-// it (markerCode()).
+// The order needs no timer, but the WAIT is bounded (#197, docs/NO-UNDERLINE-SPIKE.md §5.6): if
+// our keys never come back — something took them on the way — the user's keys must not be held
+// until the next focus change. stalled() / Queue::giveUp() below.
+//
+// What is injected for an edit is editWire(). A second order that closed the bracket with the
+// press of a second marker key right behind the last BackSpace press ([experimental] x11_edit =
+// "short", 2.0.0–2.0.3, #197) was removed in 2.0.4: no measurable gain where it was meant to
+// help (docs/NO-UNDERLINE-SPIKE.md §5.4). The config key is ignored.
 //
 // Keys and commits (docs/NO-UNDERLINE-SPIKE.md §5.5). The client takes text from us on two
 // channels that are not ordered with each other. A key the IM does not take is applied inside
@@ -140,34 +143,10 @@ struct Fake {
     bool operator==(const Fake &o) const { return code == o.code && press == o.press; }
 };
 
-enum class Wire {
-    // S↓ S↑, n × (⌫↓ ⌫↑), S↓ S↑ — the text is committed at the second S↓: the 5th key event to
-    // come back for n = 1, two events after the last ⌫↓.
-    Bracket,
-    // S↓, (n−1) × (⌫↓ ⌫↑), ⌫↓, T↓, ⌫↑, S↑, T↑ — T is a second marker key. The text is committed
-    // at T↓: the 3rd event for n = 1, the very next one after the last ⌫↓. Still six events in
-    // all; the three that follow the commit are releases.
-    Short,
-};
-
-// The fake key events of an edit with `backspaces` (≥ 1) BackSpaces. `sentinel2` 0 (the keyboard
-// map has only one unused keycode) or equal to `sentinel`: Short is not possible, Bracket it is.
-//
-// Why Short is still ordered (same argument as Bracket, x11_key_edit.h top): in sync mode the
-// client handles each key the IM lets pass before it gives the IM the next one, so when T↓
-// reaches us the app has applied every ⌫↓ — and T↓ is right behind the last of them. ⌫↑ changes
-// no text, so it may come after the commit. Both markers are key PRESSES that we filter, as in
-// Bracket: Chromium applies a commit made on a filtered key press in line with the keys around
-// it, while a commit made on a key release (filtered or not) was measured to land after the
-// user's next key press (#197: 2 wrong words in 200 at 4 ms per key). So no release — not ⌫↑,
-// not a marker's — is ever the event the text goes out with. What trails the commit (⌫↑, S↑,
-// T↑) are releases: they cannot open or close a later edit.
-std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sentinel, int sentinel2);
-
-// Both marker keys are "the sentinel" to Queue and Orphans: `code` if it is neither.
-inline int markerCode(int code, int sentinel, int sentinel2) {
-    return sentinel2 > 0 && code == sentinel2 ? sentinel : code;
-}
+// The fake key events of an edit with `backspaces` BackSpaces (0 or less: text only):
+// S↓ S↑, n × (⌫↓ ⌫↑), S↓ S↑ — the text is committed at the second S↓ (Queue). Every key that
+// goes down comes up again within the batch, and the batch is sent in one flush.
+std::vector<Fake> editWire(int backspaces, int backspaceCode, int sentinel);
 
 // Shift, Control, Alt, Super, the locks and level / group shifts: a press changes no text.
 bool isModifierSym(uint32_t sym);
@@ -185,6 +164,40 @@ bool ownKey(const Key &k, uint32_t unicode, bool ctrlAltSuper, const std::string
 // with Ctrl / Alt / Super, and keys that type nothing (Enter, Tab, ⌫, arrows … — those cannot
 // be made safe at that point, see above; rules 1 and 2 keep a commit from being in flight).
 bool textBehindCommit(const Key &k, uint32_t unicode, bool ctrlAltSuper);
+
+// A held key press the Session did not take is typed again through the X server, between two
+// markers (Queue::replayInjected) — but never a modifier or lock key. Its real press already
+// changed the server's modifier state and the user may still be holding it: releasing it (a
+// fake press of a key that is down is a repeat, so the frontend lifts it first) and tapping it
+// ends Shift / Ctrl / Alt under the user's finger — the next key arrives without it (Ctrl+Enter
+// became Enter, a capital a small letter) — and toggles Caps Lock back. Nothing is lost by not
+// typing it again: every later key event carries the modifier state from the server.
+inline bool replayable(const Key &k) { return !k.release && !isModifierSym(k.sym); }
+
+// How long user keys are held for keys of ours that do not come back (#197). Our keys are in
+// the client's X queue ahead of every key typed after them and the client hands its queue over
+// in order, so a user key waits for one round of ours: milliseconds. When ours are lost on the
+// way (a keyboard grab took them, the server dropped them — bounce / slow keys —, the client
+// handled them without its IM) nothing used to end the wait but a focus change or a reset: every
+// key typed in that field was filtered and kept, the keyboard was dead there.
+//   `waitedMs`: since the injection was sent.
+//   `quietMs`: since the last key event of this client (or the injection, if none came) — the
+//   client was silent that long, so its queue was empty: our keys were not in it, and the key
+//   now in our hands was typed after them.
+// Both, so that an edit that is merely late is not ended: a long backlog of keys typed ahead of
+// ours keeps events coming (never quiet), a short hang of the client between two events it
+// already had has not waited long enough. What is left is a client that hangs for a second and
+// more with a user key ahead of ours in its queue: that edit is dropped (our late keys are
+// swallowed as orphans). Checked only when a user key press is held (Queue::onKey → Hold): no
+// timer, nothing on the path of a key that is not held — so a field that lost our keys comes
+// back at the first key pressed after a short pause, a second after the edit at the earliest.
+// Measured (§5.6): 1 272 keys sent at once kept 1 283 key events ahead of one edit's markers for
+// 727 ms, 0.6 ms apart — the reason for `quietMs`.
+constexpr long long kStallWaitMs = 1000;
+constexpr long long kStallQuietMs = 200;
+inline bool stalled(long long waitedMs, long long quietMs) {
+    return waitedMs >= kStallWaitMs && quietMs >= kStallQuietMs;
+}
 
 class Orphans;
 
@@ -220,7 +233,38 @@ public:
     // characters are gone, the new ones must not be — so always for an edit without BackSpaces),
     // held keys are dropped, and our keys still travelling go to `orphans`.
     std::string abandon(Orphans &orphans);
+    // Our keys are not coming back in this field (stalled()): stop waiting. As abandon() for
+    // what is ours — the text is the caller's to commit only if every BackSpace reached the app,
+    // our keys still out go to `orphans` (swallowed if they turn up late) — but the user's held
+    // keys are KEPT: nextHeld() hands them on, in order. Nothing the user typed is dropped here.
+    std::string giveUp(Orphans &orphans);
     size_t heldCount() const { return held_.size(); }
+    // The two times of stalled(), in milliseconds of any monotonic clock. What is on its way
+    // now was sent at `nowMs` …
+    void sentAt(long long nowMs) {
+        sentMs_ = lastMs_ = nowMs;
+        timed_ = true;
+    }
+    // … and a key event of this client arrived: call before onKey() while busy(). True = if
+    // onKey() then holds the key, the wait is over: giveUp(). An injection nobody put a time on
+    // (begun outside a key event) starts its wait at the first event that meets it.
+    bool waitedTooLong(long long nowMs) {
+        if (!active_) return false;
+        if (!timed_) {
+            sentAt(nowMs);
+            return false;
+        }
+        const bool over = stalled(nowMs - sentMs_, nowMs - lastMs_);
+        lastMs_ = nowMs;
+        return over;
+    }
+    long long sentMs() const { return sentMs_; }
+    // What is still out, for the log line of a stall (counts only): the opening marker is back,
+    // BackSpaces not back yet, and what was injected ("edit": BackSpaces + text, "text": a
+    // marker pair for text alone, "replay": a held key typed again).
+    bool opened() const { return active_ && inside_; }
+    int backspacesLeft() const { return active_ ? bsLeft_ : 0; }
+    const char *kind() const { return !active_ ? "none" : !edit_ ? "replay" : bsTotal_ > 0 ? "edit" : "text"; }
     // An edit is on its way and every BackSpace press of it has passed to the app: from here to
     // the commit the old characters are gone and the new ones not there yet (debug log, #197).
     bool backspacesDone() const { return active_ && edit_ && inside_ && bsLeft_ == 0; }
@@ -259,6 +303,9 @@ private:
     bool inside_ = false;  // first sentinel seen
     bool edit_ = false;    // edit (BackSpaces + text) or replay (one key)
     int bsLeft_ = 0;
+    int bsTotal_ = 0;      // BackSpaces of the edit on its way (kind())
+    bool timed_ = false;   // sentMs_ / lastMs_ belong to what is on its way now
+    long long sentMs_ = 0, lastMs_ = 0;
     int replayCode_ = 0;   // 0 = the replayed key went through
     std::string text_;
     std::deque<Key> held_;

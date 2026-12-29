@@ -105,8 +105,6 @@ VietTelexEngine *g_engine = nullptr;  // the one engine instance (X11 key-edit l
 
 // Settings::preeditUnderline, refreshed with every settings load (one Fcitx5 process).
 bool g_preeditUnderline = false;
-// Settings::x11EditShort ([experimental] x11_edit = "short", #197), refreshed the same way.
-bool g_x11EditShort = false;
 // Settings::x11KeyAfterCommitRaw ([experimental] x11_key_after_commit = "raw"): the escape hatch
 // back to 1.0.46 — every letter a commit, every key the Session does not take passed as a key
 // at once, commit in flight or not (x11_key_edit.h "Keys and commits").
@@ -129,26 +127,13 @@ public:
         return slot->ok() ? slot.get() : nullptr;
     }
     int sentinel() const { return int(sentinel_); }
-    // The short form's second marker, once one has been sent (0 before: with the default form
-    // that keycode is no marker, and 0 for good when the map has no second unused keycode).
-    int sentinel2() const { return secondSent_ ? int(sentinel2_) : 0; }
-    // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
-    // Wire::Short (x11_edit = "short"): x11edit::editWire, closed by the second marker's press.
-    // `backspaces` 0: the two markers alone (text committed at a marker press).
-    bool edit(int backspaces, vt::x11edit::Wire wire = vt::x11edit::Wire::Bracket) {
+    // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::editWire,
+    // Queue::begin). `backspaces` 0: the two markers alone (text committed at a marker press).
+    bool edit(int backspaces) {
         if (!ok()) return false;
         if (backspaces > 0) liftIfDown(bs_);
-        if (wire != vt::x11edit::Wire::Bracket) {
-            for (const vt::x11edit::Fake &f :
-                 vt::x11edit::editWire(wire, backspaces, int(bs_), int(sentinel_), int(sentinel2_))) {
-                if (f.code == int(sentinel2_)) secondSent_ = true;
-                a().fakeKey(dpy_, unsigned(f.code), f.press ? 1 : 0, 0);
-            }
-            return flush();
-        }
-        tap(sentinel_);
-        for (int i = 0; i < backspaces; ++i) tap(bs_);
-        tap(sentinel_);
+        for (const vt::x11edit::Fake &f : vt::x11edit::editWire(backspaces, int(bs_), int(sentinel_)))
+            a().fakeKey(dpy_, unsigned(f.code), f.press ? 1 : 0, 0);
         return flush();
     }
     // A held key the Session did not take, typed again between two sentinels.
@@ -315,13 +300,10 @@ private:
         int lo = 8, hi = 255, per = 0;
         a().displayKeycodes(dpy_, &lo, &hi);
         if (unsigned long *map = a().getMapping(dpy_, static_cast<unsigned char>(lo), hi - lo + 1, &per)) {
-            // The second marker (x11_edit = "short" only): the next unused keycode below it.
-            for (int k = hi; k >= lo && !sentinel2_; --k) {
+            for (int k = hi; k >= lo && !sentinel_; --k) {
                 bool none = true;
                 for (int j = 0; j < per; ++j) none = none && map[(k - lo) * per + j] == 0;
-                if (!none) continue;
-                if (!sentinel_) sentinel_ = unsigned(k);
-                else sentinel2_ = unsigned(k);
+                if (none) sentinel_ = unsigned(k);
             }
             a().xfree(map);
         }
@@ -347,8 +329,8 @@ private:
     }
 
     void *dpy_ = nullptr;
-    unsigned bs_ = 0, sentinel_ = 0, sentinel2_ = 0;
-    bool ready_ = false, dead_ = false, secondSent_ = false;
+    unsigned bs_ = 0, sentinel_ = 0;
+    bool ready_ = false, dead_ = false;
     vt::x11edit::AtomCache atoms_;  // of this connection
 };
 
@@ -359,6 +341,12 @@ vt::x11edit::Queue *(*g_x11Queue)(fcitx::InputContext *) = [](fcitx::InputContex
 
 // Our injected keys still travelling after their field lost focus (x11edit::Orphans).
 vt::x11edit::Orphans g_x11Orphans;
+
+// Times in a row our keys did not come back (x11edit::stalled, #197), no edit having come back
+// in between. Each one sends its field back to the preedit until the next focus; at the third
+// X11 key edits stay off in this process: whatever takes our keys here is not a one-off.
+int g_x11Stalls = 0;
+constexpr int kX11MaxStalls = 3;
 
 // /proc/<pid>/environ of the focused X client: fcitx5-gtk in sync mode?
 vt::ClientSyncMode x11ClientSyncMode(long pid) {
@@ -509,8 +497,7 @@ public:
         x11Flush();  // earlier text of this key first; the BackSpaces are at least one event behind
         x11Sent_ = true;
         X11Keys *keys = X11Keys::forDisplay(ic_->display());
-        const auto wire = g_x11EditShort ? vt::x11edit::Wire::Short : vt::x11edit::Wire::Bracket;
-        if (!keys || !keys->edit(backspaces, wire)) return false;  // cannot inject: Direct's own path
+        if (!keys || !keys->edit(backspaces)) return false;  // cannot inject: Direct's own path
         x11_->begin(backspaces, s);
         return true;
     }
@@ -844,6 +831,12 @@ public:
         return ev;
     }
 
+    // Monotonic milliseconds for x11edit::Queue::sentAt / waitedTooLong.
+    static long long x11Ms(std::chrono::steady_clock::time_point t) {
+        return (long long)std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count();
+    }
+    static long long x11NowMs() { return x11Ms(std::chrono::steady_clock::now()); }
+
     static vt::x11edit::Key x11Key(const fcitx::KeyEvent &event) {
         vt::x11edit::Key k;
         k.sym = uint32_t(event.rawKey().sym());
@@ -859,7 +852,6 @@ public:
         vt::x11edit::Key k = x11Key(event);
         if (!g_x11Orphans.empty()) {
             X11Keys *keys = X11Keys::forDisplay(st->ic->display());
-            if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
             if (g_x11Orphans.take(k, keys ? keys->sentinel() : 0)) {
                 event.filterAndAccept();
                 return true;
@@ -867,9 +859,11 @@ public:
         }
         if (!st->x11On && !st->x11.busy()) return false;
         X11Keys *keys = X11Keys::forDisplay(st->ic->display());
-        // The short form's second marker is the sentinel too, as far as the Queue goes.
-        if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
         using V = vt::x11edit::Queue::Verdict;
+        // The wait for our keys is bounded (x11edit::stalled). The clock is read only while
+        // something of ours is out: nothing here for a key that meets an idle queue.
+        const long long nowMs = st->x11.busy() ? x11NowMs() : 0;
+        const bool waitOver = st->x11.busy() && st->x11.waitedTooLong(nowMs);
         const bool debug = vt::debuglog::enabled() && st->x11.busy();
         if (debug) ++st->x11Events;
         const V verdict = st->x11.onKey(k, keys ? keys->sentinel() : 0);
@@ -882,6 +876,7 @@ public:
         case V::Pass: return true;  // not filtered: the app gets it
         case V::Commit:
             event.filterAndAccept();
+            g_x11Stalls = 0;  // our keys do come back here
             x11NoteEnd(st, "back");
             x11Commit(st->ic, st->x11, st->x11.takeText());
             x11Drain(st);
@@ -889,14 +884,50 @@ public:
             return true;
         case V::Done:
             event.filterAndAccept();
+            g_x11Stalls = 0;
             x11NoteEnd(st, "back");
             x11Drain(st);
             x11NoteStart(st, false);
             return true;
-        case V::Swallow:
-        case V::Hold: event.filterAndAccept(); return true;
+        case V::Swallow: event.filterAndAccept(); return true;
+        case V::Hold:
+            event.filterAndAccept();
+            if (waitOver) x11Stalled(st, nowMs - st->x11.sentMs());
+            return true;
         }
         return false;
+    }
+
+    // Our keys did not come back (x11edit::stalled, #197): stop waiting for them and hand the
+    // user's held keys on, instead of keeping the field's keyboard dead until the focus moves.
+    void x11Stalled(VietTelexState *st, long long waitedMs) {
+        ++g_x11Stalls;
+        // One line, also without VIETTELEX_DEBUG — counts and times only, no key, no text.
+        // opened / bsLeft say which of our keys were lost: nothing came back (opened=0), the
+        // BackSpaces (bsLeft > 0), or only the closing marker (opened=1 bsLeft=0).
+        FCITX_WARN() << "VietTelex: x11 edit stalled kind=" << st->x11.kind() << " opened=" << int(st->x11.opened())
+                     << " bsLeft=" << st->x11.backspacesLeft() << " held=" << st->x11.heldCount()
+                     << " waited_ms=" << waitedMs << " stalls=" << g_x11Stalls
+                     << (g_x11Stalls >= kX11MaxStalls ? ": X11 key edits off until Fcitx5 restarts"
+                                                      : ": preedit until the next focus");
+        x11NoteEnd(st, "stalled");
+        std::string text = st->x11.giveUp(g_x11Orphans);
+        if (!text.empty()) x11Commit(st->ic, st->x11, text);
+        {
+            // The word in progress is not what the field shows (its last edit did not apply):
+            // forgotten, as after a caret move. Nothing is committed in Direct mode.
+            FcitxClient client(st->ic);
+            st->session.finish(client, false);
+        }
+        // What took our keys once is likely still there: this focus goes on with the preedit
+        // (x11CheckClient asks again at the next focus, up to kX11MaxStalls times).
+        st->x11Sync = vt::ClientSyncMode::No;
+        st->policy.invalidate();
+        {
+            FcitxClient client(st->ic);
+            refreshFieldFlags(st, client);
+        }
+        x11Drain(st);
     }
 
     // Held user keys, in order, until one starts something new that has to come back first.
@@ -924,6 +955,10 @@ public:
             // Not taken: the app must still get it, behind everything before it.
             if (ev.unicode >= 0x20 && ev.unicode != 0x7f && !(ev.mods & (vt::VT_MOD_CTRL | vt::VT_MOD_ALT | vt::VT_MOD_SUPER))) {
                 x11Commit(st->ic, st->x11, fcitx::utf8::UCS4ToUTF8(ev.unicode));
+            } else if (!st->x11On || !vt::x11edit::replayable(k)) {
+                // Not typed again: a modifier / lock key (x11edit::replayable — the server has
+                // its state, a fake tap would end it under the user's finger), and any key
+                // after a stall (x11Stalled: our keys do not come back through this client).
             } else if (X11Keys *keys = X11Keys::forDisplay(st->ic->display()); keys && keys->replay(k.code)) {
                 st->x11.replayInjected(k.code);  // the rest waits until it is back
             }
@@ -935,6 +970,7 @@ public:
     void x11NoteStart(VietTelexState *st, bool wasBusy) {
         if (wasBusy || !st->x11.busy()) return;
         st->x11Since = std::chrono::steady_clock::now();
+        st->x11.sentAt(x11Ms(st->x11Since));
         st->x11BsDoneSet = false;
         st->x11Events = 0;
         if (vt::debuglog::enabled()) debugLog().line("x11 edit sent");
@@ -972,6 +1008,7 @@ public:
     void x11CheckClient(VietTelexState *st) {
         st->x11Sync = vt::ClientSyncMode::No;
         if (settings().noUnderline == vt::NoUnderline::Off || waylandSession_) return;
+        if (g_x11Stalls >= kX11MaxStalls) return;  // our keys keep getting lost here: preedit (x11Stalled)
         const char *fe = st->ic->frontend();
         if (!fe || std::string(fe) != "dbus" ||
             !st->ic->capabilityFlags().test(fcitx::CapabilityFlag::KeyEventOrderFix) || !vt::isChromiumApp(st->appId))
@@ -1301,7 +1338,7 @@ private:
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
                             " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
                             " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)) +
-                            " sentinel=" + std::to_string(x11Sentinel(st)) + (g_x11EditShort ? " x11Edit=short" : "") +
+                            " sentinel=" + std::to_string(x11Sentinel(st)) +
                             (g_x11KeyAfterCommitRaw ? " x11KeyAfterCommit=raw" : ""));
         }
     }
@@ -1440,7 +1477,6 @@ private:
         config_.surroundingMode.setValue(s.displayMode == vt::DisplayMode::Surrounding);
         config_.preeditUnderline.setValue(s.preeditUnderline);
         g_preeditUnderline = s.preeditUnderline;
-        g_x11EditShort = s.x11EditShort;
         g_x11KeyAfterCommitRaw = s.x11KeyAfterCommitRaw;
         config_.spellCheck.setValue(s.spellCheck);
         config_.autoRestore.setValue(s.autoRestore);
