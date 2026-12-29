@@ -610,13 +610,20 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   VietTelex khi gỡ). Hộp đó nạp bàn phím này cả khi bàn phím tiếng Anh đang ở phía trước, và
   Windows làm y như vậy với bàn phím Telex của chính nó trên máy không cài VietTelex.
   **Danh sách có thêm bàn phím tiếng Việt khác:** chỉ xét bàn phím `042A042A` của Windows, và chỉ
-  gỡ khi không bàn phím nào trong danh sách đứng trên nó — mục `042A:0000042A` đứng trên nó; một
-  text service đứng trên layout thay thế của nó (Windows báo qua `EnumProfiles`; `04090409` là
-  cùng handle `0409042A` với VietTelex), không có layout thay thế thì đứng trên chính `042A042A`.
-  Không biết một bàn phím đứng trên gì thì không đụng tới, như trước. Cửa sổ đang ở trên bàn phím
-  bị gỡ chỉ được đưa về VietTelex khi VietTelex là bàn phím ở phía trước ngay trước lúc màn hình
-  chuyển sang hộp xin quyền; không thì chỉ gỡ, Windows tự chọn bàn phím cho cửa sổ đó (người
-  dùng có thể đang dùng bàn phím tiếng Việt kia).
+  hỏi những bàn phím có trong danh sách của người dùng (không phải mọi text service cài trên
+  máy). Không đụng tới khi: danh sách có mục `042A:0000042A`; một text service trong danh sách
+  báo `042A042A` là layout thay thế của nó; hoặc lần đăng nhập nạp nó (`Keyboard Layout\Preload`
+  đọc qua `Substitutes` có mục tiếng Việt không bị thay). Gỡ khi một trong các điều sau đúng: lần
+  đăng nhập có mục tiếng Việt và không mục nào là bàn phím đó (ví dụ `0000042a` thay bằng
+  `00000409`); VietTelex đã thấy phiên có bàn phím tiếng Việt mà không có `042A042A` trong lúc
+  các bàn phím kia đang trong danh sách; hoặc mọi bàn phím kia đều báo một layout khác. Text
+  service không báo layout thay thế thì coi như chưa nói gì (trước đây bị hiểu là đứng trên
+  `042A042A` nên máy có bàn phím Telex của Windows không được sửa). Không có bằng chứng nào thì
+  không đụng tới, như trước. Cửa sổ đang ở trên bàn phím bị gỡ chỉ được đưa về VietTelex khi
+  VietTelex là bàn phím ở phía trước ngay trước lúc màn hình chuyển sang hộp xin quyền; khi đó
+  VietTelex còn kiểm tra TIP đã hoạt động lại ở cửa sổ phía trước chưa, chưa thì kích hoạt lại
+  profile cho phiên. Không thì chỉ gỡ, Windows tự chọn bàn phím cho cửa sổ đó (người dùng có
+  thể đang dùng bàn phím tiếng Việt kia).
   Chạy lúc gỡ (trước và sau khi bỏ bàn phím), cuối mỗi lần cài/nâng cấp, mỗi lần VietTelex khởi
   động, và 0,4 giây sau khi màn hình chính quay lại từ hộp xin quyền / màn hình khoá (không nằm
   trên đường gõ). Không làm được: ép cửa sổ khác đổi bàn phím — chỉ gửi yêu cầu; cửa sổ chạy quyền
