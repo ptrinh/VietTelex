@@ -115,6 +115,56 @@ TEST(retyped_key_is_not_a_repeat) {
     CHECK(!plain.up[0] && plain.up[1]);
 }
 
+TEST(retyped_shortcut_carries_the_modifier_released_since) {
+    // 2.0.80, classic Notepad and our own Settings (IMM hosts): a word, then Ctrl+A pressed
+    // and released in one go — the word's composition was committed, the claimed key retyped
+    // as "A" alone (retypeStrokes: 2 strokes), behind the release of Ctrl: nothing selected.
+    // The Ctrl it was typed with, no longer down, is pressed and released around it.
+    const uint8_t mods = retypeModifiers(kModCtrl, 0);
+    CHECK(mods == kModCtrl);
+    const RetypePlan p = retypePlan(false, mods);
+    CHECK(p.count == 4);
+    CHECK(p.ev[0].what == RetypeStroke::Ctrl && !p.ev[0].up);
+    CHECK(p.ev[1].what == RetypeStroke::Key && !p.ev[1].up);
+    CHECK(p.ev[2].what == RetypeStroke::Key && p.ev[2].up);
+    CHECK(p.ev[3].what == RetypeStroke::Ctrl && p.ev[3].up);
+    // Shift+Tab, Shift+arrows, Alt+key: the same.
+    CHECK(retypeModifiers(kModShift, 0) == kModShift);
+    CHECK(retypeModifiers(kModAlt, 0) == kModAlt);
+    // Ctrl+Shift+Z, both released: pressed in order, released in reverse.
+    const RetypePlan both = retypePlan(false, retypeModifiers(kModCtrl | kModShift, 0));
+    CHECK(both.count == 6);
+    CHECK(both.ev[0].what == RetypeStroke::Ctrl && !both.ev[0].up);
+    CHECK(both.ev[1].what == RetypeStroke::Shift && !both.ev[1].up);
+    CHECK(both.ev[2].what == RetypeStroke::Key && !both.ev[2].up);
+    CHECK(both.ev[3].what == RetypeStroke::Key && both.ev[3].up);
+    CHECK(both.ev[4].what == RetypeStroke::Shift && both.ev[4].up);
+    CHECK(both.ev[5].what == RetypeStroke::Ctrl && both.ev[5].up);
+}
+
+TEST(retyped_key_leaves_a_held_modifier_alone) {
+    // Ctrl still down (Ctrl+A, then C with Ctrl kept down): the key alone, as before — a
+    // release of ours would end the user's own hold.
+    CHECK(retypeModifiers(kModCtrl, kModCtrl) == 0);
+    const RetypePlan p = retypePlan(false, 0);
+    CHECK(p.count == 2);
+    CHECK(p.ev[0].what == RetypeStroke::Key && !p.ev[0].up);
+    CHECK(p.ev[1].what == RetypeStroke::Key && p.ev[1].up);
+    // Only the one released since goes with the key.
+    CHECK(retypeModifiers(kModCtrl | kModShift, kModShift) == kModCtrl);
+    // A modifier pressed since the key is not the key's.
+    CHECK(retypeModifiers(0, kModCtrl) == 0);
+    // No modifier at all (Enter, Tab, arrows): nothing added.
+    CHECK(retypeModifiers(0, 0) == 0);
+    // Win is never pressed for the user.
+    CHECK(retypeModifiers(kModWin, 0) == 0);
+    CHECK(retypeModifiers(kModWin | kModCtrl, 0) == kModCtrl);
+    // #173 (release first, then the key again): its three strokes, unchanged.
+    const RetypePlan r = retypePlan(true, 0);
+    CHECK(r.count == 3);
+    CHECK(r.ev[0].up && !r.ev[1].up && r.ev[2].up);
+}
+
 TEST(retyped_enter_waits_after_the_composition) {
     // #173 (1.3.33 retest): "compositionend, keydown Enter 13 repeat=false" in one instant and
     // the chat box still did not send. Enter is pressed again a moment later; Tab / Esc and the

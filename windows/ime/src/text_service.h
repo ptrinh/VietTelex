@@ -276,6 +276,7 @@ private:
     void sendRetypeLater();             // kTimerRetype
     void dropRetypeLater();
     bool retypeLogged_ = false;         // "claimed key retyped" logged for this field (#134)
+    bool retypeModLogged_ = false;      // "...its Ctrl / Shift / Alt ... pressed around it" (2.0.8)
     bool notTextFieldLogged_ = false;   // "not a text field" logged + Direct asked for this focus
     HWND langPropWnd_ = nullptr;        // where kTipLangProp is set
     uint32_t suspendPosted_ = 0;        // game_ipc.h kSuspendFullscreen (from VietTelex.exe)

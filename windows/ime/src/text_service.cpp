@@ -1323,6 +1323,7 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     directBlockedLogged_ = false;
     reachCache_.reset();
     retypeLogged_ = false;
+    retypeModLogged_ = false;
     notTextFieldLogged_ = false;
     contextLogged_ = false;
     keyRepeat_.reset();
@@ -1730,8 +1731,9 @@ constexpr UINT_PTR kTimerRetype = 0x564B;  // (#173) press the retyped Enter (ke
 // drops such keys (session.h hostDropsPassedKeys). Marked kInjectedMagic: this TIP and the
 // hook let it through untouched. SendInput into our own process: UIPI never applies.
 bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, const char* why, bool releaseFirst) {
-    INPUT in[3] = {};
+    INPUT in[9] = {};
     UINT n = 2;
+    uint8_t wrapped = 0;  // modifiers pressed around the key (keymap.h retypeModifiers)
     switch (passedKeyRetype(k)) {
         case PassedKeyRetype::None:
             return false;
@@ -1748,14 +1750,36 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
             WORD scan = static_cast<WORD>((static_cast<uintptr_t>(lp) >> 16) & 0xFF);
             if (!scan) scan = static_cast<WORD>(MapVirtualKeyW(vkey, MAPVK_VK_TO_VSC));
             const DWORD ext = (static_cast<uintptr_t>(lp) & (1u << 24)) ? KEYEVENTF_EXTENDEDKEY : 0;
+            // (2.0.8) The key lands behind everything typed since — the release of its Ctrl /
+            // Shift / Alt included (Ctrl+A after a word typed "a"): a modifier the key was
+            // typed with (the thread's key state, as of this key event) that is no longer down
+            // (the asynchronous state, where the retyped key joins the queue) goes with it.
+            // The #173 path (releaseFirst, Enter pressed again by a timer) stays as it was.
+            if (!releaseFirst) {
+                uint8_t down = 0;
+                if (GetAsyncKeyState(VK_CONTROL) < 0) down |= kModCtrl;
+                if (GetAsyncKeyState(VK_SHIFT) < 0) down |= kModShift;
+                if (GetAsyncKeyState(VK_MENU) < 0) down |= kModAlt;
+                wrapped = retypeModifiers(heldModifiers(0, false), down);
+            }
             // releaseFirst (#173): the physical key is still down, a bare key-down would be a repeat.
-            const RetypeStrokes strokes = retypeStrokes(releaseFirst);
-            n = static_cast<UINT>(strokes.count);
-            for (int i = 0; i < strokes.count; ++i) {
+            const RetypePlan plan = retypePlan(releaseFirst, wrapped);
+            n = static_cast<UINT>(plan.count);
+            for (int i = 0; i < plan.count; ++i) {
+                const RetypeStroke what = plan.ev[i].what;
                 in[i].type = INPUT_KEYBOARD;
-                in[i].ki.wVk = vkey;
-                in[i].ki.wScan = scan;
-                in[i].ki.dwFlags = ext | (strokes.up[i] ? KEYEVENTF_KEYUP : 0);
+                if (what == RetypeStroke::Key) {
+                    in[i].ki.wVk = vkey;
+                    in[i].ki.wScan = scan;
+                    in[i].ki.dwFlags = ext;
+                } else {
+                    const WORD mod = what == RetypeStroke::Ctrl    ? VK_CONTROL
+                                     : what == RetypeStroke::Shift ? VK_SHIFT
+                                                                   : VK_MENU;
+                    in[i].ki.wVk = mod;
+                    in[i].ki.wScan = static_cast<WORD>(MapVirtualKeyW(mod, MAPVK_VK_TO_VSC));
+                }
+                if (plan.ev[i].up) in[i].ki.dwFlags |= KEYEVENTF_KEYUP;
                 in[i].ki.dwExtraInfo = kInjectedMagic;
             }
             break;
@@ -1765,7 +1789,7 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
     // retypeDelayMs). Without the tool window (secure mode) it is typed at once, as before.
     UINT now = n;
     const unsigned delay = retypeDelayMs(static_cast<uint32_t>(wp), releaseFirst);
-    if (delay && n == 3 && toolWnd_) {
+    if (delay && n == 3 && !wrapped && toolWnd_) {
         sendRetypeLater();  // an Enter still waiting goes first
         now = 1;
         retypeLater_[0] = in[1];
@@ -1783,6 +1807,10 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
         retypeLogged_ = true;
         config::log(!ok ? "retyping a claimed key failed (SendInput)"
                         : why ? why : "IMM host: claimed key let through -> retyped (#134)");
+    }
+    if (wrapped && ok && !retypeModLogged_) {
+        retypeModLogged_ = true;
+        config::log("retyped key: its Ctrl / Shift / Alt was released before it could arrive -> pressed around it");
     }
     return ok;
 }

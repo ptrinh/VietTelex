@@ -131,6 +131,33 @@ struct RetypeStrokes {
 };
 RetypeStrokes retypeStrokes(bool releaseFirst);
 
+// ---- The modifiers of a retyped key (2.0.8) -----------------------------------------
+// A retyped key is appended to the input queue: it reaches the app after everything typed
+// since the original key — the release of the Ctrl / Shift / Alt it was typed with included
+// (a quick Ctrl+A; a shortcut sent by software, pressed and released in one go). The key
+// alone then arrived as a plain letter: Ctrl+A after a word in an IMM host selected nothing
+// and typed "a" (the second Ctrl+A, with no word open, was never claimed and worked).
+// So a modifier that was held for the original key and is no longer down when the key is
+// retyped is pressed and released around it. One still held is left alone: a release of
+// ours would end the user's own hold (Ctrl+A then C with Ctrl kept down). Win is never
+// pressed for the user (the shell acts on it by itself).
+// `heldAtKey`: the modifiers of the original key event; `downNow`: those down as the key is
+// retyped. Both, and the result: kModCtrl | kModShift | kModAlt | kModWin (hotkey.h).
+uint8_t retypeModifiers(uint8_t heldAtKey, uint8_t downNow);
+
+// The whole sequence for a virtual key: `modifiers` (retypeModifiers) down — Ctrl, Shift,
+// Alt —, the key's own strokes (retypeStrokes), the modifiers up in reverse order.
+enum class RetypeStroke : uint8_t { Key, Ctrl, Shift, Alt };
+struct RetypeEvent {
+    RetypeStroke what;
+    bool up;
+};
+struct RetypePlan {
+    int count = 0;
+    RetypeEvent ev[9] = {};
+};
+RetypePlan retypePlan(bool releaseFirst, uint8_t modifiers);
+
 // How long after the composition closed the retyped key-down is sent (#173, 1.3.33 retest).
 // The retyped Enter was then a clean first press ("keydown Enter 13 repeat=false") yet web
 // chat boxes still did not send: it reached the page in the same instant as compositionend,

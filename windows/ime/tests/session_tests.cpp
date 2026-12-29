@@ -712,6 +712,31 @@ TEST(imm_host_cuas_flagged_composes_and_never_loses_boundaries) {
     CHECK(!s.hostDropsPassedKeys());
 }
 
+TEST(imm_host_shortcut_after_a_word_commits_it_and_goes_on) {
+    // 2.0.80, classic Notepad: the first word of a focus (in-place, then composed: the host
+    // drops the letters let through), then Ctrl+A. The session claims the shortcut, commits
+    // the word as it stands, does not eat the key and says the host may have dropped it: the
+    // TIP types it again as a virtual key, with its modifiers (keymap.h retypeModifiers).
+    Settings st;
+    TypingSession s;
+    configureDefaults(s, st);
+    ConsoleDoc d;
+    typeImm(s, d, "tieengs");
+    CHECK(s.wordActive());
+    CHECK(d.comp);
+    KeyInput chord;
+    chord.kind = KeyKind::Chord;
+    CHECK(s.wantsKey(chord));
+    CHECK(!s.handleKey(chord, d));  // never eaten: the shortcut is the app's
+    CHECK(!d.comp);                 // the word is committed...
+    CHECK_EQ(utf16ToUtf8(d.shell), std::string("tiếng"));  // ...as it stood
+    CHECK(!s.wordActive());
+    CHECK(s.passedKeyMayBeLost());  // ...and the key is typed again by the TIP
+    CHECK(passedKeyRetype(chord) == PassedKeyRetype::VirtualKey);
+    // The next shortcut, with no word open, is never claimed: the app gets the key itself.
+    CHECK(!s.wantsKey(chord));
+}
+
 namespace {
 // (#206) Excel 2024 (32-bit, CUAS), a SELECTED cell, keys typed as a fast burst. The first
 // key reaches the TIP in the grid (EXCEL7): a CUAS composition-only context. The composition

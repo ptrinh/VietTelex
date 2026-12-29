@@ -1,5 +1,7 @@
 #include "keymap.h"
 
+#include "hotkey.h"  // kModCtrl & co
+
 namespace vtx {
 
 char32_t usQwertyChar(uint32_t v, bool shift, bool caps) {
@@ -122,6 +124,25 @@ bool retypeAfterComposition(const KeyInput& k, bool asyncStore, bool composingBe
 
 RetypeStrokes retypeStrokes(bool releaseFirst) {
     return releaseFirst ? RetypeStrokes{3, {true, false, true}} : RetypeStrokes{2, {false, true, false}};
+}
+
+uint8_t retypeModifiers(uint8_t heldAtKey, uint8_t downNow) {
+    return static_cast<uint8_t>(heldAtKey & ~downNow & (kModCtrl | kModShift | kModAlt));
+}
+
+RetypePlan retypePlan(bool releaseFirst, uint8_t modifiers) {
+    static constexpr struct {
+        uint8_t bit;
+        RetypeStroke stroke;
+    } kOrder[] = {{kModCtrl, RetypeStroke::Ctrl}, {kModShift, RetypeStroke::Shift}, {kModAlt, RetypeStroke::Alt}};
+    RetypePlan p;
+    for (const auto& m : kOrder)
+        if (modifiers & m.bit) p.ev[p.count++] = {m.stroke, false};
+    const RetypeStrokes strokes = retypeStrokes(releaseFirst);
+    for (int i = 0; i < strokes.count; ++i) p.ev[p.count++] = {RetypeStroke::Key, strokes.up[i]};
+    for (int i = 2; i >= 0; --i)
+        if (modifiers & kOrder[i].bit) p.ev[p.count++] = {kOrder[i].stroke, true};
+    return p;
 }
 
 unsigned retypeDelayMs(uint32_t vkey, bool releaseFirst) {
