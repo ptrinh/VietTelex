@@ -1043,6 +1043,66 @@ TEST(settings_auto_circumflex_extension_bit) {
     CHECK(!deserialize(b.data(), b.size(), r));
 }
 
+// Settings' search box, focus coming from the "Nội dung" box of Gõ tắt (Windows 11, 2.0.7):
+// the first letter rebuilds the page, the box the focus came from is destroyed and Windows
+// pops its context. The old rule dropped the word in the search box at ANY push or pop
+// (log: "context pushed / popped mid-word -> word dropped", then `gox tawts` -> `gotát`).
+TEST(context_popped_elsewhere_keeps_the_word) {
+    ContextChange c;
+    c.focusDocument = 0x1000;  // the document shared by the window's text boxes (CUAS)
+    c.keyContext = 0x1100;     // where the keys of the word arrive
+    c.editContext = 0x2100;    // the search box's transitory-extension parent
+    c.editDocument = 0x2000;
+    c.compositionContext = 0x1100;
+    c.sinkContext = 0x1100;
+    // The destroyed box's context: already off its stack (no document), none of the above.
+    c.popped = true;
+    c.context = 0x3100;
+    c.document = 0;
+    CHECK(!contextChangeConcernsTyping(c));
+    // ...also when Windows still names its document (another one of the thread).
+    c.document = 0x3000;
+    CHECK(!contextChangeConcernsTyping(c));
+    // The contexts the word lives in: dropped as before, whatever the document says.
+    for (uintptr_t own : {c.keyContext, c.editContext}) {
+        ContextChange o = c;
+        o.context = own;
+        o.document = 0;
+        CHECK(contextChangeConcernsTyping(o));
+    }
+    ContextChange comp = c;
+    comp.compositionContext = 0x4100;  // a composition in a context of its own
+    comp.context = 0x4100;
+    CHECK(contextChangeConcernsTyping(comp));
+    ContextChange sink = c;
+    sink.sinkContext = 0x5100;
+    sink.context = 0x5100;
+    CHECK(contextChangeConcernsTyping(sink));
+    // Unknown context: never keep a word over something that cannot be placed.
+    ContextChange none = c;
+    none.context = 0;
+    CHECK(contextChangeConcernsTyping(none));
+}
+
+// A context pushed over the document being typed in (a new top), or over the parent the word
+// is edited through, covers the word: dropped. Pushed onto another document: kept.
+TEST(context_pushed_over_the_typed_document_drops_the_word) {
+    ContextChange c;
+    c.focusDocument = 0x1000;
+    c.keyContext = 0x1100;
+    c.editContext = 0x2100;
+    c.editDocument = 0x2000;
+    c.context = 0x1200;
+    c.document = 0x1000;
+    CHECK(contextChangeConcernsTyping(c));
+    c.document = 0x2000;
+    CHECK(contextChangeConcernsTyping(c));
+    c.document = 0x3000;
+    CHECK(!contextChangeConcernsTyping(c));
+    c.document = 0;  // cannot be placed: kept only when it is KNOWN to be elsewhere
+    CHECK(contextChangeConcernsTyping(c));
+}
+
 // ---- (2.0.8) a handover ends on both sides when the keyboard is switched away -------------
 // Edge, installed 2.0.7: address bar (typed by the hook) -> Win+Space to ENG and back -> click
 // a text box of the page: the text service and the hook both typed every word. The text

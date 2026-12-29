@@ -233,6 +233,40 @@ bool wpfOwnsClaimedKeys(const ContextInfo& c, HostText host);
 // which the list does take) — instead of losing two words to the empty-store evidence.
 bool wpfDefaultStore(const ContextInfo& c, HostText host);
 
+// (2.0.8) A context pushed onto / popped off a document (ITfThreadMgrEventSink::OnPushContext
+// / OnPopContext): does it concern what is being typed? Every push or pop of the thread used
+// to drop the word in progress. Settings' search box showed why that is wrong: its first
+// letter rebuilds the page, which destroys the text box the focus came from (the "Nội dung"
+// box of Gõ tắt), and Windows then pops THAT box's context — the word being composed in the
+// search box was dropped mid-word, its tone key started a "new word" and the field went to
+// the hook half way: `gox tawts` gave `gotát` (debug log on Windows 11, 2.0.7).
+//   Popped: only the contexts the word lives in count — the one the last key came in, the
+// transitory-extension parent it is edited through, the composition's, the one the text-edit
+// sink listens on. A popped context is often off its stack already (no document to ask).
+//   Pushed: a new top over the focused document, or over the parent's, covers what is typed;
+// so does a push whose document cannot be read.
+// Addresses as integers; 0 = none / unknown. A null context concerns the word (as before).
+struct ContextChange {
+    bool popped = false;
+    uintptr_t context = 0;             // the context pushed / popped
+    uintptr_t document = 0;            // its document manager (0: unknown / off its stack)
+    uintptr_t focusDocument = 0;       // the thread's focused document
+    uintptr_t keyContext = 0;          // where the last key was handled
+    uintptr_t editContext = 0;         // transitory-extension parent in use (0: none)
+    uintptr_t editDocument = 0;        // ...and its document
+    uintptr_t compositionContext = 0;  // open composition's context (0: none)
+    uintptr_t sinkContext = 0;         // the text-edit sink's context
+};
+inline bool contextChangeConcernsTyping(const ContextChange& c) {
+    if (!c.context) return true;
+    if (c.context == c.keyContext || c.context == c.editContext || c.context == c.compositionContext ||
+        c.context == c.sinkContext)
+        return true;
+    if (c.popped) return false;
+    if (!c.document) return true;  // a push that cannot be placed: as before
+    return c.document == c.focusDocument || c.document == c.editDocument;
+}
+
 // (1.3.16) Does a Direct handover survive a TSF focus change (ITfThreadMgrEventSink::
 // OnSetFocus)? WPF hosts every element in one HwndSource and moves TSF focus between its
 // own documents inside it (the filter bar appearing, a list refresh): the handover asked

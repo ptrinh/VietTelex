@@ -1329,6 +1329,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     keyRepeatLogged_ = false;
     noEdit_.clear();
     noEditLogged_ = false;
+    otherContextLogged_ = false;
+    keyCtx_ = 0;  // the next key says where it is handled
     typedWord_.clear();  // a new element: its word starts afresh
     clearTypedWord();
     bool keptPassAsTyped = false;  // a WPF list handover kept: keys still pass as typed there
@@ -1492,18 +1494,50 @@ void TextService::resolveActiveApp() {
     config::setActiveApp(name);
 }
 
-STDMETHODIMP TextService::OnPushContext(ITfContext*) {
-    ITfDocumentMgr* dm = nullptr;
-    if (threadMgr_ && SUCCEEDED(threadMgr_->GetFocus(&dm)) && dm) {
-        hookTextEditSink(dm);
-        dm->Release();
+STDMETHODIMP TextService::OnPushContext(ITfContext* ctx) { return contextStackChanged(ctx, false); }
+
+STDMETHODIMP TextService::OnPopContext(ITfContext* ctx) { return contextStackChanged(ctx, true); }
+
+// A context of this thread was pushed / popped. Only one that what is typed lives in drops
+// the word and moves the text-edit sink (app_policy.h contextChangeConcernsTyping): an Edit
+// the app destroys while the user types in another one is none of this word's business.
+HRESULT TextService::contextStackChanged(ITfContext* ctx, bool popped) {
+    ITfDocumentMgr* focus = nullptr;
+    if (threadMgr_) threadMgr_->GetFocus(&focus);
+    ITfDocumentMgr* doc = nullptr;
+    if (ctx) ctx->GetDocumentMgr(&doc);
+    ITfDocumentMgr* editDoc = nullptr;
+    if (targetCtx_) targetCtx_->GetDocumentMgr(&editDoc);
+    ContextChange c;
+    c.popped = popped;
+    c.context = reinterpret_cast<uintptr_t>(ctx);
+    c.document = reinterpret_cast<uintptr_t>(doc);
+    c.focusDocument = reinterpret_cast<uintptr_t>(focus);
+    c.keyContext = keyCtx_;
+    c.editContext = reinterpret_cast<uintptr_t>(targetCtx_);
+    c.editDocument = reinterpret_cast<uintptr_t>(editDoc);
+    c.compositionContext = reinterpret_cast<uintptr_t>(compositionContext_);
+    c.sinkContext = reinterpret_cast<uintptr_t>(editSinkContext_);
+    const bool concerns = contextChangeConcernsTyping(c);
+    SafeRelease(doc);
+    SafeRelease(editDoc);
+    if (!concerns) {
+        SafeRelease(focus);
+        if (session_.wordActive() && !otherContextLogged_) {
+            otherContextLogged_ = true;  // once per focus
+            config::log(popped ? "context popped in another document mid-word -> word kept"
+                               : "context pushed in another document mid-word -> word kept");
+        }
+        return S_OK;
+    }
+    if (focus) {
+        hookTextEditSink(focus);
+        focus->Release();
     }
     if (session_.wordActive()) config::log("context pushed / popped mid-word -> word dropped");
     session_.reset();
     return S_OK;
 }
-
-STDMETHODIMP TextService::OnPopContext(ITfContext* ctx) { return OnPushContext(ctx); }
 
 // ---------------------------------------------------------------- text edit sink
 
@@ -1812,6 +1846,7 @@ bool TextService::keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp) {
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207: nothing in flight before this key (session.h setKeyAfterPause, AsyncKeyClock:
         // arrows put no text in flight). Never for a key our hook / retype injected.
@@ -1936,6 +1971,7 @@ void TextService::noteTypedKeyAtKeyDown(WPARAM wp) {
 STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
+    keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
         if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))))

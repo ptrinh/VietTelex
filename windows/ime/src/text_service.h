@@ -211,6 +211,7 @@ private:
     bool initKeySink();
     void uninitKeySink();
     void updatePreservedKey();
+    HRESULT contextStackChanged(ITfContext* ctx, bool popped);  // OnPushContext / OnPopContext
     void hookTextEditSink(ITfDocumentMgr* dm);
     void unhookTextEditSink();
     void registerDisplayAtom();
@@ -249,6 +250,10 @@ private:
     // behind by that click is no store lag.
     PointerWatch pointer_;
     uint32_t keyMsgTime_ = 0;           // GetMessageTime of the key being processed (#206 hookTookKey)
+    // The context the last key was handled in (address only, no reference): a context pushed
+    // or popped elsewhere on the thread leaves the word alone (contextStackChanged).
+    uintptr_t keyCtx_ = 0;
+    bool otherContextLogged_ = false;   // "context popped in another document": once per focus
     WordCarry carry_;                   // (#206) a word carried over a focus change (word_carry.h)
     bool carryForKey_ = false;          // ...the key of generation carryKeyGen_ replays it (#206)
     uint32_t carryKeyGen_ = 0;

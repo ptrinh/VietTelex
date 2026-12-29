@@ -161,6 +161,14 @@ qua như ở ô mật khẩu. Vẫn gõ tiếng Việt: ô tìm cài đặt, ô 
 hình chào. Các mục còn lại của Cài đặt là công tắc, danh sách chọn và nút (phím tắt chuyển
 Việt/Anh là danh sách chọn, không phải ô gõ); hộp chọn tệp là hộp thoại của Windows.
 
+**Ô khác bị huỷ giữa chừng không làm mất từ đang gõ (từ 2.0.8)** — bấm thẳng từ ô "Nội dung" của
+gõ tắt sang ô tìm kiếm của Cài đặt rồi gõ `gox tawts` ra `gotát` (bản 2.0.7 cũng vậy): chữ cái
+đầu làm trang được dựng lại, ô vừa rời bị huỷ, Windows báo "context bị gỡ" và TIP bỏ từ đang gõ
+với **mọi** thông báo như vậy trên luồng. Nay chỉ bỏ từ khi thay đổi nằm ở đúng nơi đang gõ
+(context của phím vừa gõ, của ô, của composition, hoặc context mới đè lên tài liệu đang focus);
+context của ô khác bị gỡ thì từ giữ nguyên. Lõi: `ime/core/app_policy.h`
+`contextChangeConcernsTyping`.
+
 **Đổi bàn phím đi rồi về trong lúc hook đang gõ thay TIP (từ 2.0.8)** — việc "nhường ô cho hook"
 có hai bên cùng nhớ: TIP ("tôi đã xin") và hook ("TIP đã xin tôi"). Win+Space sang bàn phím khác
 rồi về không sinh ra lần đổi focus nào, nên TIP tự kết thúc lời xin ngay lúc bị tắt (và lần nữa
