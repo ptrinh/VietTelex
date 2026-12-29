@@ -97,10 +97,7 @@ struct Settings {
     std::map<std::string, std::string> appModes;
     // [experimental]
     NoUnderline noUnderline = NoUnderline::Off;  // no_underline = "off" | "forward-keys"
-    // x11_edit = "bracket" (default; anything else too) | "short" (#197): the order in which an
-    // X11 key edit is injected (x11_key_edit.h, x11edit::Wire). Only read where no_underline
-    // already uses X11 key edits.
-    bool x11EditShort = false;
+    // (x11_edit = "short", 2.0.0–2.0.3, #197: removed in 2.0.4 — the key is ignored, never written.)
     // x11_key_after_commit = "ordered" (default; anything else too) | "raw": on the same X11
     // key-edit path, keys and commits are kept in the order typed (x11_key_edit.h "Keys and
     // commits": a letter typed unchanged goes as the key itself, other text is committed at a

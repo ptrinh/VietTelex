@@ -105,8 +105,6 @@ VietTelexEngine *g_engine = nullptr;  // the one engine instance (X11 key-edit l
 
 // Settings::preeditUnderline, refreshed with every settings load (one Fcitx5 process).
 bool g_preeditUnderline = false;
-// Settings::x11EditShort ([experimental] x11_edit = "short", #197), refreshed the same way.
-bool g_x11EditShort = false;
 // Settings::x11KeyAfterCommitRaw ([experimental] x11_key_after_commit = "raw"): the escape hatch
 // back to 1.0.46 — every letter a commit, every key the Session does not take passed as a key
 // at once, commit in flight or not (x11_key_edit.h "Keys and commits").
@@ -129,26 +127,13 @@ public:
         return slot->ok() ? slot.get() : nullptr;
     }
     int sentinel() const { return int(sentinel_); }
-    // The short form's second marker, once one has been sent (0 before: with the default form
-    // that keycode is no marker, and 0 for good when the map has no second unused keycode).
-    int sentinel2() const { return secondSent_ ? int(sentinel2_) : 0; }
-    // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::Queue::begin).
-    // Wire::Short (x11_edit = "short"): x11edit::editWire, closed by the second marker's press.
-    // `backspaces` 0: the two markers alone (text committed at a marker press).
-    bool edit(int backspaces, vt::x11edit::Wire wire = vt::x11edit::Wire::Bracket) {
+    // Sentinel, n × BackSpace (press + release), sentinel — one flush (x11edit::editWire,
+    // Queue::begin). `backspaces` 0: the two markers alone (text committed at a marker press).
+    bool edit(int backspaces) {
         if (!ok()) return false;
         if (backspaces > 0) liftIfDown(bs_);
-        if (wire != vt::x11edit::Wire::Bracket) {
-            for (const vt::x11edit::Fake &f :
-                 vt::x11edit::editWire(wire, backspaces, int(bs_), int(sentinel_), int(sentinel2_))) {
-                if (f.code == int(sentinel2_)) secondSent_ = true;
-                a().fakeKey(dpy_, unsigned(f.code), f.press ? 1 : 0, 0);
-            }
-            return flush();
-        }
-        tap(sentinel_);
-        for (int i = 0; i < backspaces; ++i) tap(bs_);
-        tap(sentinel_);
+        for (const vt::x11edit::Fake &f : vt::x11edit::editWire(backspaces, int(bs_), int(sentinel_)))
+            a().fakeKey(dpy_, unsigned(f.code), f.press ? 1 : 0, 0);
         return flush();
     }
     // A held key the Session did not take, typed again between two sentinels.
@@ -315,13 +300,10 @@ private:
         int lo = 8, hi = 255, per = 0;
         a().displayKeycodes(dpy_, &lo, &hi);
         if (unsigned long *map = a().getMapping(dpy_, static_cast<unsigned char>(lo), hi - lo + 1, &per)) {
-            // The second marker (x11_edit = "short" only): the next unused keycode below it.
-            for (int k = hi; k >= lo && !sentinel2_; --k) {
+            for (int k = hi; k >= lo && !sentinel_; --k) {
                 bool none = true;
                 for (int j = 0; j < per; ++j) none = none && map[(k - lo) * per + j] == 0;
-                if (!none) continue;
-                if (!sentinel_) sentinel_ = unsigned(k);
-                else sentinel2_ = unsigned(k);
+                if (none) sentinel_ = unsigned(k);
             }
             a().xfree(map);
         }
@@ -347,8 +329,8 @@ private:
     }
 
     void *dpy_ = nullptr;
-    unsigned bs_ = 0, sentinel_ = 0, sentinel2_ = 0;
-    bool ready_ = false, dead_ = false, secondSent_ = false;
+    unsigned bs_ = 0, sentinel_ = 0;
+    bool ready_ = false, dead_ = false;
     vt::x11edit::AtomCache atoms_;  // of this connection
 };
 
@@ -515,8 +497,7 @@ public:
         x11Flush();  // earlier text of this key first; the BackSpaces are at least one event behind
         x11Sent_ = true;
         X11Keys *keys = X11Keys::forDisplay(ic_->display());
-        const auto wire = g_x11EditShort ? vt::x11edit::Wire::Short : vt::x11edit::Wire::Bracket;
-        if (!keys || !keys->edit(backspaces, wire)) return false;  // cannot inject: Direct's own path
+        if (!keys || !keys->edit(backspaces)) return false;  // cannot inject: Direct's own path
         x11_->begin(backspaces, s);
         return true;
     }
@@ -871,7 +852,6 @@ public:
         vt::x11edit::Key k = x11Key(event);
         if (!g_x11Orphans.empty()) {
             X11Keys *keys = X11Keys::forDisplay(st->ic->display());
-            if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
             if (g_x11Orphans.take(k, keys ? keys->sentinel() : 0)) {
                 event.filterAndAccept();
                 return true;
@@ -879,8 +859,6 @@ public:
         }
         if (!st->x11On && !st->x11.busy()) return false;
         X11Keys *keys = X11Keys::forDisplay(st->ic->display());
-        // The short form's second marker is the sentinel too, as far as the Queue goes.
-        if (keys) k.code = vt::x11edit::markerCode(k.code, keys->sentinel(), keys->sentinel2());
         using V = vt::x11edit::Queue::Verdict;
         // The wait for our keys is bounded (x11edit::stalled). The clock is read only while
         // something of ours is out: nothing here for a key that meets an idle queue.
@@ -929,8 +907,7 @@ public:
         // BackSpaces (bsLeft > 0), or only the closing marker (opened=1 bsLeft=0).
         FCITX_WARN() << "VietTelex: x11 edit stalled kind=" << st->x11.kind() << " opened=" << int(st->x11.opened())
                      << " bsLeft=" << st->x11.backspacesLeft() << " held=" << st->x11.heldCount()
-                     << " waited_ms=" << waitedMs
-                     << (g_x11EditShort ? " x11Edit=short" : "") << " stalls=" << g_x11Stalls
+                     << " waited_ms=" << waitedMs << " stalls=" << g_x11Stalls
                      << (g_x11Stalls >= kX11MaxStalls ? ": X11 key edits off until Fcitx5 restarts"
                                                       : ": preedit until the next focus");
         x11NoteEnd(st, "stalled");
@@ -1361,7 +1338,7 @@ private:
                             std::to_string(int(field.urlOrEmail)) + " mode=" + std::to_string(int(policy.mode)) +
                             " delKeys=" + std::to_string(int(policy.deleteWithKeys)) +
                             " x11Sync=" + std::to_string(int(st->x11Sync)) + " x11Keys=" + std::to_string(int(st->x11On)) +
-                            " sentinel=" + std::to_string(x11Sentinel(st)) + (g_x11EditShort ? " x11Edit=short" : "") +
+                            " sentinel=" + std::to_string(x11Sentinel(st)) +
                             (g_x11KeyAfterCommitRaw ? " x11KeyAfterCommit=raw" : ""));
         }
     }
@@ -1500,7 +1477,6 @@ private:
         config_.surroundingMode.setValue(s.displayMode == vt::DisplayMode::Surrounding);
         config_.preeditUnderline.setValue(s.preeditUnderline);
         g_preeditUnderline = s.preeditUnderline;
-        g_x11EditShort = s.x11EditShort;
         g_x11KeyAfterCommitRaw = s.x11KeyAfterCommitRaw;
         config_.spellCheck.setValue(s.spellCheck);
         config_.autoRestore.setValue(s.autoRestore);

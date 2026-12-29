@@ -4268,21 +4268,18 @@ void testForwardKeysConfig() {
           NoUnderline::ForwardKeysX11Sync);
     s.noUnderline = NoUnderline::ForwardKeysX11Sync;
     CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
-    // #197: [experimental] x11_edit = "short" — opt-in, default file text unchanged
-    CHECK(!Settings().x11EditShort);
+    // #197: [experimental] x11_edit = "short" (2.0.0–2.0.3) was removed in 2.0.4. An old file
+    // still loads — the line is ignored, the keys around it are read — and the key is never
+    // written again.
     CHECK(serializeConfig(Settings()).find("x11_edit") == std::string::npos);
-    CHECK(parseConfig("[experimental]\nx11_edit = \"short\"\n").x11EditShort);
-    CHECK(parseConfig("[experimental]\nx11_edit = \"SHORT\"\n").x11EditShort);
-    CHECK(!parseConfig("[experimental]\nx11_edit = \"bracket\"\n").x11EditShort);
-    CHECK(!parseConfig("[experimental]\nx11_edit = \"weird\"\n").x11EditShort);
-    CHECK(!parseConfig("[experimental]\nx11_edit = true\n").x11EditShort);
-    CHECK(!parseConfig("[general]\nx11_edit = \"short\"\n").x11EditShort);
-    CHECK(!parseConfig("[experimental]\nx11_edit = \"short\"\nx11_edit = \"bracket\"\n").x11EditShort);
-    CHECK(parseConfig("[experimental]\nno_underline = \"forward-keys\"\nx11_edit = \"short\"\n").noUnderline ==
-          NoUnderline::ForwardKeys);
-    s.x11EditShort = true;
-    CHECK(parseConfig(serializeConfig(s)).x11EditShort);
-    CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
+    for (const char *old : {"\"short\"", "\"SHORT\"", "\"bracket\"", "\"weird\"", "true"}) {
+        const Settings o = parseConfig(std::string("[experimental]\nno_underline = \"forward-keys-x11-sync\"\nx11_edit = ") +
+                                       old + "\nx11_key_after_commit = \"raw\"\n[app_modes]\nkitty = \"direct\"\n");
+        CHECK(o.noUnderline == NoUnderline::ForwardKeysX11Sync && o.x11KeyAfterCommitRaw);
+        CHECK(o.appModes.count("kitty") == 1);
+        CHECK(serializeConfig(o).find("x11_edit") == std::string::npos);
+        CHECK(serializeConfig(o) == serializeConfig(parseConfig(serializeConfig(o))));
+    }
     // [experimental] x11_key_after_commit = "raw" — the escape hatch of the key-behind-a-commit
     // fix (NO-UNDERLINE-SPIKE §5.5): the fix is on by default, the default file text unchanged
     CHECK(!Settings().x11KeyAfterCommitRaw);
@@ -4293,11 +4290,9 @@ void testForwardKeysConfig() {
     CHECK(!parseConfig("[experimental]\nx11_key_after_commit = \"weird\"\n").x11KeyAfterCommitRaw);
     CHECK(!parseConfig("[experimental]\nx11_key_after_commit = false\n").x11KeyAfterCommitRaw);
     CHECK(!parseConfig("[general]\nx11_key_after_commit = \"raw\"\n").x11KeyAfterCommitRaw);
-    CHECK(!parseConfig("[experimental]\nx11_key_after_commit = \"raw\"\n").x11EditShort);
     CHECK(!parseConfig("[experimental]\nx11_edit = \"short\"\n").x11KeyAfterCommitRaw);
     s.x11KeyAfterCommitRaw = true;
     CHECK(parseConfig(serializeConfig(s)).x11KeyAfterCommitRaw);
-    CHECK(parseConfig(serializeConfig(s)).x11EditShort);
     CHECK(parseConfig(serializeConfig(s)).noUnderline == NoUnderline::ForwardKeysX11Sync);
 }
 

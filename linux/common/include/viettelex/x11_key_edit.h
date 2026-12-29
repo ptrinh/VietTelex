@@ -20,11 +20,10 @@
 // our keys never come back — something took them on the way — the user's keys must not be held
 // until the next focus change. stalled() / Queue::giveUp() below.
 //
-// What is injected for an edit is editWire(): the bracket form above, or the short form
-// ([experimental] x11_edit = "short", #197, docs/NO-UNDERLINE-SPIKE.md §5.4) that closes the
-// bracket with the PRESS of a second marker key right behind the last BackSpace press. The
-// Queue is the same for both: it only looks at marker presses, and both markers look alike to
-// it (markerCode()).
+// What is injected for an edit is editWire(). A second order that closed the bracket with the
+// press of a second marker key right behind the last BackSpace press ([experimental] x11_edit =
+// "short", 2.0.0–2.0.3, #197) was removed in 2.0.4: no measurable gain where it was meant to
+// help (docs/NO-UNDERLINE-SPIKE.md §5.4). The config key is ignored.
 //
 // Keys and commits (docs/NO-UNDERLINE-SPIKE.md §5.5). The client takes text from us on two
 // channels that are not ordered with each other. A key the IM does not take is applied inside
@@ -144,34 +143,10 @@ struct Fake {
     bool operator==(const Fake &o) const { return code == o.code && press == o.press; }
 };
 
-enum class Wire {
-    // S↓ S↑, n × (⌫↓ ⌫↑), S↓ S↑ — the text is committed at the second S↓: the 5th key event to
-    // come back for n = 1, two events after the last ⌫↓.
-    Bracket,
-    // S↓, (n−1) × (⌫↓ ⌫↑), ⌫↓, T↓, ⌫↑, S↑, T↑ — T is a second marker key. The text is committed
-    // at T↓: the 3rd event for n = 1, the very next one after the last ⌫↓. Still six events in
-    // all; the three that follow the commit are releases.
-    Short,
-};
-
-// The fake key events of an edit with `backspaces` (≥ 1) BackSpaces. `sentinel2` 0 (the keyboard
-// map has only one unused keycode) or equal to `sentinel`: Short is not possible, Bracket it is.
-//
-// Why Short is still ordered (same argument as Bracket, x11_key_edit.h top): in sync mode the
-// client handles each key the IM lets pass before it gives the IM the next one, so when T↓
-// reaches us the app has applied every ⌫↓ — and T↓ is right behind the last of them. ⌫↑ changes
-// no text, so it may come after the commit. Both markers are key PRESSES that we filter, as in
-// Bracket: Chromium applies a commit made on a filtered key press in line with the keys around
-// it, while a commit made on a key release (filtered or not) was measured to land after the
-// user's next key press (#197: 2 wrong words in 200 at 4 ms per key). So no release — not ⌫↑,
-// not a marker's — is ever the event the text goes out with. What trails the commit (⌫↑, S↑,
-// T↑) are releases: they cannot open or close a later edit.
-std::vector<Fake> editWire(Wire wire, int backspaces, int backspaceCode, int sentinel, int sentinel2);
-
-// Both marker keys are "the sentinel" to Queue and Orphans: `code` if it is neither.
-inline int markerCode(int code, int sentinel, int sentinel2) {
-    return sentinel2 > 0 && code == sentinel2 ? sentinel : code;
-}
+// The fake key events of an edit with `backspaces` BackSpaces (0 or less: text only):
+// S↓ S↑, n × (⌫↓ ⌫↑), S↓ S↑ — the text is committed at the second S↓ (Queue). Every key that
+// goes down comes up again within the batch, and the batch is sent in one flush.
+std::vector<Fake> editWire(int backspaces, int backspaceCode, int sentinel);
 
 // Shift, Control, Alt, Super, the locks and level / group shifts: a press changes no text.
 bool isModifierSym(uint32_t sym);
