@@ -589,6 +589,11 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   dùng khác của máy và lượt gỡ bằng tài khoản SYSTEM là giới hạn đã biết. Lõi:
   `app/core/language_cleanup.h`; chi tiết và mã thoát của `--cleanup-user`: windows/README.md
   ("Uninstall and the language list"). Phần sửa registry chưa kiểm trên Windows thật.
+- **Cài đè lúc VietTelex đang chạy thì chạy lại (từ 2.0.8).** Bộ cài phải đóng VietTelex để thay
+  file; trước đây chỉ lượt cài có giao diện đầy đủ mới mở lại (kèm Cài đặt), còn `msiexec /passive`,
+  `/qn`, winget để VietTelex tắt tới lần đăng nhập sau. Nay lượt cài nào đã đóng VietTelex đang
+  chạy thì cuối lượt chạy lại ở nền (không mở cửa sổ). Gỡ cài đặt, máy chưa chạy VietTelex, cài
+  bằng tài khoản SYSTEM: không mở.
 - TIP còn nạp trong ứng dụng sau khi gỡ không tạo lại `%LOCALAPPDATA%\VietTelex\debug.log`: chỉ
   VietTelex.exe tạo thư mục đó; mất `settings.bin` thì tiến trình đó ngừng ghi nhật ký.
 - Kênh: GitHub Releases (cùng repo), **winget** (`ptrinh.VietTelex`), Microsoft Store

@@ -105,7 +105,15 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
     for (int i = 1; argv && i < argc; ++i) args.push_back(argv[i]);
     if (argv) LocalFree(argv);
     const HelperArgs a = parseHelperArgs(args);
-    if (a.quitApp) app::closeRunningApps(0, kQuitGraceMs);
+    if (a.quitApp) {
+        const int closed = app::closeRunningApps(0, kQuitGraceMs);
+        // The app was running and stays installed: SetupUser starts it again at the end
+        // (setup_helper_logic.h). As the user who runs the install; best effort.
+        if (marksRestartAfterInstall(closed, a.uninstall)) {
+            const DWORD one = 1;
+            RegSetKeyValueW(HKEY_CURRENT_USER, kRestartMarkKey, kRestartMarkValue, REG_DWORD, &one, sizeof one);
+        }
+    }
     if (a.releaseTip) {
         if (a.uninstall) {
             terminateInstalledApps(a.dirs);  // QuitApp already asked nicely

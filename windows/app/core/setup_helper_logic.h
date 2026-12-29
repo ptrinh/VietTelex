@@ -72,6 +72,35 @@ struct HelperArgs {
 };
 HelperArgs parseHelperArgs(const std::vector<std::wstring>& argv);
 
+// ---- the app comes back after an install that closed it (2.0.8) ---------------------------
+// VM report: VietTelex.exe was running, `msiexec /i <newer>.msi /passive` — and afterwards
+// it was not: QuitApp closes it (its files are replaced) and LaunchApp only runs with a
+// full or reduced UI (UILevel >= 4, never on REINSTALL). winget and other quiet installers
+// use /passive or /qn, so every such upgrade left the tray icon and the hook gone until the
+// next sign-in. The MSI cannot hand a value from one EXE action to another, so:
+//   QuitApp    (`--remove=[REMOVE] --quit-app`) leaves a mark in the user's registry when it
+//              closed a running app and the run is not an uninstall;
+//   SetupUser  (`--setup-user --ui=[UILevel] --reinstall=[REINSTALL]`, as the same user, at
+//              the end) takes the mark away and starts the app in the background — unless
+//              LaunchApp is about to start it (then that one opens Settings, as before).
+// A normal start of the app also takes a stale mark away (an install that was cancelled).
+constexpr const wchar_t* kRestartMarkKey = L"Software\\VietTelex";  // HKCU
+constexpr const wchar_t* kRestartMarkValue = L"restartAfterInstall";  // REG_DWORD 1
+// QuitApp: `closed` = running apps it asked to close.
+bool marksRestartAfterInstall(int closed, bool uninstall);
+// `--ui=<UILevel>` (2 none, 3 basic / passive, 4 reduced, 5 full; -1 = not given) and
+// `--reinstall=<REINSTALL>` (anything but empty = a repair).
+struct InstallRunArgs {
+    int uiLevel = -1;
+    bool reinstall = false;
+};
+InstallRunArgs parseInstallRunArgs(const std::vector<std::wstring>& argv);
+// The MSI's LaunchApp condition: NOT REMOVE AND NOT REINSTALL AND UILevel >= 4.
+bool launchAppRuns(const InstallRunArgs& run);
+// SetupUser: start the app (in the background) now? Never from Active Setup (a sign-in:
+// the Run entry starts it).
+bool startsAppAfterInstall(bool restartMarked, const InstallRunArgs& run, bool activeSetup);
+
 }  // namespace vtx
 
 namespace vtx {

@@ -874,6 +874,18 @@ int waitInstall(unsigned long pid, bool uninstall) {
 unsigned long g_waitPid = 0;
 bool g_waitUninstall = false;  // --wait-install <pid> --uninstall
 SetupTrigger g_setupTrigger = SetupTrigger::Installer;
+vtx::InstallRunArgs g_installRun;  // --setup-user --ui=[UILevel] --reinstall=[REINSTALL]
+
+// QuitApp's mark "the installer closed a running app" (setup_helper_logic.h); `clear` takes
+// it away. Read straight from the registry: the helper that writes it has no settings store.
+bool readRestartMark(bool clear) {
+    DWORD v = 0, sz = sizeof v;
+    const bool set = RegGetValueW(HKEY_CURRENT_USER, vtx::kRestartMarkKey, vtx::kRestartMarkValue, RRF_RT_REG_DWORD,
+                                  nullptr, &v, &sz) == ERROR_SUCCESS &&
+                     v != 0;
+    if (clear) RegDeleteKeyValueW(HKEY_CURRENT_USER, vtx::kRestartMarkKey, vtx::kRestartMarkValue);
+    return set;
+}
 bool g_settingsArg = false;  // --settings: opens Settings even with "start hidden" on (#159)
 
 unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot) {
@@ -888,6 +900,7 @@ unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot)
             g_waitUninstall = vtx::parseWatcherUninstallArg(all);
         }
         vtx::parseSetupUserArgs(all, g_setupTrigger);
+        g_installRun = vtx::parseInstallRunArgs(all);
     }
     for (int i = 1; argv && i < argc; ++i) {
         std::wstring a = argv[i];
@@ -1075,6 +1088,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
         appSetLogging(g_settings.debugLogging);
         saveSettings(g_settings);  // publish the snapshot for the TIP
         runUserSetup(g_setupTrigger);
+        const bool activeSetup = g_setupTrigger == vtx::SetupTrigger::ActiveSetup;
+        // The installer closed the running app (QuitApp's mark) and its LaunchApp will not
+        // start it (quiet / passive install, repair): it comes back as it was, in the tray.
+        const bool marked = readRestartMark(true);
+        if (vtx::startsAppAfterInstall(marked, g_installRun, activeSetup)) {
+            appLog("app", "installer: the app was running before the install -> started again (background)");
+            ShellExecuteW(nullptr, L"open", selfExePath().c_str(), L"--background", nullptr, SW_SHOWNORMAL);
+        }
         return 0;  // never UI here: Active Setup runs before the desktop exists
     }
     if (oneShot == 3) return setProfileIcon(g_profileIconArg);  // elevated helper
@@ -1203,6 +1224,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     }
     // §1: the keyboard is there, the default and selected — before any window shows.
     ensureKeyboardAtStart(welcome == vtx::WelcomeAction::Show);
+    if (!isPortable) readRestartMark(true);  // a mark an abandoned install left: this start is the restart
 
     WNDCLASSEXW wc = {};
     wc.cbSize = sizeof wc;

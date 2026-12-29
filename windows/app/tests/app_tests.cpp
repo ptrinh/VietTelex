@@ -185,6 +185,50 @@ TEST(update_handoff_sequence) {
     CHECK(updateLogName("1.1.0") == std::wstring(L"update-1.1.0.log"));
 }
 
+
+// VM round (2.0.8): VietTelex.exe was running, `msiexec /i <newer>.msi /passive` — and it
+// was not running afterwards. QuitApp closes it and LaunchApp only runs with UILevel >= 4.
+TEST(install_restarts_the_app_it_closed) {
+    // QuitApp marks only a run that closed something and leaves the product installed.
+    CHECK(marksRestartAfterInstall(1, false));
+    CHECK(marksRestartAfterInstall(2, false));
+    CHECK(!marksRestartAfterInstall(0, false));  // nothing was running: nothing to bring back
+    CHECK(!marksRestartAfterInstall(1, true));   // uninstall
+    HelperArgs a = parseHelperArgs({L"--remove=", L"--quit-app"});  // install / upgrade: [REMOVE] is empty
+    CHECK(a.quitApp && !a.uninstall);
+    a = parseHelperArgs({L"--remove=ALL", L"--quit-app"});
+    CHECK(a.quitApp && a.uninstall);
+
+    // SetupUser's command line as the MSI formats it.
+    InstallRunArgs passive = parseInstallRunArgs({L"--setup-user", L"--ui=3", L"--reinstall="});
+    CHECK_EQ(passive.uiLevel, 3);
+    CHECK(!passive.reinstall);
+    const InstallRunArgs quiet = parseInstallRunArgs({L"--setup-user", L"--ui=2", L"--reinstall="});
+    const InstallRunArgs full = parseInstallRunArgs({L"--setup-user", L"--ui=5", L"--reinstall="});
+    const InstallRunArgs reduced = parseInstallRunArgs({L"--setup-user", L"--ui=4", L"--reinstall="});
+    const InstallRunArgs repair = parseInstallRunArgs({L"--setup-user", L"--ui=5", L"--reinstall=ALL"});
+    const InstallRunArgs old = parseInstallRunArgs({L"--setup-user"});  // a 2.0.7 command line
+    CHECK_EQ(old.uiLevel, -1);
+    CHECK_EQ(parseInstallRunArgs({L"--ui=x"}).uiLevel, -1);
+    CHECK_EQ(parseInstallRunArgs({L"--ui="}).uiLevel, -1);
+
+    // The report: passive upgrade over a running app -> it comes back.
+    CHECK(startsAppAfterInstall(true, passive, false));
+    CHECK(startsAppAfterInstall(true, quiet, false));
+    CHECK(startsAppAfterInstall(true, repair, false));  // LaunchApp never runs on a repair
+    CHECK(startsAppAfterInstall(true, old, false));     // level unknown: better twice asked than never
+    // Full / reduced UI: LaunchApp opens Settings — not a second start.
+    CHECK(launchAppRuns(full) && launchAppRuns(reduced));
+    CHECK(!launchAppRuns(passive) && !launchAppRuns(quiet) && !launchAppRuns(repair) && !launchAppRuns(old));
+    CHECK(!startsAppAfterInstall(true, full, false));
+    CHECK(!startsAppAfterInstall(true, reduced, false));
+    // It was not running before: a quiet install starts nothing (as before).
+    CHECK(!startsAppAfterInstall(false, passive, false));
+    CHECK(!startsAppAfterInstall(false, quiet, false));
+    // Active Setup (a sign-in) never starts it: the Run entry does.
+    CHECK(!startsAppAfterInstall(true, passive, true));
+}
+
 TEST(helper_release_never_touches_newer_dlls) {
     CHECK_EQ(tipDllVersion(L"VietTelexTIP.dll"), std::string("0"));
     CHECK_EQ(tipDllVersion(L"VietTelexTIP_arm64.dll"), std::string("0"));

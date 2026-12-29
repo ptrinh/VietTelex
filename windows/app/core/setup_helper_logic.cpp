@@ -188,6 +188,35 @@ bool parseWaitInstallArg(const std::vector<std::wstring>& argv, unsigned long& p
     return false;
 }
 
+bool marksRestartAfterInstall(int closed, bool uninstall) { return closed > 0 && !uninstall; }
+
+InstallRunArgs parseInstallRunArgs(const std::vector<std::wstring>& argv) {
+    InstallRunArgs r;
+    for (const std::wstring& a : argv) {
+        if (a.compare(0, 5, L"--ui=") == 0) {
+            int v = 0;
+            bool digits = a.size() > 5;
+            for (size_t i = 5; i < a.size(); ++i) {
+                if (a[i] < L'0' || a[i] > L'9' || v > 1000) {
+                    digits = false;
+                    break;
+                }
+                v = v * 10 + static_cast<int>(a[i] - L'0');
+            }
+            r.uiLevel = digits ? v : -1;
+        } else if (a.compare(0, 12, L"--reinstall=") == 0) {
+            r.reinstall = a.size() > 12;
+        }
+    }
+    return r;
+}
+
+bool launchAppRuns(const InstallRunArgs& run) { return run.uiLevel >= 4 && !run.reinstall; }
+
+bool startsAppAfterInstall(bool restartMarked, const InstallRunArgs& run, bool activeSetup) {
+    return restartMarked && !activeSetup && !launchAppRuns(run);
+}
+
 bool msiexecSucceeded(unsigned long code) { return code == 0 || code == 3010 || code == 1641; }
 
 AfterInstall afterInstallAction(bool exitKnown, unsigned long exitCode, bool appAlreadyRunning,

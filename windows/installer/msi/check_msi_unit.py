@@ -15,10 +15,10 @@ GOOD_SEQ = {'CostFinalize': 1000, 'InstallValidate': 1400, 'InstallInitialize': 
             'LaunchApp': 6620}
 GOOD_CAS = {
     'SetVtxExe': {'Type': 51, 'Source': 'VTXEXE', 'Target': '[INSTALLFOLDER]VietTelex.exe'},
-    'SetupUser': {'Type': 114, 'Source': 'VTXEXE', 'Target': '--setup-user'},
+    'SetupUser': {'Type': 114, 'Source': 'VTXEXE', 'Target': '--setup-user --ui=[UILevel] --reinstall=[REINSTALL]'},
     'LaunchApp': {'Type': 242, 'Source': 'VTXEXE', 'Target': '--background'},
     'CleanupUser': {'Type': 1138, 'Source': 'VTXEXE', 'Target': '--cleanup-user'},
-    'QuitApp': {'Type': 66, 'Source': 'SetupHelper', 'Target': '--quit-app'},
+    'QuitApp': {'Type': 66, 'Source': 'SetupHelper', 'Target': '--remove=[REMOVE] --quit-app'},
     'ReleaseTip': {'Type': 3138, 'Source': 'SetupHelper',
                    'Target': '--max-version 1.0.7 --remove=[REMOVE] --release-tip "[INSTALLFOLDER]." "[INSTALLFOLDER86]."'},
 }
@@ -27,7 +27,8 @@ FILES = {'VietTelexExe'}
 DIRS = {'INSTALLFOLDER', 'TARGETDIR'}
 
 
-GOOD_COND = {'ReleaseTip': 'NOT UPGRADINGPRODUCTCODE'}
+GOOD_COND = {'ReleaseTip': 'NOT UPGRADINGPRODUCTCODE',
+             'LaunchApp': 'NOT REMOVE AND NOT REINSTALL AND UILevel >= 4'}
 
 
 def run(cas=None, seq=None, binaries=None, cond=None):
@@ -87,8 +88,33 @@ class UpgradeInPlace(unittest.TestCase):  # 1.0.6: upgrade must not leave the ol
         self.assertTrue(any('QuitApp' in x for x in run(seq=dict(GOOD_SEQ, QuitApp=1450))))
 
     def test_quit_deferred_rejected(self):
-        cas = dict(GOOD_CAS, QuitApp={'Type': 66 + 1024, 'Source': 'SetupHelper', 'Target': '--quit-app'})
+        cas = dict(GOOD_CAS, QuitApp={'Type': 66 + 1024, 'Source': 'SetupHelper',
+                                      'Target': '--remove=[REMOVE] --quit-app'})
         self.assertTrue(any('immediate' in x for x in run(cas)))
+
+    # 2.0.8 VM round: `msiexec /i <newer> /passive` over a running VietTelex left it stopped.
+    def test_v207_quiet_upgrade_left_the_app_stopped(self):
+        self.assertEqual(run(), [])
+        # The command lines of 2.0.7 and older: nothing tells SetupUser to start the app again.
+        old = dict(GOOD_CAS, QuitApp={'Type': 66, 'Source': 'SetupHelper', 'Target': '--quit-app'},
+                   SetupUser={'Type': 114, 'Source': 'VTXEXE', 'Target': '--setup-user'})
+        p = run(old)
+        self.assertTrue(any('QuitApp needs --remove=[REMOVE]' in x for x in p))
+        self.assertTrue(any('SetupUser needs --ui=[UILevel]' in x for x in p))
+        only_ui = dict(GOOD_CAS, SetupUser={'Type': 114, 'Source': 'VTXEXE', 'Target': '--setup-user --ui=[UILevel]'})
+        self.assertTrue(any('SetupUser needs' in x for x in run(only_ui)))
+
+    def test_restart_needs_the_new_files_and_the_same_rule_as_launch_app(self):
+        # Before InstallFinalize the new VietTelex.exe is not in place.
+        self.assertTrue(any('after InstallFinalize' in x for x in run(seq=dict(GOOD_SEQ, SetupUser=6400))))
+        # Fire-and-forget (asyncNoWait) or deferred: the restart could be lost / run as SYSTEM.
+        for t in (114 + 0x80, 114 + 1024):
+            cas = dict(GOOD_CAS, SetupUser=dict(GOOD_CAS['SetupUser'], Type=t))
+            self.assertTrue(any('SetupUser must be immediate' in x for x in run(cas)))
+        # LaunchApp's condition changed without the app's own rule: both would start it, or neither.
+        cond = dict(GOOD_COND, LaunchApp='NOT REMOVE AND UILevel >= 3')
+        self.assertTrue(any('change both together' in x for x in run(cond=cond)))
+        self.assertTrue(any('LaunchApp at' in x for x in run(seq=dict(GOOD_SEQ, LaunchApp=6605))))
 
     def test_release_after_file_actions_rejected(self):
         self.assertTrue(any('before RemoveFiles' in x for x in run(seq=dict(GOOD_SEQ, ReleaseTip=3900))))

@@ -148,12 +148,19 @@
                       older are moved — needed where UPGRADINGPRODUCTCODE is not set).
                       Paths end in "\." — a bare trailing backslash would escape the
                       closing quote in the helper's command line. -->
-    <CustomAction Id="QuitApp" Property="VTXHELPER" ExeCommand="--quit-app"
+    <!-- (2.0.8) The app comes back after an install that closed it. QuitApp gets
+         [REMOVE]: when it closed a running VietTelex.exe and the run is not an uninstall it
+         leaves a mark in the user's registry (HKCU\Software\VietTelex restartAfterInstall).
+         SetupUser gets [UILevel] and [REINSTALL]: it takes the mark away and starts the app
+         in the background unless LaunchApp below is about to (same condition, kept in step
+         by check_msi.py). Before this, `msiexec /i … /passive` or /qn over a running
+         VietTelex (winget, a script) left it stopped until the next sign-in. -->
+    <CustomAction Id="QuitApp" Property="VTXHELPER" ExeCommand="--remove=[REMOVE] --quit-app"
                   Execute="immediate" Return="ignore" />
     <CustomAction Id="ReleaseTip" Property="VTXHELPER"
                   ExeCommand="--max-version @VERSION@ --remove=[REMOVE] --release-tip &quot;[INSTALLFOLDER].&quot; &quot;[INSTALLFOLDER86].&quot;"
                   Execute="deferred" Impersonate="no" Return="ignore" />
-    <CustomAction Id="SetupUser" Property="VTXEXE" ExeCommand="--setup-user"
+    <CustomAction Id="SetupUser" Property="VTXEXE" ExeCommand="--setup-user --ui=[UILevel] --reinstall=[REINSTALL]"
                   Execute="immediate" Return="ignore" />
     <CustomAction Id="LaunchApp" Property="VTXEXE" ExeCommand="--settings"
                   Execute="immediate" Return="asyncNoWait" />
