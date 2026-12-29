@@ -624,9 +624,13 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
 - **Phím tắt bấm ngay sau một từ không bị mất (từ 2.0.8).** Ở app IMM (Notepad cũ, cửa sổ Cài đặt
   của VietTelex) từ đầu tiên sau khi đổi ô do TIP gõ; phím tắt kết thúc từ đó (Ctrl+A, Ctrl+S,
   Shift+Tab, Shift+mũi tên…) bị app nuốt nên TIP chốt từ rồi gõ lại phím. Phím gõ lại xếp cuối
-  hàng đợi phím: nếu Ctrl đã nhả trước đó (bấm nhanh, hoặc phần mềm gửi phím) nó tới app thành
-  chữ "a". Nay phím bổ trợ nào được giữ lúc bấm mà đã nhả thì được bấm kèm quanh phím gõ lại;
-  phím còn đang giữ thì không đụng tới; không bao giờ bấm hộ phím Win.
+  hàng đợi phím: nếu Ctrl đã nhả trước đó (bấm nhanh, hoặc phần mềm gửi phím) nó quay lại thành
+  một phím chữ thường. Ở app IMM, TIP không nhận ra đó là phím của chính mình lúc được hỏi lần
+  đầu nên nhận nó như chữ mở đầu một từ, rồi lại nhận ra ở bước sau và thả ra — app loại IMM bỏ
+  luôn phím đó: phím tắt không chạy và cũng không ra chữ nào (khi hook đã tiếp quản ô đó thì ra
+  chữ "a"). Nay TIP ghi nhớ phím mình vừa gõ lại và không bao giờ nhận nó; phím bổ trợ nào được
+  giữ lúc bấm mà đã nhả thì được bấm kèm quanh phím gõ lại; phím còn đang giữ thì không đụng
+  tới; không bao giờ bấm hộ phím Win.
 - **Cài đè lúc VietTelex đang chạy thì chạy lại (từ 2.0.8).** Bộ cài phải đóng VietTelex để thay
   file; trước đây chỉ lượt cài có giao diện đầy đủ mới mở lại (kèm Cài đặt), còn `msiexec /passive`,
   `/qn`, winget để VietTelex tắt tới lần đăng nhập sau. Nay lượt cài nào đã đóng VietTelex đang

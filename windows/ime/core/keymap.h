@@ -10,6 +10,7 @@
 // "Keys the TIP lets through" below (#121: the substitute is not always what you get).
 #pragma once
 #include <cstdint>
+#include <string>
 
 namespace vtx {
 
@@ -135,8 +136,10 @@ RetypeStrokes retypeStrokes(bool releaseFirst);
 // A retyped key is appended to the input queue: it reaches the app after everything typed
 // since the original key — the release of the Ctrl / Shift / Alt it was typed with included
 // (a quick Ctrl+A; a shortcut sent by software, pressed and released in one go). The key
-// alone then arrived as a plain letter: Ctrl+A after a word in an IMM host selected nothing
-// and typed "a" (the second Ctrl+A, with no word open, was never claimed and worked).
+// alone then came back as a plain letter: Ctrl+A after a word in an IMM host selected
+// nothing — and typed nothing either while the TIP still typed there (the letter was claimed
+// and lost, tip_caches.h RetypeEcho), "a" once the hook had taken the field over. The second
+// Ctrl+A, with no word open, was never claimed and worked.
 // So a modifier that was held for the original key and is no longer down when the key is
 // retyped is pressed and released around it. One still held is left alone: a release of
 // ours would end the user's own hold (Ctrl+A then C with Ctrl kept down). Win is never
@@ -157,6 +160,13 @@ struct RetypePlan {
     RetypeEvent ev[9] = {};
 };
 RetypePlan retypePlan(bool releaseFirst, uint8_t modifiers);
+
+// ---- A key in the debug log: its class, never the key (2.0.8) -------------------------
+// "modifier", "unicode" (VK_PACKET: text typed by SendInput), "chord" (Ctrl / Alt / Win is
+// down), "letter" (A–Z), "other". `modifiersDown`: kMod* bits (hotkey.h).
+const char* keyClassForLog(uint32_t vkey, uint8_t modifiersDown);
+// "ctrl+shift"; "-" for none.
+std::string modifiersForLog(uint8_t modifiers);
 
 // How long after the composition closed the retyped key-down is sent (#173, 1.3.33 retest).
 // The retyped Enter was then a clean first press ("keydown Enter 13 repeat=false") yet web

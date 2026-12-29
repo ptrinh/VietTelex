@@ -161,8 +161,9 @@ chuyển sang Alt+Z không có tác dụng ở bản portable (chỉ Ctrl+Shift 
   chọn (`strayWindowsAreSent`, `FrontBeforeSwitch`).
 - **Phím tắt ngay sau một từ không bị mất.** Ở app IMM (Notepad cũ, cửa sổ Cài đặt của VietTelex),
   Ctrl+A / Shift+Tab… bấm ngay sau từ đầu tiên phải được TIP gõ lại; phím gõ lại tới sau lúc nhả
-  Ctrl nên thành chữ "a". Nay phím bổ trợ đã nhả được bấm kèm quanh phím gõ lại
-  (`keymap.h retypeModifiers`).
+  Ctrl, quay lại thành phím chữ, bị chính TIP nhận rồi thả nên app bỏ mất (không chạy phím tắt,
+  không ra chữ). Nay TIP nhớ phím mình gõ lại và không nhận nó (`tip_caches.h RetypeEcho`), và
+  phím bổ trợ đã nhả được bấm kèm quanh phím gõ lại (`keymap.h retypeModifiers`).
 - **Nâng cấp không làm tắt VietTelex.** Lượt cài nào đã đóng VietTelex đang chạy thì cuối lượt chạy
   lại ở nền, kể cả `msiexec /passive`, `/qn`, winget (`setup_helper_logic.h startsAppAfterInstall`).
 - **Gỡ cài đặt trả thứ tự bàn phím lúc đăng nhập** về như trước khi cài (`preloadOrderRestored`).

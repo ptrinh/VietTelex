@@ -165,6 +165,85 @@ TEST(retyped_key_leaves_a_held_modifier_alone) {
     CHECK(r.ev[0].up && !r.ev[1].up && r.ev[2].up);
 }
 
+// (2.0.8, VM round: classic Notepad, the Settings window) The key this TIP retyped comes
+// back WITHOUT its marker at an IMM host's test-key. Told apart by the marker alone it was
+// taken for a typed letter, claimed, and dropped at key-down (where the marker shows): the
+// shortcut did nothing and typed nothing. The TIP's own record recognises it.
+TEST(retyped_key_is_ours_without_its_marker) {
+    const uint64_t A = 'A';
+    RetypeEcho e;
+    const RetypeEcho::Id original{A, 0x001E0001, 5000};
+    const RetypeEcho::Id back{A, 0x001E0001, 5015};
+    // Nothing retyped: a key is never ours by the record.
+    CHECK(!e.atTest(original, 5000));
+    CHECK(!e.atKeyDown(original, 5000));
+    // IMM host: the test-key only (a declined key gets no key-down), then its key-up.
+    e.sent(A, 5001);
+    CHECK(e.waiting());
+    CHECK(e.atTest(back, 5016));
+    CHECK(e.atTest(back, 5016));  // the same event offered again
+    e.keyUp(A);
+    CHECK(!e.atTest(RetypeEcho::Id{A, 0x001E0001, 5400}, 5400));  // the next press is the user's
+    // TSF host: test-key, then the key-down of the same event; once.
+    e.sent(A, 6000);
+    CHECK(e.atTest(back, 6002));
+    CHECK(e.atKeyDown(back, 6002));
+    CHECK(!e.atKeyDown(back, 6002));
+    CHECK(!e.atTest(back, 6002));
+    // A host that skips the test-key.
+    e.sent(A, 7000);
+    CHECK(e.atKeyDown(back, 7003));
+    CHECK(!e.atTest(back, 7003));
+}
+
+TEST(retyped_key_record_waits_through_releases_and_other_keys) {
+    const uint64_t A = 'A', X = 'X';
+    RetypeEcho e;
+    e.sent(A, 1000);
+    // The release of the ORIGINAL key (and of its Ctrl) arrives first: still waiting.
+    e.keyUp(A);
+    e.keyUp(0x11);
+    CHECK(e.waiting());
+    // A key typed before the retyped one was queued: not ours, still waiting.
+    CHECK(!e.atTest(RetypeEcho::Id{X, 0x002D0001, 1004}, 1004));
+    CHECK(!e.atKeyDown(RetypeEcho::Id{X, 0x002D0001, 1004}, 1004));
+    CHECK(e.waiting());
+    CHECK(e.atTest(RetypeEcho::Id{A, 0x001E0001, 1008}, 1008));
+    // Recognised at the test, then another event: the record is over.
+    CHECK(!e.atTest(RetypeEcho::Id{X, 0x002D0001, 1100}, 1100));
+    CHECK(!e.atTest(RetypeEcho::Id{A, 0x001E0001, 1200}, 1200));
+}
+
+TEST(retyped_key_record_expires) {
+    const uint64_t A = 'A';
+    RetypeEcho e;
+    e.sent(A, 1000);
+    CHECK(e.atTest(RetypeEcho::Id{A, 1, 1000 + RetypeEcho::kWindowMs}, 1000 + RetypeEcho::kWindowMs));
+    e.sent(A, 1000);
+    CHECK(!e.atTest(RetypeEcho::Id{A, 1, 2500}, 1001 + RetypeEcho::kWindowMs));  // too late: the user's key
+    CHECK(!e.waiting());
+    e.sent(A, 1000);
+    CHECK(!e.atKeyDown(RetypeEcho::Id{A, 1, 2500}, 1001 + RetypeEcho::kWindowMs));
+    e.sent(A, 1000);
+    e.reset();  // focus change
+    CHECK(!e.atTest(RetypeEcho::Id{A, 1, 1001}, 1001));
+}
+
+// The debug log names a key by its class only.
+TEST(key_class_for_the_log_never_names_the_key) {
+    CHECK(std::string(keyClassForLog('A', 0)) == "letter");
+    CHECK(std::string(keyClassForLog('A', kModShift)) == "letter");
+    CHECK(std::string(keyClassForLog('A', kModCtrl)) == "chord");
+    CHECK(std::string(keyClassForLog('S', kModAlt)) == "chord");
+    CHECK(std::string(keyClassForLog(vk::Return, 0)) == "other");
+    CHECK(std::string(keyClassForLog(vk::Tab, kModShift)) == "other");
+    CHECK(std::string(keyClassForLog(vk::Control, kModCtrl)) == "modifier");
+    CHECK(std::string(keyClassForLog(vk::Packet, 0)) == "unicode");
+    CHECK(modifiersForLog(0) == "-");
+    CHECK(modifiersForLog(kModCtrl) == "ctrl");
+    CHECK(modifiersForLog(kModCtrl | kModShift | kModAlt | kModWin) == "ctrl+shift+alt+win");
+}
+
 TEST(retyped_enter_waits_after_the_composition) {
     // #173 (1.3.33 retest): "compositionend, keydown Enter 13 repeat=false" in one instant and
     // the chat box still did not send. Enter is pressed again a moment later; Tab / Esc and the

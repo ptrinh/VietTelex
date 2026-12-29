@@ -1323,7 +1323,8 @@ STDMETHODIMP TextService::OnSetFocus(ITfDocumentMgr* focus, ITfDocumentMgr*) {
     directBlockedLogged_ = false;
     reachCache_.reset();
     retypeLogged_ = false;
-    retypeModLogged_ = false;
+    retypeEcho_.reset();
+    testClaimed_ = false;
     notTextFieldLogged_ = false;
     contextLogged_ = false;
     keyRepeat_.reset();
@@ -1734,6 +1735,8 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
     INPUT in[9] = {};
     UINT n = 2;
     uint8_t wrapped = 0;  // modifiers pressed around the key (keymap.h retypeModifiers)
+    uint8_t heldAtKey = 0, downNow = 0;
+    bool virtualKey = false;
     switch (passedKeyRetype(k)) {
         case PassedKeyRetype::None:
             return false;
@@ -1755,13 +1758,12 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
             // typed with (the thread's key state, as of this key event) that is no longer down
             // (the asynchronous state, where the retyped key joins the queue) goes with it.
             // The #173 path (releaseFirst, Enter pressed again by a timer) stays as it was.
-            if (!releaseFirst) {
-                uint8_t down = 0;
-                if (GetAsyncKeyState(VK_CONTROL) < 0) down |= kModCtrl;
-                if (GetAsyncKeyState(VK_SHIFT) < 0) down |= kModShift;
-                if (GetAsyncKeyState(VK_MENU) < 0) down |= kModAlt;
-                wrapped = retypeModifiers(heldModifiers(0, false), down);
-            }
+            virtualKey = true;
+            heldAtKey = heldModifiers(0, false);
+            if (GetAsyncKeyState(VK_CONTROL) < 0) downNow |= kModCtrl;
+            if (GetAsyncKeyState(VK_SHIFT) < 0) downNow |= kModShift;
+            if (GetAsyncKeyState(VK_MENU) < 0) downNow |= kModAlt;
+            if (!releaseFirst) wrapped = retypeModifiers(heldAtKey, downNow);
             // releaseFirst (#173): the physical key is still down, a bare key-down would be a repeat.
             const RetypePlan plan = retypePlan(releaseFirst, wrapped);
             n = static_cast<UINT>(plan.count);
@@ -1796,7 +1798,10 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
         retypeLater_[1] = in[2];
         retypeLaterCount_ = 2;
     }
+    // The key comes back to this TIP: its own, with or without the marker (RetypeEcho).
+    if (virtualKey) retypeEcho_.sent(static_cast<uint64_t>(wp), GetTickCount64());
     const bool ok = SendInput(now, in, sizeof(INPUT)) == now;
+    if (!ok) retypeEcho_.reset();
     if (retypeLaterCount_ && now == 1) {
         if (!ok || !SetTimer(toolWnd_, kTimerRetype, delay, nullptr)) {
             retypeLaterCount_ = 0;
@@ -1808,10 +1813,14 @@ bool TextService::retypeClaimedKey(const KeyInput& k, WPARAM wp, LPARAM lp, cons
         config::log(!ok ? "retyping a claimed key failed (SendInput)"
                         : why ? why : "IMM host: claimed key let through -> retyped (#134)");
     }
-    if (wrapped && ok && !retypeModLogged_) {
-        retypeModLogged_ = true;
-        config::log("retyped key: its Ctrl / Shift / Alt was released before it could arrive -> pressed around it");
-    }
+    // Every retyped virtual key (a shortcut, Enter, Tab, an arrow after a word — never the
+    // key itself): what was held, what is down, what went out.
+    if (virtualKey && config::logging())
+        config::log(std::string("retype: ") + keyClassForLog(static_cast<uint32_t>(wp), heldAtKey) +
+                    ", held at the key: " + modifiersForLog(heldAtKey) + ", down now: " + modifiersForLog(downNow) +
+                    ", sent: " + (wrapped ? modifiersForLog(wrapped) + " pressed around the key" : std::string("the key alone")) +
+                    " (" + std::to_string(n) + " events" + (releaseFirst ? ", released first" : "") +
+                    (ok ? ")" : ", SendInput failed)"));
     return ok;
 }
 
@@ -1871,15 +1880,46 @@ bool TextService::keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp) {
     return true;
 }
 
+// Is this key-down ours — typed by the hook, or retyped by this TIP? The marker says so
+// (kInjectedMagic); for the key this TIP retyped, so does its own record (tip_caches.h
+// RetypeEcho: at an IMM host's test-key the marker is not the current key's). Called once per
+// OnTestKeyDown / OnKeyDown. Debug log: how the retyped key came back, never the key.
+bool TextService::ownKeyDown(bool atTest, WPARAM wp, LPARAM lp) {
+    const bool marker = isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()));
+    if (isModifierVk(static_cast<uint32_t>(wp))) return marker;
+    const KeyEventRepeat::Id id{static_cast<uint64_t>(wp), static_cast<uint64_t>(lp),
+                                static_cast<uint32_t>(GetMessageTime())};
+    const bool echo = atTest ? retypeEcho_.atTest(id, GetTickCount64()) : retypeEcho_.atKeyDown(id, GetTickCount64());
+    // The retyped key may come with Ctrl / Shift pressed around it by us (retypePlan), and
+    // those may not show the marker either: the key between them disarms the Ctrl+Shift
+    // switch exactly as a typed key does (prepareKey).
+    if (echo) chord_.disarm();
+    if (!config::logging()) return marker || echo;
+    const uint8_t mods = heldModifiers(0, false);
+    if (echo) {
+        config::log(std::string("retyped key back at ") + (atTest ? "the test-key: " : "key-down: ") +
+                    keyClassForLog(static_cast<uint32_t>(wp), mods) + ", modifiers " + modifiersForLog(mods) +
+                    (marker ? ", marker seen" : ", marker NOT seen") + " -> ours, not claimed, passed to the app");
+    } else if (marker && !atTest && testClaimed_ && id == testClaimedId_) {
+        // Not the key this TIP retyped (the hook's, or one retyped longer ago than the record
+        // lasts) and the test had claimed it: a host that turns claimed keys into processed
+        // keys drops it here.
+        config::log(std::string("key with our marker at key-down was CLAIMED at the test-key (no marker there): ") +
+                    keyClassForLog(static_cast<uint32_t>(wp), mods) + ", modifiers " + modifiersForLog(mods) +
+                    " -> let through now; lost if the host made it a processed key");
+    }
+    return marker || echo;
+}
+
 STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
     keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
+    ownKey_ = ownKeyDown(true, wp, lp);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207: nothing in flight before this key (session.h setKeyAfterPause, AsyncKeyClock:
         // arrows put no text in flight). Never for a key our hook / retype injected.
-        session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp),
-                                                isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))));
+        session_.setKeyAfterPause(keyClock_.key(GetTickCount64(), caretOnlyKey(wp), ownKey_));
         // (#225) ...and whether a mouse button was pressed since the previous key.
         session_.setKeyAfterPointer(pointer_.key(mouseButtons()));
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
@@ -1890,11 +1930,13 @@ STDMETHODIMP TextService::OnTestKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, B
     keyRepeat_.begin(id);
     const HRESULT hr = testKeyDownBody(ctx, wp, eaten);
     if (!*eaten) keyRepeat_.testDeclined(id);
+    testClaimed_ = *eaten != FALSE;
+    testClaimedId_ = id;
     return hr;
 }
 
 HRESULT TextService::testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten) {
-    if (isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))) {  // typed by our hook
+    if (ownKey_) {  // typed by our hook, or retyped by this TIP (ownKeyDown)
         // The hook's edits (or a key this TIP retyped): the raw record no longer says what
         // the screen shows (typed_word.h).
         if (!isModifierVk(static_cast<uint32_t>(wp))) typedWord_.invalidate();
@@ -2000,10 +2042,10 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
     if (!eaten) return E_INVALIDARG;
     *eaten = FALSE;
     keyCtx_ = reinterpret_cast<uintptr_t>(ctx);
+    ownKey_ = ownKeyDown(false, wp, lp);
     if (!isModifierVk(static_cast<uint32_t>(wp))) {
         // #207 (hosts that skip OnTestKeyDown; after it, the gap is ~0 and changes nothing).
-        if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))))
-            session_.setKeyAfterPause(true);
+        if (keyClock_.key(GetTickCount64(), caretOnlyKey(wp), ownKey_)) session_.setKeyAfterPause(true);
         if (pointer_.key(mouseButtons())) session_.setKeyAfterPointer(true);  // (#225)
         keyMsgTime_ = static_cast<uint32_t>(GetMessageTime());  // #206
     }
@@ -2016,7 +2058,7 @@ STDMETHODIMP TextService::OnKeyDown(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL*
 }
 
 HRESULT TextService::keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten) {
-    if (isOwnInjected(static_cast<uintptr_t>(GetMessageExtraInfo()))) return S_OK;
+    if (ownKey_) return S_OK;  // the hook's, or the key this TIP retyped (ownKeyDown)
     altZLatch_.noteKey(static_cast<uint32_t>(wp), true);  // hosts that skip OnTestKeyDown
     noteTypedKeyAtKeyDown(wp);                            // idem: the raw record of the word
     if (hintKeyAct_ >= 0 || hint_) {
@@ -2187,6 +2229,7 @@ STDMETHODIMP TextService::OnTestKeyUp(ITfContext*, WPARAM wp, LPARAM, BOOL* eate
     const uint32_t vkey = static_cast<uint32_t>(wp);
     altZLatch_.noteKey(vkey, false);  // Z / Alt released: the next Alt+Z toggles again
     keyRepeat_.keyUp(static_cast<uint64_t>(wp));
+    retypeEcho_.keyUp(static_cast<uint64_t>(wp));
     if (isModifierVk(vkey)) onModifierEvent(vkey, false);
     return S_OK;
 }
@@ -2196,6 +2239,7 @@ STDMETHODIMP TextService::OnKeyUp(ITfContext*, WPARAM wp, LPARAM, BOOL* eaten) {
     *eaten = FALSE;
     altZLatch_.noteKey(static_cast<uint32_t>(wp), false);  // hosts that skip OnTestKeyUp
     keyRepeat_.keyUp(static_cast<uint64_t>(wp));
+    retypeEcho_.keyUp(static_cast<uint64_t>(wp));
     return S_OK;
 }
 

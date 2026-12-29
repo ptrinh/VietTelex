@@ -126,6 +126,28 @@ RetypeStrokes retypeStrokes(bool releaseFirst) {
     return releaseFirst ? RetypeStrokes{3, {true, false, true}} : RetypeStrokes{2, {false, true, false}};
 }
 
+const char* keyClassForLog(uint32_t vkey, uint8_t modifiersDown) {
+    if (isModifierVk(vkey)) return "modifier";
+    if (vkey == vk::Packet) return "unicode";
+    if (modifiersDown & (kModCtrl | kModAlt | kModWin)) return "chord";
+    if (vkey >= 'A' && vkey <= 'Z') return "letter";
+    return "other";
+}
+
+std::string modifiersForLog(uint8_t modifiers) {
+    std::string s;
+    auto add = [&](uint8_t bit, const char* name) {
+        if (!(modifiers & bit)) return;
+        if (!s.empty()) s += '+';
+        s += name;
+    };
+    add(kModCtrl, "ctrl");
+    add(kModShift, "shift");
+    add(kModAlt, "alt");
+    add(kModWin, "win");
+    return s.empty() ? "-" : s;
+}
+
 uint8_t retypeModifiers(uint8_t heldAtKey, uint8_t downNow) {
     return static_cast<uint8_t>(heldAtKey & ~downNow & (kModCtrl | kModShift | kModAlt));
 }

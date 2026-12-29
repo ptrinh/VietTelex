@@ -205,6 +205,7 @@ private:
     HRESULT testKeyDownBody(ITfContext* ctx, WPARAM wp, BOOL* eaten);         // OnTestKeyDown body
     HRESULT keyDownBody(ITfContext* ctx, WPARAM wp, LPARAM lp, BOOL* eaten);   // OnKeyDown body
     bool keyOfferedAgain(bool atTest, WPARAM wp, LPARAM lp);  // tip_caches.h KeyEventRepeat
+    bool ownKeyDown(bool atTest, WPARAM wp, LPARAM lp);       // marker or tip_caches.h RetypeEcho
 
     bool initThreadMgrSink();
     void uninitThreadMgrSink();
@@ -276,7 +277,6 @@ private:
     void sendRetypeLater();             // kTimerRetype
     void dropRetypeLater();
     bool retypeLogged_ = false;         // "claimed key retyped" logged for this field (#134)
-    bool retypeModLogged_ = false;      // "...its Ctrl / Shift / Alt ... pressed around it" (2.0.8)
     bool notTextFieldLogged_ = false;   // "not a text field" logged + Direct asked for this focus
     HWND langPropWnd_ = nullptr;        // where kTipLangProp is set
     uint32_t suspendPosted_ = 0;        // game_ipc.h kSuspendFullscreen (from VietTelex.exe)
@@ -300,6 +300,10 @@ private:
     NoEditableContext noEdit_;          // a page with no editable element (tip_caches.h)
     bool noEditLogged_ = false;         // logged once per focus
     KeyEventRepeat keyRepeat_;          // a key we let through, offered again (tip_caches.h)
+    RetypeEcho retypeEcho_;             // the key this TIP retyped, on its way back (tip_caches.h)
+    bool ownKey_ = false;               // this key-down is ours: marker, or the retyped key (ownKeyDown)
+    bool testClaimed_ = false;          // OnTestKeyDown claimed testClaimedId_ (debug log only)
+    KeyEventRepeat::Id testClaimedId_;
     mutable HookReachCache reachCache_; // UIPI answer per focus + app process (tip_caches.h)
     bool keyRepeatLogged_ = false;      // once per focus
     bool ownKeyEdit_ = false;           // inside OnKeyDown's synchronous edit session
