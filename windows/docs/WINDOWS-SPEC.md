@@ -613,7 +613,11 @@ Logic thuần `app/core/startup.h`, Win32 `tip_control.cpp startupNow` / `setSta
   gỡ khi không bàn phím nào trong danh sách đứng trên nó — mục `042A:0000042A` đứng trên nó; một
   text service đứng trên layout thay thế của nó (Windows báo qua `EnumProfiles`; `04090409` là
   cùng handle `0409042A` với VietTelex), không có layout thay thế thì đứng trên chính `042A042A`.
-  Không biết một bàn phím đứng trên gì thì không đụng tới, như trước. Cửa sổ đang ở trên bàn phím
+  Không biết một bàn phím đứng trên gì thì không đụng tới, như trước. **Đo trên bản 2.0.8 (máy ảo, bản
+  không ký 2.0.81): trường hợp này CHƯA sửa được** — trên máy có thêm bàn phím Telex của Windows,
+  quy tắc rơi vào nhánh "không đụng tới" (Windows không báo layout thay thế dùng được cho bàn phím
+  đó), nên sau hộp xin quyền cửa sổ vẫn gõ trên bàn phím Vietnamese thường (`rô tieengs ăâ`) trong
+  khi khay và Win+Space báo VietTelex; chọn lại VietTelex bằng Win+Space thì gõ lại được. Cửa sổ đang ở trên bàn phím
   bị gỡ chỉ được đưa về VietTelex khi VietTelex là bàn phím ở phía trước ngay trước lúc màn hình
   chuyển sang hộp xin quyền; không thì chỉ gỡ, Windows tự chọn bàn phím cho cửa sổ đó (người
   dùng có thể đang dùng bàn phím tiếng Việt kia).
