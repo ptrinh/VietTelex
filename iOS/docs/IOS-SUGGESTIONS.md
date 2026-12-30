@@ -33,6 +33,14 @@ space, đồng thời **học với weight 2**; **emoji** = thay từ bằng emo
 QuickType). Tự tắt ở field từ chối gợi ý (`isSecureTextEntry`,
 `autocorrectionType == .no`) — giống bàn phím stock.
 
+Từ chèn THÊM (không có từ đang gõ: ô từ kế tiếp, từ hay dùng) không bao giờ dính vào chữ
+đứng trước (bình luận #191, 30/12/2026, ≡ Android): ⌫ về sát một từ mà từ đó không mở lại
+(chạm gợi ý rồi ⌫ dấu cách; "Năng6" ⌫ khi tắt "Sửa dấu từ đã gõ" — bật thì ⌫ mở lại từ "Năng"
+và ô gợi ý thay từ) vẫn hiện từ kế tiếp của từ đó (ngữ cảnh đọc lại từ màn hình —
+`CompositionSync.contextAtCaret`), nên lúc chạm, ký tự trước con trỏ là chữ / số / dấu câu
+đóng thì chèn `" từ "` — thêm dấu cách trước (`SwipeSpacing.needsLeadingSpace`, cùng luật dấu
+cách treo của từ vuốt). Đầu ô, sau khoảng trắng / xuống dòng, sau ngoặc mở: không thêm.
+
 ## Các tầng dữ liệu
 
 ### 1. `VNSuggest` + `VNLexicon2Data` — inline suggestion (từ đang gõ dở)

@@ -14,7 +14,8 @@ import kotlin.math.ceil
 /**
  * Plane emoji (port iOS EmojiPlane, spec §10.1) vẽ thẳng trên Canvas của
  * [KeyboardView] — không RecyclerView/ViewGroup. Trên cùng: THANH TÌM EMOJI luôn hiện
- * (ô bo tròn 🔍 "Tìm emoji" như iOS 27 — chạm = plane EMOJI_SEARCH). Lưới cuộn
+ * (ô bo tròn 🔍 "Tìm emoji" như iOS 27 — chạm = plane EMOJI_SEARCH); có dải gợi ý thì ô tìm
+ * nằm TRÊN dải đó (StripView vẽ) và bảng này không có hàng ô tìm riêng (#238). Lưới cuộn
  * NGANG column-major liên tục qua category, KHÔNG tiêu đề nhóm; ô ≥ 44 dp, glyph ~ iOS
  * gốc ([EmojiGridLayout]). Hàng dưới [ABC][🔍][9 icon category][^‿^][⌫]. Chỉ vẽ cột
  * đang thấy. ^‿^ → tab kaomoji / ký tự đặc biệt (cuộn dọc, chạm chèn nguyên văn).
@@ -36,8 +37,12 @@ class EmojiPane(
     /** Ô lưới (px) + số hàng — [EmojiGridLayout]; gridTop = dưới thanh tìm. */
     private var cellW = 0f; private var cellH = 0f; private var rows = 5
     private var gridTop = 0f
-    /** Thanh tìm emoji trên cùng (ẩn ở tab kaomoji). */
+    /** Thanh tìm emoji trên cùng (ẩn ở tab kaomoji); 0 = ô tìm nằm trên dải gợi ý ([barInStrip]). */
     private var barH = 0f
+    private var barInStrip = false
+    /** Test: chiều cao hàng ô tìm riêng của bảng (px; 0 = ô tìm nằm trên dải gợi ý) / số hàng lưới. */
+    internal val searchBarHeightPx: Float get() = barH
+    internal val gridRows: Int get() = rows
     private var contentW = 0f
     private var scrollX = 0f
     private val scroller = OverScroller(host.context)
@@ -115,15 +120,19 @@ class EmojiPane(
         highlighted = iconIndex(sectionOnScreen())
     }
 
-    fun layout(w: Float, h: Float) {
-        if (w == width && h == height) return
-        width = w; height = h
+    /**
+     * [searchInStrip]: ô tìm đang nằm trên dải gợi ý (StripView vẽ, #238) ⇒ bảng không chừa hàng ô tìm, lưới
+     * bắt đầu từ mép trên (thêm một hàng emoji hoặc ô cao hơn — [EmojiGridLayout]).
+     */
+    fun layout(w: Float, h: Float, searchInStrip: Boolean = false) {
+        if (w == width && h == height && searchInStrip == barInStrip) return
+        width = w; height = h; barInStrip = searchInStrip
         collTop = theme.dp(6f)
         rowBottom = h - theme.dp(2f)
         rowTop = rowBottom - theme.dp(32f)
         collH = rowTop - theme.dp(2f) - collTop
         // Cùng cao hàng ô tìm của plane EMOJI_SEARCH ⇒ chạm vào không nhảy vị trí.
-        barH = KeyLayout.searchHeaderPx(h)
+        barH = EmojiGridLayout.searchRowPx(h, searchInStrip)
         gridTop = barH + theme.dp(2f)
         val m = EmojiGridLayout.metrics(w / d, maxOf(rowTop - theme.dp(2f) - gridTop, 0f) / d)
         rows = m.rows; cellW = m.cellW * d; cellH = m.cellH * d
@@ -199,7 +208,7 @@ class EmojiPane(
     fun draw(c: Canvas) {
         if (kaomoji) { drawKaomoji(c); drawCategoryRow(c); return }
         val w = width
-        drawSearchBar(c)
+        if (barH > 0f) drawSearchBar(c)
         c.save()
         c.clipRect(0f, gridTop - theme.dp(2f), w, rowTop - theme.dp(1f))
         val secs = sections
@@ -532,7 +541,7 @@ class EmojiPane(
         }
         val w = variants.size * 36 * d
         popupX = (cellMid - w / 2).coerceIn(4 * d, maxOf(4 * d, width - w - 4 * d))
-        popupY = maxOf(cellTop - 44 * d - 6 * d, 2 * d)
+        popupY = EmojiGridLayout.tonePopupTop(cellTop, cellH, popupH = 44 * d, gap = 6 * d, minTop = 2 * d, roomAbove = barH > 0f)
         popup = variants
         // Ngón đang giữ KHÔNG chọn biến thể lúc nhấc (như iOS): phải chạm lại.
         gridPtr = -1

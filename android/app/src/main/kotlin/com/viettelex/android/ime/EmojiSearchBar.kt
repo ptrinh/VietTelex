@@ -11,6 +11,7 @@ import com.viettelex.keyboard.tr
  * Hàng trên của plane EMOJI_SEARCH (port iOS EmojiSearchBar), vẽ thẳng trên Canvas của
  * [KeyboardView]: ô tìm TỰ VẼ (query + con trỏ, nút ✕) + dải kết quả cuộn ngang. Phím chữ
  * bên dưới là phím VietTelex thật; KeyboardView chặn phím và đẩy vào EmojiSearchSession.
+ * Có dải gợi ý ⇒ vẽ trên dải đó (StripView), kể cả ô tìm lúc nghỉ của bàn emoji ([drawResting], #238).
  */
 class EmojiSearchBar(private val host: KeyboardView, private val theme: ImeTheme) {
     private val d = theme.density
@@ -56,6 +57,22 @@ class EmojiSearchBar(private val host: KeyboardView, private val theme: ImeTheme
 
     private val resultsLeft get() = 6 * d + fieldW + 6 * d
     private fun maxScroll() = maxOf(0f, results.size * cell - (width - resultsLeft))
+
+    /** Tâm dọc ô tìm trong hàng cao [h] px (lề trên 5 dp, dưới 3 dp — cùng [draw]). */
+    fun fieldCy(h: Float): Float = (5 * d + h - 3 * d) / 2
+
+    /**
+     * Ô tìm lúc NGHỈ (bàn emoji, vẽ trên dải gợi ý cao [h] px — #238): "🔍 Tìm emoji" kéo tới [right], không con
+     * trỏ, không kết quả; chạm = plane tìm (StripView lo). Cùng mép trái / khung dọc / bo góc với [draw] ⇒ vào
+     * plane tìm ô chỉ co bề ngang nhường chỗ cho kết quả, không nhảy chỗ.
+     */
+    fun drawResting(c: Canvas, right: Float, h: Float) {
+        val top = 5 * d; val bottom = h - 3 * d; val cy = (top + bottom) / 2
+        c.drawRoundRect(6 * d, top, right, bottom, 9 * d, 9 * d, fieldPaint)
+        iconPaint.color = theme.withAlpha(theme.ink, 0.5f)
+        ImeIcons.draw(c, ImeIcons.SEARCH, 6 * d + 16 * d, cy, 16 * d, iconPaint)
+        c.drawText(HINT, 6 * d + 30 * d, cy + queryOff, hintPaint)
+    }
 
     fun draw(c: Canvas) {
         val top = 5 * d; val bottom = height - 3 * d; val cy = (top + bottom) / 2

@@ -3001,7 +3001,14 @@ final class KeyboardViewController: UIInputViewController {
             return
         }
         for _ in 0..<composed.count { textProxy.deleteBackward() }
-        textProxy.insertText(isWord ? item + " " : item)
+        // Từ CHÈN THÊM (ô từ kế tiếp, không thay từ đang soạn) không bao giờ dính vào chữ đứng trước: con trỏ
+        // đang sát một từ / số / dấu câu đóng (chạm gợi ý rồi ⌫ dấu cách, "Năng6" ⌫ → "Năng|" khi từ không mở
+        // lại, con trỏ vừa dời tới cuối từ…) ⇒ thêm dấu cách trước — cùng luật dấu cách treo của từ vuốt.
+        // = Android acceptSuggestion.
+        let lead = isWord && composed.isEmpty
+            && SwipeSpacing.needsLeadingSpace(before: textProxy.documentContextBeforeInput)
+        let inserted = !isWord ? item : lead ? " " + item + " " : item + " "
+        textProxy.insertText(inserted)
         if isWord { suggestionSnap = item + " " }
         keyboard?.buddy?.emojiInserted(item)
         bridge.reset()

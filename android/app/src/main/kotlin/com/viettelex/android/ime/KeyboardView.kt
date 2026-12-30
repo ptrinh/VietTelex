@@ -592,7 +592,8 @@ class KeyboardView(
     // (Telex riêng), không tới ô nhập. return / 😊 → về lưới emoji; ?123 → plane số.
     private val searchBar = EmojiSearchBar(this, theme)
     /**
-     * Dải gợi ý đang giữ chỗ ⇒ ô tìm emoji vẽ TRÊN dải đó (không để dải trống + ép thấp phím, #191).
+     * Dải gợi ý đang giữ chỗ ⇒ ô tìm emoji vẽ TRÊN dải đó (không để dải trống + ép thấp phím, #191) — cả ô tìm
+     * lúc nghỉ của bàn emoji (#238: bảng emoji bỏ hàng ô tìm riêng, lưới lấy chỗ đó).
      * IME gắn một lần lúc dựng view; không có dải ⇒ ô tìm là hàng trên của vùng phím như cũ.
      */
     var searchStrip: StripView? = null
@@ -1217,8 +1218,8 @@ class KeyboardView(
             syncTemplatesPane()
             templatesPane.layout(width.toFloat(), keyAreaPx - KeyLayout.rowUnit(keyAreaPx, numberRow, d, numberRowFull))
         }
-        emojiPane.layout(width.toFloat(), keyAreaPx)
         val inStrip = searchInStrip
+        emojiPane.layout(width.toFloat(), keyAreaPx, searchInStrip = inStrip)
         searchBar.surface = if (inStrip) searchStrip!! else this
         searchBar.layout(width.toFloat(), if (inStrip) searchStrip!!.stripPx() else KeyLayout.searchHeaderPx(KeyLayout.searchAreaPx(keyAreaPx, false)))
         if (plane == Plane.EMOJI_SEARCH) refreshSearch()

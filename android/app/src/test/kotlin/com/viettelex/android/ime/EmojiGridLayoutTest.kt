@@ -45,4 +45,30 @@ class EmojiGridLayoutTest {
             assertEquals("w=$w h=$h", EmojiGridLayout.MAX_GLYPH, m.glyph, 0.001f)
         }
     }
+
+    /**
+     * #238: có dải gợi ý ⇒ ô tìm nằm trên dải, bảng emoji không chừa hàng ô tìm riêng — lưới điện thoại dọc
+     * (vùng phím 224 dp, hàng category 36 dp) từ 3 lên 4 hàng, ô vẫn ≥ 44 dp.
+     */
+    @Test fun searchInStripGivesTheGridItsRow() {
+        val area = 224f
+        assertEquals(area / 5f, EmojiGridLayout.searchRowPx(area, searchInStrip = false), 0.001f)
+        assertEquals(0f, EmojiGridLayout.searchRowPx(area, searchInStrip = true), 0f)
+        val own = EmojiGridLayout.metrics(411f, area - 36f - 2f - EmojiGridLayout.searchRowPx(area, false))
+        val hosted = EmojiGridLayout.metrics(411f, area - 36f - 2f - EmojiGridLayout.searchRowPx(area, true))
+        assertEquals(3, own.rows)
+        assertEquals(4, hosted.rows)
+        assertTrue(hosted.cellH >= EmojiGridLayout.MIN_CELL)
+    }
+
+    /** Bảng chọn màu da: phía trên ô; hàng emoji đầu sát mép trên (không còn hàng ô tìm) ⇒ xuống dưới ô. */
+    @Test fun tonePopupGoesBelowWhenTheGridStartsAtTheTop() {
+        // Hàng thứ hai trở đi: đủ chỗ ⇒ phía trên, như cũ ở cả hai bố cục.
+        assertEquals(46f, EmojiGridLayout.tonePopupTop(96f, 46f, popupH = 44f, gap = 6f, minTop = 2f, roomAbove = false), 0.001f)
+        assertEquals(46f, EmojiGridLayout.tonePopupTop(96f, 46f, popupH = 44f, gap = 6f, minTop = 2f, roomAbove = true), 0.001f)
+        // Hàng đầu, bảng có hàng ô tìm riêng: ghim trên cùng (đè ô tìm) như cũ.
+        assertEquals(2f, EmojiGridLayout.tonePopupTop(47f, 46f, popupH = 44f, gap = 6f, minTop = 2f, roomAbove = true), 0.001f)
+        // Hàng đầu, ô tìm trên dải: xuống dưới ô, không che emoji đang giữ.
+        assertEquals(2f + 46f + 6f, EmojiGridLayout.tonePopupTop(2f, 46f, popupH = 44f, gap = 6f, minTop = 2f, roomAbove = false), 0.001f)
+    }
 }

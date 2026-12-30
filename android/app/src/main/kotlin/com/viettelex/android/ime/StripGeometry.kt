@@ -78,27 +78,27 @@ object StripGeometry {
     /**
      * "Nút ẩn bàn phím" (Keys.KEYBOARD_DISMISS_BUTTON, mặc định TẮT): ⌄ sát MÉP PHẢI dải gợi ý, chạm = ẩn bàn phím
      * (requestHideSelf). Hiện khi: công tắc bật + dải đang giữ chỗ ([reserved] — kể cả ô mật khẩu/OTP, dải trống) +
-     * không ở bàn emoji (lưới / ô tìm chiếm dải). Tắt "Thanh gợi ý" ⇒ dải cao 0 ⇒ KHÔNG có ⌄ (không thêm chiều cao chỉ
+     * không ở bàn emoji (hàng ô tìm chiếm dải). Tắt "Thanh gợi ý" ⇒ dải cao 0 ⇒ KHÔNG có ⌄ (không thêm chiều cao chỉ
      * để chứa nó; tablet vẫn còn phím ẩn ở hàng đáy). = iOS KeyboardDismissButton.shown.
      */
     fun dismissShown(enabled: Boolean, reserved: Boolean, emojiPlane: Boolean): Boolean =
         enabled && reserved && !emojiPlane
 
     /**
-     * Bàn emoji (lưới, không phải ô tìm): dải gợi ý phía trên đang trống ⇒ hai nút mép — ← về bàn
-     * chữ (trái) và 📋 dán clipboard (phải). Chỉ khi dải đang giữ chỗ (tắt "Thanh gợi ý" ⇒ không có dải).
+     * Bàn emoji (lưới, không phải ô tìm), #238: dải gợi ý đang giữ chỗ LÀ hàng ô tìm của bảng emoji — "🔍 Tìm
+     * emoji" (chạm = plane tìm, ô tìm ở nguyên chỗ) + 📋 dán ở mép phải; bảng emoji bên dưới bỏ hàng ô tìm riêng,
+     * lưới lấy chỗ đó (bàn phím không đổi chiều cao). Trước đây dải chỉ có ← và 📋 ⇒ bảng emoji mất hẳn một hàng;
+     * về bàn chữ đã có phím ABC ở hàng category. Tắt "Thanh gợi ý" (không có dải) / dải không gắn ô tìm
+     * ([searchAttached] — KeyboardView.searchStrip) ⇒ bảng emoji tự vẽ ô tìm như cũ.
      */
-    fun emojiPlaneTools(emojiGrid: Boolean, reserved: Boolean): Boolean = emojiGrid && reserved
+    fun emojiSearchRow(emojiGrid: Boolean, reserved: Boolean, searchAttached: Boolean = true): Boolean =
+        emojiGrid && reserved && searchAttached
 
-    const val EMOJI_TOOL_NONE = 0
-    const val EMOJI_TOOL_BACK = 1
-    const val EMOJI_TOOL_PASTE = 2
-    /** Nút dưới ngón tay (dp): ô mép trái / mép phải rộng [KeyLayout.STRIP_ZONE_W]; giữa dải không có gì. */
-    fun emojiPlaneTool(xDp: Float, widthDp: Float): Int = when {
-        xDp < KeyLayout.STRIP_ZONE_W -> EMOJI_TOOL_BACK
-        xDp >= widthDp - KeyLayout.STRIP_ZONE_W -> EMOJI_TOOL_PASTE
-        else -> EMOJI_TOOL_NONE
-    }
+    const val EMOJI_ROW_SEARCH = 1
+    const val EMOJI_ROW_PASTE = 2
+    /** Đích dưới ngón tay (dp) ở hàng ô tìm của bàn emoji: ô mép phải rộng [KeyLayout.STRIP_ZONE_W] = 📋, còn lại = ô tìm. */
+    fun emojiRowTarget(xDp: Float, widthDp: Float): Int =
+        if (xDp >= widthDp - KeyLayout.STRIP_ZONE_W) EMOJI_ROW_PASTE else EMOJI_ROW_SEARCH
 
     /** Bề ngang ô ⌄ (dp): = ô ☰ trái (như nút thu gọn cũ); 0 khi không hiện ⇒ mọi khung y như chưa có nút. */
     fun dismissW(shown: Boolean): Float = if (shown) KeyLayout.STRIP_ZONE_W else 0f

@@ -2071,7 +2071,12 @@ class KeyboardSession(
         val n = Cp.count(bridge.composedWord)
         // Fail-safe: từ đang soạn không còn trước con trỏ ⇒ chèn, không xoá mù.
         if (n > 0 && proxy.confirmTail(bridge.composedWord)) proxy.deleteCodePoints(n)
-        proxy.insertText(if (isWord) "$item " else item)
+        // Từ CHÈN THÊM (ô từ kế tiếp — không có từ đang soạn) không bao giờ dính vào chữ đứng trước: con trỏ
+        // đang sát một từ / số / dấu câu đóng ("Năng6" ⌫ → "Năng|", chạm gợi ý rồi ⌫ dấu cách, con trỏ vừa dời
+        // tới cuối từ…) ⇒ thêm dấu cách trước — cùng luật dấu cách treo của từ vuốt. Chỉ đọc context ở lần chạm
+        // này. Đang soạn mà màn hình lệch (fail-safe ở trên): giữ như cũ, không đoán. = iOS acceptSuggestion.
+        val lead = isWord && n == 0 && SwipeSuggest.needsLeadingSpace(proxy.contextBeforeInput())
+        proxy.insertText(if (isWord) (if (lead) " $item " else "$item ") else item)
         if (isWord) suggestionSnap = "$item "
         bridge.reset()
         // Chèn đúng dạng đang hiện ("Bên" khi Shift); học dạng thường (record lowercase).

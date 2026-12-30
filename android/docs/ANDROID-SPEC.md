@@ -196,7 +196,7 @@ Clone giao diện bàn phím **iOS** (không phải bàn phím Android gốc). V
 | Tablet | 240 dp dọc / 300 dp ngang |
 | Chỉnh chiều cao | `rowHeightAdjust` −10…+10 dp **mỗi hàng** (×4 cho cả bàn phím) |
 | Strip gợi ý | mở **34 dp** (đệm trên `barTopPad` 4 dp + bar 20 dp + 10 dp); thu gọn 14 dp; tắt 0 |
-| Plane emoji | **giữ nguyên** chiều cao strip (chỉ ẩn bar) — không đổi chiều cao khi vào emoji |
+| Plane emoji | **giữ nguyên** chiều cao strip — không đổi chiều cao khi vào emoji. Strip là hàng ô tìm của bảng emoji ("🔍 Tìm emoji", chạm = plane tìm, ô tìm ở nguyên chỗ; 📋 dán ở mép phải), bảng emoji không có hàng ô tìm riêng — lưới lấy chỗ đó (#238). Không có strip ⇒ ô tìm là hàng trên của bảng. Về bàn chữ: phím ABC ở hàng category |
 | Hàng phím | 4 hàng chia đều; khoảng cách phím 6 dp; margin hàng trên/dưới 5 dp, trái/phải 3 dp |
 | Hàng đáy | margin trên 10 / dưới 0 (sát đáy như stock) |
 | Phím | bo góc 5 dp; bóng phẳng 1 dp lệch xuống (đen, opacity 0.35 sáng / 0.30 tối), không blur |
@@ -276,7 +276,7 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   nút đóng ⇒ không lọc. Giữ lâu (con trỏ = một tay, 😊 = menu giữ, Dịch = bảng ngôn ngữ) theo cùng
   luật "đang gõ": bắt đầu lúc đang gõ thì không có; có phím gõ trong lúc giữ thì bỏ. Hẹn giờ giữ lâu
   không xét quãng trôi và menu giữ đã mở thì trượt tự do (chọn mục bằng cách trượt ngón). Ô gợi ý,
-  thẻ Dán, ← / dán ở bàn emoji KHÔNG lọc, giữ ngưỡng 40 dp.
+  thẻ Dán, ô tìm / dán ở bàn emoji KHÔNG lọc, giữ ngưỡng 40 dp.
 
 ## 7. Gợi ý (port nguyên `docs/IOS-SUGGESTIONS.md`)
 
@@ -288,9 +288,14 @@ Toàn bộ thuật toán, trọng số, ngưỡng, hợp đồng seed giữ nguy
 | Rule TLD: token kết thúc `.` sau chữ/số | `com  vn  net` |
 | Ô trống / sau ngắt câu | top 3 từ hay dùng (`topWords`) |
 | Vừa space sau một từ | 3 từ kế tiếp (trigram ⊕ bigram ⊕ seed, shrinkage) |
+| ⌫ về sát một từ, không còn soạn từ nào ("Năng6" ⌫, chạm gợi ý rồi ⌫ dấu cách) | 3 từ kế tiếp của từ đó (ngữ cảnh đọc lại từ màn hình, #191); chạm ô ⇒ chèn `" từ "` — có dấu cách trước |
 | Đang gõ dở | `"nguyên văn"` · ứng viên 1 · ứng viên 2 **hoặc** ≤3 emoji |
 
 - **Slot nguyên văn** = phương án boundary SẼ KHÔNG cho ra: `predicted == composed ? raw : composed`.
+- Chạm ô từ: THAY từ đang soạn bằng `"từ "`. Không có từ đang soạn (ô từ kế tiếp / từ hay dùng) ⇒ chèn thêm, và
+  không bao giờ dính vào chữ đứng trước: ký tự trước con trỏ là chữ / số / dấu câu đóng thì thêm dấu cách trước
+  (`SwipeSuggest.needsLeadingSpace` — cùng luật dấu cách treo của từ vuốt; đầu ô, sau khoảng trắng, sau ngoặc /
+  nháy mở, sau `/ - @ # _` thì không). Mẩu dính liền (`gmail.com`, `com`) không đổi.
 - Ranking inline: `log(freq+1) + 2.5·log(personal+1) + 4·[trong nextWords ngữ cảnh] + 1.5·[cùng độ dài]`.
 - Không ứng viên nào + `autoFixAdjacent` ⇒ `AdjacentKeyFixer.lexiconCorrection` lên slot 1
   (đảo 2 phím thắng; 1 thay rồi 2 thay ≤8 chữ; cắt tỉa tiền tố chết; cache theo raw).

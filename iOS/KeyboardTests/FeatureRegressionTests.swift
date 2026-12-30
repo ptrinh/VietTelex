@@ -689,6 +689,98 @@ final class RetypeAfterBackspaceFlowTests: XCTestCase {
     }
 }
 
+/// Bình luận ở #191 (30/12/2026): gõ "Năng", lỡ chạm phím "6" ("Năng6"), ⌫ một lần ("Năng") — thanh gợi ý hiện từ
+/// kế tiếp như vừa gõ dấu cách (⌫ xoá ngoài từ đang soạn đọc lại ngữ cảnh: từ đứng SÁT con trỏ cũng là "từ trước");
+/// chạm "lượng" ra "Nănglượng ". Luật: từ chèn THÊM (không thay từ đang soạn) không bao giờ dính vào chữ đứng
+/// trước — thiếu dấu cách thì thêm trước. Cùng ca Android NextWordSpaceTests.
+final class NextWordSpaceFlowTests: XCTestCase {
+    /// Chạy `steps` trên controller thật (ô trống, hoặc đã có sẵn `head`), trả chữ trong ô.
+    @MainActor private func run(head: String = "", reEdit: Bool = true,
+                                _ steps: (KeyboardViewController) -> Void) -> String {
+        let saved = UserDefaultsProvider.shared
+        let defaults = KeyboardBenchTests.makeDefaults("nextspace")
+        if !reEdit { defaults.set(false, forKey: "reEditWord") }
+        UserDefaultsProvider.shared = defaults
+        defer { UserDefaultsProvider.shared = saved }
+        let rig = KeyboardBenchTests.Rig()
+        defer { rig.close() }
+        rig.proxy.text = head
+        steps(rig.vc)
+        KeyboardBenchTests.spin(0.05)
+        return rig.proxy.text
+    }
+
+    /// ' ' dấu cách, '<' ⌫, chữ số = phím số (ranh giới), còn lại phím chữ.
+    @MainActor private func type(_ vc: KeyboardViewController, _ keys: String) {
+        for c in keys {
+            vc.debugHandle(c == " " ? .space : c == "<" ? .backspace : c.isNumber ? .text(String(c)) : .letter(c))
+        }
+    }
+
+    /// Đúng các bước trong video (từ, phím số lạc, ⌫). iOS: ⌫ xoá chữ số MỞ LẠI từ "năng" (chữ số cũng là ranh
+    /// giới mở lại được — khác Android), thanh hiện ứng viên của từ đang mở và chạm ô là THAY từ ⇒ không dính.
+    @MainActor func testStrayDigitThenBackspaceReopensTheWord() {
+        let text = run { vc in
+            self.type(vc, "nawng6<")
+            vc.debugAcceptSuggestion("năng")
+        }
+        XCTAssertEqual(text, "năng ")
+    }
+
+    /// Cùng các bước khi từ KHÔNG mở lại (tắt "Sửa dấu từ đã gõ"): thanh hiện từ kế tiếp của "năng" như Android
+    /// ⇒ chạm phải có dấu cách.
+    @MainActor func testStrayDigitThenBackspaceThenNextWordWithoutReEdit() {
+        let text = run(reEdit: false) { vc in
+            self.type(vc, "nawng6<")
+            vc.debugAcceptSuggestion("lượng")
+        }
+        XCTAssertEqual(text, "năng lượng ")
+    }
+
+    /// Đường thường gặp hơn: chạm gợi ý (chèn "từ "), ⌫ xoá dấu cách, chạm từ kế tiếp; dấu câu sau đó vẫn hút
+    /// dấu cách của gợi ý ("lượng." như cũ).
+    @MainActor func testAcceptThenBackspaceThenNextWord() {
+        let text = run { vc in
+            self.type(vc, "nang")
+            vc.debugAcceptSuggestion("năng")
+            self.type(vc, "<")
+            vc.debugAcceptSuggestion("lượng")
+        }
+        XCTAssertEqual(text, "năng lượng ")
+        let dotted = run { vc in
+            self.type(vc, "nang")
+            vc.debugAcceptSuggestion("năng")
+            self.type(vc, "<")
+            vc.debugAcceptSuggestion("lượng")
+            vc.debugHandle(.text("."))
+        }
+        XCTAssertTrue(dotted.hasPrefix("năng lượng."), dotted)
+    }
+
+    /// Đã có dấu cách / đầu ô / xuống dòng / sau ngoặc mở: không thêm gì (không thành hai dấu cách).
+    @MainActor func testNoExtraSpaceWhereNoneBelongs() {
+        XCTAssertEqual(run { vc in self.type(vc, "nawng "); vc.debugAcceptSuggestion("lượng") }, "năng lượng ")
+        XCTAssertEqual(run { $0.debugAcceptSuggestion("tôi") }, "tôi ")
+        for head in ["xong\n", "(", "\u{201C}", "a/"] {
+            XCTAssertEqual(run(head: head) { $0.debugAcceptSuggestion("tôi") }, head + "tôi ", head)
+        }
+    }
+
+    /// Sát chữ số / dấu câu đóng (con trỏ vừa dời tới, phím số…): cũng tách ra.
+    @MainActor func testSpaceAfterDigitAndClosingPunctuation() {
+        for head in ["năng6", "chào,", "(xin)", "xong."] {
+            XCTAssertEqual(run(head: head) { $0.debugAcceptSuggestion("tôi") }, head + " tôi ", head)
+        }
+    }
+
+    /// Gợi ý THAY từ đang soạn và mẩu dính liền (đuôi mail, tên miền) giữ nguyên như trước.
+    @MainActor func testReplacingAndFragmentsUnchanged() {
+        XCTAssertEqual(run { vc in self.type(vc, "xin chao"); vc.debugAcceptSuggestion("chào") }, "xin chào ")
+        XCTAssertEqual(run { vc in self.type(vc, "nang"); vc.debugAcceptSuggestion("năng lượng") }, "năng lượng ")
+        XCTAssertEqual(run(head: "ten@") { $0.debugAcceptSuggestion("gmail.com") }, "ten@gmail.com")
+    }
+}
+
 /// #218 (controller thật): ô chat khai `.oneTimeCode` — bảng chữ gõ literal, phím cách hiện như
 /// Tiếng Anh; vuốt phím cách chọn Tiếng Việt ⇒ Telex bật cho ô đó (không lưu ngôn ngữ toàn cục);
 /// đổi ô / ẩn bàn phím ⇒ về literal.

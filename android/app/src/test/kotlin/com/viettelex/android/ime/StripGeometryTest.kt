@@ -247,15 +247,22 @@ class StripGeometryTest {
         assertEquals(1f, StripGeometry.fitScale(100f) { 0f }, 0.001f)
     }
 
-    @Test fun emojiPlaneToolsSitAtTheStripEdges() {
-        assertTrue(StripGeometry.emojiPlaneTools(emojiGrid = true, reserved = true))
-        assertFalse("tắt Thanh gợi ý ⇒ không có dải", StripGeometry.emojiPlaneTools(emojiGrid = true, reserved = false))
-        assertFalse("bàn chữ / ô tìm emoji", StripGeometry.emojiPlaneTools(emojiGrid = false, reserved = true))
+    /**
+     * #238: ở bàn emoji dải gợi ý từng chỉ có ← và 📋 — mất hẳn một hàng. Giờ dải là hàng ô tìm của bảng emoji
+     * (ô tìm + 📋 ở mép phải); không còn ← (đã có phím ABC ở hàng category).
+     */
+    @Test fun emojiPlaneStripIsTheSearchRow() {
+        assertTrue(StripGeometry.emojiSearchRow(emojiGrid = true, reserved = true))
+        assertFalse("tắt Thanh gợi ý ⇒ không có dải", StripGeometry.emojiSearchRow(emojiGrid = true, reserved = false))
+        assertFalse("bàn chữ / plane tìm emoji", StripGeometry.emojiSearchRow(emojiGrid = false, reserved = true))
+        assertFalse("dải không gắn ô tìm ⇒ bảng emoji tự vẽ ô tìm",
+            StripGeometry.emojiSearchRow(emojiGrid = true, reserved = true, searchAttached = false))
         val w = 360f
-        assertEquals(StripGeometry.EMOJI_TOOL_BACK, StripGeometry.emojiPlaneTool(10f, w))
-        assertEquals(StripGeometry.EMOJI_TOOL_PASTE, StripGeometry.emojiPlaneTool(w - 10f, w))
-        assertEquals(StripGeometry.EMOJI_TOOL_NONE, StripGeometry.emojiPlaneTool(w / 2, w))
-        assertEquals(StripGeometry.EMOJI_TOOL_NONE, StripGeometry.emojiPlaneTool(KeyLayout.STRIP_ZONE_W, w))
+        assertEquals("mép trái từng là ← — giờ là ô tìm", StripGeometry.EMOJI_ROW_SEARCH, StripGeometry.emojiRowTarget(10f, w))
+        assertEquals(StripGeometry.EMOJI_ROW_SEARCH, StripGeometry.emojiRowTarget(w / 2, w))
+        assertEquals(StripGeometry.EMOJI_ROW_SEARCH, StripGeometry.emojiRowTarget(w - KeyLayout.STRIP_ZONE_W - 0.5f, w))
+        assertEquals(StripGeometry.EMOJI_ROW_PASTE, StripGeometry.emojiRowTarget(w - KeyLayout.STRIP_ZONE_W, w))
+        assertEquals(StripGeometry.EMOJI_ROW_PASTE, StripGeometry.emojiRowTarget(w - 10f, w))
     }
 
     /** #190: "↩︎ Khôi phục" sau vuốt ⌫ bị cắt còn "↩︎ K…" — icon con trỏ/🎤/📋 không nhường chỗ cho pill đè bar. */
