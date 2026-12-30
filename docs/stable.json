@@ -76,8 +76,8 @@
     "notes": "Chế độ thử nghiệm \"Bỏ gạch chân trong Chrome/Electron\" trên X11: ô nhập không còn bị \"chết\" (gõ gì cũng không ra cho tới khi bấm chuột sang chỗ khác) khi phím sửa dấu của bộ gõ bị chương trình khác lấy mất. Bộ gõ chờ khoảng một giây rồi trả lại các chữ bạn đã gõ và dùng chữ gạch chân cho ô đó. Cùng chế độ đó: giữ Shift hoặc Ctrl ngay sau một chữ có dấu không còn bị nhả giữa chừng, nên chữ hoa, ký tự như \"!\" và phím tắt ra đúng. Bỏ tuỳ chọn thử nghiệm x11_edit = \"short\" (có từ 2.0.0): không giúp gõ nhanh hơn. Dòng cũ trong file cấu hình được bỏ qua, không cần xoá. Khi dùng máy qua phần mềm điều khiển từ xa, nên để chữ gạch chân (tắt \"Bỏ gạch chân\"): gõ mượt hơn."
   },
   "android": {
-    "version": "2.0.5",
-    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.5/VietTelex-android-2.0.5.apk",
+    "version": "2.0.6",
+    "apk": "https://github.com/ptrinh/viettelex/releases/download/android-v2.0.6/VietTelex-android-2.0.6.apk",
     "play": "https://play.google.com/store/apps/details?id=com.viettelex.android"
   }
 }
