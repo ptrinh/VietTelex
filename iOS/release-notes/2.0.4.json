@@ -1,0 +1,1 @@
+{"vi": "- Sửa lỗi chọn từ gợi ý bị dính vào từ đứng trước (ví dụ \"Nănglượng\") sau khi xoá dấu cách hoặc một ký tự gõ nhầm: bàn phím giờ tự chèn dấu cách.", "en-US": "- Fixed a picked suggestion being glued to the previous word (e.g. \"Nănglượng\") after deleting a space or a mistyped character: the keyboard now inserts the space."}
