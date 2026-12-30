@@ -288,9 +288,14 @@ Toàn bộ thuật toán, trọng số, ngưỡng, hợp đồng seed giữ nguy
 | Rule TLD: token kết thúc `.` sau chữ/số | `com  vn  net` |
 | Ô trống / sau ngắt câu | top 3 từ hay dùng (`topWords`) |
 | Vừa space sau một từ | 3 từ kế tiếp (trigram ⊕ bigram ⊕ seed, shrinkage) |
+| ⌫ về sát một từ, không còn soạn từ nào ("Năng6" ⌫, chạm gợi ý rồi ⌫ dấu cách) | 3 từ kế tiếp của từ đó (ngữ cảnh đọc lại từ màn hình, #191); chạm ô ⇒ chèn `" từ "` — có dấu cách trước |
 | Đang gõ dở | `"nguyên văn"` · ứng viên 1 · ứng viên 2 **hoặc** ≤3 emoji |
 
 - **Slot nguyên văn** = phương án boundary SẼ KHÔNG cho ra: `predicted == composed ? raw : composed`.
+- Chạm ô từ: THAY từ đang soạn bằng `"từ "`. Không có từ đang soạn (ô từ kế tiếp / từ hay dùng) ⇒ chèn thêm, và
+  không bao giờ dính vào chữ đứng trước: ký tự trước con trỏ là chữ / số / dấu câu đóng thì thêm dấu cách trước
+  (`SwipeSuggest.needsLeadingSpace` — cùng luật dấu cách treo của từ vuốt; đầu ô, sau khoảng trắng, sau ngoặc /
+  nháy mở, sau `/ - @ # _` thì không). Mẩu dính liền (`gmail.com`, `com`) không đổi.
 - Ranking inline: `log(freq+1) + 2.5·log(personal+1) + 4·[trong nextWords ngữ cảnh] + 1.5·[cùng độ dài]`.
 - Không ứng viên nào + `autoFixAdjacent` ⇒ `AdjacentKeyFixer.lexiconCorrection` lên slot 1
   (đảo 2 phím thắng; 1 thay rồi 2 thay ≤8 chữ; cắt tỉa tiền tố chết; cache theo raw).
