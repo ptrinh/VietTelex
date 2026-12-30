@@ -66,8 +66,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         fun onTranslateButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean = false
         /** ⌄ "Nút ẩn bàn phím" (góc phải dải): ẩn bàn phím — cùng tên KeyboardView.Listener (IME requestHideSelf). */
         fun onDismissKeyboard() {}
-        /** ← trên dải ở bàn emoji: về bàn chữ. */
-        fun onBackToLetters() {}
+        /** Ô "Tìm emoji" trên dải ở bàn emoji (#238): sang plane tìm emoji. */
+        fun onEmojiSearch() {}
     }
 
     /** Điện thoại (không tablet): giữ lâu icon con trỏ = một tay. */
@@ -249,7 +249,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     // --- các nút trên dải (📋, ☰, con trỏ, 🎤, 😊 / Dịch, ⌄, nhân vật): chỉ nhận cú bấm có chủ đích ([PressGuard]) ---
     // Các nút nằm sát hàng phím trên cùng: ngón đang gõ quệt vào là mở bảng / ẩn bàn phím. Ô gợi ý KHÔNG lọc
-    // (bấm gợi ý ngay sau khi gõ là việc bình thường), các nút trong bàn emoji (←, dán) cũng không.
+    // (bấm gợi ý ngay sau khi gõ là việc bình thường), hàng ô tìm ở bàn emoji (ô tìm, dán) cũng không.
     /** Bàn phím (IME gắn): "đang gõ?" + vùng tiếp xúc quen. null (test dựng dải lẻ) ⇒ coi như chưa gõ phím nào. */
     var keyboard: KeyboardView? = null
     /** TalkBack (chạm khám phá) đang bật — IME đặt: không lọc chạm nào. */
@@ -261,7 +261,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private var pressSource = PressGuard.Source.FINGER
     private val noContact = PressGuard.Contact()
 
-    /** Tên đích trong log Debug mode; null = đích không lọc (ô gợi ý, thẻ Dán, ← / dán ở bàn emoji…). */
+    /** Tên đích trong log Debug mode; null = đích không lọc (ô gợi ý, thẻ Dán, ô tìm / dán ở bàn emoji…). */
     private fun guardName(t: Int): String? = when (t) {
         T_CLIP -> "clip"
         T_BURGER -> "menu"
@@ -459,7 +459,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         invalidate()
     }
 
-    /** Ô tìm emoji của bàn phím (KeyboardView gắn): plane EMOJI_SEARCH + dải giữ chỗ ⇒ dải vẽ ô tìm (#191). */
+    /**
+     * Ô tìm emoji của bàn phím (KeyboardView gắn): plane EMOJI_SEARCH + dải giữ chỗ ⇒ dải vẽ ô tìm (#191);
+     * plane EMOJI ⇒ dải vẽ ô tìm lúc nghỉ ([emojiRow], #238).
+     */
     var searchBar: EmojiSearchBar? = null
     private val searchHosted get() = plane == Plane.EMOJI_SEARCH && reserved && searchBar != null
 
@@ -641,7 +644,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         if (searchHosted) { searchBar?.draw(c); return }
         // ⌄ ẩn bàn phím: vẽ TRƯỚC khi xét bar — dải trống (ô mật khẩu) vẫn có nút.
         if (dismissShown()) drawDismiss(c, width.toFloat(), theme.dp(barCyDp()))
-        if (emojiTools) { drawEmojiTools(c); return }
+        if (emojiRow) { drawEmojiRow(c); return }
         if (!barVisible) return
         val w = width.toFloat()
         val cyOpen = theme.dp(barCyDp())
@@ -743,18 +746,23 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         ImeIcons.draw(c, ImeIcons.KB_DISMISS, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
     }
 
-    /** Bàn emoji: ← về bàn chữ (mép trái), 📋 dán (mép phải) — [StripGeometry.emojiPlaneTools]. */
-    private val emojiTools get() = StripGeometry.emojiPlaneTools(plane == Plane.EMOJI, reserved)
-    private fun drawEmojiTools(c: Canvas) {
-        val cy = theme.dp(barCyDp())
-        val half = theme.dp(KeyLayout.STRIP_ZONE_W) / 2
-        val icon = theme.dp(StripGeometry.ICON_OPEN)
+    /**
+     * Bàn emoji: dải là hàng ô tìm của bảng emoji — "🔍 Tìm emoji" (chạm = plane tìm) + 📋 dán ở mép phải
+     * ([StripGeometry.emojiSearchRow], #238). Ô tìm cùng khung dọc với ô tìm đang gõ của plane EMOJI_SEARCH
+     * (cũng vẽ trên dải này) ⇒ chạm vào ô không nhảy chỗ.
+     */
+    private val emojiRow get() = StripGeometry.emojiSearchRow(plane == Plane.EMOJI, reserved, searchBar != null)
+    /** Test: dải đang là hàng ô tìm của bàn emoji. */
+    @androidx.annotation.VisibleForTesting
+    internal val emojiRowForTest: Boolean get() = emojiRow
+    private fun drawEmojiRow(c: Canvas) {
+        val bar = searchBar ?: return
+        val strip = stripPx()
+        val zone = theme.dp(KeyLayout.STRIP_ZONE_W)
+        bar.drawResting(c, width - zone, strip)
+        val cy = bar.fieldCy(strip)
+        val px = width - zone / 2
         iconPaint.color = theme.withAlpha(theme.barInk, 0.75f)
-        if (pressed == T_BACK) c.drawCircle(half, cy, theme.dp(18f), chipPaint)
-        c.save(); c.scale(-1f, 1f, half, cy)          // mũi tên phải lật ngang = ←
-        ImeIcons.draw(c, ImeIcons.ARROW_RIGHT, half, cy, icon, iconPaint)
-        c.restore()
-        val px = width - half
         if (pressed == T_PASTE_BTN) c.drawCircle(px, cy, theme.dp(18f), chipPaint)
         ImeIcons.draw(c, ImeIcons.CLIPBOARD, px, cy, theme.dp(StripGeometry.iconDp(1f, delta = 1f)), iconPaint)
     }
@@ -849,7 +857,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 if (guarded && !guardDown(e, target)) target = T_NONE
                 // Cú bấm còn có thể bị bỏ lúc nhấc (trượt, chạm phớt, phím gõ giữa chừng) ⇒ không sáng nút lúc đè.
                 val lit = !(guarded && guardFilters(target))
-                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_BACK || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
+                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
                     pressed = target; pressedIndex = targetIndex; invalidate()
                 }
                 // chốt từ đang HIỆN dưới ngón tay — gợi ý nền về trước lúc nhấc không được đổi nó
@@ -904,13 +912,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val dz = dismissPx()
         // ⌄ ẩn bàn phím: trước cả kiểm tra bar (dải trống ô mật khẩu vẫn bấm được); không lấn hàng phím.
         if (dz > 0f && y <= strip && x >= w - dz) return T_DISMISS
-        if (emojiTools) {
-            if (y > strip) return T_NONE
-            return when (StripGeometry.emojiPlaneTool(x / theme.density, w / theme.density)) {
-                StripGeometry.EMOJI_TOOL_BACK -> T_BACK
-                StripGeometry.EMOJI_TOOL_PASTE -> T_PASTE_BTN
-                else -> T_NONE
-            }
+        if (emojiRow) {
+            if (y > strip) return T_NONE          // không lấn hàng emoji đầu
+            return if (StripGeometry.emojiRowTarget(x / theme.density, w / theme.density) == StripGeometry.EMOJI_ROW_PASTE)
+                T_PASTE_BTN else T_SEARCH
         }
         if (!barVisible) return T_NONE
         if (y > strip) return T_NONE          // không lấn hàng Q–P
@@ -955,7 +960,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 if (translateButton) listener?.onTranslateButton() else listener?.onEmojiButton() }
             T_BUDDY -> { feedback.buddyClick(); listener?.onBuddyTickle() }
             T_DISMISS -> { feedback.click(Feedback.MODIFIER, this); listener?.onDismissKeyboard() }
-            T_BACK -> { feedback.click(Feedback.MODIFIER, this); listener?.onBackToLetters() }
+            T_SEARCH -> { feedback.click(Feedback.MODIFIER, this); listener?.onEmojiSearch() }
             T_PASTE_BTN -> { feedback.click(Feedback.MODIFIER, this); listener?.onSuggestion(SuggestionSet.PASTE_TOKEN) }
             T_PASTE -> { feedback.click(Feedback.MODIFIER, this)
                 listener?.onSuggestion(if (pasteImage) SuggestionSet.PASTE_IMAGE_TOKEN else SuggestionSet.PASTE_TOKEN) }
@@ -1033,7 +1038,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         private const val T_BUDDY = 11
         private const val T_DISMISS = 12
         private const val T_MIC = 13
-        private const val T_BACK = 14
+        private const val T_SEARCH = 14
         private const val T_PASTE_BTN = 15
         private const val T_EDIT_ACT = 16
         /** Bề ngang ô icon con trỏ (sau ô mẫu câu), dp. */

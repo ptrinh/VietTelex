@@ -16,6 +16,23 @@ object EmojiGridLayout {
     /** Glyph ≤ tỉ lệ này của cạnh ô nhỏ hơn (chừa lề giữa các emoji). */
     const val GLYPH_RATIO = 0.74f
 
+    /**
+     * Hàng ô tìm RIÊNG của bảng emoji (px) trong vùng phím cao [keyAreaPx]: 1/5 vùng phím ([KeyLayout.searchHeaderPx]);
+     * ô tìm nằm trên dải gợi ý ([searchInStrip], #238) ⇒ 0 — bảng không có hàng đó, lưới lấy chỗ.
+     */
+    fun searchRowPx(keyAreaPx: Float, searchInStrip: Boolean): Float =
+        if (searchInStrip) 0f else KeyLayout.searchHeaderPx(keyAreaPx)
+
+    /**
+     * Mép trên bảng chọn màu da (cao [popupH]) của ô có mép trên [cellTop], cao [cellH]: phía TRÊN ô, cách [gap].
+     * Không đủ chỗ: bảng có hàng ô tìm riêng ([roomAbove]) ⇒ ghim ở [minTop], đè lên ô tìm như cũ; không có (#238,
+     * hàng emoji đầu sát mép trên view) ⇒ xuống DƯỚI ô — không che chính emoji đang giữ.
+     */
+    fun tonePopupTop(cellTop: Float, cellH: Float, popupH: Float, gap: Float, minTop: Float, roomAbove: Boolean): Float {
+        val above = cellTop - popupH - gap
+        return if (above >= minTop || roomAbove) maxOf(above, minTop) else cellTop + cellH + gap
+    }
+
     data class Metrics(val rows: Int, val cellW: Float, val cellH: Float, val glyph: Float)
 
     fun metrics(widthDp: Float, gridHeightDp: Float): Metrics {
