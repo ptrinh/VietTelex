@@ -6,7 +6,7 @@ import UIKit
 import AudioToolbox
 import CoreHaptics
 
-final class KeyboardView: UIView, UIInputViewAudioFeedback {
+final class KeyboardView: UIView, UIInputViewAudioFeedback, TouchLogNaming {
 
     enum Key {
         case letter(Character)
@@ -1590,6 +1590,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         // của strip (34−20−4 = 10pt), không lấn hàng Q–P bên dưới.
         barHitStrip = -1
         refreshBarHitInsets()
+        for (i, b) in slotButtons.enumerated() { b.logName = TouchLogName("slot", i) }
+        for (i, b) in emojiButtons.enumerated() { b.logName = TouchLogName("emoji-slot", i) }
         for b in slotButtons + emojiButtons {
             b.backgroundColor = .clear
             b.isMultipleTouchEnabled = true
@@ -2096,10 +2098,11 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// và trợ năng gọi sendActions vẫn chạy). Nút đang là LỐI RA của thứ đang mở (`isExit`) ⇒ không lọc.
     /// VoiceOver / Switch Control / chạm không phải ngón tay ⇒ không lọc. Giữ lâu (UILongPressGestureRecognizer
     /// gắn trên nút): cú chạm bị bỏ lúc chạm xuống không tới bộ nhận; `holdFires` chặn nốt khi có phím vừa gõ.
-    fileprivate final class GuardedStripButton: UIButton {
+    fileprivate final class GuardedStripButton: UIButton, TouchLogNaming {
         weak var owner: KeyboardView?
-        /// Tên đích trong log Debug mode.
-        var logName: () -> String = { "strip" }
+        /// Tên đích trong log Debug mode (dòng `HIT` và dòng `press`).
+        var logName: () -> TouchLogName = { "strip" }
+        func touchLogName(for view: UIView) -> TouchLogName? { logName() }
         /// Nút đang là lối ra của thứ đang mở (đóng bảng) ⇒ không lọc.
         var isExit: () -> Bool = { false }
         /// Mép dưới vùng chạm khi lọc (toạ độ KeyboardView); nil = trọn ô.
@@ -2170,7 +2173,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         debugLastStripVerdict = v
         #endif
         guard TouchLog.enabled else { return }
-        TouchLog.write(PressGuard.logLine(target: b.logName(), duration: duration, size: size,
+        TouchLog.write(PressGuard.logLine(target: b.logName().text, duration: duration, size: size,
                                           baseline: self.contactBaseline, sinceKey: since, verdict: v))
     }
     /// `p` (toạ độ self) thuộc vùng chạm của nút `b`: trọn ô; nút có `guardedBottom` (📋) thì khi lọc chỉ tới đó.
@@ -2360,6 +2363,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         c.removeFromSuperview()
         translatePopupCatcher = nil
     }
+    /// Tên cố định (log Debug mode) của các view KeyboardView tự dựng mà không phải KeyButton: bảng ngôn
+    /// ngữ Dịch. Nút / ô trong bảng con (clipboard, emoji, mẫu câu…) do chính bảng đó khai (TouchLogNaming).
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        guard let c = translatePopupCatcher, view.isDescendant(of: c) else { return nil }
+        if view === c { return "translate-dismiss" }
+        return view is UIButton ? "translate-lang" : "translate-popup"
+    }
     #if DEBUG
     /// Test hook: mở bảng ngôn ngữ như khi giữ nút Dịch; trả về các nút ngôn ngữ (rỗng = không mở).
     @discardableResult
@@ -2465,6 +2475,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     private lazy var pasteCard: KeyButton = {
         pasteCardMade = true
         let b = KeyButton()
+        b.logName = "paste-card"
         b.backgroundColor = .clear
         b.hitInsets = UIEdgeInsets(top: -8, left: 0, bottom: 0, right: 0)
         b.accessibilityLabel = L("Dán nội dung vừa copy")
@@ -3364,6 +3375,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 b.setImage(UIImage(systemName: symbol,
                     withConfiguration: UIImage.SymbolConfiguration(pointSize: 15, weight: .medium)), for: .normal)
                 b.accessibilityLabel = i == 0 ? L("Đổi bên bàn phím một tay") : L("Thoát chế độ một tay")
+                b.logName = i == 0 ? "one-hand-switch" : "one-hand-exit"
                 b.addAction(UIAction { _ in Self.clickModifier() }, for: .touchDown)
                 b.addAction(UIAction { [weak self] _ in
                     guard let self else { return }
@@ -4050,7 +4062,15 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     }
 
     /// Lưới mẫu câu / công cụ: thanh chọn tuỳ chọn ở đầu + UICollectionView xếp theo templateGrid.
-    private final class TemplateChipsView: UIView, UICollectionViewDataSource, UICollectionViewDelegate {
+    private final class TemplateChipsView: UIView, UICollectionViewDataSource, UICollectionViewDelegate,
+                                           TouchLogNaming {
+        /// Tên cố định (log Debug mode) của nút ⚙️ và thanh chọn; ô lưới tự khai (ChipCell).
+        func touchLogName(for view: UIView) -> TouchLogName? {
+            if let g = gear, view === g { return "phrase-manage" }
+            if let s = segment, view.isDescendant(of: s) { return "phrase-tabs" }
+            return nil
+        }
+        private weak var gear: UIButton?
         private let items: [(label: String, text: String)]
         /// Ô công cụ (tab Công cụ) — chạm gửi id qua onExtra; rỗng ở tab Mẫu câu.
         private let extras: [(display: String, id: String)]
@@ -4135,6 +4155,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     g.addTarget(self, action: #selector(gearTapped), for: .touchUpInside)
                     g.translatesAutoresizingMaskIntoConstraints = false
                     addSubview(g)
+                    gear = g
                     cons += [
                         g.centerYAnchor.constraint(equalTo: seg.centerYAnchor),
                         g.heightAnchor.constraint(equalToConstant: Self.cellH),
@@ -4209,17 +4230,21 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             if !extras.isEmpty {
                 cell.set(display: extras[ip.item].display, fill: fill, ink: ink, dark: dark)
                 cell.accessibilityLabel = nil
+                cell.logName = "tool-cell"
             } else if addCell, ip.item == items.count {
                 cell.set(display: "+", fill: fill, ink: ink, dark: dark)
                 cell.accessibilityLabel = L("Thêm mẫu câu")
+                cell.logName = "phrase-add"
             } else if ip.item >= items.count {
                 cell.set(display: "⚙️", fill: fill, ink: ink, dark: dark)
                 cell.accessibilityLabel = L("Quản lý mẫu câu")
+                cell.logName = "phrase-manage"
             } else {
                 let item = items[ip.item]
                 cell.set(display: KeyboardView.templateCellText(label: item.label, text: item.text, list: list),
                          fill: fill, ink: ink, dark: dark, leading: list)
                 cell.accessibilityLabel = nil
+                cell.logName = "phrase-cell"
             }
             return cell
         }
@@ -4247,7 +4272,10 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             else if ip.item >= items.count { onGear() } else { onTap(items[ip.item].label, items[ip.item].text) }
         }
 
-        private final class ChipCell: UICollectionViewCell {
+        private final class ChipCell: UICollectionViewCell, TouchLogNaming {
+            /// Loại ô trong log Debug mode — chữ trên ô (mẫu câu người dùng soạn) không bao giờ vào log.
+            var logName: TouchLogName = "phrase-cell"
+            func touchLogName(for view: UIView) -> TouchLogName? { logName }
             private let label = UILabel()
             override init(frame: CGRect) {
                 super.init(frame: frame)
@@ -4387,6 +4415,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 }
                 b.setImage(UIImage(systemName: "capslock"), for: .normal)
                 b.accessibilityLabel = "Caps Lock"
+                b.logName = "caps-lock"
                 padFunction(b, left: true)
                 capsKey = b
                 return b
@@ -4421,12 +4450,14 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                     self.rebuild()
                 }
                 b.accessibilityLabel = numbers ? L("Ký hiệu") : L("Số")
+                b.logName = "more"
                 padFunction(b, left: id == "more")
                 return b
             case "undo", "redo":
                 // Ô undo/redo stock: bàn phím bên thứ ba không tới được undo manager của app.
                 let b = textButton(KeyLayout.padSlotTitle(id) ?? ",") as! KeyButton
                 b.isSpecial = true          // bề rộng theo units, không bằng phím ký tự
+                b.logName = id == "undo" ? "undo" : "redo"
                 return b
             case "!,": return padPunctButton(lower: ",", upper: "!")
             case "?.": return padPunctButton(lower: ".", upper: "?")
@@ -4447,6 +4478,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             let b = controlButton(title: "") { [weak self] in self?.tapped(.text("\t")) }
             b.setImage(UIImage(systemName: "arrow.right.to.line"), for: .normal)
             b.accessibilityLabel = "Tab"
+            b.logName = "tab"
             padFunction(b, left: true)
             return b
         case "back":
@@ -4666,6 +4698,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             self.rebuild()
         }
         more.accessibilityLabel = moreKey == "#+=" ? L("Ký hiệu") : L("Số")
+        more.logName = "more"
         applyLabelFont(more, size: KeyGeometry.Typography.rowToggleSize)
         return more
     }
@@ -4879,6 +4912,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             self.hideBalloon()
         }, for: [.touchUpInside, .touchUpOutside, .touchCancel])
         ret.accessibilityLabel = returnTitle == "return" ? L("Xuống dòng") : returnTitle
+        ret.logName = "return"
         if Self.isPad, returnTitle == "return" { ret.padRole = .icon }
         if returnTitle == "return" {
             ret.setImage(UIImage(systemName: "return.left",
@@ -4930,6 +4964,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             self.rebuild()
         }
         planeBtn.accessibilityLabel = planeKey == "123" ? L("Số") : L("Chữ")
+        planeBtn.logName = "plane"
         applyLabelFont(planeBtn, size: KeyGeometry.Typography.planeKeySize)
         if planeKey == "123", !Self.isPad {
             // Sau action đổi plane (thêm trước) + carryPress: bắt đầu theo dõi ngón trượt.
@@ -4951,6 +4986,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)), for: .normal)
         globe.tintColor = fnInk
         globe.accessibilityLabel = L("Bàn phím tiếp theo")
+        globe.logName = "globe"
         if Self.isPad { globe.padRole = .icon }
         globe.addAction(UIAction { _ in Self.clickModifier() }, for: .touchDown)
         if let c = inputController {
@@ -4980,6 +5016,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         }, for: .touchDown)
         emojiBtn.tintColor = fnInk
         emojiBtn.accessibilityLabel = "Emoji"
+        emojiBtn.logName = "emoji-key"
         return emojiBtn
     }
 
@@ -4992,6 +5029,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         applySkin(space, role: "space")
         space.pressedBackground = specialFill      // space sẫm lại khi đè
         space.accessibilityLabel = L("Dấu cách")
+        space.logName = "space"
         space.isSpaceKey = true
         if primary { spaceBar = space; installSpaceMark(on: space) }
         if palette.spaceSoundhole {   // Ghi-ta: lỗ thoát âm + vành hoa văn (vẽ một lần, theo cỡ phím)
@@ -5100,6 +5138,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)), for: .normal)
             clear.tintColor = fnInk
             clear.accessibilityLabel = L("Xoá ô nhập")
+            clear.logName = "clear-field"
             emojiBtn = clear
         } else {
             emojiBtn = makeEmojiKey()
@@ -5176,6 +5215,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 self.rebuild()
             }
             b.accessibilityLabel = padLetters ? L("Số") : L("Chữ")
+            b.logName = "plane"
             views.append(b)
             planeBtn2 = b
         }
@@ -5187,6 +5227,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
                 withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)), for: .normal)
             d.tintColor = fnInk
             d.accessibilityLabel = L("Ẩn bàn phím")
+            d.logName = "hide-keyboard"
             d.padRole = .icon
             d.addAction(UIAction { _ in Self.clickModifier() }, for: .touchDown)
             d.addAction(UIAction { [weak self] _ in
@@ -5388,6 +5429,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
             withConfiguration: UIImage.SymbolConfiguration(pointSize: 17, weight: .regular)), for: .normal)
         b.tintColor = fnInk
         b.accessibilityLabel = L("Dán")
+        b.logName = "keypad-paste"
         return b
     }
 
@@ -5443,7 +5485,13 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
     /// MỘT lần, khung tính tay ở layoutSubviews theo đúng quy tắc làm tròn của UIButton
     /// (nhãn: cỡ làm tròn lên điểm nguyên, gốc làm tròn pixel; ảnh: gốc làm tròn xuống pixel).
     /// Touch / sự kiện vẫn là UIControl (touchDown, drag, up inside/outside, cancel) như cũ.
-    final class KeyButton: UIControl {
+    final class KeyButton: UIControl, TouchLogNaming {
+        /// Tên CỐ ĐỊNH của nút trong log Debug mode ("key", "shift", "slot1"…). nil ⇒ log ghi
+        /// "?KeyButton". KHÔNG BAO GIỜ gán theo nhãn trợ năng / tiêu đề: ký tự phím, chữ gợi ý, emoji
+        /// là nội dung người dùng (TouchLogName chỉ nhận chuỗi viết sẵn trong mã).
+        var logName: TouchLogName?
+        func touchLogName(for view: UIView) -> TouchLogName? { logName }
+
         override init(frame: CGRect) {
             super.init(frame: frame)
             // UIButton tự là phần tử trợ năng (nhãn = chữ trên phím, vai "nút"); UIControl thì không.
@@ -6406,6 +6454,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         b.onForwardedTouches = { [weak self] phase, ts, e in self?.reroutedTouchEvents(phase, ts, e) }
         b.isMultipleTouchEnabled = true
         b.isSpecial = special
+        if !special { b.logName = "key" }   // phím ký tự: log không ghi ký tự; phím chức năng tự đặt tên riêng
         b.setTitle(title, for: .normal)
         b.titleFont = .systemFont(ofSize: special ? 16 : 23)
         if !special { applyKeycapFont(b, title: title) }
@@ -7213,6 +7262,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         b.setImage(UIImage(systemName: symbol), for: .normal)
         if Self.isPad { b.padRole = .icon }
         b.accessibilityLabel = "Shift"
+        b.logName = "shift"
         if shift != .off, b.skin != nil {
             // Skin (tải về / điểm ảnh): bật = ảnh đè, glyph màu chức năng — như applyShiftAppearance (trước: glyph
             // shiftOnInk đen trên skin khi plane dựng lúc ⇧ đang bật).
@@ -7247,6 +7297,7 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         b.setImage(UIImage(systemName: "delete.left.fill"), for: .highlighted)
         b.tintColor = fnInk
         b.accessibilityLabel = L("Xoá")
+        b.logName = "delete"
         // touchDown xoá 1 ký tự như cũ; kéo ngang → vuốt xoá theo từ (xem MARK dưới).
         b.addTarget(self, action: #selector(backspaceDown(_:event:)), for: .touchDown)
         b.addTarget(self, action: #selector(backspaceDrag(_:event:)),
@@ -7736,14 +7787,8 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if event?.type == .touches { snapInteracted = true }
         let v = routedHitTest(point, with: event, time: event?.timestamp)
         if TouchLog.enabled, let e = event, e.type == .touches {
-            let target: String
-            if v === self { target = "router" }
-            else if let b = v as? KeyButton {
-                target = "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
-            } else if let b = v as? UIButton {
-                target = "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
-            } else { target = v.map { String(describing: type(of: $0)) } ?? "nil" }
-            TouchLog.hitTest(target: target, y: Double(point.y), stamp: e.timestamp)
+            // Đích = tên cố định của control (TouchLogFormat.hitTarget) — không nhãn, không tiêu đề.
+            TouchLog.hitTest(view: v, router: self, y: Double(point.y), stamp: e.timestamp)
         }
         return v
     }

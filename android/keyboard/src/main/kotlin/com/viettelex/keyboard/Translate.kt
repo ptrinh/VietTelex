@@ -238,7 +238,8 @@ sealed class TranslateResult {
     data class Ok(val text: String) : TranslateResult()
     /** Chưa có gói ngôn ngữ trên máy ⇒ bàn phím nhắc mở app để tải. */
     object MissingModel : TranslateResult()
-    data class Failed(val reason: String) : TranslateResult()
+    /** Giữ chính lỗi, không giữ chuỗi mô tả: log chỉ ghi tên lớp (TouchLogFormat.errorKind). */
+    data class Failed(val error: Throwable) : TranslateResult()
 }
 
 /**
@@ -305,7 +306,7 @@ class TranslateController(private val factory: TranslateEngineFactory) {
         cancel()
         val g = ++gen
         val e = try { factory.create(job.plan) } catch (t: Throwable) {
-            onResult(job, TranslateResult.Failed(t.toString())); return
+            onResult(job, TranslateResult.Failed(t)); return
         }
         active = e
         e.translate(job.source.text) { r ->

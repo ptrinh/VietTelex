@@ -69,6 +69,7 @@ import com.viettelex.keyboard.SeedPairs
 import com.viettelex.keyboard.TelexKeyPrior
 import com.viettelex.keyboard.Templates
 import com.viettelex.keyboard.TouchLog
+import com.viettelex.keyboard.TouchLogFormat
 import com.viettelex.keyboard.UserLangModel
 import java.io.File
 import java.util.BitSet
@@ -1810,8 +1811,8 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             }
             TranslateResult.MissingModel -> showTranslateStatus(tr("Mở app VietTelex để tải gói dịch"), 3500)
             is TranslateResult.Failed -> {
-                // Chỉ tên lớp lỗi (phần trước ":"): thông điệp exception có thể kèm nội dung.
-                TouchLog.write("translate failed: ${r.reason.substringBefore(':').take(80)}")
+                // Chỉ tên lớp lỗi: thông điệp exception có thể kèm nội dung.
+                TouchLog.write("translate failed: ${TouchLogFormat.errorKind(r.error)}")
                 showTranslateStatus(tr("Không dịch được — thử lại sau"), 2500)
             }
         }

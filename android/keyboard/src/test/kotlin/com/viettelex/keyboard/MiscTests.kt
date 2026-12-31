@@ -242,6 +242,24 @@ class EmojiDataTests {
 }
 
 class TouchLogTests {
+    /** Lỗi vào log bằng tên lớp — kể cả lỗi mà `toString()` chính là thông điệp (không có "Lớp: "). */
+    @Test fun testErrorKindNeverCarriesTheMessage() {
+        val secret = "Zq7 mật mã"
+        class Chatty(m: String) : RuntimeException(m) { override fun toString() = message ?: "" }
+        for (t in listOf(IllegalStateException(secret), RuntimeException("x: $secret"), Chatty(secret))) {
+            val kind = TouchLogFormat.errorKind(t)
+            assertTrue(kind, !kind.contains("Zq7") && !kind.contains("mật") && !kind.contains(' '))
+            assertTrue(kind.length <= 80)
+        }
+        assertEquals("java.lang.IllegalStateException", TouchLogFormat.errorKind(IllegalStateException(secret)))
+    }
+
+    /** Không có đường ghi TÊN / NHÃN tự do của một nút vào log (nhãn ô gợi ý, mục clipboard = nội dung). */
+    @Test fun testNoApiTakesAFreeControlName() {
+        val names = TouchLog::class.java.declaredMethods.map { it.name }.toSet()
+        assertTrue(names.toString(), "hitTest" !in names && "buttonDown" !in names)
+    }
+
     @Test fun testNeverRecordsCharactersInRelease() {
         val f = Files.createTempFile("touchlog", ".txt").toFile()
         TouchLog.synchronous = true

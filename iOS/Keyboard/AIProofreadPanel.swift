@@ -104,3 +104,12 @@ final class AIProofreadPanel: UIView {
         scroll.contentOffset = .zero
     }
 }
+
+/// Tên cố định của hai nút trong log Debug mode — đoạn văn đang xem trước không bao giờ vào log.
+extension AIProofreadPanel: TouchLogNaming {
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if view === cancelButton { return "ai-cancel" }
+        if view === applyButton { return "ai-apply" }
+        return nil
+    }
+}

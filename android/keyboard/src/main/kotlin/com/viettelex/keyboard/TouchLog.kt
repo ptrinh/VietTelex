@@ -91,15 +91,9 @@ object TouchLog {
         write(String.format("#%d BEGAN batch=%d active=%d lag=%.1fms ", seq, batch, active, lagMs) + where + chars(key))
     }
 
-    fun buttonDown(name: String, lagMs: Double?) {
-        if (!enabled) return
-        write("$name DOWN lag=" + (lagMs?.let { String.format("%.1fms", it) } ?: "?"))
-    }
-
-    fun hitTest(target: String, y: Double) {
-        if (!enabled) return
-        write(String.format("HIT %s y=%.0f", target, y))
-    }
+    // PRIVACY: KHÔNG có hàm nào nhận TÊN / NHÃN tự do của một nút (bản port từng có `hitTest(target)`
+    // và `buttonDown(name)` không ai gọi — đã bỏ): nhãn của ô gợi ý, mục clipboard, phím ký tự chính là
+    // nội dung người dùng. Nút trên dải ghi qua PressGuard.logLine với tên cố định (StripView.guardName).
 
     fun touchEnded(cancelled: Boolean, routed: Boolean) {
         if (!enabled) return
@@ -148,6 +142,12 @@ object TouchLog {
  */
 object TouchLogFormat {
     private fun b(v: Boolean) = if (v) "1" else "0"
+
+    /**
+     * Lỗi ghi vào log = TÊN LỚP của nó, không bao giờ thông điệp / `toString()`: thông điệp exception
+     * (máy dịch, thư viện ngoài) có thể trích lại đoạn văn đang xử lý.
+     */
+    fun errorKind(t: Throwable): String = t.javaClass.name.take(80)
 
     /** Bối cảnh máy + app (app điền từ BuildConfig / Build / PackageManager) — không tên máy. */
     data class Context(

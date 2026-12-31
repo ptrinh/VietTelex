@@ -101,7 +101,7 @@ struct EmojiGridMetrics: Equatable {
     }
 }
 
-final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDelegateFlowLayout, TouchLogNaming {
 
     var onEmoji: ((String) -> Void)?
     var onABC: (() -> Void)?
@@ -401,6 +401,7 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
         long.minimumPressDuration = BackspaceHold.delay
         del.addGestureRecognizer(long)
         del.accessibilityLabel = L("Xoá")
+        deleteButton = del
         row.addArrangedSubview(del)
         del.widthAnchor.constraint(equalToConstant: Self.edgeKeyWidth(pad: pad)).isActive = true
 
@@ -550,6 +551,19 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
     static func toneVariants(of e: String) -> [String]? { EmojiData.toneVariants(of: e) }
 
     private var tonePopup: UIView?
+
+    /// Tên cố định của các nút trong log Debug mode (TouchLogFormat.hitTarget). Emoji người dùng chọn là
+    /// nội dung ⇒ ô emoji / tông da / kaomoji chỉ ghi LOẠI ô, không ghi emoji (nhãn trợ năng của ô).
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if let p = tonePopup, view.isDescendant(of: p) { return view is UIButton ? "emoji-tone" : "emoji-tone-popup" }
+        if let b = abcButton, view === b { return "emoji-abc" }
+        if let b = deleteButton, view === b { return "emoji-delete" }
+        if let b = kaomojiButton, view === b { return "kaomoji-tab" }
+        if let f = searchField, view === f { return "emoji-search" }
+        if view is CategoryButton { return "emoji-category" }
+        return nil
+    }
+    private weak var deleteButton: UIButton?
 
     @objc private func cellHold(_ g: UILongPressGestureRecognizer) {
         guard g.state == .began else { return }
@@ -756,7 +770,9 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
     }
 
     /// Tab kaomoji: cuộn dọc, mỗi nhóm một tiêu đề xám + các "viên" chữ dàn dòng.
-    final class KaomojiView: UIScrollView {
+    final class KaomojiView: UIScrollView, TouchLogNaming {
+        /// Log Debug mode: viên kaomoji chỉ ghi loại, không ghi chuỗi ký tự trên viên.
+        func touchLogName(for view: UIView) -> TouchLogName? { view is UIButton ? "kaomoji" : nil }
         var onPick: ((String) -> Void)?
         private(set) var chips: [(button: UIButton, text: String)] = []
         private var headers: [UILabel] = []
@@ -822,7 +838,9 @@ final class EmojiPlane: UIView, UICollectionViewDataSource, UICollectionViewDele
 
     /// Ô emoji: ẢNH từ atlas (UIImageView — layer.contents trỏ thẳng CGImage của ô, không backing
     /// store, không đụng cache glyph CoreText) hoặc, khi chưa có atlas / thiếu emoji, chữ như cũ.
-    private final class EmojiCell: UICollectionViewCell {
+    private final class EmojiCell: UICollectionViewCell, TouchLogNaming {
+        /// Log Debug mode: ô emoji chỉ ghi loại ô — nhãn trợ năng của ô chính là emoji.
+        func touchLogName(for view: UIView) -> TouchLogName? { "emoji-cell" }
         let label = UILabel()
         private let imageView = UIImageView()
         private var imageSide: CGFloat = 0
