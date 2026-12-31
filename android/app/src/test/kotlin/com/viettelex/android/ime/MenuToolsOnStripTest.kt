@@ -382,6 +382,28 @@ class MenuToolsOnStripTest {
         assertEquals(listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
     }
 
+    /**
+     * Báo ở 2.0.7 (#239): trên dải chia đều, nút "Khôi phục" căn giữa khe bên phải ☰ nên lệch phải nửa ô. Pill phải
+     * nằm giữa CẢ dải, lề hai bên bằng nhau (= ô ☰), và phần dải bên phải pill không còn là vùng chạm của nó.
+     */
+    @Test fun keptToolStripCentersTheRestorePillOnTheWholeStrip() {
+        val s = show(suggestionBar = false, keepToolStrip = true)
+        var restored = 0
+        s.strip.listener = object : StripView.Listener by s.ime { override fun onRestoreDeleted() { restored++ } }
+        val cell = centers(s, "menu")[0] * 2                 // ☰ là ô đầu: tâm = nửa ô
+        s.strip.showRestore(true)
+        val (l, r) = s.strip.pillSpanForTest() ?: throw AssertionError("pill không có chỗ")
+        val w = s.strip.width.toFloat()
+        assertEquals("pill giữa cả dải", w / 2, (l + r) / 2, 0.5f)
+        assertEquals("lề trái = ô ☰", cell, l, 0.5f)
+        assertEquals("lề phải = lề trái", cell, w - r, 0.5f)
+        val y = s.strip.buttonCenterForTest("menu")!!.y
+        tap(s.strip, w - 2f, y)                               // mép phải dải: ngoài pill
+        assertEquals(0, restored)
+        tap(s.strip, w / 2, y)
+        assertEquals(1, restored)
+    }
+
     /** Bảng sửa văn bản mở trên dải chia đều: bốn lệnh clipboard thay ⚙️ 🎤 📋, mỗi lệnh một ô; con trỏ đóng bảng. */
     @Test fun keptToolStripHostsTheEditCommandsInEqualCells() {
         val s = show(suggestionBar = false, keepToolStrip = true)
