@@ -136,4 +136,58 @@ class TemplatesMenuTest {
         assertEquals(3, TemplatesMenu.snippetCellCount(3, gear = false, gearCell = false))
         assertFalse(TemplatesMenu.ADD_TEMPLATE in TemplatesMenu.toolItems(textTools = true, translate = true).map { it.second })
     }
+
+    /**
+     * #239: dải gợi ý đang vẽ nhận 📋 / 🎤 / ⚙️ lúc bảng ☰ mở ⇒ bảng không còn hàng nút nhanh. Không có dải ⇒ y như
+     * trước (hàng [Clipboard | Giọng nói | ⚙️] ở lại).
+     */
+    @Test fun quickRowMovesToTheStripWhenThereIsOne() {
+        for (clip in listOf(false, true)) for (voice in listOf(false, true)) {
+            assertEquals(TemplatesMenu.quick(clip, voice), TemplatesMenu.quick(clip, voice, onStrip = false))
+            assertTrue(TemplatesMenu.quick(clip, voice, onStrip = true).isEmpty())
+        }
+    }
+
+    /** Đầu bảng + chỗ của ⚙️: không lên dải ⇒ đúng luật cũ; lên dải ⇒ bảng không vẽ ⚙️, chỉ còn thanh chọn (nếu có). */
+    @Test fun headRowWithAndWithoutTheStrip() {
+        for (segmented in listOf(false, true)) for (quick in 0..2) for (gear in listOf(false, true)) for (tools in listOf(false, true)) {
+            val tag = "segmented=$segmented quick=$quick gear=$gear tools=$tools"
+            // Luật trước #239 (TemplatesPane.layout): đầu bảng khi có thanh chọn hoặc nút nhanh; ⚙️ đầu bảng khi có
+            // thanh chọn hoặc lưới là mẫu câu; không đầu bảng ⇒ ⚙️ là ô cuối lưới mẫu câu.
+            val hasHeader = segmented || quick > 0
+            val old = TemplatesMenu.Head(hasHeader, gear = hasHeader && gear && (segmented || !tools), gearCell = !hasHeader && gear && !tools)
+            assertEquals(tag, old, TemplatesMenu.head(segmented, quick, gear, tools))
+            assertEquals(tag, old, TemplatesMenu.head(segmented, quick, gear, tools, gearOnStrip = false))
+            // Lên dải: nút nhanh không còn (quick = 0) và ⚙️ không ở đâu trong bảng.
+            val h = TemplatesMenu.head(segmented, 0, gear, tools, gearOnStrip = true)
+            assertEquals(tag, TemplatesMenu.Head(shown = segmented, gear = false, gearCell = false), h)
+        }
+        // Trường hợp của người báo lỗi: chỉ Mẫu câu, có 📋 + 🎤 — trước có đầu bảng, giờ không.
+        assertTrue(TemplatesMenu.head(false, 2, gear = true, toolsGrid = false).shown)
+        assertFalse(TemplatesMenu.head(false, 0, gear = true, toolsGrid = false, gearOnStrip = true).shown)
+    }
+
+    /**
+     * Bỏ đầu bảng (một hàng ô + lề 8) ⇒ lưới thêm ÍT NHẤT một hàng trọn: phần được trả (cao ô + 8) không nhỏ hơn
+     * bước hàng (cao ô + khe 6) — đúng với mọi cỡ chữ / chiều cao bảng.
+     */
+    @Test fun droppingTheHeadRowFitsAtLeastOneMoreRow() {
+        assertEquals(0, TemplatesMenu.fullRows(20f, 8f, 34f, 6f))
+        assertEquals(1, TemplatesMenu.fullRows(42f, 8f, 34f, 6f))
+        assertEquals(1, TemplatesMenu.fullRows(81.9f, 8f, 34f, 6f))
+        assertEquals(2, TemplatesMenu.fullRows(82f, 8f, 34f, 6f))
+        val gap = 6f; val pad = 8f
+        for (cellH in listOf(28f, 34f, 35.5f, 41f, 52f)) {
+            var paneH = cellH + 2 * pad
+            while (paneH < 420f) {
+                val withHead = TemplatesMenu.fullRows(paneH, pad + cellH + pad, cellH, gap)
+                val without = TemplatesMenu.fullRows(paneH, pad, cellH, gap)
+                assertTrue("cao ô $cellH, bảng $paneH: $withHead → $without", without >= withHead + 1)
+                paneH += 3.7f
+            }
+        }
+        // Điện thoại dọc, 4 hàng phím 56 dp, bảng cao 3 hàng (168 dp), ô ~35 dp: 3 dòng (dòng 4 bị cắt) → 4 dòng trọn.
+        assertEquals(3, TemplatesMenu.fullRows(168f, 8f + 35f + 8f, 35f, 6f))
+        assertEquals(4, TemplatesMenu.fullRows(168f, 8f, 35f, 6f))
+    }
 }

@@ -67,6 +67,7 @@ class PressGuardFlowTest {
         override fun onTranslateButton() { fired += "translate" }
         override fun onBuddyTickle() { fired += "buddy" }
         override fun onDismissKeyboard() { fired += "dismiss" }
+        override fun onStripGear(manageTemplates: Boolean) { fired += "gear" }
         override fun onSuggestion(item: String) { fired += "suggest:$item" }
         override fun onEmojiButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean {
             fired += "emojiHold"; return holdOpens
@@ -350,8 +351,63 @@ class PressGuardFlowTest {
     /** Mỗi nút: gõ xong bấm ngay ⇒ bỏ; còn phím đè ⇒ bỏ; trượt quá 10 dp ⇒ bỏ; chạm phớt ⇒ bỏ; bấm gọn ⇒ làm việc. */
     @Test fun otherStripButtonsActOnlyOnDeliberatePress() {
         val s = allButtons()
-        val d = s.strip.resources.displayMetrics.density
         warmContact(s.kb)
+        deliberateOnly(s, names)
+    }
+
+    /**
+     * #239: bảng ☰ mở ⇒ ⚙️ lên dải (trái 🎤), con trỏ / 🎤 hiện lại — nút mới và nút dời chỗ cùng luật với nút bên
+     * cạnh. (☰ lúc này là nút đóng bảng, không lọc — [buttonThatClosesAnOpenPanelIsNeverFiltered].)
+     */
+    @Test fun openMenuStripButtonsActOnlyOnDeliberatePress() {
+        val s = allButtons()
+        s.strip.menuToolsOnStrip = true
+        s.strip.setPlane(Plane.TEMPLATES)
+        shadowOf(Looper.getMainLooper()).idle()
+        warmContact(s.kb)
+        val gear = center(s, "gear")
+        assertTrue("⚙️ nằm trái 🎤", gear.x < center(s, "mic").x)
+        deliberateOnly(s, listOf("gear", "mic", "edit", "emoji", "dismiss", "buddy"))
+        // 📋 hiện lại cạnh 🎤: vẫn luật riêng của nó (đang gõ thì bỏ, bấm gọn thì mở).
+        val z = s.strip.clipZoneForTest()!!
+        val p = PointF(z.centerX(), z.centerY())
+        val t = t0 + 600_000
+        tap(s.kb, s.kb.keyCenter("o")!!, t)
+        tap(s.strip, p, t + 160, ms = 120)
+        assertEquals(0, s.rec.toggles)
+        tap(s.strip, p, t + 5_000, ms = 120)
+        assertEquals(1, s.rec.toggles)
+    }
+
+    /**
+     * #239: "Thanh gợi ý" tắt + "Giữ thanh công cụ" — các nút chia đều bề ngang, thêm ⚙️: nút nào cũng vẫn chỉ nhận
+     * cú bấm có chủ đích, 📋 vẫn dừng trước mép dưới dải.
+     */
+    @Test fun evenlySpreadStripButtonsActOnlyOnDeliberatePress() {
+        val s = allButtons()
+        s.strip.buttonsOnly = true
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(s.strip.evenForTest)
+        warmContact(s.kb)
+        deliberateOnly(s, names + "gear")
+        val d = s.strip.resources.displayMetrics.density
+        val z = s.strip.clipZoneForTest()!!
+        assertTrue("ô 📋 không hẹp hơn 40 dp", z.width() >= 40 * d - 0.5f)
+        assertTrue("vùng chạm 📋 dừng trước mép dưới dải", z.bottom < s.strip.stripPx() - 4 * d)
+        val p = PointF(z.centerX(), z.centerY())
+        val t = t0 + 600_000
+        tap(s.kb, s.kb.keyCenter("o")!!, t)
+        tap(s.strip, p, t + 160, ms = 120)
+        assertEquals("đang gõ: không mở", 0, s.rec.toggles)
+        tap(s.strip, PointF(p.x, (z.bottom + s.strip.stripPx()) / 2), t + 5_000, ms = 120)
+        assertEquals("mép dưới dải không phải nút", 0, s.rec.toggles)
+        tap(s.strip, p, t + 6_000, ms = 120)
+        assertEquals(1, s.rec.toggles)
+    }
+
+    /** Từng nút trong [names]: đang gõ / còn phím đè / trôi quá 10 dp / chạm phớt / phím gõ giữa chừng ⇒ bỏ; bấm gọn ⇒ làm việc. */
+    private fun deliberateOnly(s: Views, names: List<String>) {
+        val d = s.strip.resources.displayMetrics.density
         var t = t0
         for (name in names) {
             val p = center(s, name)

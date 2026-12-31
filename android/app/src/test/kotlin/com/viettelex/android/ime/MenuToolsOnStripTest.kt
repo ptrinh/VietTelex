@@ -1,0 +1,423 @@
+package com.viettelex.android.ime
+
+import android.content.Context
+import android.os.Looper
+import android.os.SystemClock
+import android.text.InputType
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.view.inputmethod.EditorInfo
+import com.viettelex.keyboard.EmojiKeyPlacement
+import com.viettelex.keyboard.Keys
+import com.viettelex.keyboard.PlusGate
+import com.viettelex.keyboard.SuggestionSet
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.android.controller.ServiceController
+import org.robolectric.annotation.Config
+import java.time.Duration
+
+/**
+ * #239 (Android), IME thật:
+ *  A. Bảng ☰ (mẫu câu theo dòng) có hàng [Clipboard | Giọng nói | ⚙️] trùng với 🎤 / 📋 đã có trên dải gợi ý và ăn mất
+ *     một dòng mẫu câu. Dải đang vẽ ⇒ lúc bảng mở dải chỉ còn công cụ (☰ + con trỏ bên trái; ⚙️ 🎤 📋 bên phải, không
+ *     chữ gợi ý), bảng bỏ hàng đó, danh sách thêm ít nhất một dòng trọn; bàn phím không đổi chiều cao. Không có dải ⇒
+ *     bảng giữ hàng đó như cũ.
+ *  B. "Thanh gợi ý" tắt + "Giữ thanh công cụ": hai nút dồn mép trái, hai nút dồn mép phải, giữa trống ⇒ giờ mọi nút
+ *     chia đều bề ngang, thêm ⚙️. Bật gợi ý ⇒ dải y như cũ.
+ * Phần thuần: [StripGeometryTest], [TemplatesMenuTest]; luật bấm có chủ đích của các nút: [PressGuardFlowTest].
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w411dp-h891dp-port-xxhdpi")
+class MenuToolsOnStripTest {
+    private var ctrl: ServiceController<VietTelexIME>? = null
+    private val savedPaywall = PlusGate.paywallEnabled
+    private val app get() = RuntimeEnvironment.getApplication()
+    private val prefs get() = app.getSharedPreferences(Keys.PREFS, Context.MODE_PRIVATE)
+
+    @After fun tearDown() {
+        ctrl?.destroy(); ctrl = null
+        prefs.edit().clear().commit()
+        PlusGate.paywallEnabled = savedPaywall
+    }
+
+    private fun <T : View> find(v: View, type: Class<T>): T? {
+        if (type.isInstance(v)) return type.cast(v)
+        if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i), type)?.let { return it }
+        return null
+    }
+
+    private class Shown(val ime: VietTelexIME, val outer: View, val root: ImeRootView, val voice: Boolean) {
+        val kb: KeyboardView get() = root.keyboard
+        val strip: StripView get() = root.strip
+        val pane: TemplatesPane get() = root.keyboard.templatesPaneForTest
+        val d: Float get() = outer.resources.displayMetrics.density
+    }
+
+    /**
+     * Bàn phím đã hiện ở một ô chữ thường (hoặc ô mật khẩu). Lịch sử clipboard bật, máy coi như có bộ nhận giọng nói
+     * ⇒ đủ 📋 và 🎤. [tools] = Công cụ văn bản (Plus mở khoá trong test).
+     */
+    private fun show(suggestionBar: Boolean, keepToolStrip: Boolean = false, tools: Boolean = false, templates: Boolean = true,
+                     password: Boolean = false, more: (android.content.SharedPreferences.Editor) -> Unit = {}): Shown {
+        ctrl?.destroy()
+        PlusGate.paywallEnabled = false
+        prefs.edit().clear().putBoolean(Keys.SHOW_SUGGESTIONS, suggestionBar).putBoolean(Keys.KEEP_TOOL_STRIP, keepToolStrip)
+            .putBoolean(Keys.CLIPBOARD_HISTORY, true).putBoolean(Keys.TEXT_TOOLS_ENABLED, tools)
+            .putBoolean(Keys.TEMPLATES_ENABLED, templates).putBoolean(Keys.TEMPLATES_AS_LIST, true).also(more).commit()
+        val c = Robolectric.buildService(VietTelexIME::class.java).create()
+        ctrl = c
+        val ime = c.get()
+        val v = ime.onCreateInputView()
+        ime.setInputView(v)
+        val frame = v.parent as ViewGroup
+        ime.onStartInputView(EditorInfo().apply {
+            inputType = InputType.TYPE_CLASS_TEXT or (if (password) InputType.TYPE_TEXT_VARIATION_PASSWORD else 0)
+            packageName = "com.example.chat"
+        }, false)
+        val outer = frame.getChildAt(0)
+        pass(outer)
+        val root = find(outer, ImeRootView::class.java)!!
+        idle()
+        val s = Shown(ime, outer, root, voice = !password)
+        voiceOn(s)
+        pass(outer)
+        return s
+    }
+
+    /**
+     * Máy thử không có bộ nhận giọng nói: đặt 🎤 như IME đặt khi máy có. IME dò lại trên luồng nền sau khung đầu rồi
+     * báo kết quả ("không có") về main ở một lượt idle bất kỳ ⇒ đặt lại ngay trước mỗi bước cần 🎤 (đồng bộ, không
+     * idle xen giữa) thì kết quả không phụ thuộc lúc luồng nền xong.
+     */
+    private fun voiceOn(s: Shown) {
+        if (!s.voice) return
+        s.kb.setVoiceAvailable(true)
+        s.strip.setVoiceButton(true)
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+
+    private fun pass(outer: View) {
+        val dm = outer.resources.displayMetrics
+        outer.measure(View.MeasureSpec.makeMeasureSpec(dm.widthPixels, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(dm.heightPixels, View.MeasureSpec.AT_MOST))
+        outer.layout(0, 0, outer.measuredWidth, outer.measuredHeight)
+    }
+
+    /** Chạm không phải của ngón tay (toolType mặc định) ⇒ PressGuard không lọc: test này xét bố cục, không xét luật bấm. */
+    private fun tap(v: View, x: Float, y: Float) {
+        val t = SystemClock.uptimeMillis()
+        val d = MotionEvent.obtain(t, t, MotionEvent.ACTION_DOWN, x, y, 0)
+        v.dispatchTouchEvent(d); d.recycle()
+        val u = MotionEvent.obtain(t, t + 60, MotionEvent.ACTION_UP, x, y, 0)
+        v.dispatchTouchEvent(u); u.recycle()
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+    private fun tap(s: Shown, name: String) {
+        voiceOn(s)
+        val p = s.strip.buttonCenterForTest(name) ?: throw AssertionError("nút $name không hiện")
+        tap(s.strip, p.x, p.y)
+    }
+
+    private fun open(s: Shown) {
+        voiceOn(s)
+        s.kb.setPlane(Plane.TEMPLATES)
+        assertEquals(Plane.TEMPLATES, s.kb.plane)
+        pass(s.outer)
+    }
+
+    /** Các nút được lọc đang hiện, trái → phải (tâm ngang, px). */
+    private fun centers(s: Shown, vararg names: String): List<Float> =
+        names.also { voiceOn(s) }.map { s.strip.buttonCenterForTest(it)?.x ?: throw AssertionError("nút $it không hiện") }
+
+    private class Run(val name: String?, val l: Float, var r: Float)
+    /** Quét cả bề ngang dải ở dòng icon, từng px: các đoạn liền nhau cùng một nút (null = không phải nút). */
+    private fun runs(s: Shown): List<Run> {
+        voiceOn(s)
+        val y = s.strip.buttonCenterForTest("edit")?.y ?: (s.root.stripHeightPx() / 2)
+        val out = ArrayList<Run>()
+        var x = 0f
+        while (x < s.strip.width) {
+            val n = s.strip.buttonAtForTest(x + 0.5f, y)
+            val last = out.lastOrNull()
+            if (last != null && last.name == n) last.r = x + 1 else out += Run(n, x, x + 1)
+            x += 1f
+        }
+        return out
+    }
+
+    private val quickIds = listOf(TemplatesMenu.QUICK_CLIPBOARD, TemplatesMenu.QUICK_VOICE)
+
+    // MARK: A — bảng ☰
+
+    /** Trường hợp của người báo lỗi: chỉ Mẫu câu (theo dòng), bật gợi ý, có 📋 và 🎤. */
+    @Test fun openPhrasePanelMovesItsToolRowToTheStrip() {
+        // Trước đây (và nay khi không có dải): bảng có hàng [Clipboard | Giọng nói | ⚙️] phía trên danh sách.
+        val bare = show(suggestionBar = false)
+        assertEquals(0f, bare.root.stripHeightPx(), 0f)
+        open(bare)
+        assertTrue("không có dải: bảng giữ hàng nút nhanh", bare.pane.headerHeightPx > 0f)
+        assertEquals((quickIds + "gear").toSet(), bare.pane.extraIdsForTest().filter { it in quickIds || it == "gear" }.toSet())
+        val rowsWithHead = bare.pane.fullRows
+
+        val s = show(suggestionBar = true)
+        val d = s.d
+        val stripH = s.root.stripHeightPx()
+        assertTrue("dải gợi ý đang giữ chỗ", stripH > 0f)
+        val lettersKb = s.kb.height
+        val lettersRoot = s.root.height
+        assertFalse(s.strip.menuBarForTest)
+        assertNull("bàn chữ: dải không có ⚙️", s.strip.buttonCenterForTest("gear"))
+
+        tap(s, "menu")                                        // chạm ☰ thật trên dải
+        assertEquals(Plane.TEMPLATES, s.kb.plane)
+        pass(s.outer)
+        assertTrue(s.strip.menuBarForTest)
+        assertEquals("bàn phím không đổi chiều cao", lettersRoot, s.root.height)
+        assertEquals(lettersKb, s.kb.height)
+        assertEquals(stripH, s.root.stripHeightPx(), 0f)
+
+        // Bảng: không còn hàng nút nhanh, không ⚙️ nào trong bảng; ô "+" vẫn còn; danh sách thêm ≥ 1 dòng trọn.
+        assertEquals(0f, s.pane.headerHeightPx, 0f)
+        val ids = s.pane.extraIdsForTest()
+        assertTrue("$ids", ids.none { it in quickIds || it == "gear" })
+        assertTrue(TemplatesMenu.ADD_TEMPLATE in ids)
+        assertTrue("dòng trọn: $rowsWithHead → ${s.pane.fullRows}", s.pane.fullRows >= rowsWithHead + 1)
+
+        // Dải: ☰ + con trỏ ở chỗ cũ bên trái; ⚙️ 🎤 📋 liền nhau sát mép phải, mỗi ô 40 dp.
+        val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
+        assertEquals(26 * d, xs[0], 0.5f)
+        assertEquals(74 * d, xs[1], 0.5f)
+        assertEquals(s.strip.width - 20 * d, xs[4], 0.5f)
+        assertEquals(40 * d, xs[4] - xs[3], 0.5f)
+        assertEquals(40 * d, xs[3] - xs[2], 0.5f)
+        assertTrue("hai cụm nút không chạm nhau", xs[2] - 20 * d > xs[1] + 22 * d)
+        val seen = runs(s).map { it.name }
+        assertEquals("trái → phải, giữa trống", listOf("menu", "edit", null, "gear", "mic", "clip"), seen)
+
+        // ⚙️ làm đúng việc ⚙️ đầu bảng vẫn làm: mở trang quản lý mẫu câu; bảng không tự đóng.
+        while (shadowOf(app).nextStartedActivity != null) { /* bỏ các intent cũ */ }
+        tap(s, "gear")
+        assertEquals("viettelex://maucau", shadowOf(app).nextStartedActivity?.dataString)
+        assertEquals(Plane.TEMPLATES, s.kb.plane)
+
+        // 🎤 như nút "Giọng nói" đầu bảng: về bàn chữ rồi gõ giọng nói.
+        tap(s, "mic")
+        assertEquals(Plane.LETTERS, s.kb.plane)
+
+        // 📋 như nút "Clipboard" đầu bảng: đóng bảng ☰, mở bảng lịch sử.
+        open(s)
+        tap(s, "clip")
+        assertEquals(Plane.LETTERS, s.kb.plane)
+        assertEquals(View.VISIBLE, find(s.outer, ClipboardPane::class.java)?.visibility)
+        // ☰ đóng bảng như cũ.
+        tap(s, "clip")                                        // đóng bảng clipboard
+        open(s)
+        tap(s, "menu")
+        assertEquals(Plane.LETTERS, s.kb.plane)
+        assertFalse(s.strip.menuBarForTest)
+        assertNull(s.strip.buttonCenterForTest("gear"))
+    }
+
+    /** Bảng mở: không chữ gợi ý nào trên dải (kể cả khi đang có gợi ý); đóng bảng ⇒ gợi ý về lại. */
+    @Test fun openPanelShowsNoSuggestionWords() {
+        val s = show(suggestionBar = true)
+        val picked = ArrayList<String>()
+        s.strip.listener = object : StripView.Listener by s.ime { override fun onSuggestion(item: String) { picked += item } }
+        // Không idle giữa show và chạm: lượt gợi ý của chính IME (về từ luồng nền) không kịp thay bộ này.
+        s.strip.show(SuggestionSet(nextWords = listOf("một", "hai", "ba")))
+        val slot = (0 until 8).firstNotNullOf { s.strip.slotCenterForTest(it) }
+        tap(s.strip, slot.x, slot.y)
+        assertEquals("bàn chữ: chạm ô gợi ý là chọn từ", 1, picked.size)
+
+        open(s)
+        assertTrue(s.strip.menuBarForTest)
+        s.strip.show(SuggestionSet(nextWords = listOf("một", "hai", "ba")))    // bảng đang mở mà gợi ý vẫn về
+        // Có chữ gợi ý thì bình thường con trỏ / 🎤 / 📋 ẩn (#113) — bảng mở là hiện hết, bất kể.
+        val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
+        val y = s.strip.buttonCenterForTest("edit")!!.y
+        var x = xs[1] + 24 * s.d
+        while (x < xs[2] - 22 * s.d) { tap(s.strip, x, y); x += 16 * s.d }     // cả khe giữa hai cụm nút
+        assertEquals("bảng mở: giữa dải không có gì để chọn", 1, picked.size)
+        assertEquals(Plane.TEMPLATES, s.kb.plane)
+
+        s.kb.setPlane(Plane.LETTERS)
+        pass(s.outer)
+        s.strip.show(SuggestionSet(nextWords = listOf("bốn", "năm", "sáu")))
+        val again = (0 until 8).firstNotNullOf { s.strip.slotCenterForTest(it) }
+        tap(s.strip, again.x, again.y)
+        assertEquals("đóng bảng: gợi ý chọn được như cũ", 2, picked.size)
+    }
+
+    /** Mẫu câu + Công cụ: đầu bảng chỉ còn thanh chọn [Mẫu câu | Công cụ]; 📋 🎤 ⚙️ trên dải ở cả hai thẻ. */
+    @Test fun segmentedPanelKeepsOnlyItsTabSelector() {
+        val s = show(suggestionBar = true, tools = true)
+        open(s)
+        for (tab in listOf(TemplatesMenu.TOOLS_BACK, TemplatesMenu.TOOLS_ENTRY)) {
+            s.kb.paneExtra(tab)
+            pass(s.outer)
+            val ids = s.pane.extraIdsForTest()
+            assertTrue("$tab: $ids", ids.containsAll(listOf(TemplatesMenu.TOOLS_BACK, TemplatesMenu.TOOLS_ENTRY)))
+            assertTrue("$tab: $ids", ids.none { it in quickIds || it == "gear" })
+            assertTrue(s.pane.headerHeightPx > 0f)
+            centers(s, "menu", "edit", "gear", "mic", "clip")
+            assertEquals(Plane.TEMPLATES, s.kb.plane)
+        }
+        assertTrue("thẻ Công cụ có ô công cụ", s.pane.cellCount > 0)
+    }
+
+    /** Mẫu câu tắt, chỉ Công cụ: bảng vốn không có ⚙️ ⇒ dải cũng không; 📋 và 🎤 vẫn có trên dải, bảng không còn đầu bảng. */
+    @Test fun toolsOnlyPanelHasNoGearButKeepsClipboardAndVoice() {
+        val s = show(suggestionBar = true, tools = true, templates = false)
+        open(s)
+        assertEquals(0f, s.pane.headerHeightPx, 0f)
+        assertTrue(s.pane.extraIdsForTest().none { it in quickIds || it == "gear" })
+        assertTrue(s.pane.cellCount > 0)
+        assertNull(s.strip.buttonCenterForTest("gear"))
+        centers(s, "menu", "edit", "mic", "clip")
+    }
+
+    /** Dải giữ chỗ nhưng không vẽ gì (ô mật khẩu): không có gì trên dải nhận nút ⇒ bảng giữ hàng nút nhanh như cũ. */
+    @Test fun blankStripLeavesTheToolRowInThePanel() {
+        val s = show(suggestionBar = true, password = true)
+        assertTrue(s.root.stripHeightPx() > 0f)
+        open(s)
+        assertFalse(s.strip.menuBarForTest)
+        assertTrue(s.pane.headerHeightPx > 0f)
+        val ids = s.pane.extraIdsForTest()
+        assertTrue("$ids", TemplatesMenu.QUICK_CLIPBOARD in ids && "gear" in ids)
+        assertNull(s.strip.buttonCenterForTest("gear"))
+    }
+
+    // MARK: B — "Thanh gợi ý" tắt + "Giữ thanh công cụ"
+
+    /** Mọi nút chia đều bề ngang, thêm ⚙️; bật thêm 😊 / ⌄ / nhân vật thì cùng chia; không ô nào đè ô nào. */
+    @Test fun keptToolStripSpreadsItsButtonsEvenly() {
+        val s = show(suggestionBar = false, keepToolStrip = true)
+        val d = s.d
+        val w = s.strip.width.toFloat()
+        assertTrue(s.strip.evenForTest)
+        var r = runs(s)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip"), r.map { it.name })
+        assertEquals(0f, r.first().l, 0f); assertEquals(w, r.last().r, 0f)
+        for (run in r) {
+            assertEquals("${run.name}: một phần năm bề ngang", w / 5, run.r - run.l, 1.5f)
+            assertTrue("${run.name}: vùng chạm ≥ 40 dp", run.r - run.l >= 40 * d)
+        }
+        val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
+        for (i in xs.indices) assertEquals("tâm nút cách đều", w / 5 * (i + 0.5f), xs[i], 0.5f)
+
+        // Thêm 😊 (Nút emoji = Thanh trên) và ⌄ (Nút ẩn bàn phím) qua cài đặt thật, rồi ô nhân vật.
+        val t = show(suggestionBar = false, keepToolStrip = true) {
+            it.putString(Keys.EMOJI_KEY_PLACEMENT, EmojiKeyPlacement.TOP.id).putBoolean(Keys.KEYBOARD_DISMISS_BUTTON, true)
+        }
+        assertTrue(t.strip.evenForTest)
+        r = runs(t)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip", "emoji", "dismiss"), r.map { it.name })
+        for (run in r) assertEquals(run.name, w / 7, run.r - run.l, 1.5f)
+        assertEquals("⌄ là một ô của hàng nút: root không chừa ô ⌄ sát mép phải nữa", 0f, t.strip.dismissPx(), 0f)
+        t.strip.buddyDp = StripGeometry.BUDDY_W
+        r = runs(t)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip", "emoji", "dismiss", "buddy"), r.map { it.name })
+        for (run in r.dropLast(1)) {
+            assertEquals(run.name, (w - StripGeometry.BUDDY_W * d) / 7, run.r - run.l, 1.5f)
+            assertTrue("${run.name}: vùng chạm ≥ 40 dp", run.r - run.l >= 40 * d)
+        }
+        assertEquals("ô nhân vật giữ góc phải", w, r.last().r, 0f)
+        assertEquals(StripGeometry.BUDDY_W * d, r.last().r - r.last().l, 1.5f)
+    }
+
+    /** Bảng ☰ mở trên dải chia đều: nút đứng yên, bảng bỏ hàng nút nhanh; ⚙️ = quản lý mẫu câu lúc bảng mở, cài đặt lúc đóng. */
+    @Test fun keptToolStripStaysPutWhenThePanelOpens() {
+        val s = show(suggestionBar = false, keepToolStrip = true)
+        val gear = ArrayList<Boolean>()
+        s.strip.listener = object : StripView.Listener by s.ime { override fun onStripGear(manageTemplates: Boolean) { gear += manageTemplates } }
+        val before = centers(s, "menu", "edit", "gear", "mic", "clip")
+        val lettersRoot = s.root.height
+        tap(s, "gear")
+        assertEquals("bảng đóng: ⚙️ mở cài đặt", listOf(false), gear)
+
+        tap(s, "menu")
+        assertEquals(Plane.TEMPLATES, s.kb.plane)
+        pass(s.outer)
+        assertEquals(lettersRoot, s.root.height)
+        assertTrue(s.strip.evenForTest)
+        assertEquals("mở bảng: không nút nào dời chỗ", before, centers(s, "menu", "edit", "gear", "mic", "clip"))
+        assertEquals(0f, s.pane.headerHeightPx, 0f)
+        assertTrue(s.pane.extraIdsForTest().none { it in quickIds || it == "gear" })
+        tap(s, "gear")
+        assertEquals("bảng mở: ⚙️ làm việc của ⚙️ đầu bảng", listOf(false, true), gear)
+        tap(s, "mic")
+        assertEquals(Plane.LETTERS, s.kb.plane)
+    }
+
+    /** Pill đè dải ("↩︎ Khôi phục") thay cụm công cụ như trước, các nút còn lại đứng yên; bảng ☰ mở thì công cụ ở lại. */
+    @Test fun keptToolStripGivesTheToolCellsToAnOverlayPill() {
+        val s = show(suggestionBar = false, keepToolStrip = true)
+        var restored = 0
+        s.strip.listener = object : StripView.Listener by s.ime { override fun onRestoreDeleted() { restored++ } }
+        val menu = centers(s, "menu")[0]
+        s.strip.showRestore(true)
+        assertEquals(listOf("menu", null), runs(s).map { it.name })
+        assertEquals(menu, centers(s, "menu")[0], 0f)
+        tap(s.strip, s.strip.width * 0.6f, s.strip.buttonCenterForTest("menu")!!.y)
+        assertEquals(1, restored)
+
+        open(s)                                               // bảng ☰ mở: 📋 / 🎤 / ⚙️ phải bấm được ⇒ pill nhường
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+        s.kb.setPlane(Plane.LETTERS)
+        s.strip.showRestore(false)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+    }
+
+    /** Bảng sửa văn bản mở trên dải chia đều: bốn lệnh clipboard thay ⚙️ 🎤 📋, mỗi lệnh một ô; con trỏ đóng bảng. */
+    @Test fun keptToolStripHostsTheEditCommandsInEqualCells() {
+        val s = show(suggestionBar = false, keepToolStrip = true)
+        val acts = ArrayList<EditAction>()
+        s.strip.listener = object : StripView.Listener by s.ime { override fun onStripEdit(action: EditAction) { acts += action } }
+        s.kb.setPlane(Plane.EDIT)
+        pass(s.outer)
+        s.strip.editHasSelection = true
+        val w = s.strip.width.toFloat()
+        val r = runs(s)
+        assertEquals(listOf("menu", "edit", null), r.map { it.name })
+        assertEquals(w / 6, r[0].r - r[0].l, 1.5f)
+        assertEquals(w / 6, r[1].r - r[1].l, 1.5f)
+        val y = s.strip.buttonCenterForTest("edit")!!.y
+        for (i in 0 until 4) tap(s.strip, w / 6 * (2.5f + i), y)
+        assertEquals(EditPanel.STRIP_ACTIONS, acts)
+        tap(s, "edit")
+        assertEquals(Plane.LETTERS, s.kb.plane)
+    }
+
+    /** Bật gợi ý: dải y như cũ — ☰ / con trỏ sát trái, 🎤 📋 sát phải, không ⚙️, ⌄ vẫn giữ ô 52 dp sát mép phải. */
+    @Test fun withSuggestionsOnTheStripIsUnchanged() {
+        val s = show(suggestionBar = true) { it.putBoolean(Keys.KEYBOARD_DISMISS_BUTTON, true) }
+        s.strip.show(SuggestionSet())                         // không có chữ gợi ý ⇒ con trỏ / 🎤 / 📋 hiện (#113)
+        val d = s.d
+        val w = s.strip.width.toFloat()
+        assertFalse(s.strip.evenForTest)
+        assertEquals(KeyLayout.STRIP_ZONE_W * d, s.strip.dismissPx(), 0.5f)
+        assertNull(s.strip.buttonCenterForTest("gear"))
+        val xs = centers(s, "menu", "edit", "mic", "clip", "dismiss")
+        assertEquals(26 * d, xs[0], 0.5f)
+        assertEquals(74 * d, xs[1], 0.5f)
+        assertEquals(w - (52 + 40 + 20) * d, xs[2], 0.5f)
+        assertEquals(w - (52 + 20) * d, xs[3], 0.5f)
+        assertEquals(w - 26 * d, xs[4], 0.5f)
+        assertNotNull(s.strip.clipZoneForTest())
+        assertEquals(listOf("menu", "edit", null, "mic", "clip", "dismiss"), runs(s).map { it.name })
+    }
+}

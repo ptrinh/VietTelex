@@ -21,7 +21,10 @@ object StripGeometry {
      * phải ô mật khẩu). Cả cụm ẩn/hiện cùng [toolsShown] — truyền vào `clipW` của [rightExtraW] / [barRight] với
      * `clipButton = clip || voice`.
      */
-    fun rightToolsW(clip: Boolean, voice: Boolean): Float = (if (clip) CLIP_W else 0f) + (if (voice) MIC_W else 0f)
+    fun rightToolsW(clip: Boolean, voice: Boolean, gear: Boolean = false): Float =
+        (if (clip) CLIP_W else 0f) + (if (voice) MIC_W else 0f) + (if (gear) GEAR_W else 0f)
+    /** Ô ⚙️ trên dải (#239 — bảng ☰ đang mở / dải chỉ có nút), dp: trái ô 🎤. */
+    const val GEAR_W = 40f
     /** Ô nút 😊 sát mép phải / ô nhân vật ("Nút emoji" = Thanh trên), dp. */
     const val EMOJI_W = 40f
     /** Icon thanh công cụ (☰ mẫu câu, con trỏ, 😊, 📋), dp. */
@@ -40,8 +43,77 @@ object StripGeometry {
      * tác) ⇒ ẩn icon con trỏ + 📋 để 3 slot rộng hơn; ☰ giữ nguyên. Bảng sửa / lịch sử
      * clipboard đang mở ⇒ vẫn hiện icon tương ứng để đóng được. Chỉ đổi khi nội dung rỗng↔có.
      */
-    fun toolsShown(hasContent: Boolean, editOpen: Boolean, clipOpen: Boolean): Boolean =
-        !hasContent || editOpen || clipOpen
+    fun toolsShown(hasContent: Boolean, editOpen: Boolean, clipOpen: Boolean, menuOpen: Boolean = false): Boolean =
+        !hasContent || editOpen || clipOpen || menuOpen
+
+    /**
+     * #239: bảng ☰ đang mở mà dải đang vẽ ([hosted] — IME: dải có nội dung, không TalkBack) ⇒ dải CHỈ còn công cụ,
+     * không chữ gợi ý / thẻ Dán (cùng ý với dải của bảng sửa văn bản): ☰ (sáng) + con trỏ bên trái; ⚙️ 🎤 📋 bên
+     * phải (rồi 😊 / nhân vật / ⌄ như thường). Bảng ☰ bỏ hàng nút nhanh [Clipboard | Giọng nói | ⚙️] — danh sách mẫu
+     * câu lấy chỗ đó, bàn phím không đổi chiều cao. Không có dải ⇒ false ⇒ bảng giữ hàng nút nhanh như cũ.
+     */
+    fun menuBar(templatesPlane: Boolean, hosted: Boolean): Boolean = templatesPlane && hosted
+
+    /**
+     * ⚙️ trên dải: lúc bảng ☰ mở ([menuBar]) khi bảng có ⚙️ ([templatesEnabled] — TemplatesMenu.Pane.gear: quản lý
+     * mẫu câu, đúng việc của ⚙️ đầu bảng trước đây); dải chỉ có nút ([even]) thì luôn có (mở cài đặt).
+     */
+    fun gearShown(menuBar: Boolean, templatesEnabled: Boolean, even: Boolean): Boolean = even || (menuBar && templatesEnabled)
+
+    /** Pill đè dải (trạng thái / xem trước vuốt ⌫ / Khôi phục) cần ít nhất chừng này (dp) mới vẽ khi chỉ còn khe giữa các nút. */
+    const val MIN_PILL_SPAN = 72f
+
+    // --- #239: dải chỉ có nút ("Thanh gợi ý" tắt + "Giữ thanh công cụ", StripMode.BUTTONS) chia đều bề ngang ---
+    const val EVEN_MENU = 0
+    const val EVEN_EDIT = 1
+    /** Ô đầu của [actions] lệnh clipboard liền nhau (bảng sửa văn bản mở — thay ⚙️ 🎤 📋). */
+    const val EVEN_ACTIONS = 2
+    const val EVEN_GEAR = 3
+    const val EVEN_MIC = 4
+    const val EVEN_CLIP = 5
+    const val EVEN_EMOJI = 6
+    const val EVEN_DISMISS = 7
+    const val EVEN_COUNT = 8
+    /** Nút không có mặt. */
+    const val NO_CELL = -1f
+
+    /**
+     * Dải chỉ có nút: MỌI nút đang hiện chia đều bề ngang, theo thứ tự trái → phải ☰, con trỏ, (lệnh clipboard của
+     * bảng sửa), ⚙️, 🎤, 📋, 😊 / Dịch, ⌄ — trước đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân
+     * vật ([buddy], bề ngang cố định — hình, không phải nút) giữ góc phải; các nút chia đều phần còn lại nên không ô
+     * nào đè ô nào. Mép trái ô của nút id ghi vào [left] ([NO_CELL] = không có); trả bề ngang một ô (cùng đơn vị với
+     * [width]). Con trỏ luôn có; [actions] lệnh chiếm [actions] ô liền nhau bắt đầu ở `left[EVEN_ACTIONS]`.
+     */
+    fun evenCells(width: Float, buddy: Float, menu: Boolean, gear: Boolean, mic: Boolean, clip: Boolean, actions: Int,
+                  emoji: Boolean, dismiss: Boolean, left: FloatArray): Float {
+        val n = (if (menu) 1 else 0) + 1 + actions + (if (gear) 1 else 0) + (if (mic) 1 else 0) + (if (clip) 1 else 0) +
+            (if (emoji) 1 else 0) + (if (dismiss) 1 else 0)
+        val cell = maxOf(0f, width - buddy) / n
+        var i = 0      // không closure: gọi trong onDraw của dải chỉ có nút
+        if (menu) { left[EVEN_MENU] = i * cell; i++ } else left[EVEN_MENU] = NO_CELL
+        left[EVEN_EDIT] = i * cell; i++
+        if (actions > 0) { left[EVEN_ACTIONS] = i * cell; i += actions } else left[EVEN_ACTIONS] = NO_CELL
+        if (gear) { left[EVEN_GEAR] = i * cell; i++ } else left[EVEN_GEAR] = NO_CELL
+        if (mic) { left[EVEN_MIC] = i * cell; i++ } else left[EVEN_MIC] = NO_CELL
+        if (clip) { left[EVEN_CLIP] = i * cell; i++ } else left[EVEN_CLIP] = NO_CELL
+        if (emoji) { left[EVEN_EMOJI] = i * cell; i++ } else left[EVEN_EMOJI] = NO_CELL
+        if (dismiss) { left[EVEN_DISMISS] = i * cell; i++ } else left[EVEN_DISMISS] = NO_CELL
+        return cell
+    }
+
+    /**
+     * Nút dưới hoành độ [x] trong dải chia đều ([left] / [cell] từ [evenCells]); -1 = ngoài mọi ô (ô nhân vật, ngoài
+     * dải). Trong các ô lệnh clipboard trả [EVEN_ACTIONS] — ô thứ mấy: `((x - left[EVEN_ACTIONS]) / cell)`.
+     */
+    fun evenHit(x: Float, cell: Float, actions: Int, left: FloatArray): Int {
+        if (cell <= 0f || x < 0f) return -1
+        for (id in 0 until EVEN_COUNT) {
+            val l = left[id]
+            if (l == NO_CELL) continue
+            if (x >= l && x < l + cell * (if (id == EVEN_ACTIONS) actions else 1)) return id
+        }
+        return -1
+    }
 
     /**
      * #190: pill đè bar (trạng thái, xem trước vuốt ⌫, "↩︎ Khôi phục") cũng là nội dung ⇒ icon con trỏ / 🎤 / 📋
