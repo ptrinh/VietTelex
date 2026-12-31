@@ -201,6 +201,49 @@ final class LearnedWordsTests: XCTestCase {
         XCTAssertEqual(d?.manual, [])
     }
 
+    /// Đĩa chậm: việc ghi / xoá còn xếp hàng trên `io` lúc mô hình được nạp lại.
+    private func withSlowDisk(_ url: URL, _ body: (LearnedWords, _ release: () -> Void) -> Void) {
+        let io = DispatchQueue(label: "vt.test.learned.io"), gate = DispatchSemaphore(value: 0)
+        let words = LearnedWords(queue: DispatchQueue(label: "vt.test.learned"), url: url, io: io)
+        io.async { gate.wait() }
+        var open = false
+        body(words) { open = true; DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { gate.signal() } }
+        if !open { gate.signal() }
+        io.sync {}
+    }
+
+    func testClearedWordsDoNotComeBackOnSlowDisk() {
+        let m = model()
+        type(m, "ăn cơm", times: 3)
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        XCTAssertTrue(LearnedModel.write(m.snapshot().encoded(), to: url))
+        withSlowDisk(url) { words, release in
+            words.clearAll()                       // mô hình CHƯA nạp, lệnh xoá file còn chờ
+            release()
+            words.withModelForTesting {
+                XCTAssertTrue($0.isEmpty)
+                $0.record(word: "mới", after: nil)
+            }
+            words.flush()
+        }
+        let back = LearnedModel.load(from: url).model
+        XCTAssertEqual(back.count("cơm"), 0)
+        XCTAssertEqual(back.count("mới"), 1)
+    }
+
+    func testUnloadThenReloadKeepsUnsavedWordsOnSlowDisk() {
+        let url = tempURL()
+        defer { try? FileManager.default.removeItem(at: url.deletingLastPathComponent()) }
+        let io = DispatchQueue(label: "vt.test.learned.io"), gate = DispatchSemaphore(value: 0)
+        let words = LearnedWords(queue: DispatchQueue(label: "vt.test.learned"), url: url, io: io)
+        words.withModelForTesting { $0.record(word: "cơm", after: nil) }
+        io.async { gate.wait() }
+        words.unload()
+        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { gate.signal() }
+        words.withModelForTesting { XCTAssertEqual($0.count("cơm"), 1) }
+    }
+
     func testCorruptFileRecoversEmpty() throws {
         let m = model()
         type(m, "ăn cơm", times: 3)
