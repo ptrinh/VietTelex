@@ -26,6 +26,9 @@ import com.viettelex.keyboard.tr
  * Strip gợi ý (spec §6.6, §7.1): [☰ 52][ "nguyên văn" | từ 1 | từ 2 / ≤3 emoji ][😊][📋][nhân vật]([⌄ 52])
  * sát mép phải — nút ⌄ thu gọn đã bỏ (10/2026, nhường chỗ cho gợi ý); ⌄ ẨN BÀN PHÍM (11/2026) chỉ khi bật
  * "Nút ẩn bàn phím" (mặc định tắt ⇒ bố cục y như trước, [StripGeometry.dismissShown]); thẻ Dán kiểu iOS 27.
+ * #239: bảng ☰ mở ⇒ dải chỉ còn công cụ — [☰][con trỏ] … [⚙️][🎤][📋][😊][nhân vật]([⌄]), không chữ gợi ý
+ * ([StripGeometry.menuBar]); "Thanh gợi ý" tắt + "Giữ thanh công cụ" ⇒ mọi nút (thêm ⚙️) chia đều bề ngang
+ * ([StripGeometry.evenCells]).
  * View này PHỦ lên mép trên vùng phím 4 dp — chạm không trúng mục tiêu nào trả false
  * để rơi xuống [KeyboardView].
  */
@@ -68,6 +71,11 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         fun onDismissKeyboard() {}
         /** Ô "Tìm emoji" trên dải ở bàn emoji (#238): sang plane tìm emoji. */
         fun onEmojiSearch() {}
+        /**
+         * ⚙️ trên dải (#239). [manageTemplates]: bảng ☰ đang mở và bảng có ⚙️ ⇒ đúng việc của ⚙️ đầu bảng trước đây
+         * (mở trang quản lý mẫu câu); false (dải chỉ có nút, bảng đóng / bảng chỉ có công cụ) ⇒ mở cài đặt.
+         */
+        fun onStripGear(manageTemplates: Boolean) {}
     }
 
     /** Điện thoại (không tablet): giữ lâu icon con trỏ = một tay. */
@@ -79,7 +87,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
      */
     var onPasteOffer: ((Boolean) -> Unit)? = null
     private var pasteOfferOn = false
-    private fun notePasteOffer(on: Boolean = !editBar && (paste || (0 until chipCount).any { i ->
+    private fun notePasteOffer(on: Boolean = !editBar && !menuBar && (paste || (0 until chipCount).any { i ->
         slotPayload[i]?.let { it == SuggestionSet.PASTE_TOKEN || it.startsWith(SuggestionSet.CLIP_CHIP_PREFIX) } == true
     })) {
         if (!on && on == pasteOfferOn) return
@@ -103,6 +111,45 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         set(v) { if (field != v) { field = v; invalidate() } }
     private fun burgerShown() =
         TemplatesMenu.leftZone(templatesEnabled, toolsEnabled) != TemplatesMenu.LeftZone.NONE
+
+    /** Dàn lại ô gợi ý + thẻ Dán rồi vẽ lại (bố cục nút vừa đổi). */
+    private fun relayout() { lastSet?.let { layoutSlots(it) }; layoutPaste(); invalidate() }
+
+    /**
+     * #239 — dải nhận các nút của hàng đầu bảng ☰ (IME đặt mỗi lần vào ô: dải có vẽ, không TalkBack; cùng cờ với
+     * [KeyboardView.menuToolsOnStrip]). Bảng ☰ mở ⇒ dải chỉ còn công cụ ([StripGeometry.menuBar]). false ⇒ y như cũ.
+     */
+    var menuToolsOnStrip = false
+        set(v) { if (field != v) { field = v; relayout() } }
+    private val menuBar get() = StripGeometry.menuBar(plane == Plane.TEMPLATES, menuToolsOnStrip)
+    /** ⚙️ trong cụm nút phải của bố cục thường: chỉ lúc bảng ☰ mở và bảng có ⚙️ (Mẫu câu bật). */
+    private fun menuGear() = StripGeometry.gearShown(menuBar, templatesEnabled, even = false)
+
+    /**
+     * #239 — "Thanh gợi ý" tắt + "Giữ thanh công cụ" (StripMode.BUTTONS; IME đặt mỗi lần vào ô): dải chỉ có nút ⇒
+     * mọi nút chia đều bề ngang, thêm ⚙️ ([StripGeometry.evenCells]); ô nhân vật giữ góc phải, ⌄ là ô cuối bên
+     * trái nó. false (bật gợi ý, ô mật khẩu…) ⇒ bố cục thường, không đổi gì.
+     */
+    var buttonsOnly = false
+        set(v) { if (field != v) { field = v; relayout(); onBuddySlot?.invoke(); requestLayout() } }   // root đặt lại ô nhân vật ([dismissPx])
+    private fun evenMode() = buttonsOnly && suggestionsEnabled
+    private val evenL = FloatArray(StripGeometry.EVEN_COUNT)
+    private var evenCell = 0f
+    private var evenActions = 0
+    /**
+     * Dải đang chia đều? Có ⇒ tính lại các ô ([evenL] / [evenCell], px) theo trạng thái lúc gọi — gọi đầu mỗi lượt
+     * vẽ / dò chạm (vài phép cộng; dải chỉ có nút không vẽ lại theo từng phím). Bố cục thường ⇒ false, không tính gì.
+     */
+    private fun even(): Boolean {
+        if (!evenMode() || !barVisible) return false
+        val edit = editBar
+        evenActions = if (edit) EditPanel.STRIP_ACTIONS.size else 0
+        evenCell = StripGeometry.evenCells(width.toFloat(), theme.dp(buddyDp), burgerShown(), gear = !edit, mic = voiceFx,
+            clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = dismissShown(), left = evenL)
+        return true
+    }
+    private fun evenHas(id: Int) = evenL[id] != StripGeometry.NO_CELL
+    private fun evenCx(id: Int) = evenL[id] + evenCell / 2
 
     // --- nội dung bar ---
     // Pool cố định SuggestionCount.MAX ô; đang dùng [slotCount] ô ("Số từ gợi ý" — [slotSetting]).
@@ -141,8 +188,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         invalidate()
     }
     /** Cụm công cụ mép phải (📋 + 🎤): có nút nào không / bề ngang dp. */
-    private fun rightTools() = clipFx || voiceFx
-    private fun rightToolsW() = StripGeometry.rightToolsW(clipFx, voiceFx)
+    private fun rightTools() = clipFx || voiceFx || menuGear()
+    private fun rightToolsW() = StripGeometry.rightToolsW(clipFx, voiceFx, menuGear())
     /**
      * Bảng sửa văn bản mở: phần giữa thanh là bốn icon lệnh clipboard ([EditPanel.STRIP_ACTIONS])
      * thay gợi ý / thẻ Dán; 📋 và 🎤 nhường chỗ cho chúng (đóng bảng là hiện lại).
@@ -153,8 +200,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** Ô đang có vùng chọn (IME báo) — icon Sao chép / Cắt sáng lên. */
     var editHasSelection = false
         set(v) { if (field != v) { field = v; if (editBar) invalidate() } }
-    private fun editSpanL() = theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W)
-    private fun editSpanR() = width - extraW()
+    private fun editSpanL() = if (even()) evenL[StripGeometry.EVEN_ACTIONS] else theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W)
+    private fun editSpanR() = if (even()) evenL[StripGeometry.EVEN_ACTIONS] + evenCell * evenActions else width - extraW()
     /** Nút 😊 sát mép phải ("Nút emoji" = Thanh trên) — luôn hiện (cả khi có gợi ý), StripGeometry.EMOJI_W. */
     var emojiButton = false; private set
     /** Ô nút emoji vẽ nút Dịch thay 😊 ("Nút emoji" = Dịch, #201) — cùng bề ngang, chỉ khác icon + lệnh. */
@@ -166,8 +213,11 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** ⌄ ẩn bàn phím đang hiện (bật + dải giữ chỗ + không ở bàn emoji). Hiện cả khi dải TRỐNG (ô mật khẩu). */
     private fun dismissShown(): Boolean =
         StripGeometry.dismissShown(dismissButton, reserved, plane == Plane.EMOJI || plane == Plane.EMOJI_SEARCH)
-    /** Bề ngang ô ⌄ (px); 0 khi không hiện ⇒ mọi khung bên phải y như chưa có nút. Root dùng đặt ô nhân vật. */
-    fun dismissPx(): Float = theme.dp(StripGeometry.dismissW(dismissShown()))
+    /**
+     * Bề ngang ô ⌄ SÁT MÉP PHẢI (px); 0 khi không hiện ⇒ mọi khung bên phải y như chưa có nút. Root dùng đặt ô nhân
+     * vật. Dải chỉ có nút chia đều (#239): ⌄ là một ô trong hàng nút, ô nhân vật giữ góc phải ⇒ 0.
+     */
+    fun dismissPx(): Float = if (evenMode()) 0f else theme.dp(StripGeometry.dismissW(dismissShown()))
     private var lastSig = ""
     private var lastSet: SuggestionSet? = null
     /** Bộ gợi ý đang hiện (Đập chuột đọc ứng viên lúc thả chuột — không mỗi phím). */
@@ -177,7 +227,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     /** Icon con trỏ + 📋 có hiện không — chỉ đổi khi nội dung rỗng↔có (StripGeometry.toolsShown). */
     private fun tools(): Boolean = StripGeometry.toolsShown(
-        hasContent || StripGeometry.overlayShown(statusText != null, swipePreview != null, restoreOffer), plane == Plane.EDIT, clipOpen)
+        hasContent || overlayOn(), plane == Plane.EDIT, clipOpen, menuBar)
+    private fun overlayOn() = StripGeometry.overlayShown(statusText != null, swipePreview != null, restoreOffer)
 
     /** Đổi pill đè bar ([change]) — icon con trỏ/🎤/📋 ẩn↔hiện theo thì dàn lại ô (#190). */
     private inline fun overlayChange(change: () -> Unit) {
@@ -267,6 +318,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         T_BURGER -> "menu"
         T_EDIT -> "edit"
         T_MIC -> "mic"
+        T_GEAR -> "gear"
         T_EMOJI_BTN -> if (translateButton) "translate" else "emoji"
         T_DISMISS -> "dismiss"
         T_BUDDY -> "buddy"
@@ -288,8 +340,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     }
     private fun pressLastKey(): Long? = keyboard?.lastKeyT?.takeIf { it != KeyboardView.NEVER_KEY }
     /** Mép trái ô 📋 (px) — cùng công thức [findTarget] / [drawExtras]. */
-    private fun clipLeftPx(): Float =
+    private fun clipLeftPx(): Float = if (even()) evenL[StripGeometry.EVEN_CLIP] else
         width - dismissPx() - theme.dp(buddyDp) - (if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f) - theme.dp(CLIP_W)
+    /** Bề ngang ô 📋 (px): [CLIP_W], hoặc một ô của dải chia đều. */
+    private fun clipWPx(): Float = if (even()) evenCell else theme.dp(CLIP_W)
     /** Mép dưới vùng chạm nút 📋 khi bảng đóng (dp): đáy icon + [PressGuard.KEY_SIDE_MARGIN], không tới mép dưới dải. */
     internal fun clipBottomDp(): Float =
         PressGuard.clipboardBottom(openStripDp, barCyDp(), StripGeometry.iconDp(1f, delta = 1f) / 2)
@@ -298,29 +352,56 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     internal fun clipZoneForTest(): android.graphics.RectF? {
         if (!barVisible || !clipFx || !tools()) return null
         val l = clipLeftPx()
-        return android.graphics.RectF(l, 0f, l + theme.dp(CLIP_W), theme.dp(clipBottomDp()))
+        return android.graphics.RectF(l, 0f, l + clipWPx(), theme.dp(clipBottomDp()))
     }
     /**
-     * Test: tâm nút được lọc (px, toạ độ view) theo tên trong log ("menu", "edit", "mic", "emoji", "translate",
-     * "dismiss", "buddy"); null = nút không hiện ở đó.
+     * Test: tâm nút được lọc (px, toạ độ view) theo tên trong log ("menu", "edit", "gear", "mic", "clip", "emoji",
+     * "translate", "dismiss", "buddy"); null = nút không hiện ở đó.
      */
     @androidx.annotation.VisibleForTesting
     internal fun buttonCenterForTest(name: String): android.graphics.PointF? {
         val cy = theme.dp(barCyDp())
-        val right = width - dismissPx() - theme.dp(buddyDp)
-        val em = if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f
-        val cw = if (clipFx && tools()) theme.dp(CLIP_W) else 0f
-        val x = when (name) {
-            "menu" -> theme.dp(KeyLayout.STRIP_ZONE_W) / 2
-            "edit" -> theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W / 2)
-            "mic" -> right - em - cw - theme.dp(StripGeometry.MIC_W) / 2
-            "emoji", "translate" -> emojiButtonCx()
-            "dismiss" -> width - dismissPx() / 2
-            "buddy" -> width - dismissPx() - theme.dp(buddyDp) / 2
-            else -> return null
+        val x = if (even()) {
+            val id = when (name) {
+                "menu" -> StripGeometry.EVEN_MENU
+                "edit" -> StripGeometry.EVEN_EDIT
+                "gear" -> StripGeometry.EVEN_GEAR
+                "mic" -> StripGeometry.EVEN_MIC
+                "clip" -> StripGeometry.EVEN_CLIP
+                "emoji", "translate" -> StripGeometry.EVEN_EMOJI
+                "dismiss" -> StripGeometry.EVEN_DISMISS
+                "buddy" -> -1
+                else -> return null
+            }
+            if (id < 0) width - theme.dp(buddyDp) / 2 else if (evenHas(id)) evenCx(id) else return null
+        } else {
+            val right = width - dismissPx() - theme.dp(buddyDp)
+            val em = if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f
+            val cw = if (clipFx && tools()) theme.dp(CLIP_W) else 0f
+            val mw = if (voiceFx && tools()) theme.dp(StripGeometry.MIC_W) else 0f
+            when (name) {
+                "menu" -> theme.dp(KeyLayout.STRIP_ZONE_W) / 2
+                "edit" -> theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W / 2)
+                "gear" -> right - em - cw - mw - theme.dp(StripGeometry.GEAR_W) / 2
+                "mic" -> right - em - cw - theme.dp(StripGeometry.MIC_W) / 2
+                "clip" -> right - em - theme.dp(CLIP_W) / 2
+                "emoji", "translate" -> emojiButtonCx()
+                "dismiss" -> width - dismissPx() / 2
+                "buddy" -> width - dismissPx() - theme.dp(buddyDp) / 2
+                else -> return null
+            }
         }
         return if (guardName(findTarget(x, cy)) == name) android.graphics.PointF(x, cy) else null
     }
+    /** Test: tên nút được lọc dưới điểm ([x], [y]) (px) như [buttonCenterForTest]; null = ô gợi ý / pill / chỗ trống. */
+    @androidx.annotation.VisibleForTesting
+    internal fun buttonAtForTest(x: Float, y: Float): String? = guardName(findTarget(x, y))
+    /** Test: dải đang chỉ còn công cụ vì bảng ☰ mở (#239). */
+    @androidx.annotation.VisibleForTesting
+    internal val menuBarForTest: Boolean get() = barVisible && menuBar
+    /** Test: dải chỉ có nút đang chia đều (#239). */
+    @androidx.annotation.VisibleForTesting
+    internal val evenForTest: Boolean get() = even()
     /** Test: tâm ô gợi ý [i] (px); null = ô trống. */
     @androidx.annotation.VisibleForTesting
     internal fun slotCenterForTest(i: Int): android.graphics.PointF? =
@@ -341,7 +422,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val v = if (t == T_CLIP) {
             val d = theme.density
             val l = clipLeftPx() / d
-            PressGuard.clipboardDown(e.x / d, e.y / d, e.eventTime, l, 0f, l + CLIP_W, openStripDp, clipBottomDp(),
+            PressGuard.clipboardDown(e.x / d, e.y / d, e.eventTime, l, 0f, l + clipWPx() / d, openStripDp, clipBottomDp(),
                 clipOpen, pressLastKey(), keyDown, pressSource)
         } else PressGuard.stripDown(true, e.eventTime, guardExit(t), pressLastKey(), keyDown, pressSource)
         if (!v.accepted) logPress(t, null, v)
@@ -354,7 +435,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         pressSize = maxOf(pressSize, pressContact(e))
         val v = if (t == T_CLIP) {
             val l = clipLeftPx() / d
-            PressGuard.clipboardUp(pressDownT, e.x / d, e.y / d, e.eventTime, pressTravel, pressSize, l, 0f, l + CLIP_W,
+            PressGuard.clipboardUp(pressDownT, e.x / d, e.y / d, e.eventTime, pressTravel, pressSize, l, 0f, l + clipWPx() / d,
                 openStripDp, clipBottomDp(), clipOpen, pressLastKey(), keyboard?.contact ?: noContact, pressSource)
         } else PressGuard.stripUp(pressDownT, findTarget(e.x, e.y) == t, e.eventTime, pressTravel, pressSize, guardExit(t),
             pressLastKey(), keyboard?.contact ?: noContact, pressSource)
@@ -423,9 +504,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val dismissBefore = dismissShown()
         this.suggestionsEnabled = enabled
         this.reserved = reserved || enabled
+        val gearBefore = menuGear()
         this.templatesEnabled = templatesEnabled
         this.dismissButton = dismissButton
-        if (dismissShown() != dismissBefore) layoutPaste()   // slot: lượt show kế (lastSig rỗng) đặt lại
+        if (dismissShown() != dismissBefore || menuGear() != gearBefore) layoutPaste()   // slot: lượt show kế (lastSig rỗng) đặt lại
         lastSig = ""
         if (!enabled) { clearContent(); notePasteOffer(false) }
         onBuddySlot?.invoke()
@@ -451,11 +533,14 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val before = tools()
         val dismissBefore = dismissShown()
         val editBefore = editBar
+        val menuBefore = menuBar
         plane = p
         onBuddySlot?.invoke()
         if (p == Plane.EMOJI || p == Plane.EMOJI_SEARCH) { paste = false; notePasteOffer(false) }
-        if (tools() != before || dismissShown() != dismissBefore || editBar != editBefore) { lastSet?.let { layoutSlots(it) }; layoutPaste() }
-        if (editBar != editBefore) notePasteOffer()     // thẻ Dán bị icon che / hiện lại
+        if (tools() != before || dismissShown() != dismissBefore || editBar != editBefore || menuBar != menuBefore) {
+            lastSet?.let { layoutSlots(it) }; layoutPaste()
+        }
+        if (editBar != editBefore || menuBar != menuBefore) notePasteOffer()     // thẻ Dán bị icon che / hiện lại
         invalidate()
     }
 
@@ -643,9 +728,10 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         ImeTrace.drew(keys = false)
         if (searchHosted) { searchBar?.draw(c); return }
         // ⌄ ẩn bàn phím: vẽ TRƯỚC khi xét bar — dải trống (ô mật khẩu) vẫn có nút.
-        if (dismissShown()) drawDismiss(c, width.toFloat(), theme.dp(barCyDp()))
+        if (dismissShown() && !evenMode()) drawDismiss(c, width.toFloat(), theme.dp(barCyDp()))
         if (emojiRow) { drawEmojiRow(c); return }
         if (!barVisible) return
+        if (even()) { drawEven(c); return }
         val w = width.toFloat()
         val cyOpen = theme.dp(barCyDp())
         val cy = cyOpen
@@ -667,9 +753,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         }
         drawExtras(c, w, cy)
         val alpha = 255
-        statusText?.let { drawChip(c, it, alpha, TextUtils.TruncateAt.END); return }
-        swipePreview?.let { drawChip(c, "⌫ " + it.replace('\n', ' '), alpha, TextUtils.TruncateAt.START); return }
-        if (restoreOffer) { drawChip(c, restoreText, alpha, TextUtils.TruncateAt.END); return }
+        if (drawOverlay(c)) return
+        if (menuBar) return                 // bảng ☰ mở: chỉ công cụ — không chữ gợi ý, không thẻ Dán (#239)
         if (editBar) { drawEditActions(c, cy); return }
         actionPill?.let { drawChip(c, it.label, alpha, TextUtils.TruncateAt.END); return }
         if (paste) { drawPaste(c, alpha); return }
@@ -717,6 +802,83 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             c.drawText(s, (emojiL[i] + emojiR[i]) / 2, barCy + emojiOff, emojiPaint)
         }
     }
+
+    /** Pill đè dải theo thứ tự ưu tiên: trạng thái, xem trước vuốt ⌫, Khôi phục. true = đang có pill (kể cả khi không đủ chỗ vẽ). */
+    private fun drawOverlay(c: Canvas): Boolean {
+        statusText?.let { drawChip(c, it, 255, TextUtils.TruncateAt.END); return true }
+        swipePreview?.let { drawChip(c, "⌫ " + it.replace('\n', ' '), 255, TextUtils.TruncateAt.START); return true }
+        if (restoreOffer) { drawChip(c, restoreText, 255, TextUtils.TruncateAt.END); return true }
+        return false
+    }
+
+    /**
+     * Dải chỉ có nút, chia đều (#239, [even] vừa tính các ô): ☰, con trỏ, ⚙️, 🎤, 📋, 😊 / Dịch, ⌄ — mỗi nút giữa ô
+     * của nó. Pill đè dải thay cụm công cụ (con trỏ, ⚙️, 🎤, 📋) như bố cục thường; bảng sửa văn bản mở ⇒ bốn lệnh
+     * clipboard thay ⚙️ 🎤 📋, mỗi lệnh một ô.
+     */
+    private fun drawEven(c: Canvas) {
+        val cy = theme.dp(barCyDp())
+        val icon = theme.dp(StripGeometry.ICON_OPEN)
+        val t = tools()
+        if (evenHas(StripGeometry.EVEN_MENU)) {
+            val on = plane == Plane.TEMPLATES
+            evenIcon(c, StripGeometry.EVEN_MENU, ImeIcons.GRID, cy, icon, on, on)
+        }
+        if (t) {
+            val on = plane == Plane.EDIT
+            evenIcon(c, StripGeometry.EVEN_EDIT, ImeIcons.CURSOR, cy, icon, on || pressed == T_EDIT, on)
+            if (evenHas(StripGeometry.EVEN_GEAR)) evenIcon(c, StripGeometry.EVEN_GEAR, ImeIcons.SETTINGS, cy, icon, pressed == T_GEAR, false)
+            if (evenHas(StripGeometry.EVEN_MIC)) evenIcon(c, StripGeometry.EVEN_MIC, ImeIcons.MIC, cy, icon, pressed == T_MIC, false)
+            if (evenHas(StripGeometry.EVEN_CLIP)) evenIcon(c, StripGeometry.EVEN_CLIP, ImeIcons.CLIPBOARD, cy,
+                theme.dp(StripGeometry.iconDp(1f, delta = 1f)), clipOpen, clipOpen)
+        }
+        if (evenHas(StripGeometry.EVEN_EMOJI)) evenIcon(c, StripGeometry.EVEN_EMOJI,
+            if (translateButton) ImeIcons.TRANSLATE else ImeIcons.FACE, cy, icon, pressed == T_EMOJI_BTN, false)
+        if (evenHas(StripGeometry.EVEN_DISMISS)) evenIcon(c, StripGeometry.EVEN_DISMISS, ImeIcons.KB_DISMISS, cy, icon, pressed == T_DISMISS, false)
+        if (drawOverlay(c)) return
+        if (evenActions > 0) drawEditActions(c, cy)
+    }
+
+    /** Một nút của dải chia đều, giữa ô [id]: vòng nền khi [lit] (đang mở / đang đè), icon đậm khi [strong]. */
+    private fun evenIcon(c: Canvas, id: Int, iconId: Int, cy: Float, size: Float, lit: Boolean, strong: Boolean) {
+        val cx = evenCx(id)
+        if (lit) c.drawCircle(cx, cy, minOf(theme.dp(18f), evenCell / 2), chipPaint)
+        iconPaint.color = theme.withAlpha(theme.barInk, if (strong) 1f else 0.75f)
+        ImeIcons.draw(c, iconId, cx, cy, size, iconPaint)
+    }
+
+    /**
+     * Khung ngang của pill đè dải → [pillL] / [pillR] (px); false = không có chỗ ⇒ không vẽ, không chạm được. Bố cục
+     * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239, công cụ luôn hiện): khe giữa cụm trái và cụm
+     * phải. Dải chia đều: thay các ô công cụ (con trỏ…📋), hoặc các ô lệnh clipboard khi bảng sửa mở; công cụ phải
+     * hiện (bảng ☰ / bảng clipboard đang mở) ⇒ không có chỗ.
+     */
+    private fun pillBox(): Boolean {
+        if (even()) {
+            when {
+                !tools() -> {
+                    pillL = if (evenHas(StripGeometry.EVEN_MENU)) evenCell else 0f
+                    pillR = when {
+                        evenHas(StripGeometry.EVEN_EMOJI) -> evenL[StripGeometry.EVEN_EMOJI]
+                        evenHas(StripGeometry.EVEN_DISMISS) -> evenL[StripGeometry.EVEN_DISMISS]
+                        else -> width - theme.dp(buddyDp)
+                    }
+                }
+                evenActions > 0 -> { pillL = editSpanL(); pillR = editSpanR() }
+                else -> return false
+            }
+            return pillR - pillL >= theme.dp(StripGeometry.MIN_PILL_SPAN)
+        }
+        if (menuBar) {
+            pillL = theme.dp(KeyLayout.STRIP_ZONE_W + STRIP_TOOL_W); pillR = width - extraW()
+            return pillR - pillL >= theme.dp(StripGeometry.MIN_PILL_SPAN)
+        }
+        val side = sideW()
+        pillL = side; pillR = width - side
+        return true
+    }
+    private var pillL = 0f
+    private var pillR = 0f
 
     /** Bốn icon lệnh clipboard chia đều khoảng giữa thanh; Sao chép / Cắt mờ khi chưa chọn chữ. */
     private fun drawEditActions(c: Canvas, cy: Float) {
@@ -789,6 +951,14 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             if (pressed == T_MIC) c.drawCircle(cx, cy, theme.dp(18f), chipPaint)
             iconPaint.color = theme.withAlpha(theme.barInk, 0.75f)
             ImeIcons.draw(c, ImeIcons.MIC, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
+            x -= theme.dp(StripGeometry.MIC_W)
+        }
+        if (menuGear()) {
+            // Bảng ☰ mở (#239): ⚙️ của đầu bảng lên dải, trái 🎤.
+            val cx = x - theme.dp(StripGeometry.GEAR_W) / 2
+            if (pressed == T_GEAR) c.drawCircle(cx, cy, theme.dp(18f), chipPaint)
+            iconPaint.color = theme.withAlpha(theme.barInk, 0.75f)
+            ImeIcons.draw(c, ImeIcons.SETTINGS, cx, cy, theme.dp(StripGeometry.ICON_OPEN), iconPaint)
         }
     }
 
@@ -805,17 +975,19 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     }
 
     private fun drawChip(c: Canvas, text: String, alpha: Int, trunc: TextUtils.TruncateAt) {
+        if (!pillBox()) return
         val cy = theme.dp(barCyDp())
         val padH = theme.dp(14f); val h = theme.dp(StripGeometry.PILL_H)
-        val maxW = maxOf(0f, width - 2 * sideW() - 2 * padH)
+        val maxW = maxOf(0f, pillR - pillL - 2 * padH)
         val t = TextUtils.ellipsize(text, chipText, maxW, trunc).toString()
         val w = chipText.measureText(t) + 2 * padH
-        val l = (width - w) / 2
+        val mid = (pillL + pillR) / 2
+        val l = mid - w / 2
         setChipOpacity(if (pressed == T_RESTORE || pressed == T_PILL) (alpha * 0.8f).toInt() else alpha)
         c.drawRoundRect(l, cy - h / 2, l + w, cy + h / 2, h / 2, h / 2, chipPaint)
         setChipOpacity(255)
         chipText.color = theme.chipInk; chipText.alpha = alpha
-        c.drawText(t, width / 2f, cy + chipTextOff, chipText)
+        c.drawText(t, mid, cy + chipTextOff, chipText)
     }
 
     private fun drawPaste(c: Canvas, alpha: Int) {
@@ -857,7 +1029,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 if (guarded && !guardDown(e, target)) target = T_NONE
                 // Cú bấm còn có thể bị bỏ lúc nhấc (trượt, chạm phớt, phím gõ giữa chừng) ⇒ không sáng nút lúc đè.
                 val lit = !(guarded && guardFilters(target))
-                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
+                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_GEAR || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
                     pressed = target; pressedIndex = targetIndex; invalidate()
                 }
                 // chốt từ đang HIỆN dưới ngón tay — gợi ý nền về trước lúc nhấc không được đổi nó
@@ -919,6 +1091,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         }
         if (!barVisible) return T_NONE
         if (y > strip) return T_NONE          // không lấn hàng Q–P
+        if (even()) return findEven(x, y, strip)
         val zone = theme.dp(KeyLayout.STRIP_ZONE_W)
         if (x < zone) return if (burgerShown()) T_BURGER else T_NONE
         val tools = tools()
@@ -932,10 +1105,14 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         if (emojiButton && x >= r - bd - em) return T_EMOJI_BTN
         val cw = if (clipFx && tools) theme.dp(CLIP_W) else 0f
         if (cw > 0f && x >= r - bd - em - cw) return T_CLIP
-        if (voiceFx && tools && x >= r - bd - em - cw - theme.dp(StripGeometry.MIC_W)) return T_MIC
+        val mw = if (voiceFx && tools) theme.dp(StripGeometry.MIC_W) else 0f
+        if (mw > 0f && x >= r - bd - em - cw - mw) return T_MIC
+        if (menuGear() && x >= r - bd - em - cw - mw - theme.dp(StripGeometry.GEAR_W)) return T_GEAR
         if (x >= w - extraW()) return T_NONE
         if (swipePreview != null || statusText != null) return T_NONE
-        if (restoreOffer) return T_RESTORE
+        // Bảng ☰ mở (#239): pill chỉ nằm trong khe giữa hai cụm nút; ngoài pill và phần giữa dải không có gì để chạm.
+        if (restoreOffer) return if (!menuBar || (pillBox() && x >= pillL && x < pillR)) T_RESTORE else T_NONE
+        if (menuBar) return T_NONE
         if (editBar) {
             val i = EditPanel.stripIndex(x, editSpanL(), editSpanR())
             if (i < 0) return T_NONE
@@ -950,12 +1127,39 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         return T_NONE
     }
 
+    /** Dò chạm của dải chia đều (#239; [even] vừa tính các ô, [y] đã trong dải cao [strip]). */
+    private fun findEven(x: Float, y: Float, strip: Float): Int {
+        val bd = theme.dp(buddyDp)
+        if (bd > 0f && com.viettelex.keyboard.BuddyTap.tickles(x.toDouble(), y.toDouble(),
+                com.viettelex.keyboard.BuddyRect((width - bd).toDouble(), 0.0, bd.toDouble(), strip.toDouble()), strip.toDouble(), buddyFigure))
+            return T_BUDDY
+        val overlay = overlayOn()
+        if (overlay && pillBox() && x >= pillL && x < pillR)
+            return if (swipePreview == null && statusText == null) T_RESTORE else T_NONE
+        val tools = tools()
+        return when (StripGeometry.evenHit(x, evenCell, evenActions, evenL)) {
+            StripGeometry.EVEN_MENU -> T_BURGER
+            StripGeometry.EVEN_EDIT -> if (tools) T_EDIT else T_NONE
+            StripGeometry.EVEN_ACTIONS -> if (overlay) T_NONE else {
+                val i = EditPanel.stripIndex(x, editSpanL(), editSpanR())
+                if (i < 0) T_NONE else { targetIndex = i; T_EDIT_ACT }
+            }
+            StripGeometry.EVEN_GEAR -> if (tools) T_GEAR else T_NONE
+            StripGeometry.EVEN_MIC -> if (tools) T_MIC else T_NONE
+            StripGeometry.EVEN_CLIP -> if (tools) T_CLIP else T_NONE
+            StripGeometry.EVEN_EMOJI -> T_EMOJI_BTN
+            StripGeometry.EVEN_DISMISS -> T_DISMISS
+            else -> T_NONE
+        }
+    }
+
     private fun fire(t: Int) {
         when (t) {
             T_BURGER -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleTemplates() }
             T_EDIT -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleEditPanel() }
             T_CLIP -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleClipboard() }
             T_MIC -> { feedback.click(Feedback.MODIFIER, this); listener?.onVoiceInput() }
+            T_GEAR -> { feedback.click(Feedback.MODIFIER, this); listener?.onStripGear(menuBar && templatesEnabled) }
             T_EMOJI_BTN -> { feedback.click(Feedback.MODIFIER, this)
                 if (translateButton) listener?.onTranslateButton() else listener?.onEmojiButton() }
             T_BUDDY -> { feedback.buddyClick(); listener?.onBuddyTickle() }
@@ -1016,7 +1220,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     }
 
     /** Tâm ngang nút 😊 (px) — cùng công thức [drawExtras]. */
-    private fun emojiButtonCx(): Float = width - dismissPx() - theme.dp(buddyDp) - theme.dp(StripGeometry.EMOJI_W) / 2
+    private fun emojiButtonCx(): Float = if (even()) evenCx(StripGeometry.EVEN_EMOJI) else
+        width - dismissPx() - theme.dp(buddyDp) - theme.dp(StripGeometry.EMOJI_W) / 2
 
     fun onHidden() {
         removeCallbacks(editLongRun); removeCallbacks(emojiLongRun)
@@ -1041,6 +1246,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         private const val T_SEARCH = 14
         private const val T_PASTE_BTN = 15
         private const val T_EDIT_ACT = 16
+        private const val T_GEAR = 17
         /** Bề ngang ô icon con trỏ (sau ô mẫu câu), dp. */
         const val STRIP_TOOL_W = StripGeometry.TOOL_W
         private const val LONG_MS = 450L

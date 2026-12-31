@@ -278,4 +278,91 @@ class StripGeometryTest {
         assertTrue(StripGeometry.overlayShown(false, true, false))
         assertFalse(StripGeometry.overlayShown(false, false, false))
     }
+
+    /**
+     * #239: bảng ☰ mở mà dải đang vẽ ⇒ dải chỉ còn công cụ — con trỏ + cụm phải hiện dù đang có chữ gợi ý, thêm ⚙️
+     * (khi bảng có ⚙️). Không có dải / bảng đóng ⇒ không đổi gì.
+     */
+    @Test fun openMenuPanelTurnsTheStripIntoTools() {
+        assertTrue(StripGeometry.menuBar(templatesPlane = true, hosted = true))
+        assertFalse("không có dải (hoặc TalkBack): bảng giữ hàng nút nhanh", StripGeometry.menuBar(templatesPlane = true, hosted = false))
+        assertFalse(StripGeometry.menuBar(templatesPlane = false, hosted = true))
+        // Đang có chữ gợi ý: bình thường icon công cụ ẩn (#113); bảng ☰ mở ⇒ hiện.
+        assertFalse(StripGeometry.toolsShown(hasContent = true, editOpen = false, clipOpen = false))
+        assertTrue(StripGeometry.toolsShown(hasContent = true, editOpen = false, clipOpen = false, menuOpen = true))
+        assertTrue(StripGeometry.toolsShown(hasContent = false, editOpen = false, clipOpen = false, menuOpen = false))
+        // ⚙️: chỉ lúc bảng mở và bảng có ⚙️ (Mẫu câu bật); dải chỉ có nút thì luôn có.
+        assertTrue(StripGeometry.gearShown(menuBar = true, templatesEnabled = true, even = false))
+        assertFalse("bảng chỉ có công cụ: trước giờ không có ⚙️", StripGeometry.gearShown(menuBar = true, templatesEnabled = false, even = false))
+        assertFalse("bảng đóng, đang bật gợi ý: dải y như cũ", StripGeometry.gearShown(menuBar = false, templatesEnabled = true, even = false))
+        assertTrue(StripGeometry.gearShown(menuBar = false, templatesEnabled = false, even = true))
+        // Cụm phải rộng thêm đúng một ô ⚙️; không ⚙️ ⇒ đúng số cũ.
+        assertEquals(StripGeometry.rightToolsW(clip = true, voice = true), StripGeometry.rightToolsW(clip = true, voice = true, gear = false), 0f)
+        assertEquals(StripGeometry.CLIP_W + StripGeometry.MIC_W + StripGeometry.GEAR_W,
+            StripGeometry.rightToolsW(clip = true, voice = true, gear = true), 0f)
+        assertEquals(StripGeometry.GEAR_W, StripGeometry.rightToolsW(clip = false, voice = false, gear = true), 0f)
+        // Máy 360 dp, đủ ⚙️ 🎤 📋: hai cụm nút không chạm nhau, giữa còn khe cho pill.
+        val left = StripGeometry.barLeft(KeyLayout.STRIP_ZONE_W, StripGeometry.TOOL_W, toolsShown = true)
+        val right = StripGeometry.barRight(360f, StripGeometry.rightToolsW(true, true, true), clipButton = true, toolsShown = true)
+        assertEquals(96f, left, 0f)
+        assertEquals(240f, right, 0f)
+        assertTrue(right - left >= StripGeometry.MIN_PILL_SPAN)
+        assertTrue("ô ⚙️ không hẹp hơn ô 📋 / 🎤", StripGeometry.GEAR_W >= StripGeometry.CLIP_W && StripGeometry.GEAR_W >= StripGeometry.MIC_W)
+    }
+
+    private val evenIds = intArrayOf(StripGeometry.EVEN_MENU, StripGeometry.EVEN_EDIT, StripGeometry.EVEN_ACTIONS, StripGeometry.EVEN_GEAR,
+        StripGeometry.EVEN_MIC, StripGeometry.EVEN_CLIP, StripGeometry.EVEN_EMOJI, StripGeometry.EVEN_DISMISS)
+
+    /**
+     * #239: "Thanh gợi ý" tắt + "Giữ thanh công cụ" — trước đây hai nút dồn mép trái, hai nút dồn mép phải, giữa
+     * trống. Giờ mọi nút đang hiện chia đều: ô bằng nhau, liền nhau, đúng thứ tự, phủ hết bề ngang trừ ô nhân vật,
+     * không ô nào đè ô nào; nút tắt thì không có ô.
+     */
+    @Test fun buttonsOnlyStripSharesTheWidthEvenly() {
+        val left = FloatArray(StripGeometry.EVEN_COUNT)
+        val flags = listOf(false, true)
+        for (width in listOf(320f, 360f, 411f, 600f, 840f)) for (buddy in listOf(0f, 34f, 48f)) for (actions in listOf(0, 4))
+            for (menu in flags) for (gear in flags) for (mic in flags) for (clip in flags) for (emoji in flags) for (dismiss in flags) {
+                val cell = StripGeometry.evenCells(width, buddy, menu, gear, mic, clip, actions, emoji, dismiss, left)
+                val on = booleanArrayOf(menu, true, actions > 0, gear, mic, clip, emoji, dismiss)
+                val n = on.count { it } + (if (actions > 0) actions - 1 else 0)
+                val tag = "w=$width buddy=$buddy actions=$actions $menu $gear $mic $clip $emoji $dismiss"
+                assertEquals(tag, (width - buddy) / n, cell, 0.001f)
+                var x = 0f
+                for ((k, id) in evenIds.withIndex()) {
+                    if (!on[k]) { assertEquals(tag, StripGeometry.NO_CELL, left[id], 0f); continue }
+                    assertEquals("$tag: ô $id liền ô trước", x, left[id], 0.01f)
+                    val span = if (id == StripGeometry.EVEN_ACTIONS) actions else 1
+                    // Giữa ô, sát hai mép trong ô: đúng nút đó; mép phải thuộc ô kế.
+                    assertEquals(tag, id, StripGeometry.evenHit(left[id] + cell * span / 2, cell, actions, left))
+                    assertEquals(tag, id, StripGeometry.evenHit(left[id] + 0.01f, cell, actions, left))
+                    assertEquals(tag, id, StripGeometry.evenHit(left[id] + cell * span - 0.01f, cell, actions, left))
+                    x += cell * span
+                }
+                assertEquals("$tag: ô cuối chạm mép ô nhân vật", width - buddy, x, 0.01f)
+                assertEquals("$tag: ô nhân vật không phải nút", -1, StripGeometry.evenHit(width - buddy + 0.5f, cell, actions, left))
+                assertEquals(tag, -1, StripGeometry.evenHit(-1f, cell, actions, left))
+            }
+    }
+
+    /** Vùng chạm vẫn rộng rãi: máy 360 dp bật hết nút (☰ con trỏ ⚙️ 🎤 📋 😊 ⌄) + nhân vật — mỗi ô ≥ 40 dp như ô 📋 cũ. */
+    @Test fun buttonsOnlyCellsStayComfortablyLarge() {
+        val left = FloatArray(StripGeometry.EVEN_COUNT)
+        val full = StripGeometry.evenCells(360f, StripGeometry.BUDDY_W, menu = true, gear = true, mic = true, clip = true, actions = 0,
+            emoji = true, dismiss = true, left = left)
+        assertTrue("7 nút + nhân vật trên 360 dp: $full dp", full >= StripGeometry.CLIP_W)
+        // Mặc định (☰ con trỏ ⚙️ 🎤 📋): 72 dp mỗi ô, tâm cách đều.
+        val base = StripGeometry.evenCells(360f, 0f, menu = true, gear = true, mic = true, clip = true, actions = 0,
+            emoji = false, dismiss = false, left = left)
+        assertEquals(72f, base, 0.001f)
+        assertEquals(listOf(0f, 72f, 144f, 216f, 288f), listOf(StripGeometry.EVEN_MENU, StripGeometry.EVEN_EDIT, StripGeometry.EVEN_GEAR,
+            StripGeometry.EVEN_MIC, StripGeometry.EVEN_CLIP).map { left[it] })
+        // Bảng sửa văn bản mở: bốn lệnh clipboard thay ⚙️ 🎤 📋, mỗi lệnh một ô liền nhau sau con trỏ.
+        val edit = StripGeometry.evenCells(360f, 0f, menu = true, gear = false, mic = false, clip = false, actions = 4,
+            emoji = false, dismiss = false, left = left)
+        assertEquals(60f, edit, 0.001f)
+        assertEquals(120f, left[StripGeometry.EVEN_ACTIONS], 0.001f)
+        assertEquals(StripGeometry.EVEN_ACTIONS, StripGeometry.evenHit(359f, edit, 4, left))
+        assertEquals(StripGeometry.EVEN_EDIT, StripGeometry.evenHit(119f, edit, 4, left))
+    }
 }

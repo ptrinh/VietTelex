@@ -17,6 +17,8 @@ import kotlin.math.abs
  * Đầu bảng (khi cả Mẫu câu lẫn Công cụ bật): thanh chọn [Mẫu câu | Công cụ] + ⚙️ bên phải,
  * đứng yên khi cuộn. Không thanh chọn ⇒ ⚙️ là ô cuối lưới mẫu câu. Ô "+" sau mẫu cuối: thêm mẫu từ
  * chữ đang chọn / clipboard ngay trên bàn phím. Hàng đáy do KeyboardView vẽ.
+ * #239: dải gợi ý đang vẽ ⇒ nút nhanh 📋 / 🎤 và ⚙️ nằm trên dải lúc bảng mở ([setOnStrip]); đầu bảng chỉ còn
+ * thanh chọn (nếu có), không thì lưới bắt đầu sát mép trên.
  */
 class TemplatesPane(
     private val host: KeyboardView,
@@ -92,6 +94,25 @@ class TemplatesPane(
         width = 0f
     }
 
+    /** #239: ⚙️ đã lên dải gợi ý (nút nhanh thì [KeyboardView] không đưa vào [setQuick] nữa) ⇒ bảng không vẽ ⚙️. */
+    private var gearOnStrip = false
+    fun setOnStrip(on: Boolean) {
+        if (on == gearOnStrip) return
+        gearOnStrip = on
+        width = 0f
+    }
+
+    /** Test: chiều cao đầu bảng (px; 0 = không có), số hàng lưới hiện trọn, số ô lưới. */
+    @androidx.annotation.VisibleForTesting
+    internal val headerHeightPx: Float get() = headerH
+    @androidx.annotation.VisibleForTesting
+    internal val fullRows: Int get() = chips.firstOrNull()?.let { TemplatesMenu.fullRows(bottom, it.t, it.b - it.t, 6 * d) } ?: 0
+    @androidx.annotation.VisibleForTesting
+    internal val cellCount: Int get() = chips.size
+    /** Test: id các ô đầu bảng ("gear" = ⚙️) và ô lưới không phải mẫu câu. */
+    @androidx.annotation.VisibleForTesting
+    internal fun extraIdsForTest(): List<String> = (header + chips).filter { it.item == null }.map { it.extraId ?: "gear" }
+
     fun resetScroll() { scrollY = 0f; scroller.forceFinished(true) }
 
     fun contains(x: Float, y: Float) = y < bottom
@@ -107,11 +128,13 @@ class TemplatesPane(
         // Đầu bảng: [Mẫu câu | Công cụ] giãn hết, ⚙️ vuông bên phải (cùng cao ô lưới).
         // #175: nút nhanh 📋 / 🎤 — có thanh chọn ⇒ ô vuông giữa thanh chọn và ⚙️; không ⇒ giãn đều cả hàng, kèm nhãn.
         val head = ArrayList<Chip>(5)
-        val hasHeader = segmented || quick.isNotEmpty()
+        val tools = extras.isNotEmpty()
+        val hd = TemplatesMenu.head(segmented, quick.size, showGear, toolsGrid = tools, gearOnStrip = gearOnStrip)
+        val hasHeader = hd.shown
         if (hasHeader) {
             val top = 8 * d
             val sq = chipH * 1.4f
-            val headGear = showGear && (segmented || extras.isEmpty())
+            val headGear = hd.gear
             var x = right
             if (headGear) { head += Chip(null, "⚙️").apply { l = x - sq; r = x; t = top; b = top + chipH }; x -= sq + gap }
             if (segmented) {
@@ -120,7 +143,10 @@ class TemplatesPane(
                     x -= sq + gap
                 }
                 val segs = TemplatesMenu.segments()
-                val segW = (x + gap - left) / segs.size
+                // Thanh chọn tới mép trái ô vuông đầu tiên (như cũ); không còn ô vuông nào (#239: nút nhanh + ⚙️ đã lên
+                // dải gợi ý) ⇒ tới lề phải của bảng.
+                val segEnd = if (x < right) x + gap else right
+                val segW = (segEnd - left) / segs.size
                 for ((i, sg) in segs.withIndex()) {
                     head += Chip(null, sg.first, sg.second).apply {
                         l = left + i * segW; r = l + segW; t = top; b = top + chipH
@@ -139,8 +165,7 @@ class TemplatesPane(
         header = head
         // Lưới: công cụ (giãn hàng cuối) hoặc mẫu câu (+ ⚙️ cuối khi không có thanh chọn).
         val list = ArrayList<Chip>(extras.size + items.size + 1)
-        val tools = extras.isNotEmpty()
-        val gearCell = !hasHeader && showGear && !tools
+        val gearCell = hd.gearCell
         // Thẻ Mẫu câu: … mẫu, "+" (thêm từ vùng chọn / clipboard), ⚙️ (khi không có đầu bảng).
         val addCell = !tools && showGear
         val n = if (tools) extras.size else TemplatesMenu.snippetCellCount(items.size, addCell, gearCell)

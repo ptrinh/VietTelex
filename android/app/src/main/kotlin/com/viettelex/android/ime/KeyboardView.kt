@@ -317,9 +317,20 @@ class KeyboardView(
         val p = TemplatesMenu.pane(textToolsMode, templatesEnabled, textToolsEnabled, translateEnabled, translateTargets)
         templatesPane.setItems(if (p.showTemplates) templates() else emptyList())
         templatesPane.setExtras(p.tools, gear = p.gear, segmented = p.segmented, toolsTab = p.tab == TemplatesMenu.Tab.TOOLS)
-        templatesPane.setQuick(TemplatesMenu.quick(clipAvailable, voiceAvailable))
+        templatesPane.setQuick(TemplatesMenu.quick(clipAvailable, voiceAvailable, onStrip = menuToolsOnStrip))
+        templatesPane.setOnStrip(menuToolsOnStrip)
         templatesPane.setListMode(templatesAsList)
     }
+    /**
+     * #239: dải gợi ý đang vẽ ⇒ lúc bảng ☰ mở, nút nhanh 📋 / 🎤 và ⚙️ nằm trên dải (StripGeometry.menuBar), bảng bỏ
+     * hàng đó — danh sách mẫu câu thêm được một dòng, bàn phím không đổi chiều cao. IME đặt mỗi lần vào ô, cùng lúc
+     * cấu hình dải ([StripView.menuToolsOnStrip]); dải ẩn / TalkBack ⇒ false ⇒ đầu bảng như cũ.
+     */
+    var menuToolsOnStrip = false
+        set(v) { if (field != v) { field = v; refreshTemplatesPane() } }
+    /** Test: bảng ☰. */
+    @androidx.annotation.VisibleForTesting
+    internal val templatesPaneForTest get() = templatesPane
     /** "Hiện mẫu câu theo dòng" (#175): bảng ☰ mỗi mẫu một dòng, nhãn + nội dung. */
     var templatesAsList = false
         set(v) { if (field != v) { field = v; refreshTemplatesPane() } }

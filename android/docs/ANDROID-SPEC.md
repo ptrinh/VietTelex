@@ -277,6 +277,18 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   luật "đang gõ": bắt đầu lúc đang gõ thì không có; có phím gõ trong lúc giữ thì bỏ. Hẹn giờ giữ lâu
   không xét quãng trôi và menu giữ đã mở thì trượt tự do (chọn mục bằng cách trượt ngón). Ô gợi ý,
   thẻ Dán, ô tìm / dán ở bàn emoji KHÔNG lọc, giữ ngưỡng 40 dp.
+- **Bảng ☰ mở** (#239) mà dải đang vẽ: dải chỉ còn công cụ, không chữ gợi ý / thẻ Dán (cùng ý với dải của
+  bảng sửa văn bản) — ☰ (sáng) + con trỏ bên trái; ⚙️ 🎤 📋 bên phải (rồi 😊 / nhân vật / ⌄ nếu bật). 🎤 📋 hiện
+  theo tính năng (máy có bộ nhận giọng nói, lịch sử clipboard bật), ⚙️ khi Mẫu câu bật; ⚙️ / 🎤 / 📋 làm đúng việc
+  của hàng nút đầu bảng trước đây (§10.2) và cùng luật bấm có chủ đích với nút bên cạnh. Pill đè dải (trạng
+  thái, xem trước vuốt ⌫, Khôi phục) chỉ vẽ trong khe giữa hai cụm nút (khe < 72 dp thì không vẽ) — công cụ
+  không nhường chỗ. `StripGeometry.menuBar`.
+- **"Thanh gợi ý" tắt + "Giữ thanh công cụ"** (`StripMode.BUTTONS`, #239): mọi nút đang hiện chia đều bề ngang,
+  theo thứ tự ☰, con trỏ, ⚙️ (mới — mở cài đặt; bảng ☰ mở thì là ⚙️ của bảng), 🎤, 📋, 😊 / Dịch, ⌄ — trước
+  đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân vật (bề ngang cố định) giữ góc phải, ⌄ là ô
+  cuối bên trái nó. Mở bảng ☰ không nút nào dời chỗ; bảng sửa văn bản mở thì bốn lệnh clipboard thay ⚙️ 🎤 📋,
+  mỗi lệnh một ô; pill đè dải thay các ô công cụ (con trỏ…📋), nút còn lại đứng yên. Bật gợi ý ⇒ bố cục
+  thường, không đổi. `StripGeometry.evenCells`.
 
 ## 7. Gợi ý (port nguyên `docs/IOS-SUGGESTIONS.md`)
 
@@ -390,6 +402,10 @@ Footer các section: "Cài đặt áp dụng ngay lần mở bàn phím kế ti�
 ### 10.2 Mẫu câu (☰)
 - Plane: bubble chips dạng tag cloud, cuộn dọc; có label ⇒ chỉ hiện label, không thì
   text cắt "…"; bubble ⚙️ cuối cùng mở app tab Mẫu Câu (`viettelex://maucau`).
+- Hàng nút nhanh đầu bảng `[Clipboard | Giọng nói | ⚙️]` (#175) chỉ còn khi KHÔNG có dải gợi ý để nhận
+  (tắt "Thanh gợi ý" và không giữ thanh công cụ, ô mật khẩu, TalkBack). Dải đang vẽ ⇒ ba nút đó nằm trên dải
+  lúc bảng mở (§6.6, #239), bảng bỏ hàng đó — danh sách mẫu câu thêm ít nhất một dòng trọn, bàn phím không
+  đổi chiều cao; có thanh chọn [Mẫu câu | Công cụ] thì đầu bảng chỉ còn thanh chọn.
 - Hàng đáy: `[ABC] [🗑 xoá sạch ô] [space] [,] [return]` — hàng đáy cao đúng 1 hàng phím.
 - Chạm chip ⇒ về plane chữ, xoá từ đang soạn, chèn nguyên văn, reset engine, không học.
 - Mẫu bắt đầu `https://` = **mẫu động**: fetch lúc chạm (timeout 4 s), chèn body đã trim

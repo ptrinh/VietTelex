@@ -946,6 +946,10 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
             // "Nút ẩn bàn phím" (mặc định tắt): ⌄ góc phải dải → onDismissKeyboard (requestHideSelf).
             dismissButton = settings.keyboardDismissButton)
         st.swipeDownDismiss = settings.swipeDownDismiss && barOn   // "Vuốt xuống để ẩn bàn phím" (#193)
+        // #239: "Thanh gợi ý" tắt + "Giữ thanh công cụ" ⇒ dải chỉ có nút: chia đều bề ngang, thêm ⚙️.
+        st.buttonsOnly = session.stripMode == com.viettelex.keyboard.StripMode.BUTTONS
+        // #239: bảng ☰ mở ⇒ 📋 / 🎤 / ⚙️ của đầu bảng nằm trên dải khi dải có vẽ (TalkBack: dải không đọc được ⇒ giữ trong bảng).
+        (barOn && !talkBack).let { st.menuToolsOnStrip = it; kb.menuToolsOnStrip = it }
         applyFloating(settings.floatingKeyboard, settings)
         (info.initialSelStart >= 0 && info.initialSelStart != info.initialSelEnd).let { kb.setEditHasSelection(it); st.editHasSelection = it }
         // Bảng sửa văn bản: Chọn hết / Sao chép / Cắt / Dán lên thanh gợi ý khi thanh có vẽ (TalkBack: giữ trong lưới).
@@ -1890,8 +1894,13 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     }
 
     override fun onVoiceInput() {
+        // 🎤 trên dải lúc bảng ☰ mở (#239): về bàn chữ trước, như nút "Giọng nói" đầu bảng vẫn làm.
+        if (keyboard?.plane == Plane.TEMPLATES) keyboard?.setPlane(Plane.LETTERS)
         if (!voice.launch()) { voice.refresh(); applyVoiceAvailable() }
     }
+
+    /** ⚙️ trên dải (#239): bảng ☰ mở ⇒ trang quản lý mẫu câu (như ⚙️ đầu bảng); dải chỉ có nút ⇒ cài đặt. */
+    override fun onStripGear(manageTemplates: Boolean) { if (manageTemplates) onOpenTemplates() else onOpenSettings() }
 
     /** Có bộ nhận giọng nói + không phải ô mật khẩu ⇒ 🎤 ở menu giữ 😊, thanh gợi ý và đầu bảng ☰ (#175). */
     private fun applyVoiceAvailable() {

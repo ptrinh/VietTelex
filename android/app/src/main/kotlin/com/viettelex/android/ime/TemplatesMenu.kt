@@ -60,6 +60,34 @@ object TemplatesMenu {
         if (voice) add(QUICK_VOICE)
     }
 
+    /**
+     * #239: [onStrip] = dải gợi ý đang vẽ nhận các nút này lúc bảng ☰ mở (📋 / 🎤 / ⚙️ ở cụm phải của dải —
+     * StripGeometry.menuBar) ⇒ đầu bảng không còn nút nhanh, danh sách mẫu câu lấy chỗ đó. Không có dải (tắt
+     * "Thanh gợi ý", không giữ thanh công cụ; ô mật khẩu; TalkBack) ⇒ như [quick] hai tham số.
+     */
+    fun quick(clip: Boolean, voice: Boolean, onStrip: Boolean): List<String> = if (onStrip) emptyList() else quick(clip, voice)
+
+    /**
+     * Đầu bảng và chỗ của ⚙️. [shown] = có hàng đầu bảng (thanh chọn và / hoặc nút nhanh); [gear] = ⚙️ ở đầu bảng;
+     * [gearCell] = ⚙️ là ô cuối lưới mẫu câu (không có đầu bảng).
+     */
+    data class Head(val shown: Boolean, val gear: Boolean, val gearCell: Boolean)
+
+    /**
+     * [segmented] = có thanh chọn; [quickCount] = số nút nhanh ([quick]); [gear] = bảng có ⚙️ ([Pane.gear]);
+     * [toolsGrid] = lưới đang là ô công cụ; [gearOnStrip] (#239) = ⚙️ đã lên dải gợi ý ⇒ bảng không vẽ ⚙️ nào.
+     * Không thanh chọn + nút nhanh lên dải ⇒ không còn đầu bảng: lưới bắt đầu sát mép trên, thêm được một dòng.
+     */
+    fun head(segmented: Boolean, quickCount: Int, gear: Boolean, toolsGrid: Boolean, gearOnStrip: Boolean = false): Head {
+        val shown = segmented || quickCount > 0
+        val g = gear && !gearOnStrip
+        return Head(shown, gear = shown && g && (segmented || !toolsGrid), gearCell = !shown && g && !toolsGrid)
+    }
+
+    /** Số hàng lưới hiện TRỌN trong bảng cao [paneH]: hàng đầu ở [top], mỗi hàng cao [cellH], khe [gap]. */
+    fun fullRows(paneH: Float, top: Float, cellH: Float, gap: Float): Int =
+        if (cellH <= 0f || paneH < top + cellH) 0 else ((paneH - top + gap) / (cellH + gap)).toInt()
+
     /** Nhãn nút nhanh (đầu bảng không có thanh chọn ⇒ nút giãn, hiện icon + nhãn). */
     fun quickLabel(id: String): String = if (id == QUICK_VOICE) tr("Giọng nói") else tr("Clipboard")
 
