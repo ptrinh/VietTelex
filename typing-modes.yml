@@ -142,6 +142,9 @@ com.readdle.smartemail-Mac: inPlace
 # report Facebook 14/08: từ có dấu "cũng/được/làm" không gõ được vì burst bị
 # nuốt, từ không dấu vẫn ăn). Word/PowerPoint đã inPlace sẵn; Outlook bị thiếu.
 com.microsoft.Outlook: inPlace
+# OpenBot (CopilotKit) — app Tauri, giao diện là WKWebView của hệ thống (wry), KHÔNG
+# phải Electron. Thiếu rule thì rơi vào "app lạ → tap", cùng lớp #44/#47/#85.
+ai.copilotkit.openbot.desktop: inPlace
 com.apple.mail: inPlace
 # MarkEdit — editor là CodeMirror 6 trong WKWebView: xử lý Backspace bằng JS và
 # áp edit vào document model BẤT ĐỒNG BỘ, nên loạt ⌫+retype của tap về sai thứ
