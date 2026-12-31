@@ -91,9 +91,9 @@ private class MlKitEngine(
                 translator = t
                 t.translate(text)          // executor nền của ML Kit; listener về main thread
                     .addOnSuccessListener { if (!closed) onDone(TranslateResult.Ok(it)) }
-                    .addOnFailureListener { if (!closed) onDone(TranslateResult.Failed(it.toString())) }
+                    .addOnFailureListener { if (!closed) onDone(TranslateResult.Failed(it)) }
             }
-            .addOnFailureListener { if (!closed) onDone(TranslateResult.Failed(it.toString())) }
+            .addOnFailureListener { if (!closed) onDone(TranslateResult.Failed(it)) }
     }
 
     override fun close() {
