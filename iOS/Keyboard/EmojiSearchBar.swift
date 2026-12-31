@@ -257,3 +257,11 @@ final class EmojiSearchBar: UIView {
 extension EmojiSearchBar: UIScrollViewDelegate {
     func scrollViewDidScroll(_ scrollView: UIScrollView) { buildVisible() }
 }
+
+/// Tên cố định của các nút trong log Debug mode — kết quả tìm (emoji) và chữ đang tìm không bao giờ vào log.
+extension EmojiSearchBar: TouchLogNaming {
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if view === clear { return "emoji-search-clear" }
+        return view is EmojiResultCell ? "emoji-result" : nil
+    }
+}

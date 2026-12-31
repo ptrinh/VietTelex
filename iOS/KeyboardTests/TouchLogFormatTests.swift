@@ -266,4 +266,49 @@ final class TouchLogFormatTests: XCTestCase {
         XCTAssertEqual(target(nil, in: root), "nil")
         XCTAssertTrue(TouchLogFormat.hitTarget(b, router: root, recordsCharacters: true).contains(secret))
     }
+
+    /// Tên trong log = chuỗi viết sẵn trong mã (+ số thứ tự). `TouchLogName` không có khởi tạo nào nhận
+    /// `String` lúc chạy — đó là chốt chặn ở trình biên dịch, test chỉ ghim dạng chữ ghi ra.
+    func testTouchLogNameIsFixedTextPlusIndex() {
+        let name: TouchLogName = "clip-item"
+        XCTAssertEqual(name.text, "clip-item")
+        XCTAssertEqual(TouchLogName("slot", 2).text, "slot2")
+        XCTAssertEqual(TouchLogName("slot", 2), TouchLogName("slot", 2))
+        XCTAssertNotEqual(TouchLogName("slot", 2), TouchLogName("slot", 3))
+    }
+
+    /// View cha khai tên cho view con (TouchLogNaming): nút ⇒ "button[tên]", view thường ⇒ "view[tên]";
+    /// view cha không biết ⇒ như chưa khai tên. Bản dev kèm nhãn SAU tên; bản phát hành thì không.
+    @MainActor func testContainerNamesItsChildren() {
+        let root = UIView()
+        let panel = TouchLogNamingPanel()
+        root.addSubview(panel)
+        for v in [panel.known, panel.row, panel.unknown] as [UIView] { v.accessibilityLabel = secret }
+        XCTAssertEqual(target(panel.known, in: root), "button[panel-button]")
+        XCTAssertEqual(target(panel.row, in: root), "view[panel-row]")
+        XCTAssertEqual(target(panel.unknown, in: root), "button[?UIButton]")
+        XCTAssertEqual(TouchLogFormat.hitTarget(panel.known, router: root, recordsCharacters: true),
+                       "button[panel-button \(secret)]")
+        XCTAssertEqual(TouchLogFormat.declaredName(of: panel.row, upTo: root)?.text, "panel-row")
+        XCTAssertNil(TouchLogFormat.declaredName(of: panel.unknown, upTo: root))
+    }
+}
+
+/// Bảng giả cho test: khai tên một nút và một dòng, không khai nút còn lại.
+private final class TouchLogNamingPanel: UIView, TouchLogNaming {
+    let known = UIButton(type: .custom)
+    let unknown = UIButton(type: .custom)
+    let row = UIView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        for v in [known, unknown, row] as [UIView] { addSubview(v) }
+    }
+    required init?(coder: NSCoder) { fatalError() }
+
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if view === known { return "panel-button" }
+        if view === row { return "panel-row" }
+        return nil
+    }
 }

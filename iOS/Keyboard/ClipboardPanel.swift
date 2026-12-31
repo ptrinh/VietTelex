@@ -136,6 +136,29 @@ final class ClipboardPanel: UIView {
     #endif
 }
 
+/// Tên cố định của các nút trong log Debug mode (TouchLogFormat.hitTarget) — nhãn trợ năng của một
+/// mục ("Dán: <nội dung>") là clipboard của người dùng, không bao giờ vào log.
+extension ClipboardPanel: TouchLogNaming {
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if view === closeButton { return "clip-close" }
+        if view === clearButton { return "clip-clear" }
+        return nil
+    }
+}
+
+extension ClearAllCell: TouchLogNaming {
+    func touchLogName(for view: UIView) -> TouchLogName? { view === button ? "clip-clear" : nil }
+}
+
+extension ClipCell: TouchLogNaming {
+    func touchLogName(for view: UIView) -> TouchLogName? {
+        if view === body { return "clip-item" }
+        if view === pin { return "clip-pin" }
+        if view === del { return "clip-delete" }
+        return nil
+    }
+}
+
 extension ClipboardPanel: UITableViewDataSource {
     func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { rows.count }
 

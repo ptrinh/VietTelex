@@ -5,6 +5,11 @@
 // app. KÝ TỰ (maintainer 25/09/2026: "record từng ký tự cho dễ debug") CHỈ vào file
 // App Group mà user tự xem/xoá — os_log hệ thống KHÔNG nhận ký tự (sysdiagnose có
 // thể rời máy).
+// PRIVACY: người dùng dán log này lên issue công khai. Bản phát hành (`recordsCharacters`
+// = false) chỉ ghi quyết định + hình học + độ dài — KHÔNG chữ đã gõ, clipboard, chữ gợi ý,
+// mẫu câu, gõ tắt, emoji. Control được nhắc tới bằng TÊN CỐ ĐỊNH (`TouchLogName`), không
+// bao giờ bằng nhãn trợ năng / tiêu đề: nhãn của mục clipboard, ô gợi ý, phím ký tự… chính
+// là nội dung. Thêm dòng log mới: chỉ nội suy số, cờ, tên viết sẵn trong mã.
 // Hai đích: os_log "VTKB touch" (Console.app qua cáp) VÀ file touchlog.txt trong App
 // Group — app đọc + nút Copy (cần "Cho phép Toàn quyền": không có Full Access thì
 // extension không ghi được container chung, chỉ còn os_log).
@@ -12,6 +17,32 @@ import Foundation
 import os.log
 import QuartzCore
 import UIKit
+
+/// Tên CỐ ĐỊNH của một control trong log Debug mode ("clip-item", "slot2", "shift").
+/// PRIVACY: chỉ dựng được từ chuỗi VIẾT SẴN trong mã (StaticString — literal) + số thứ tự; trình
+/// biên dịch không nhận chuỗi lúc chạy, nên nhãn trợ năng / tiêu đề / nội dung người dùng không
+/// thể đi qua kiểu này vào log.
+struct TouchLogName: ExpressibleByStringLiteral, Equatable {
+    private let base: StaticString
+    private let index: Int?
+
+    init(_ base: StaticString, _ index: Int? = nil) {
+        self.base = base
+        self.index = index
+    }
+    init(stringLiteral value: StaticString) { self.init(value) }
+
+    var text: String { index.map { "\(base)\($0)" } ?? "\(base)" }
+    static func == (a: TouchLogName, b: TouchLogName) -> Bool { a.text == b.text }
+}
+
+/// View khai tên cố định cho log Debug mode — của chính nó hoặc của view nằm trong nó (nút trong
+/// bảng, ô danh sách). CHỈ được hỏi lúc ghi dòng `HIT` (Debug mode bật): tắt = 0 việc, kể cả lúc dựng view.
+@MainActor
+protocol TouchLogNaming: AnyObject {
+    /// Tên của `view` — chính view này hoặc một view con cháu của nó. nil = không biết ⇒ hỏi tiếp view cha.
+    func touchLogName(for view: UIView) -> TouchLogName?
+}
 
 enum TouchLog {
     nonisolated(unsafe) static var enabled = false
@@ -101,22 +132,29 @@ enum TouchLog {
 
     /// Button keys (space, return, dấu câu…) don't go through the letter router —
     /// log their touch-down lag too: the bottom row sits on the system-gesture edge.
-    static func buttonDown(_ name: String, touchTimestamp: TimeInterval?) {
+    static func buttonDown(_ name: TouchLogName, touchTimestamp: TimeInterval?) {
         guard enabled else { return }
         let lag = touchTimestamp.map { String(format: "%.1fms", (CACurrentMediaTime() - $0) * 1000) } ?? "?"
-        os_log("VTKB touch %{public}@ DOWN lag=%{public}@", log: log, type: .default, name, lag)
-        write("\(name) DOWN lag=\(lag)")
+        os_log("VTKB touch %{public}@ DOWN lag=%{public}@", log: log, type: .default, name.text, lag)
+        write("\(name.text) DOWN lag=\(lag)")
     }
 
     /// Every touch-began hit-test verdict (deduped per touch timestamp), so a touch
     /// that never reaches the letter router shows WHERE it went (slot/control/nil).
+    /// Đích do TouchLogFormat.hitTarget dựng — tên cố định, không nhãn. os_log không bao giờ nhận
+    /// ký tự; file chỉ kèm nhãn ở bản dev (`recordsCharacters`).
     nonisolated(unsafe) private static var lastHitStamp: TimeInterval = -1
-    static func hitTest(target: String, y: Double, stamp: TimeInterval) {
+    @MainActor
+    static func hitTest(view: UIView?, router: UIView, y: Double, stamp: TimeInterval) {
         guard enabled, stamp != lastHitStamp else { return }
         lastHitStamp = stamp
-        let s = String(format: "HIT %@ y=%.0f", target, y)
-        os_log("VTKB touch %{public}@", log: log, type: .default, s)
-        write(s)
+        let plain = String(format: "HIT %@ y=%.0f",
+                           TouchLogFormat.hitTarget(view, router: router, recordsCharacters: false), y)
+        os_log("VTKB touch %{public}@", log: log, type: .default, plain)
+        write(recordsCharacters
+              ? String(format: "HIT %@ y=%.0f",
+                       TouchLogFormat.hitTarget(view, router: router, recordsCharacters: true), y)
+              : plain)
     }
 
     static func touchEnded(cancelled: Bool, routed: Bool) {
@@ -270,18 +308,37 @@ enum TouchLogFormat {
         }
     }
 
-    /// Đích của dòng `HIT` (view nhận cú chạm; `router` = KeyboardView — lưới phím chữ).
+    /// Đích của dòng `HIT`: view nhận cú chạm (`router` = KeyboardView — lưới phím chữ tự chọn phím).
+    /// PRIVACY: an toàn MẶC ĐỊNH — chỉ ghi LOẠI ("button" = UIControl, "view") + tên cố định do mã
+    /// khai (`TouchLogNaming`); control chưa khai tên ⇒ "button[?TênLớp]". Nhãn trợ năng / tiêu đề
+    /// KHÔNG được đọc khi `recordsCharacters` tắt: nhãn của mục clipboard ("Dán: …"), ô gợi ý, phím
+    /// ký tự, emoji là nội dung người dùng. Bản dev (`recordsCharacters`) kèm nhãn sau tên.
     @MainActor
     static func hitTarget(_ view: UIView?, router: UIView, recordsCharacters: Bool) -> String {
         guard let view else { return "nil" }
         if view === router { return "router" }
-        if let b = view as? KeyboardView.KeyButton {
-            return "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
+        let name = declaredName(of: view, upTo: router)
+        let control = view is UIControl
+        let kind = String(describing: type(of: view))
+        guard control || name != nil else { return kind }
+        var inner = name?.text ?? "?" + kind
+        if recordsCharacters, let label = view.accessibilityLabel ?? (view as? UIButton)?.currentTitle,
+           !label.isEmpty {
+            inner += " " + label
         }
-        if let b = view as? UIButton {
-            return "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
+        return (control ? "button[" : "view[") + inner + "]"
+    }
+
+    /// Tên cố định của `view`: hỏi chính nó rồi lần lượt các view cha tới `root` (kể cả `root`).
+    @MainActor
+    static func declaredName(of view: UIView, upTo root: UIView) -> TouchLogName? {
+        var current: UIView? = view
+        while let c = current {
+            if let name = (c as? TouchLogNaming)?.touchLogName(for: view) { return name }
+            if c === root { return nil }
+            current = c.superview
         }
-        return String(describing: type(of: view))
+        return nil
     }
 
     /// Gộp dòng y hệt dòng trước: dòng đầu của chuỗi in ngay, dòng lặp không in, hết chuỗi in
