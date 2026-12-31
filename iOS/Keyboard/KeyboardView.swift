@@ -7736,14 +7736,9 @@ final class KeyboardView: UIView, UIInputViewAudioFeedback {
         if event?.type == .touches { snapInteracted = true }
         let v = routedHitTest(point, with: event, time: event?.timestamp)
         if TouchLog.enabled, let e = event, e.type == .touches {
-            let target: String
-            if v === self { target = "router" }
-            else if let b = v as? KeyButton {
-                target = "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
-            } else if let b = v as? UIButton {
-                target = "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
-            } else { target = v.map { String(describing: type(of: $0)) } ?? "nil" }
-            TouchLog.hitTest(target: target, y: Double(point.y), stamp: e.timestamp)
+            TouchLog.hitTest(target: TouchLogFormat.hitTarget(v, router: self,
+                                                              recordsCharacters: TouchLog.recordsCharacters),
+                             y: Double(point.y), stamp: e.timestamp)
         }
         return v
     }

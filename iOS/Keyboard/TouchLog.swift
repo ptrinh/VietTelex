@@ -270,6 +270,20 @@ enum TouchLogFormat {
         }
     }
 
+    /// Đích của dòng `HIT` (view nhận cú chạm; `router` = KeyboardView — lưới phím chữ).
+    @MainActor
+    static func hitTarget(_ view: UIView?, router: UIView, recordsCharacters: Bool) -> String {
+        guard let view else { return "nil" }
+        if view === router { return "router" }
+        if let b = view as? KeyboardView.KeyButton {
+            return "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
+        }
+        if let b = view as? UIButton {
+            return "button[\(b.accessibilityLabel ?? b.currentTitle ?? "?")]"
+        }
+        return String(describing: type(of: view))
+    }
+
     /// Gộp dòng y hệt dòng trước: dòng đầu của chuỗi in ngay, dòng lặp không in, hết chuỗi in
     /// "  ×N" (N = tổng số lần) trước dòng mới.
     struct Collapser {
