@@ -128,6 +128,218 @@ final class DynamicSnippetsTests: XCTestCase {
     }
 }
 
+// MARK: - Bộ quyết định của một lượt tải (#222) — thuần, không mạng
+
+final class DynamicFetchDecisionTests: XCTestCase {
+    private let urlOnce = DynamicFetch.Step.done(.url(remember: false), cancel: true)
+
+    /// Link tới tệp / trang web: quyết định "chèn link" NGAY ở header, huỷ, không xin byte nào của body.
+    func testNonTextContentTypeDecidesAtHeadersWithNoBodyRequested() {
+        for ct in ["application/octet-stream", "application/zip", "application/vnd.android.package-archive",
+                   "text/html; charset=utf-8", "image/png", "text/plainx", "Application/PDF"] {
+            var f = DynamicFetch()
+            XCTAssertEqual(f.room, 0, "chưa có header: chưa nhận body")
+            XCTAssertEqual(f.handle(.headers(status: 200, contentType: ct)), .done(.url(remember: true), cancel: true), ct)
+            XCTAssertEqual(f.room, 0, "không xin byte nào của body — \(ct)")
+            XCTAssertEqual(f.received, 0, ct)
+            XCTAssertEqual(f.handle(.bytes(65536)), .ignored, "dữ liệu còn trên đường tới sau khi huỷ")
+            XCTAssertEqual(f.received, 0, ct)
+        }
+    }
+
+    /// Mã ≠ 200, không phải HTTP, thiếu Content-Type: cũng dừng ở header nhưng KHÔNG nhớ (chưa chắc do link).
+    func testOtherRefusalsAtHeadersAreNotRemembered() {
+        let cases: [(Int?, String?)] = [(404, "text/plain"), (500, "application/json"), (403, "application/octet-stream"),
+                                        (206, "text/plain"), (204, "text/plain"), (304, nil), (nil, nil), (nil, "text/plain"),
+                                        (200, nil), (200, ""), (200, "  "), (200, "; charset=utf-8")]
+        for (status, ct) in cases {
+            var f = DynamicFetch()
+            XCTAssertEqual(f.handle(.headers(status: status, contentType: ct)), urlOnce,
+                           "\(status.map(String.init) ?? "nil") \(ct ?? "nil")")
+            XCTAssertEqual(f.room, 0)
+        }
+    }
+
+    /// Chữ: đọc tới maxBytes + 1 (byte dư để biết đã cắt) rồi huỷ phần còn lại.
+    func testTextAnswerStopsAfterMaxBytesPlusOne() {
+        let limit = DynamicSnippets.maxBytes + 1
+        for ct in ["text/plain", "Text/Plain; charset=UTF-8", "application/json", "text/json"] {
+            var f = DynamicFetch()
+            XCTAssertEqual(f.limit, limit)
+            XCTAssertEqual(f.handle(.headers(status: 200, contentType: ct)), .proceed, ct)
+            XCTAssertEqual(f.room, limit)
+            XCTAssertEqual(f.handle(.bytes(600)), .proceed)
+            XCTAssertEqual(f.room, limit - 600)
+            XCTAssertEqual(f.handle(.bytes(65536)), .done(.body, cancel: true), "đủ rồi: huỷ phần còn lại")
+            XCTAssertEqual(f.received, limit, "không đếm (và không giữ) quá giới hạn")
+            XCTAssertEqual(f.room, 0)
+            XCTAssertEqual(f.handle(.bytes(65536)), .ignored)
+            XCTAssertEqual(f.handle(.finished), .ignored)
+            XCTAssertEqual(f.received, limit)
+        }
+        // Vừa đúng maxBytes rồi hết: chưa tới giới hạn ⇒ chờ "xong", không cần huỷ.
+        var exact = DynamicFetch()
+        XCTAssertEqual(exact.handle(.headers(status: 200, contentType: "text/plain")), .proceed)
+        XCTAssertEqual(exact.handle(.bytes(DynamicSnippets.maxBytes)), .proceed)
+        XCTAssertEqual(exact.room, 1)
+        XCTAssertEqual(exact.handle(.finished), .done(.body, cancel: false))
+        // Câu trả lời ngắn, cả câu rỗng.
+        var short = DynamicFetch()
+        XCTAssertEqual(short.handle(.headers(status: 200, contentType: "application/json")), .proceed)
+        XCTAssertEqual(short.handle(.bytes(6)), .proceed)
+        XCTAssertEqual(short.handle(.finished), .done(.body, cancel: false))
+        var empty = DynamicFetch()
+        XCTAssertEqual(empty.handle(.headers(status: 200, contentType: "text/plain")), .proceed)
+        XCTAssertEqual(empty.handle(.finished), .done(.body, cancel: false))
+    }
+
+    /// Hết hạn ở bất kỳ lúc nào: chèn link MỘT lần, huỷ lượt tải; sự kiện tới sau bị bỏ qua.
+    func testDeadlineInsertsLinkOnce() {
+        let text = DynamicFetch.Event.headers(status: 200, contentType: "text/plain")
+        let before: [[DynamicFetch.Event]] = [
+            [],                                   // chưa có header (máy chủ im lặng)
+            [text],                               // có header, chưa có body
+            [text, .bytes(10), .bytes(500)],      // body nhỏ giọt
+        ]
+        let late: [DynamicFetch.Event] = [text, .bytes(2000), .finished, .failed, .deadline]
+        for events in before {
+            var f = DynamicFetch()
+            for e in events { XCTAssertEqual(f.handle(e), .proceed) }
+            XCTAssertEqual(f.handle(.deadline), urlOnce)
+            for e in late { XCTAssertEqual(f.handle(e), .ignored, "\(e) sau khi đã hết hạn") }
+        }
+        // Đã quyết định xong thì hết hạn tới sau không chèn thêm.
+        var done = DynamicFetch()
+        _ = done.handle(text)
+        _ = done.handle(.bytes(5))
+        XCTAssertEqual(done.handle(.finished), .done(.body, cancel: false))
+        XCTAssertEqual(done.handle(.deadline), .ignored)
+    }
+
+    /// Lỗi mạng / bị chặn mạng (không Full Access) / kết thúc mà không có header: chèn link, không nhớ, không cần huỷ.
+    func testFailureInsertsLinkWithoutCancel() {
+        let text = DynamicFetch.Event.headers(status: 200, contentType: "text/plain")
+        var f = DynamicFetch()
+        XCTAssertEqual(f.handle(.failed), .done(.url(remember: false), cancel: false))
+        var midway = DynamicFetch()
+        _ = midway.handle(text)
+        _ = midway.handle(.bytes(100))
+        XCTAssertEqual(midway.handle(.failed), .done(.url(remember: false), cancel: false), "đứt giữa chừng: không chèn nửa câu")
+        var noHeaders = DynamicFetch()
+        XCTAssertEqual(noHeaders.handle(.finished), .done(.url(remember: false), cancel: false))
+        var bytesFirst = DynamicFetch()
+        XCTAssertEqual(bytesFirst.handle(.bytes(10)), urlOnce, "body trước header: không tin")
+        var twice = DynamicFetch()
+        _ = twice.handle(text)
+        XCTAssertEqual(twice.handle(.headers(status: 200, contentType: "application/zip")), urlOnce, "header lần hai: không nhớ")
+    }
+
+    /// Đúng-một-lần: với MỌI thứ tự sự kiện (dài tới 5), có nhiều nhất một quyết định, trước nó toàn "tiếp tục",
+    /// sau nó toàn "bỏ qua"; và hễ có sự kiện kết thúc (xong / lỗi / hết hạn) thì chắc chắn đã có quyết định —
+    /// không chèn hai lần, không lượt chạm nào mất.
+    func testExactlyOneDecisionWhateverTheOrderOfEvents() {
+        let alphabet: [DynamicFetch.Event] = [
+            .headers(status: 200, contentType: "text/plain"), .headers(status: 200, contentType: "application/zip"),
+            .headers(status: 404, contentType: "text/plain"), .bytes(400), .bytes(5000), .finished, .failed, .deadline,
+        ]
+        var checked = 0
+        var bad: [String] = []
+        func walk(_ prefix: [DynamicFetch.Event]) {
+            if !prefix.isEmpty {
+                var f = DynamicFetch()
+                let steps = prefix.map { f.handle($0) }
+                let at = steps.firstIndex { if case .done = $0 { return true } else { return false } }
+                var ok = f.received <= f.limit
+                if let at {
+                    ok = ok && steps[..<at].allSatisfy { $0 == .proceed } && steps[(at + 1)...].allSatisfy { $0 == .ignored }
+                } else {
+                    ok = ok && steps.allSatisfy { $0 == .proceed }
+                        && !prefix.contains { $0 == .finished || $0 == .failed || $0 == .deadline }
+                }
+                if !ok, bad.count < 5 { bad.append("\(prefix) ⇒ \(steps)") }
+                checked += 1
+            }
+            if prefix.count < 5 { for e in alphabet { walk(prefix + [e]) } }
+        }
+        walk([])
+        XCTAssertEqual(bad, [])
+        XCTAssertEqual(checked, 8 + 64 + 512 + 4096 + 32768)
+    }
+
+    /// Quyết định ⇒ chữ chèn: body đã giữ đi qua DynamicSnippets.body (cắt ở ranh giới UTF-8, rỗng / nhị phân ⇒ link).
+    func testInsertFromOutcome() {
+        XCTAssertEqual(DynamicSnippets.insert(.body, data: Data("25.400 ₫\n".utf8)), .text("25.400 ₫"))
+        XCTAssertEqual(DynamicSnippets.insert(.body, data: Data()), .url(remember: false))
+        XCTAssertEqual(DynamicSnippets.insert(.body, data: Data(" \n".utf8)), .url(remember: false))
+        XCTAssertEqual(DynamicSnippets.insert(.body, data: Data([0x50, 0x4B, 0x03, 0x04, 0xFF, 0xFE])), .url(remember: false),
+                       "tệp nhị phân khai nhầm là chữ: chèn link, và không nhớ (kiểu nội dung nói là chữ)")
+        // 1001 byte giữ lại, byte 1000–1002 của câu trả lời là "₫": cắt về 999 chữ "a", không ra ký tự thay thế.
+        let cut = Data((String(repeating: "a", count: 999) + "₫").utf8.prefix(DynamicSnippets.maxBytes + 1))
+        XCTAssertEqual(cut.count, DynamicSnippets.maxBytes + 1)
+        XCTAssertEqual(DynamicSnippets.insert(.body, data: cut), .text(String(repeating: "a", count: 999)))
+        XCTAssertEqual(DynamicSnippets.insert(.url(remember: true), data: Data("x".utf8)), .url(remember: true))
+        XCTAssertEqual(DynamicSnippets.insert(.url(remember: false), data: Data("x".utf8)), .url(remember: false))
+    }
+
+    /// Chạy một lượt tải giả qua bộ quyết định tới khi có kết quả.
+    private func outcome(_ events: [DynamicFetch.Event], body: String = "") -> DynamicInsert? {
+        var f = DynamicFetch()
+        for e in events {
+            if case let .done(o, _) = f.handle(e) { return DynamicSnippets.insert(o, data: Data(body.utf8)) }
+        }
+        return nil
+    }
+
+    /// Bộ nhớ link: CHỈ giữ trường hợp "200 + kiểu nội dung không phải chữ"; có trần, đầy thì bỏ link cũ nhất.
+    func testLinkMemoryHoldsOnlyOKNonTextLinksAndIsBounded() {
+        var m = DynamicLinkMemory()
+        let file = "https://example.com/releases/download/v1/app.ipa"
+        XCTAssertFalse(m.contains(file))
+
+        let text = DynamicFetch.Event.headers(status: 200, contentType: "text/plain")
+        let notRemembered: [(String, [DynamicFetch.Event], String)] = [
+            ("404", [.headers(status: 404, contentType: "application/octet-stream")], ""),
+            ("500", [.headers(status: 500, contentType: "text/html")], ""),
+            ("loi-mang", [.failed], ""),
+            ("het-han-truoc-header", [.deadline], ""),
+            ("het-han-giua-body", [text, .bytes(3), .deadline], "abc"),
+            ("thieu-content-type", [.headers(status: 200, contentType: nil)], ""),
+            ("chu", [text, .bytes(6), .finished], "25.400"),
+            ("chu-dai-bi-cat", [.headers(status: 200, contentType: "application/json"), .bytes(5000)],
+             String(repeating: "a", count: 1001)),
+            ("chu-rong", [text, .finished], ""),
+            ("dut-giua-chung", [text, .bytes(3), .failed], "abc"),
+        ]
+        for (name, events, body) in notRemembered {
+            let url = "https://example.com/\(name)"
+            let result = outcome(events, body: body)
+            XCTAssertNotNil(result, name)
+            if let result { m.note(url, result) }
+            XCTAssertFalse(m.contains(url), "không được nhớ: \(name)")
+        }
+        XCTAssertTrue(m.links.isEmpty)
+
+        let result = outcome([.headers(status: 200, contentType: "application/octet-stream")])
+        XCTAssertEqual(result, .url(remember: true))
+        if let result { m.note(file, result); m.note(file, result) }
+        XCTAssertEqual(m.links, [file], "nhớ một lần, không lặp")
+        XCTAssertTrue(m.contains(file))
+        XCTAssertFalse(m.contains(file + "?v=2"), "khoá là nguyên văn mẫu câu")
+        m.note(file, .text("25.400"))
+        m.note(file, .url(remember: false))
+        XCTAssertTrue(m.contains(file), "kết quả khác không xoá link đã nhớ")
+
+        let cap = DynamicLinkMemory.capacity
+        for i in 0..<100 { m.note("https://example.com/f\(i).zip", .url(remember: true)) }
+        XCTAssertEqual(m.links.count, cap, "có trần")
+        XCTAssertLessThanOrEqual(cap, 64, "bộ nhớ nhỏ")
+        XCTAssertFalse(m.contains(file), "đầy ⇒ bỏ link cũ nhất")
+        XCTAssertFalse(m.contains("https://example.com/f\(99 - cap).zip"))
+        XCTAssertTrue(m.contains("https://example.com/f\(100 - cap).zip"))
+        XCTAssertTrue(m.contains("https://example.com/f99.zip"))
+    }
+}
+
 // MARK: - URLProtocol giả cho mẫu động (không có mạng thật)
 
 /// Trả header ngay rồi NHỎ GIỌT body từng mẩu trên luồng nền, và ghi lại đã phát bao nhiêu / đã phát hết chưa /
@@ -208,6 +420,104 @@ final class PhraseStub: URLProtocol {
     override func stopLoading() {
         stopLock.lock(); stopped = true; stopLock.unlock()
         if let key = request.url?.absoluteString { Self.note(key) { $0.stopped = true } }
+    }
+}
+
+// MARK: - Lượt tải thật qua URLSession (DynamicPhraseFetch) với máy chủ giả
+
+/// URLSession thật (phiên riêng chỉ có `PhraseStub`) — kiểm phần nối mạng: huỷ ở header, hạn cho cả lượt, đúng một lần.
+final class DynamicPhraseFetchTests: XCTestCase {
+    @MainActor final class Results { var got: [DynamicInsert] = [] }
+    private var session: URLSession!
+
+    override func setUp() {
+        super.setUp()
+        PhraseStub.reset()
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.protocolClasses = [PhraseStub.self]
+        session = URLSession(configuration: cfg)
+    }
+
+    override func tearDown() {
+        session.invalidateAndCancel()
+        session = nil
+        PhraseStub.reset()
+        super.tearDown()
+    }
+
+    /// Bắt đầu một lượt tải rồi chờ kết quả đầu tiên (tối đa `wait` giây).
+    @MainActor private func fetch(_ url: String, timeout: TimeInterval = 30, wait: TimeInterval = 15) -> Results {
+        let results = Results()
+        DynamicPhraseFetch.start(URL(string: url)!, session: session, timeout: timeout) { results.got.append($0) }
+        let end = Date().addingTimeInterval(wait)
+        while results.got.isEmpty, Date() < end { KeyboardBenchTests.spin(0.01) }
+        return results
+    }
+
+    @MainActor private func waitStopped(_ url: String, timeout: TimeInterval = 5) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while !PhraseStub.seen(url).stopped, Date() < end { KeyboardBenchTests.spin(0.01) }
+        return PhraseStub.seen(url).stopped
+    }
+
+    /// Tệp 128 MB kiểu nhị phân, phát trong ≥ 4 giây, hạn 30 giây: kết quả phải tới từ HEADER (không phải từ hạn,
+    /// không phải vì đã tải xong), lượt tải bị huỷ khi phần lớn tệp chưa hề được phát.
+    @MainActor func testHugeNonTextResponseIsCancelledAtHeaders() {
+        let url = PhraseStub.url("huge.bin")
+        let route = PhraseStub.Route(headers: ["Content-Type": "application/octet-stream"],
+                                     chunk: Data(count: 64 * 1024), chunks: 2000, interval: 0.002)
+        PhraseStub.set(url, route)
+        let started = Date()
+        let results = fetch(url)
+        XCTAssertEqual(results.got, [.url(remember: true)])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 3, "kết quả phải tới ngay khi có header")
+        XCTAssertFalse(PhraseStub.seen(url).finished)
+        XCTAssertTrue(waitStopped(url), "lượt tải không bị huỷ")
+        let seen = PhraseStub.seen(url)
+        XCTAssertFalse(seen.finished, "tệp vẫn được tải hết")
+        XCTAssertLessThan(seen.sent, route.totalBytes / 2, "huỷ quá muộn: đã phát \(seen.sent) byte")
+        KeyboardBenchTests.spin(0.3)
+        XCTAssertEqual(results.got.count, 1, "chỉ báo kết quả MỘT lần")
+    }
+
+    /// Máy chủ không bao giờ trả lời: hết hạn ⇒ chèn link đúng một lần, lượt tải bị huỷ.
+    @MainActor func testDeadlineInsertsLinkOnceWhenServerNeverAnswers() {
+        let url = PhraseStub.url("silent")
+        PhraseStub.set(url, .init(hang: true))
+        let results = fetch(url, timeout: 0.3)
+        XCTAssertEqual(results.got, [.url(remember: false)])
+        XCTAssertTrue(waitStopped(url), "lượt tải không bị huỷ khi hết hạn")
+        KeyboardBenchTests.spin(0.5)
+        XCTAssertEqual(results.got, [.url(remember: false)], "huỷ xong không được báo thêm lần nữa")
+    }
+
+    /// Chữ nhỏ giọt đều (1 byte / 50 ms, không bao giờ "lặng" đủ lâu): hạn tính cho CẢ lượt nên vẫn cắt,
+    /// chèn link chứ không chèn nửa câu, và không chờ 10 giây cho tới khi máy chủ phát xong.
+    @MainActor func testDeadlineCoversTheWholeFetchNotJustIdleTime() {
+        let url = PhraseStub.url("drip.txt")
+        PhraseStub.set(url, .init(headers: ["Content-Type": "text/plain"], chunk: Data("a".utf8), chunks: 200, interval: 0.05))
+        let started = Date()
+        let results = fetch(url, timeout: 0.4)
+        XCTAssertEqual(results.got, [.url(remember: false)])
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
+        XCTAssertTrue(waitStopped(url))
+        XCTAssertFalse(PhraseStub.seen(url).finished)
+        KeyboardBenchTests.spin(0.5)
+        XCTAssertEqual(results.got.count, 1)
+    }
+
+    /// Hai lượt cùng lúc tới cùng một link: mỗi lượt báo đúng một kết quả của riêng nó.
+    @MainActor func testConcurrentFetchesEachReportOnce() {
+        let url = PhraseStub.url("gold")
+        PhraseStub.set(url, .init(headers: ["Content-Type": "application/json"], chunk: Data("84,5".utf8), chunks: 1))
+        let a = Results(), b = Results()
+        DynamicPhraseFetch.start(URL(string: url)!, session: session, timeout: 30) { a.got.append($0) }
+        DynamicPhraseFetch.start(URL(string: url)!, session: session, timeout: 30) { b.got.append($0) }
+        let end = Date().addingTimeInterval(15)
+        while a.got.isEmpty || b.got.isEmpty, Date() < end { KeyboardBenchTests.spin(0.01) }
+        KeyboardBenchTests.spin(0.3)
+        XCTAssertEqual(a.got, [.text("84,5")])
+        XCTAssertEqual(b.got, [.text("84,5")])
     }
 }
 
