@@ -402,6 +402,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /** Test: dải chỉ có nút đang chia đều (#239). */
     @androidx.annotation.VisibleForTesting
     internal val evenForTest: Boolean get() = even()
+    /** Test: mép trái / phải (px) của khung pill đè dải; null = không có chỗ cho pill. */
+    @androidx.annotation.VisibleForTesting
+    internal fun pillSpanForTest(): Pair<Float, Float>? = if (pillBox()) pillL to pillR else null
     /** Test: tâm ô gợi ý [i] (px); null = ô trống. */
     @androidx.annotation.VisibleForTesting
     internal fun slotCenterForTest(i: Int): android.graphics.PointF? =
@@ -850,8 +853,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     /**
      * Khung ngang của pill đè dải → [pillL] / [pillR] (px); false = không có chỗ ⇒ không vẽ, không chạm được. Bố cục
      * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239, công cụ luôn hiện): khe giữa cụm trái và cụm
-     * phải. Dải chia đều: thay các ô công cụ (con trỏ…📋), hoặc các ô lệnh clipboard khi bảng sửa mở; công cụ phải
-     * hiện (bảng ☰ / bảng clipboard đang mở) ⇒ không có chỗ.
+     * phải. Dải chia đều: thay các ô công cụ (con trỏ…📋) và nằm giữa cả dải ([StripGeometry.centeredPillMargin]),
+     * hoặc thay các ô lệnh clipboard khi bảng sửa mở; công cụ phải hiện (bảng ☰ / bảng clipboard đang mở) ⇒ không có chỗ.
      */
     private fun pillBox(): Boolean {
         if (even()) {
@@ -863,6 +866,9 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                         evenHas(StripGeometry.EVEN_DISMISS) -> evenL[StripGeometry.EVEN_DISMISS]
                         else -> width - theme.dp(buddyDp)
                     }
+                    // ☰ ở lại bên trái ⇒ khe lệch phải: căn pill vào giữa cả dải khi còn đủ chỗ.
+                    val m = StripGeometry.centeredPillMargin(width.toFloat(), pillL, pillR, theme.dp(StripGeometry.MIN_PILL_SPAN))
+                    if (m >= 0f) { pillL = m; pillR = width - m }
                 }
                 evenActions > 0 -> { pillL = editSpanL(); pillR = editSpanR() }
                 else -> return false

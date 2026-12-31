@@ -345,6 +345,19 @@ class StripGeometryTest {
             }
     }
 
+    /** #239 (báo ở 2.0.7): pill đè dải chia đều nằm giữa cả dải — lề mỗi bên = phía có nút rộng hơn; hẹp quá thì -1. */
+    @Test fun pillOnButtonsOnlyStripIsCentredOnTheWholeStrip() {
+        // Mặc định: ☰ (72 dp) bên trái, bên phải trống ⇒ lề 72 mỗi bên, pill 72…288 (tâm 180 = giữa dải 360).
+        assertEquals(72f, StripGeometry.centeredPillMargin(360f, 72f, 360f, StripGeometry.MIN_PILL_SPAN), 0.001f)
+        // Bật 😊 + ⌄ (7 ô): phải có hai ô ⇒ lề theo bên phải.
+        val cell = 360f / 7
+        assertEquals(2 * cell, StripGeometry.centeredPillMargin(360f, cell, 360f - 2 * cell, StripGeometry.MIN_PILL_SPAN), 0.001f)
+        // Không có ☰: không lề nào ⇒ 0 (cả dải).
+        assertEquals(0f, StripGeometry.centeredPillMargin(360f, 0f, 360f, StripGeometry.MIN_PILL_SPAN), 0.001f)
+        // Đối xứng thì hẹp hơn mức tối thiểu ⇒ -1: giữ khe lệch để chữ còn đọc được.
+        assertEquals(-1f, StripGeometry.centeredPillMargin(200f, 70f, 200f, StripGeometry.MIN_PILL_SPAN), 0.001f)
+    }
+
     /** Vùng chạm vẫn rộng rãi: máy 360 dp bật hết nút (☰ con trỏ ⚙️ 🎤 📋 😊 ⌄) + nhân vật — mỗi ô ≥ 40 dp như ô 📋 cũ. */
     @Test fun buttonsOnlyCellsStayComfortablyLarge() {
         val left = FloatArray(StripGeometry.EVEN_COUNT)

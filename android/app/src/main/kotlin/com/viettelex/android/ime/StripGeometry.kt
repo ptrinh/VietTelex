@@ -63,6 +63,17 @@ object StripGeometry {
     /** Pill đè dải (trạng thái / xem trước vuốt ⌫ / Khôi phục) cần ít nhất chừng này (dp) mới vẽ khi chỉ còn khe giữa các nút. */
     const val MIN_PILL_SPAN = 72f
 
+    /**
+     * Dải chia đều (#239): pill đè dải thay các ô công cụ, ☰ ở lại bên trái ⇒ khe còn lại [left]…[right] lệch phải
+     * nửa ô và pill căn giữa khe đó trông lệch (báo ở 2.0.7). Trả lề MỖI BÊN để pill nằm giữa CẢ dải
+     * ([width]): bên rộng hơn trong hai phía đã có nút. Khe đối xứng hẹp hơn [minSpan] ⇒ -1: caller dùng nguyên
+     * khe lệch (đọc được chữ quan trọng hơn cân giữa). Cùng đơn vị với [width].
+     */
+    fun centeredPillMargin(width: Float, left: Float, right: Float, minSpan: Float): Float {
+        val m = maxOf(left, width - right)
+        return if (width - 2 * m >= minSpan) m else -1f
+    }
+
     // --- #239: dải chỉ có nút ("Thanh gợi ý" tắt + "Giữ thanh công cụ", StripMode.BUTTONS) chia đều bề ngang ---
     const val EVEN_MENU = 0
     const val EVEN_EDIT = 1
