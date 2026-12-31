@@ -254,13 +254,16 @@ object ImeIcons {
             moveTo(7.5f, 12f); lineTo(2.5f, 12f); moveTo(5f, 9.5f); lineTo(2.5f, 12f); lineTo(5f, 14.5f)
         }
         p(SETTINGS, 1.6f) {
-            addCircle(12f, 12f, 3f, Path.Direction.CW)
-            addCircle(12f, 12f, 6.5f, Path.Direction.CW)
+            // Viền bánh răng 8 răng + lỗ giữa. Bản trước (hai vòng tròn + 8 vạch toả ra) đọc thành mặt trời (#239).
+            val root = RectF(5f, 5f, 19f, 19f)            // chân răng: r = 7
+            val tip = RectF(2.4f, 2.4f, 21.6f, 21.6f)     // đỉnh răng: r = 9.6
             for (i in 0 until 8) {
-                val a = Math.toRadians(45.0 * i)
-                moveTo(12f + 6.5f * cos(a).toFloat(), 12f + 6.5f * sin(a).toFloat())
-                lineTo(12f + 9.3f * cos(a).toFloat(), 12f + 9.3f * sin(a).toFloat())
+                val a = -90f + 45f * i                    // răng đầu ở đỉnh
+                arcTo(root, a - 30.5f, 16f)               // cung chân răng giữa hai răng
+                arcTo(tip, a - 8.5f, 17f)                 // đỉnh răng; arcTo tự nối thẳng thành sườn răng
             }
+            close()
+            addCircle(12f, 12f, 2.9f, Path.Direction.CW)
         }
         p(FLOAT, 1.6f) {
             addRoundRect(RectF(4f, 4.5f, 20f, 15.5f), 2f, 2f, Path.Direction.CW)
