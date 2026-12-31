@@ -58,7 +58,7 @@ class MenuToolsOnStripTest {
         return null
     }
 
-    private class Shown(val ime: VietTelexIME, val outer: View, val root: ImeRootView) {
+    private class Shown(val ime: VietTelexIME, val outer: View, val root: ImeRootView, val voice: Boolean) {
         val kb: KeyboardView get() = root.keyboard
         val strip: StripView get() = root.strip
         val pane: TemplatesPane get() = root.keyboard.templatesPaneForTest
@@ -90,10 +90,21 @@ class MenuToolsOnStripTest {
         pass(outer)
         val root = find(outer, ImeRootView::class.java)!!
         idle()
-        // Máy thử không có bộ nhận giọng nói: đặt như IME đặt khi có (sau lượt dò của IME).
-        if (!password) { root.keyboard.setVoiceAvailable(true); root.strip.setVoiceButton(true) }
+        val s = Shown(ime, outer, root, voice = !password)
+        voiceOn(s)
         pass(outer)
-        return Shown(ime, outer, root)
+        return s
+    }
+
+    /**
+     * Máy thử không có bộ nhận giọng nói: đặt 🎤 như IME đặt khi máy có. IME dò lại trên luồng nền sau khung đầu rồi
+     * báo kết quả ("không có") về main ở một lượt idle bất kỳ ⇒ đặt lại ngay trước mỗi bước cần 🎤 (đồng bộ, không
+     * idle xen giữa) thì kết quả không phụ thuộc lúc luồng nền xong.
+     */
+    private fun voiceOn(s: Shown) {
+        if (!s.voice) return
+        s.kb.setVoiceAvailable(true)
+        s.strip.setVoiceButton(true)
     }
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
@@ -115,11 +126,13 @@ class MenuToolsOnStripTest {
         shadowOf(Looper.getMainLooper()).idle()
     }
     private fun tap(s: Shown, name: String) {
+        voiceOn(s)
         val p = s.strip.buttonCenterForTest(name) ?: throw AssertionError("nút $name không hiện")
         tap(s.strip, p.x, p.y)
     }
 
     private fun open(s: Shown) {
+        voiceOn(s)
         s.kb.setPlane(Plane.TEMPLATES)
         assertEquals(Plane.TEMPLATES, s.kb.plane)
         pass(s.outer)
@@ -127,11 +140,12 @@ class MenuToolsOnStripTest {
 
     /** Các nút được lọc đang hiện, trái → phải (tâm ngang, px). */
     private fun centers(s: Shown, vararg names: String): List<Float> =
-        names.map { s.strip.buttonCenterForTest(it)?.x ?: throw AssertionError("nút $it không hiện") }
+        names.also { voiceOn(s) }.map { s.strip.buttonCenterForTest(it)?.x ?: throw AssertionError("nút $it không hiện") }
 
     private class Run(val name: String?, val l: Float, var r: Float)
     /** Quét cả bề ngang dải ở dòng icon, từng px: các đoạn liền nhau cùng một nút (null = không phải nút). */
     private fun runs(s: Shown): List<Run> {
+        voiceOn(s)
         val y = s.strip.buttonCenterForTest("edit")?.y ?: (s.root.stripHeightPx() / 2)
         val out = ArrayList<Run>()
         var x = 0f
@@ -222,14 +236,15 @@ class MenuToolsOnStripTest {
         val s = show(suggestionBar = true)
         val picked = ArrayList<String>()
         s.strip.listener = object : StripView.Listener by s.ime { override fun onSuggestion(item: String) { picked += item } }
+        // Không idle giữa show và chạm: lượt gợi ý của chính IME (về từ luồng nền) không kịp thay bộ này.
         s.strip.show(SuggestionSet(nextWords = listOf("một", "hai", "ba")))
-        idle()
         val slot = (0 until 8).firstNotNullOf { s.strip.slotCenterForTest(it) }
         tap(s.strip, slot.x, slot.y)
         assertEquals("bàn chữ: chạm ô gợi ý là chọn từ", 1, picked.size)
 
         open(s)
         assertTrue(s.strip.menuBarForTest)
+        s.strip.show(SuggestionSet(nextWords = listOf("một", "hai", "ba")))    // bảng đang mở mà gợi ý vẫn về
         // Có chữ gợi ý thì bình thường con trỏ / 🎤 / 📋 ẩn (#113) — bảng mở là hiện hết, bất kể.
         val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
         val y = s.strip.buttonCenterForTest("edit")!!.y
@@ -241,7 +256,6 @@ class MenuToolsOnStripTest {
         s.kb.setPlane(Plane.LETTERS)
         pass(s.outer)
         s.strip.show(SuggestionSet(nextWords = listOf("bốn", "năm", "sáu")))
-        idle()
         val again = (0 until 8).firstNotNullOf { s.strip.slotCenterForTest(it) }
         tap(s.strip, again.x, again.y)
         assertEquals("đóng bảng: gợi ý chọn được như cũ", 2, picked.size)
@@ -391,6 +405,7 @@ class MenuToolsOnStripTest {
     /** Bật gợi ý: dải y như cũ — ☰ / con trỏ sát trái, 🎤 📋 sát phải, không ⚙️, ⌄ vẫn giữ ô 52 dp sát mép phải. */
     @Test fun withSuggestionsOnTheStripIsUnchanged() {
         val s = show(suggestionBar = true) { it.putBoolean(Keys.KEYBOARD_DISMISS_BUTTON, true) }
+        s.strip.show(SuggestionSet())                         // không có chữ gợi ý ⇒ con trỏ / 🎤 / 📋 hiện (#113)
         val d = s.d
         val w = s.strip.width.toFloat()
         assertFalse(s.strip.evenForTest)
