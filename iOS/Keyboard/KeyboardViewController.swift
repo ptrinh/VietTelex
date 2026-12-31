@@ -1981,25 +1981,29 @@ final class KeyboardViewController: UIInputViewController {
     /// Mẫu câu từ burger menu: chèn nguyên văn, KHÔNG học vào model (câu
     /// nhiều từ sẽ làm bẩn unigram), reset engine như một lần dán.
     /// Mẫu dạng https:// = "mẫu động": fetch NGAY LÚC TAP, chèn raw response
-    /// (cắt 1000 bytes, UTF-8 — DynamicSnippets.body). HTTP ≠ 200 / timeout / body rỗng /
+    /// (cắt 1000 bytes, UTF-8 — DynamicSnippets.body). HTTP ≠ 200 / lỗi mạng / body rỗng /
     /// kiểu nội dung không phải văn bản thuần hay JSON (link tới tệp, trang web — #222)
-    /// → chèn chính URL. LƯU Ý: không Full Access thì iOS chặn network của
-    /// keyboard extension → fetch fail → fallback chèn chính URL.
+    /// → chèn chính URL. Quyết định ngay khi header về (DynamicFetch): link tới tệp không còn bị tải trọn
+    /// rồi mới chèn; chữ chỉ đọc 1000 byte đầu. Cả lượt tải có hạn DynamicSnippets.fetchTimeout (4 s) —
+    /// quá hạn → chèn URL. Mỗi lần chạm chèn đúng MỘT lần. Link trả 200 với kiểu không phải chữ được nhớ
+    /// trong RAM tới khi tiến trình bàn phím thoát (DynamicLinkMemory): lần chạm sau chèn ngay, không hỏi mạng.
+    /// LƯU Ý: không Full Access thì iOS chặn network của keyboard extension → fetch fail → chèn chính URL.
     /// "Gửi kèm biểu tượng" (#231) bật + nhãn chỉ gồm emoji ⇒ chèn "nhãn + cách + câu" (TemplateSend.text);
     /// mẫu động không kèm nhãn. Tắt ⇒ một phép so, y như cũ.
     private func insertTemplate(label: String, _ s: String) {
         if s.hasPrefix("https://"), let url = URL(string: s) {
-            let req = URLRequest(url: url, timeoutInterval: DynamicSnippets.fetchTimeout)
-            URLSession.shared.dataTask(with: req) { [weak self] data, resp, _ in
-                let http = resp as? HTTPURLResponse
-                let body = DynamicSnippets.body(data: data, statusCode: http?.statusCode,
-                                                contentType: http?.value(forHTTPHeaderField: "Content-Type"))
-                DispatchQueue.main.async { self?.rawInsert(body ?? s) }
-            }.resume()
+            if Self.dynamicLinks.contains(s) { rawInsert(s); return }
+            DynamicPhraseFetch.start(url) { [weak self] result in
+                KeyboardViewController.dynamicLinks.note(s, result)
+                if case let .text(body) = result { self?.rawInsert(body) } else { self?.rawInsert(s) }
+            }
             return
         }
         rawInsert(TemplateSend.text(label: label, text: s, sendLabel: templatesSendLabelSetting))
     }
+
+    /// Link đã biết KHÔNG phải mẫu động (tệp, trang web) — theo tiến trình, chỉ đọc/ghi trên main lúc chạm mẫu.
+    private static var dynamicLinks = DynamicLinkMemory()
 
     private func rawInsert(_ s: String) {
         addTonesUndo = nil
@@ -4266,6 +4270,75 @@ func vtSafe<T>(_ fallback: T, _ read: () -> T) -> T {
     var value = fallback
     if VTCatchException({ value = read() }) != nil { return fallback }
     return value
+}
+
+/// Một lượt tải mẫu động (#222) — phần mỏng nối URLSession với `DynamicFetch` (thuần, quyết định mọi thứ).
+/// Đọc mạng ở nền (`bytes(for:)` trả về ngay khi có header; body chỉ đọc số byte `DynamicFetch` còn cần), còn MỌI sự kiện
+/// — header, dữ liệu, xong / lỗi, hết hạn — đều vào `DynamicFetch` trên main ⇒ tuần tự, `done` chạy đúng một
+/// lần và chậm nhất sau `timeout` giây. Đã quyết định mà lượt tải còn chạy ⇒ huỷ URLSessionTask (bỏ phần còn lại
+/// của tệp). Chuyển hướng, cookie, cache: mặc định của URLSession.shared như trước.
+@MainActor
+final class DynamicPhraseFetch {
+    private var state = DynamicFetch()
+    private var data = Data()
+    private var loading: Task<Void, Never>?
+    private var transfer: URLSessionTask?
+    private let done: @MainActor (DynamicInsert) -> Void
+
+    private init(done: @escaping @MainActor (DynamicInsert) -> Void) { self.done = done }
+
+    /// Gọi trên main; `done` cũng chạy trên main. `session` / `timeout` chỉ đổi trong test.
+    static func start(_ url: URL, session: URLSession = .shared, timeout: TimeInterval = DynamicSnippets.fetchTimeout,
+                      done: @escaping @MainActor (DynamicInsert) -> Void) {
+        let run = DynamicPhraseFetch(done: done)
+        let request = URLRequest(url: url, timeoutInterval: timeout)
+        run.loading = Task.detached(priority: .userInitiated) { await load(request, session: session, into: run) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + timeout) { _ = run.step(.deadline) }
+    }
+
+    /// Chạy ở nền (không giữ main trong lúc chờ mạng). Rời hàm là lượt tải bị huỷ nếu còn dở.
+    nonisolated private static func load(_ request: URLRequest, session: URLSession, into run: DynamicPhraseFetch) async {
+        do {
+            let (bytes, response) = try await session.bytes(for: request)
+            defer { bytes.task.cancel() }
+            let wanted = await run.headers(response, transfer: bytes.task)
+            guard wanted > 0 else { return }
+            var body = Data()
+            for try await byte in bytes {
+                body.append(byte)
+                if body.count >= wanted { break }
+            }
+            await run.received(body)
+        } catch {
+            _ = await run.step(.failed)
+        }
+    }
+
+    /// Header đã về ⇒ số byte body cần đọc (0 = đã quyết định ở header, hoặc lượt này đã hết hạn: không đọc gì).
+    private func headers(_ response: URLResponse, transfer: URLSessionTask) -> Int {
+        self.transfer = transfer
+        let http = response as? HTTPURLResponse
+        _ = step(.headers(status: http?.statusCode, contentType: http?.value(forHTTPHeaderField: "Content-Type")))
+        return state.room
+    }
+
+    /// Body đã đọc: đủ số byte cần (cắt) hoặc tới hết câu trả lời.
+    private func received(_ body: Data) {
+        data = body
+        if step(.bytes(body.count)) { _ = step(.finished) }
+    }
+
+    /// true = lượt tải còn tiếp tục. Đã quyết định ⇒ huỷ phần còn chạy và gọi `done`.
+    private func step(_ event: DynamicFetch.Event) -> Bool {
+        switch state.handle(event) {
+        case .proceed: return true
+        case .ignored: return false
+        case let .done(outcome, cancel):
+            if cancel { transfer?.cancel(); loading?.cancel() }
+            done(DynamicSnippets.insert(outcome, data: data))
+            return false
+        }
+    }
 }
 
 /// `documentIdentifier` khai báo non-null nhưng host CÓ trả nil (phiên nhập chưa lập, hoặc đã

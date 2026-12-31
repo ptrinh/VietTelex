@@ -1,5 +1,6 @@
-// Mẫu câu động có sẵn (tỷ giá, giá vàng) + phần thuần của đường fetch — dùng chung
-// app, bàn phím và test. Bản Android: android/keyboard/.../Templates.kt (cùng hành vi).
+// Mẫu câu động có sẵn (tỷ giá, giá vàng) + phần thuần của đường fetch (đọc body, bộ quyết định
+// theo sự kiện `DynamicFetch`, bộ nhớ link không phải mẫu động) — dùng chung app, bàn phím và test.
+// Bản Android: android/keyboard/.../Templates.kt (cùng hành vi).
 import Foundation
 
 /// "Gửi kèm biểu tượng" (#231, App Group "templatesSendLabel", mặc định TẮT): chữ chèn khi chạm một mẫu câu.
@@ -92,6 +93,7 @@ enum DynamicSnippets {
 
     // MARK: fetch
 
+    /// Hạn cho CẢ lượt tải (từ lúc chạm tới lúc chèn), không chỉ khoảng lặng giữa hai gói: quá hạn ⇒ chèn URL.
     static let fetchTimeout: TimeInterval = 4
     static let maxBytes = 1000
 
@@ -118,9 +120,15 @@ enum DynamicSnippets {
     /// Chỉ văn bản thuần và JSON mới là "mẫu động": text/plain, text/json, application/json
     /// (bỏ tham số như "; charset=utf-8", không phân biệt hoa thường). Thiếu header ⇒ false.
     static func isInsertable(contentType: String?) -> Bool {
-        guard let raw = contentType?.split(separator: ";").first else { return false }
-        let type = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        guard let type = mediaType(contentType) else { return false }
         return type == "text/plain" || type == "text/json" || type == "application/json"
+    }
+
+    /// Kiểu nội dung đã chuẩn hoá ("text/plain; charset=utf-8" ⇒ "text/plain"); thiếu header / header trống ⇒ nil.
+    static func mediaType(_ contentType: String?) -> String? {
+        guard let raw = contentType?.split(separator: ";", omittingEmptySubsequences: false).first else { return nil }
+        let type = raw.trimmingCharacters(in: .whitespaces).lowercased()
+        return type.isEmpty ? nil : type
     }
 
     /// Bỏ chuỗi UTF-8 dở dang ở cuối (byte đầu ký tự nhiều byte mà thiếu byte tiếp theo).
@@ -137,5 +145,120 @@ enum DynamicSnippets {
         else if lead & 0xF8 == 0xF0 { need = 3 }
         else { return b }
         return cont >= need ? b : Array(b[..<(i - 1)])
+    }
+}
+
+// MARK: - Bộ quyết định của một lượt tải mẫu động (#222)
+
+/// Chữ sẽ chèn sau một lượt tải: nội dung tải về, hoặc chính URL.
+enum DynamicInsert: Equatable {
+    case text(String)
+    /// `remember` = lý do thuộc về chính link (trả 200 nhưng kiểu nội dung không phải chữ: tệp, trang web)
+    /// ⇒ lần chạm sau khỏi hỏi mạng (`DynamicLinkMemory`).
+    case url(remember: Bool)
+}
+
+/// Phần THUẦN của một lượt tải: nhận từng sự kiện mạng theo đúng thứ tự xảy ra, trả việc phải làm.
+/// Quyết định ngay ở header — mã ≠ 200 hay kiểu nội dung không chèn được ⇒ huỷ, không đọc byte nào của body
+/// (link tới tệp vài chục MB từng bị tải TRỌN rồi mới xem kiểu nội dung: chèn chậm vài giây, #222). Chữ thì
+/// chỉ đọc tới `limit` byte (`maxBytes` + 1: byte dư cho `DynamicSnippets.body` biết đã cắt mà lùi về ranh
+/// giới UTF-8) rồi huỷ phần còn lại. Sau khi đã quyết định, mọi sự kiện tới muộn (dữ liệu còn trên đường,
+/// "đã huỷ", hết hạn) trả `.ignored` ⇒ mỗi lượt tải chèn ĐÚNG MỘT lần, bất kể thứ tự sự kiện.
+/// Bên gọi phải đưa sự kiện vào tuần tự (bàn phím: tất cả trên main). Song sinh Android: VietTelexIME.onTemplate.
+struct DynamicFetch {
+    enum Event: Equatable {
+        /// Header của câu trả lời cuối (sau chuyển hướng). `status` nil = không phải HTTP.
+        case headers(status: Int?, contentType: String?)
+        /// Thêm `n` byte body vừa tới.
+        case bytes(Int)
+        /// Truyền xong, không lỗi.
+        case finished
+        /// Lỗi mạng, hết giờ chờ gói, không có Full Access (iOS chặn mạng), bị huỷ.
+        case failed
+        /// Hết hạn của cả lượt tải (`DynamicSnippets.fetchTimeout`).
+        case deadline
+    }
+
+    enum Outcome: Equatable {
+        /// Chèn phần body đã giữ (≤ `limit` byte — `DynamicSnippets.insert` giải mã; rỗng / không phải UTF-8 ⇒ URL).
+        case body
+        case url(remember: Bool)
+    }
+
+    enum Step: Equatable {
+        /// Chưa quyết định: chờ sự kiện kế.
+        case proceed
+        /// Đã quyết định. `cancel` = lượt tải còn chạy, phải huỷ.
+        case done(Outcome, cancel: Bool)
+        /// Đã quyết định từ trước: bỏ qua, không chèn gì nữa.
+        case ignored
+    }
+
+    let limit: Int
+    private(set) var received = 0
+    private(set) var accepted = false
+    private(set) var decided = false
+
+    init(limit: Int = DynamicSnippets.maxBytes + 1) { self.limit = limit }
+
+    /// Số byte body còn cần đọc — bên gọi không đọc / không giữ quá chừng đó. 0 khi chưa nhận header / đã quyết định.
+    var room: Int { accepted && !decided ? limit - received : 0 }
+
+    mutating func handle(_ event: Event) -> Step {
+        guard !decided else { return .ignored }
+        switch event {
+        case let .headers(status, contentType):
+            // Header lần hai (multipart…) hoặc mã ≠ 200: không phải mẫu động lúc này — không nhớ.
+            guard !accepted, status == 200 else { return finish(.url(remember: false), cancel: true) }
+            guard DynamicSnippets.isInsertable(contentType: contentType) else {
+                // Thiếu Content-Type (hoặc để trống): không biết link là gì ⇒ không nhớ, lần sau hỏi lại.
+                return finish(.url(remember: DynamicSnippets.mediaType(contentType) != nil), cancel: true)
+            }
+            accepted = true
+            return .proceed
+        case let .bytes(n):
+            guard accepted else { return finish(.url(remember: false), cancel: true) }
+            received += min(max(n, 0), limit - received)
+            return received >= limit ? finish(.body, cancel: true) : .proceed
+        case .finished:
+            return finish(accepted ? .body : .url(remember: false), cancel: false)
+        case .failed:
+            return finish(.url(remember: false), cancel: false)
+        case .deadline:
+            return finish(.url(remember: false), cancel: true)
+        }
+    }
+
+    private mutating func finish(_ outcome: Outcome, cancel: Bool) -> Step {
+        decided = true
+        return .done(outcome, cancel: cancel)
+    }
+}
+
+extension DynamicSnippets {
+    /// Kết quả của `DynamicFetch` ⇒ chữ chèn. `data` = phần body đã giữ (đã qua 200 + kiểu chèn được).
+    static func insert(_ outcome: DynamicFetch.Outcome, data: Data) -> DynamicInsert {
+        switch outcome {
+        case let .url(remember): return .url(remember: remember)
+        case .body: return body(data: data, statusCode: 200).map(DynamicInsert.text) ?? .url(remember: false)
+        }
+    }
+}
+
+/// Link "không phải mẫu động" đã gặp: trả 200 với kiểu nội dung không phải chữ (tệp phát hành, trang web…).
+/// Lần chạm sau vào cùng mẫu chèn link NGAY, không hỏi mạng. Chỉ nằm trong RAM của tiến trình bàn phím, tối đa
+/// `capacity` link (đầy ⇒ bỏ link cũ nhất), không ghi ra đĩa. KHÔNG nhớ lỗi mạng / hết hạn / mã ≠ 200 (trục
+/// trặc nhất thời) và KHÔNG nhớ câu trả lời chữ (mẫu động phải tải mới mỗi lần chạm). Khoá = nguyên văn mẫu câu.
+struct DynamicLinkMemory {
+    static let capacity = 32
+    private(set) var links: [String] = []
+
+    func contains(_ url: String) -> Bool { links.contains(url) }
+
+    /// Ghi nhận kết quả một lượt tải; chỉ `.url(remember: true)` mới được nhớ.
+    mutating func note(_ url: String, _ result: DynamicInsert) {
+        guard result == .url(remember: true), !links.contains(url) else { return }
+        if links.count >= Self.capacity { links.removeFirst(links.count - Self.capacity + 1) }
+        links.append(url)
     }
 }
