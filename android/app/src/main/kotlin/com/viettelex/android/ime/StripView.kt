@@ -159,6 +159,13 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             mic = voiceFx, clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = !menu && dismissShown(), left = evenL)
         return true
     }
+    /**
+     * Công cụ của dải chia đều (con trỏ, ⚙️, 🎤, 📋) có vẽ / chạm được không: như [tools], trừ lúc bảng ☰ mở mà có
+     * dòng báo ngắn ([statusText] — "Đã lưu mẫu câu" sau ô "+" của bảng — hoặc xem trước vuốt ⌫): bảng mở thì công
+     * cụ luôn hiện nên dòng báo không có chỗ ⇒ nhường các ô công cụ cho nó trong lúc báo (vài giây, rồi hiện lại);
+     * ☰ ở lại để đóng bảng. Pill "Khôi phục" (ở lâu, chạm được) KHÔNG đẩy công cụ của bảng đi — đóng bảng mới hiện.
+     */
+    private fun evenTools() = tools() && !(plane == Plane.TEMPLATES && (statusText != null || swipePreview != null))
     private fun evenHas(id: Int) = evenL[id] != StripGeometry.NO_CELL
     private fun evenCx(id: Int) = evenL[id] + evenCell / 2
 
@@ -838,7 +845,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private fun drawEven(c: Canvas) {
         val cy = theme.dp(barCyDp())
         val icon = theme.dp(StripGeometry.ICON_OPEN)
-        val t = tools()
+        val t = evenTools()
         if (evenHas(StripGeometry.EVEN_MENU)) {
             val on = plane == Plane.TEMPLATES
             evenIcon(c, StripGeometry.EVEN_MENU, ImeIcons.GRID, cy, icon, on, on)
@@ -868,19 +875,19 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     /**
      * Khung ngang của pill đè dải → [pillL] / [pillR] (px); false = không có chỗ ⇒ không vẽ, không chạm được. Bố cục
-     * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239): dải chia đều, công cụ luôn hiện ⇒ không có
-     * chỗ (pill hiện lại khi đóng bảng). Dải chia đều: thay các ô công cụ (con trỏ…📋) và nằm giữa cả dải ([StripGeometry.centeredPillMargin]),
+     * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239): dải chia đều, công cụ luôn hiện ⇒ pill
+     * "Khôi phục" không có chỗ (hiện lại khi đóng bảng); dòng báo ngắn thì thay các ô công cụ ([evenTools]). Dải chia đều: thay các ô công cụ (con trỏ…📋) và nằm giữa cả dải ([StripGeometry.centeredPillMargin]),
      * hoặc thay các ô lệnh clipboard khi bảng sửa mở; công cụ phải hiện (bảng ☰ / bảng clipboard đang mở) ⇒ không có chỗ.
      */
     private fun pillBox(): Boolean {
         if (even()) {
             when {
-                !tools() -> {
+                !evenTools() -> {
                     pillL = if (evenHas(StripGeometry.EVEN_MENU)) evenCell else 0f
                     pillR = when {
                         evenHas(StripGeometry.EVEN_EMOJI) -> evenL[StripGeometry.EVEN_EMOJI]
                         evenHas(StripGeometry.EVEN_DISMISS) -> evenL[StripGeometry.EVEN_DISMISS]
-                        else -> width - theme.dp(buddyDp)
+                        else -> evenRight() - theme.dp(buddyDp)
                     }
                     // ☰ ở lại bên trái ⇒ khe lệch phải: căn pill vào giữa cả dải khi còn đủ chỗ.
                     val m = StripGeometry.centeredPillMargin(width.toFloat(), pillL, pillR, theme.dp(StripGeometry.MIN_PILL_SPAN))
@@ -1158,7 +1165,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val overlay = overlayOn()
         if (overlay && pillBox() && x >= pillL && x < pillR)
             return if (swipePreview == null && statusText == null) T_RESTORE else T_NONE
-        val tools = tools()
+        val tools = evenTools()
         return when (StripGeometry.evenHit(x, evenCell, evenActions, evenL)) {
             StripGeometry.EVEN_MENU -> T_BURGER
             StripGeometry.EVEN_EDIT -> if (tools) T_EDIT else T_NONE

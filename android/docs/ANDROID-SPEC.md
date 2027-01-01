@@ -282,9 +282,10 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   (trước 2.0.9: hai cụm dồn hai mép, giữa trống); ô nhân vật và ⌄ giữ chỗ thường ở mép phải, bảng đóng / mở
   không làm chúng dời chỗ. 🎤 📋 hiện
   theo tính năng (máy có bộ nhận giọng nói, lịch sử clipboard bật), ⚙️ khi Mẫu câu bật; ⚙️ / 🎤 / 📋 làm đúng việc
-  của hàng nút đầu bảng trước đây (§10.2) và cùng luật bấm có chủ đích với nút bên cạnh. Pill đè dải (trạng
-  thái, xem trước vuốt ⌫, Khôi phục) không vẽ lúc bảng mở — công cụ không nhường chỗ; đóng bảng thì pill
-  hiện lại. `StripGeometry.menuBar`.
+  của hàng nút đầu bảng trước đây (§10.2) và cùng luật bấm có chủ đích với nút bên cạnh. Pill "Khôi phục" không vẽ lúc bảng
+  mở — công cụ của bảng không nhường chỗ; đóng bảng thì pill hiện lại. Dòng báo ngắn (kết quả ô "+" của bảng, xem
+  trước vuốt ⌫) thay các ô công cụ trong lúc báo, ☰ ở lại để đóng bảng — cả ở dải chỉ có nút bên dưới.
+  `StripGeometry.menuBar`.
 - **"Thanh gợi ý" tắt + "Giữ thanh công cụ"** (`StripMode.BUTTONS`, #239): mọi nút đang hiện chia đều bề ngang,
   theo thứ tự ☰, con trỏ, ⚙️ (mới — mở cài đặt; bảng ☰ mở thì là ⚙️ của bảng), 🎤, 📋, 😊 / Dịch, ⌄ — trước
   đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân vật (bề ngang cố định) giữ góc phải, ⌄ là ô

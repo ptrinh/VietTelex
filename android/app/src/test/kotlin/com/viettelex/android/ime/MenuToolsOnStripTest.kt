@@ -310,6 +310,35 @@ class MenuToolsOnStripTest {
         for (run in four) assertEquals(run.name, t.strip.width / 4f, run.r - run.l, 1.5f)
     }
 
+    /**
+     * Ô "+" của bảng báo kết quả ("Đã lưu…" / "Chưa có gì để lưu") trên dải trong lúc bảng vẫn mở: dải chia đều không
+     * còn khe trống ⇒ dòng báo thay các ô công cụ trong lúc báo (☰ ở lại để đóng bảng), hết báo thì công cụ hiện lại.
+     * Cả dải bật gợi ý lẫn dải chỉ có nút ("Giữ thanh công cụ" — lỗi có từ 2.0.7: dòng báo không hiện).
+     */
+    @Test fun statusMessageShowsWhileThePanelIsOpen() {
+        for (kept in listOf(false, true)) {
+            val s = show(suggestionBar = !kept, keepToolStrip = kept)
+            open(s)
+            assertTrue(s.strip.evenForTest)
+            s.kb.paneExtra(TemplatesMenu.ADD_TEMPLATE)           // ô "+" thật: IME lưu / từ chối rồi báo trên dải
+            assertEquals("kept=$kept: bảng vẫn mở", Plane.TEMPLATES, s.kb.plane)
+            val (l, r) = s.strip.pillSpanForTest() ?: throw AssertionError("kept=$kept: dòng báo không có chỗ")
+            assertTrue("kept=$kept: đủ rộng cho dòng báo", r - l >= StripGeometry.MIN_PILL_SPAN * s.d)
+            assertEquals("kept=$kept: nằm giữa cả dải", s.strip.width - r, l, 1f)
+            assertEquals("kept=$kept: lúc báo chỉ còn ☰", listOf("menu", null), runs(s).map { it.name })
+            tap(s, "menu")                                        // ☰ vẫn đóng được bảng
+            assertEquals(Plane.LETTERS, s.kb.plane)
+
+            open(s)
+            s.strip.showStatus(null)                              // hết báo: công cụ hiện lại đủ
+            assertEquals("kept=$kept", listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+            // Pill "Khôi phục" không đẩy công cụ của bảng đi (chúng thay hàng nút đầu bảng).
+            s.strip.showRestore(true)
+            assertEquals("kept=$kept", listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+            s.strip.showRestore(false)
+        }
+    }
+
     /** Mẫu câu + Công cụ: đầu bảng chỉ còn thanh chọn [Mẫu câu | Công cụ]; 📋 🎤 ⚙️ trên dải ở cả hai thẻ. */
     @Test fun segmentedPanelKeepsOnlyItsTabSelector() {
         val s = show(suggestionBar = true, tools = true)
