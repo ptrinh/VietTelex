@@ -311,6 +311,40 @@ class MenuToolsOnStripTest {
     }
 
     /**
+     * Đề xuất thêm ở #239: ☰ trên dải đóng được bảng và chọn mẫu xong bàn phím tự về bàn chữ ⇒ bảng mở không cần hàng
+     * phím đáy [ABC … ↵]; bảng lấy cả vùng phím (thêm dòng mẫu câu), bàn phím không đổi chiều cao. Không có dải / dải
+     * không vẽ (ô mật khẩu) ⇒ ABC là lối ra duy nhất ⇒ giữ hàng đáy.
+     */
+    @Test fun openPanelHasNoBottomKeyRowWhenTheStripCanCloseIt() {
+        for (kept in listOf(false, true)) {
+            val s = show(suggestionBar = !kept, keepToolStrip = kept)
+            val lettersKb = s.kb.height
+            val spaceY = (s.kb.spaceCenter() ?: throw AssertionError("bàn chữ phải có phím cách")).y
+            open(s)
+            assertEquals("kept=$kept: bàn phím không đổi chiều cao", lettersKb, s.kb.height)
+            assertNull("kept=$kept: không phím cách", s.kb.spaceCenter())
+            assertNull("kept=$kept: không phím ABC", s.kb.keyCenter("ABC"))
+            assertTrue("kept=$kept: bảng lấy cả chỗ của hàng đáy", s.pane.bottomPx > spaceY && s.pane.bottomPx <= s.kb.height)
+            // Chọn một mẫu: chèn rồi về bàn chữ (có lại phím cách / Enter) — như trước.
+            s.kb.paneTemplate(com.viettelex.keyboard.TemplateItem("", "xin chào"))
+            assertEquals(Plane.LETTERS, s.kb.plane)
+            pass(s.outer)
+            assertNotNull("kept=$kept: về bàn chữ có phím cách", s.kb.spaceCenter())
+            // Không chọn gì: ☰ trên dải đóng bảng.
+            open(s)
+            tap(s, "menu")
+            assertEquals(Plane.LETTERS, s.kb.plane)
+        }
+        // Dải không vẽ (ô mật khẩu) và không có dải: hàng đáy ở lại, bảng dừng trên nó.
+        for (s in listOf(show(suggestionBar = true, password = true), show(suggestionBar = false))) {
+            open(s)
+            val abc = s.kb.keyCenter("ABC") ?: throw AssertionError("phải giữ phím ABC")
+            assertNotNull(s.kb.spaceCenter())
+            assertTrue("bảng dừng trên hàng đáy", s.pane.bottomPx < abc.y)
+        }
+    }
+
+    /**
      * Ô "+" của bảng báo kết quả ("Đã lưu…" / "Chưa có gì để lưu") trên dải trong lúc bảng vẫn mở: dải chia đều không
      * còn khe trống ⇒ dòng báo thay các ô công cụ trong lúc báo (☰ ở lại để đóng bảng), hết báo thì công cụ hiện lại.
      * Cả dải bật gợi ý lẫn dải chỉ có nút ("Giữ thanh công cụ" — lỗi có từ 2.0.7: dòng báo không hiện).

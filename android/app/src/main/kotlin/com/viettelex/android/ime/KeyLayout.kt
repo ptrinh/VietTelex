@@ -103,6 +103,12 @@ data class LayoutConfig(
     val editTools: Boolean = false,
     /** Chọn hết / Sao chép / Cắt / Dán đang ở trên thanh gợi ý ⇒ lưới gọn [EditPanel.GRID_COMPACT]. */
     val editStrip: Boolean = false,
+    /**
+     * #239: dải gợi ý đang vẽ (☰ trên dải đóng được bảng) ⇒ bảng ☰ KHÔNG có hàng đáy [ABC][,][⌫][space][.][↵]:
+     * bảng lấy cả vùng phím, thêm được dòng mẫu câu. Chọn mẫu xong bàn phím tự về bàn chữ nên hàng đó chỉ còn là
+     * lối ra thứ hai. Không có dải / TalkBack ⇒ false ⇒ giữ hàng đáy (ABC là lối ra duy nhất).
+     */
+    val menuStrip: Boolean = false,
     /** Hàng công cụ có thêm ô "Dịch" (PlusGate TRANSLATE). */
     val editTranslate: Boolean = false,
     /** Hàng số cao bằng hàng chữ (Settings, mặc định tắt ⇒ phím số 0.8×) — [keyAreaPx] đã tính theo nó. */
@@ -472,9 +478,11 @@ object KeyLayout {
                     clearInsteadOfEmoji = false)
             }
             Plane.TEMPLATES -> {
-                // Chips giãn phần trên; hàng đáy cao ĐÚNG 1 hàng phím chuẩn.
-                val u = rowUnit(c.keyAreaPx, c.numberRow, c.density, c.numberRowFull)
-                bottomRow(out, c, c.keyAreaPx - u, u, planeKey = "ABC", clearInsteadOfEmoji = true)
+                // Chips giãn phần trên; hàng đáy cao ĐÚNG 1 hàng phím chuẩn. ☰ đang ở trên dải (#239) ⇒ không hàng đáy.
+                if (!c.menuStrip) {
+                    val u = rowUnit(c.keyAreaPx, c.numberRow, c.density, c.numberRowFull)
+                    bottomRow(out, c, c.keyAreaPx - u, u, planeKey = "ABC", clearInsteadOfEmoji = true)
+                }
             }
             Plane.EMOJI -> Unit   // EmojiPane tự vẽ
             Plane.EMOJI_SEARCH -> {
