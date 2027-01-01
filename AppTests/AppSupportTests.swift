@@ -1815,9 +1815,13 @@ final class EndWordSignalTests: XCTestCase {
         XCTAssertEqual(EndWordSignal.minIntervalNs, 50 * ms)
     }
 
-    /// Công tắc: tắt ⇒ không đăng ký kênh nào; bật lại ⇒ đăng ký; lặp lại không đăng ký trùng.
+    /// Gỡ ⇒ không đăng ký kênh nào; đăng ký lại ⇒ có; lặp lại không đăng ký trùng. `install()`
+    /// (lúc khởi động) luôn đăng ký — không còn công tắc hay cài đặt lưu nào tắt được.
     func testSwitchOffMeansNotRegistered() {
         EndWordSignal.apply(enabled: false)
+        EndWordSignal.install()
+        XCTAssertTrue(EndWordSignal.isRegistered)
+        EndWordSignal.apply(enabled: false)
         XCTAssertFalse(EndWordSignal.isRegistered)
         EndWordSignal.apply(enabled: true)
         XCTAssertTrue(EndWordSignal.isRegistered)
@@ -1826,14 +1830,6 @@ final class EndWordSignalTests: XCTestCase {
         EndWordSignal.apply(enabled: false)
         EndWordSignal.apply(enabled: false)
         XCTAssertFalse(EndWordSignal.isRegistered)
-    }
-
-    /// Nhãn công tắc có bản tiếng Việt (chú thích nằm trong GeneralTab.C.all — test chung).
-    func testSwitchTitleTranslated() throws {
-        let path = try XCTUnwrap(Bundle.main.path(forResource: "vi", ofType: "lproj"))
-        let vi = try XCTUnwrap(Bundle(path: path))
-        XCTAssertEqual(vi.localizedString(forKey: DiagnosticsSection.endWordTitle, value: "∅", table: nil),
-                       "Nhận tín hiệu “kết thúc từ” từ ứng dụng khác")
     }
 }
 

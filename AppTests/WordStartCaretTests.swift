@@ -343,31 +343,33 @@ final class WordStartCaretHarnessTests: XCTestCase {
 
     // MARK: Tắt = như cũ
 
-    /// Mặc định bật (26/12/2026); ai đã tự bấm công tắc thì giữ lựa chọn đó.
-    func testFlagDefaultsToOnAndKeepsAStoredChoice() {
-        XCTAssertTrue(AppState.skipWordStartCaret(stored: nil))
-        XCTAssertFalse(AppState.skipWordStartCaret(stored: false))
-        XCTAssertTrue(AppState.skipWordStartCaret(stored: true))
-    }
-
-    func testFlagRoundTripsThroughAppStateAndSettingsModel() {
-        let s = AppState.shared
+    /// Luôn bật từ 2.0.5: công tắc đã bỏ và cờ không còn gắn với UserDefaults — lựa chọn "tắt"
+    /// lưu từ bản cũ để nguyên đó, không được đọc; bật / tắt trong bộ nhớ (test) không ghi gì xuống.
+    func testFlagIsNoLongerStored() {
+        let s = AppState.shared, key = "skipWordStartCaret"
+        let before = s.defaults.object(forKey: key)
+        defer { if let before { s.defaults.set(before, forKey: key) } else { s.defaults.removeObject(forKey: key) } }
+        s.defaults.set(false, forKey: key)
+        XCTAssertTrue(s.skipWordStartCaret, "setUp đã bật; giá trị lưu không kéo nó về tắt")
         s.skipWordStartCaret = false
-        XCTAssertFalse(SettingsModel(selected: .typing).skipWordStartCaret)
-        let model = SettingsModel(selected: .typing)
-        model.skipWordStartCaret = true
-        XCTAssertTrue(s.skipWordStartCaret)
-        model.skipWordStartCaret = false
-        XCTAssertFalse(s.skipWordStartCaret)
+        s.skipWordStartCaret = true
+        XCTAssertEqual(s.defaults.object(forKey: key) as? Bool, false, "không ghi đè giá trị lưu")
+        s.defaults.removeObject(forKey: key)
+        s.skipWordStartCaret = false
+        XCTAssertNil(s.defaults.object(forKey: key), "tắt trong bộ nhớ không lưu xuống")
+        s.skipWordStartCaret = true
     }
 
-    func testSwitchStringsTranslated() throws {
+    /// Hai công tắc đã bỏ khỏi Cài đặt: nhãn và chú thích của chúng không còn trong bảng chữ.
+    func testRemovedSwitchStringsAreGone() throws {
         let path = try XCTUnwrap(Bundle.main.path(forResource: "vi", ofType: "lproj"))
         let vi = try XCTUnwrap(Bundle(path: path))
-        XCTAssertEqual(vi.localizedString(forKey: DiagnosticsSection.skipCaretTitle, value: "∅", table: nil),
-                       "Bỏ lượt hỏi vị trí con trỏ ở đầu từ (thử nghiệm)")
-        XCTAssertNotEqual(vi.localizedString(forKey: GeneralTab.C.skipCaret, value: "∅", table: nil), "∅")
-        XCTAssertTrue(GeneralTab.C.all.contains(GeneralTab.C.skipCaret), "đo độ dài cùng bảng chú thích")
+        for key in ["Skip the caret query at the start of a word (experimental)",
+                    "One fewer round trip to the app per word. Turn off if letters land in the wrong place.",
+                    "Accept the “end of word” signal from other apps",
+                    "Apps and scripts can post com.viettelex.endWord to end the word being typed."] {
+            XCTAssertEqual(vi.localizedString(forKey: key, value: "∅", table: nil), "∅", key)
+        }
     }
 
     /// Công tắc TẮT: không số nhớ nào, không đếm gì; và BẬT thì app nhận ĐÚNG chuỗi lệnh

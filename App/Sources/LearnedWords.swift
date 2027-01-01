@@ -36,7 +36,7 @@ final class LearnedWords {
 
     /// Mọi trạng thái dưới đây: CHỈ trên `queue` (= hàng đợi nền CaretHint).
     private let queue: DispatchQueue
-    private let io = DispatchQueue(label: "com.viettelex.learned.io", qos: .utility)
+    private let io: DispatchQueue
     private let url: URL
     private var model: LearnedModel?
     private var saveGen = 0
@@ -47,8 +47,9 @@ final class LearnedWords {
     /// Đếm click chuột (tap) — con trỏ có thể đã dời: ngữ cảnh học bị cắt. Bất kỳ thread.
     private var clicks: UInt64 = 0           // guarded by genLock
 
-    init(queue: DispatchQueue? = nil, url: URL? = nil) {
+    init(queue: DispatchQueue? = nil, url: URL? = nil, io: DispatchQueue? = nil) {
         self.queue = queue ?? CaretHint.shared.work
+        self.io = io ?? DispatchQueue(label: "com.viettelex.learned.io", qos: .utility)
         self.url = url ?? Self.defaultURL
     }
 
@@ -61,8 +62,10 @@ final class LearnedWords {
     /// Mô hình cho xếp hạng (nạp lười). Gọi trên `queue`.
     func modelForRanking() -> LearnedModel {
         if let m = model { return m }
+        // Đọc SAU mọi lượt ghi / xoá đang chờ trên `io`: đọc chen vào trước thì từ vừa xoá sống
+        // lại (và được lưu lại), còn từ vừa học trước `unload` thì mất.
         // File hỏng ⇒ bắt đầu rỗng (ghi đè ở lần lưu kế).
-        let m = LearnedModel.load(from: url, isKnownWord: { VNSuggest.contains($0) }).model
+        let m = io.sync { LearnedModel.load(from: url, isKnownWord: { VNSuggest.contains($0) }).model }
         model = m
         if m.changes > 0 { scheduleSave() }      // decay vừa áp
         return m

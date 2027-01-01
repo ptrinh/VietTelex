@@ -71,7 +71,6 @@ final class AppState: @unchecked Sendable {
         static let englishByFrequency = "englishByFrequency"   // "Đoán từ trùng theo tần suất"
         static let collisionPrefersVietnamese = "collisionPrefersVietnamese"
         static let reEditWord = "reEditWord"
-        static let skipWordStartCaret = "skipWordStartCaret"   // thử nghiệm: bỏ lượt hỏi con trỏ đầu từ
         static let shortcuts = "shortcuts"
         static let useSystemReplacements = "useSystemTextReplacements"   // issue #185
         static let fallbackApps = "fallbackApps"      // learned: ignore replacementRange
@@ -176,8 +175,6 @@ final class AppState: @unchecked Sendable {
         _collisionPrefersVietnamese = (defaults.object(forKey: Key.collisionPrefersVietnamese) as? Bool) ?? true
         _reEditWord = Self.storedReEditWord(defaults)
         tapNativeFastPath = (defaults.object(forKey: "tapNativeFastPath") as? Bool) ?? true
-        // THỬ NGHIỆM (25/12/2026): mặc định BẬT từ 26/12/2026.
-        skipWordStartCaret = Self.skipWordStartCaret(stored: defaults.object(forKey: Key.skipWordStartCaret))
         _tapModifyEventInPlace = (defaults.object(forKey: "tapModifyEventInPlace") as? Bool) ?? true
         _tapSkipSyntheticKeyUp = (defaults.object(forKey: "tapSkipSyntheticKeyUp") as? Bool) ?? true
         // D1 default ON since 2026-07-21 (was opt-in after the v1.2.1 hang scare):
@@ -573,16 +570,15 @@ final class AppState: @unchecked Sendable {
     /// Read once at launch (per-key hot path).
     let tapNativeFastPath: Bool
 
-    /// THỬ NGHIỆM, mặc định BẬT từ 26/12/2026 — "Bỏ lượt hỏi vị trí con trỏ ở đầu từ" (WordStartCaret.swift):
+    /// LUÔN BẬT từ 2.0.5 (01/01/2027; thử nghiệm từ 25/12/2026, không ai báo lỗi) — "Bỏ lượt hỏi vị trí con trỏ ở
+    /// đầu từ" (WordStartCaret.swift):
     /// in-place mode không hỏi client `selectedRange()` ở chữ đầu của từ đứng ngay sau một
     /// dấu cách mà mình vừa xử lý. Chỉ máy này (không đồng bộ iCloud).
     /// MAIN-thread only: chỉ TelexInputController.handle (main) và Cài đặt (main) đọc/ghi,
     /// nên là biến thường — đọc ở đường phím không qua khoá nào.
-    /// Chưa từng bấm công tắc ⇒ bật; đã chọn thì giữ lựa chọn đó.
-    static func skipWordStartCaret(stored: Any?) -> Bool { stored as? Bool ?? true }
-    var skipWordStartCaret: Bool {
-        didSet { defaults.set(skipWordStartCaret, forKey: Key.skipWordStartCaret) }
-    }
+    /// Không còn công tắc trong Cài đặt và không đọc / ghi UserDefaults: lựa chọn "tắt" lưu từ bản cũ
+    /// bị bỏ qua. Vẫn là biến để test so đường phím có / không có lượt hỏi (chỉ test đặt false).
+    var skipWordStartCaret = true
 
     /// Task B1 — tap modify-event-in-place. When a tone edit is a pure single-char
     /// insert (0 backspaces) in Backspace-emit mode and no synthetic burst is draining,
@@ -650,13 +646,6 @@ final class AppState: @unchecked Sendable {
     /// health events (create/teardown, breaker trips, emit counts — never typed text),
     /// which the user copies from Settings → Thử Nghiệm to share when reporting a hang.
     /// Off = `DebugLog.log` early-returns, so it costs nothing on the hot path.
-    /// Nhận tín hiệu "kết thúc từ" `com.viettelex.endWord` từ app khác (#156, mặc định
-    /// BẬT). Không ở đường phím: chỉ đọc lúc khởi động + khi đổi công tắc
-    /// (EndWordSignal.apply) — tắt = không đăng ký observer nào.
-    var endWordSignal: Bool {
-        get { defaults.object(forKey: "endWordSignal") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "endWordSignal") }
-    }
 
     private var _debugLogging: Bool
     var debugLogging: Bool {

@@ -85,7 +85,8 @@ final class BundledTypingModesTests: XCTestCase {
         // tự/lệch ô. In-place được đo là honored thật (regionMatch=yes, imkMatch2=yes,
         // không gạch chân) — KHÁC lớp Electron ở trên, nơi caret self-report thật thà
         // nhưng edit hỏng biên từ. Spark Classic đi kèm làm hàng rào cho rule #47.
-        for id in ["com.readdle.smartemail-Mac"] {
+        // OpenBot: app Tauri (WKWebView), cùng lớp WebKit nuốt burst của tap.
+        for id in ["com.readdle.smartemail-Mac", "ai.copilotkit.openbot.desktop"] {
             XCTAssertEqual(try bundledRules()[id], "inPlace", "\(id) thiếu/hỏng trong typing-modes.yml")
             XCTAssertEqual(AppState.shared.autoResolvedMode(id), .inPlace, id)
         }
