@@ -399,7 +399,7 @@ bool isShellSurface(HWND hwnd) {
 vtx::TrayState trayStateOf(HWND hwnd) {
     const FgApp app = describeWindow(hwnd);
     const vtx::AppMode mode = vtx::resolveAppMode(narrow(app.identity), g_settings.appModes);
-    return vtx::trayStateFor(portableMode(), fgTipProp(hwnd), app.console, fgLangId(app),
+    return vtx::trayStateFor(hookTyping(), fgTipProp(hwnd), app.console, fgYieldLangId(app),
                              storedVietnamese(app.identity), mode == vtx::AppMode::Off);
 }
 
@@ -458,7 +458,7 @@ void selectVietTelexNow(HWND wnd) {
 void trayLeftClick() {
     HWND wnd = g_lastAppWnd && IsWindow(g_lastAppWnd) ? g_lastAppWnd : nullptr;
     const vtx::TrayState state = wnd ? trayStateOf(wnd) : g_trayState;
-    switch (vtx::trayClickAction(state, portableMode())) {
+    switch (vtx::trayClickAction(state, hookTyping())) {
         case vtx::TrayClick::ToggleLanguage: {
             if (!wnd) {
                 showSettings(Tab::Typing);  // no app to switch: open Settings as before
@@ -503,7 +503,7 @@ void trayLeftClick() {
 // Tray "Thoát VietTelex" (§5): installed -> the session goes back to the keyboard used
 // before VietTelex (else English) and the next start selects VietTelex again; then quit.
 void quitFromTray() {
-    if (!portableMode()) {
+    if (!hookTyping()) {  // hook typing never selected the keyboard: nothing to go back from
         const std::vector<uintptr_t> hkls = keyboardLayouts();
         const uintptr_t back = vtx::pickExitLayout(hkls.data(), hkls.size(),
                                                    static_cast<uintptr_t>(readQword(L"previousKeyboard", 0)));
@@ -525,7 +525,7 @@ void portableChord() {
     if (!fg || gameSuspendedNow()) return;
     const FgApp app = describeWindow(fg);
     const int prop = fgTipProp(fg);
-    const unsigned lang = fgLangId(app);
+    const unsigned lang = fgYieldLangId(app);
     if (vtx::portable::yields(prop, lang)) {
         // Not a silent mystery in the log (báo lỗi 1.3.17 "không chuyển được"): who has the window.
         appLog("app", std::string("portable Ctrl+Shift ignored: ") +
@@ -700,8 +700,8 @@ LRESULT CALLBACK mainProc(HWND h, UINT msg, WPARAM wp, LPARAM lp) {
         case kMsgSwitchChord:
             // Ctrl+Shift seen by the watcher. Inside VietTelex the TIP toggles by itself;
             // on another keyboard, bring VietTelex in (in Việt) for this window.
-            // Portable: the chord IS the switch (no TIP) — never touch the keyboard list.
-            if (portableMode()) {
+            // Portable / hook mode: the chord IS the switch (no TIP) — never touch the keyboard list.
+            if (hookTyping()) {
                 portableChord();
                 return 0;
             }
@@ -947,6 +947,7 @@ void repairSessionForVietTelex(const char* when) {
     }
 }
 bool g_settingsArg = false;  // --settings: opens Settings even with "start hidden" on (#159)
+std::wstring g_inputModeFile;  // --input-mode <file>
 
 unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot) {
     int argc = 0;
@@ -972,6 +973,10 @@ unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot)
             background = false;
             g_settingsArg = true;
         }
+        else if (a == L"--input-mode" && i + 1 < argc) {  // support: writes inputModeLine() to a file, changes nothing
+            oneShot = 7;
+            g_inputModeFile = argv[++i];
+        }
         else if (a == L"--setup-user") oneShot = 1;
         else if (a == L"--cleanup-user") oneShot = 2;
         else if (a == L"--set-profile-icon" && i + 1 < argc) {
@@ -992,6 +997,7 @@ unsigned parseCommandArg(const wchar_t* cmdLine, bool& background, int& oneShot)
 void settingsChanged() {
     saveSettings(g_settings);
     setPortableDefaultVietnamese(!g_settings.startEnglish);
+    if (applyHookTyping(g_settings.hookTyping)) appLog("app", "input mode: " + inputModeLine());
     syncTrayIcon();
     setEnglish(g_settings.uiLanguage == "en");
     hookConfigure(g_settings);
@@ -1053,7 +1059,8 @@ bool setUpPortable() {
 // after tray Thoát (app_feel.h planKeyboardAtStart). Installed build only.
 void ensureKeyboardAtStart(bool firstRun) {
     vtx::KeyboardStatus ks;
-    ks.portable = portableMode();
+    // Hook mode (core/hook_mode.h): as the portable build, no TSF keyboard is added or selected.
+    ks.portable = hookTyping();
     if (!ks.portable) {
         ks.systemAccount = runningAsSystem();
         bool registered = false;
@@ -1070,7 +1077,7 @@ void ensureKeyboardAtStart(bool firstRun) {
     if (p.select) selected = selectVietTelexForSession();
     if (ks.reselectPending) writeFlag(L"reselectOnStart", false);
     repairSessionForVietTelex("start");
-    appLog("app", std::string("keyboard at start: ") + (ks.portable ? "portable, untouched"
+    appLog("app", std::string("keyboard at start: ") + (ks.portable ? (portableMode() ? "portable, untouched" : "hook typing, untouched")
                                                        : !ks.tipRegistered ? "TIP not registered"
                                                        : ks.inUserList ? "in list" : "missing") +
                       (p.add ? (added ? ", added" : ", add failed") : "") +
@@ -1119,6 +1126,16 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     // Installer / uninstaller / elevated helpers / update watcher: never for a portable copy
     // (no MSI, no HKLM, no keyboard list).
     // (#225: except the scheduled-task helpers, which a portable copy uses too.)
+    if (oneShot == 7) {
+        applyHookTyping(loadSettings().hookTyping);
+        const std::string line = inputModeLine() + "\r\n";
+        HANDLE f = CreateFileW(g_inputModeFile.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return 1;
+        DWORD wrote = 0;
+        WriteFile(f, line.data(), static_cast<DWORD>(line.size()), &wrote, nullptr);
+        CloseHandle(f);
+        return 0;
+    }
     if (oneShot == 5) return adminTaskInstall() ? 0 : 1;
     if (oneShot == 6) return adminTaskRemove() ? 0 : 1;
     if (isPortable && oneShot != 0) return 0;
@@ -1258,6 +1275,7 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE, PWSTR, int) {
     appSetLogging(g_settings.debugLogging);
     setEnglish(g_settings.uiLanguage == "en");
     setPortableDefaultVietnamese(!g_settings.startEnglish);
+    applyHookTyping(g_settings.hookTyping);  // before the keyboard at start, the hook and the welcome
     // Chế độ game never survives a restart (or a reboot): a forgotten "every key passes
     // through" would look like a broken keyboard.
     const bool staleGameMode = g_settings.gameMode;

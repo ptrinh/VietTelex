@@ -1,5 +1,7 @@
 #include "foreground.h"
 
+#include <imm.h>
+
 #include <atomic>
 #include <vector>
 
@@ -8,6 +10,7 @@
 #include "debug_file.h"
 #include "direct_policy.h"
 #include "game_ipc.h"
+#include "hook_mode.h"
 #include "input_switch.h"
 #include "log_queue.h"
 #include "portable.h"
@@ -21,7 +24,50 @@ constexpr wchar_t kRegAppLang[] = L"Software\\VietTelex\\AppLanguage";
 constexpr unsigned kViVN = 0x042A;
 std::atomic<bool> g_logging{false};
 std::atomic<bool> g_portableDefaultVi{true};  // portable: !Settings::startEnglish
+// Hook typing (core/hook_mode.h). The measurement is taken once; the two atomics are read by
+// the hook thread at every word start.
+bool g_stackMeasured = false;  // UI thread
+InputStack g_stack;            // UI thread
+HookTyping g_hookSetting = HookTyping::Auto;  // UI thread
+std::atomic<bool> g_servicesUsable{true};
+std::atomic<bool> g_hookTyping{false};
+
+// Three reads, no side effect: the window is never shown (its thread gets a default IME
+// window with its first top-level window wherever input methods are on).
+InputStack measureInputStack() {
+    InputStack s;
+    USEROBJECTFLAGS flags = {};
+    DWORD n = 0;
+    if (GetUserObjectInformationW(GetProcessWindowStation(), UOI_FLAGS, &flags, sizeof flags, &n))
+        s.interactive = (flags.dwFlags & WSF_VISIBLE) != 0;
+    s.immEnabled = GetSystemMetrics(SM_IMMENABLED) != 0;
+    if (HWND w = CreateWindowExW(0, L"STATIC", L"", WS_OVERLAPPED, 0, 0, 0, 0, nullptr, nullptr,
+                                 GetModuleHandleW(nullptr), nullptr)) {
+        s.imeWindow = ImmGetDefaultIMEWnd(w) != nullptr;
+        DestroyWindow(w);
+    }
+    return s;
+}
 }  // namespace
+
+bool applyHookTyping(const std::string& setting) {
+    if (!g_stackMeasured) {
+        g_stack = measureInputStack();
+        g_stackMeasured = true;
+        g_servicesUsable.store(textServicesUsable(g_stack));
+    }
+    g_hookSetting = parseHookTyping(setting);
+    const bool on = hookTypesEverywhere(portableMode(), g_hookSetting, g_servicesUsable.load());
+    return g_hookTyping.exchange(on) != on;
+}
+
+bool hookTyping() { return g_hookTyping.load(std::memory_order_relaxed); }
+
+unsigned fgYieldLangId(const FgApp& app) {
+    return yieldLangId(g_servicesUsable.load(std::memory_order_relaxed), fgLangId(app));
+}
+
+std::string inputModeLine() { return describeInputMode(portableMode(), g_hookSetting, g_stack); }
 
 std::string narrowAscii(const std::wstring& w) {
     std::string s;
@@ -66,12 +112,13 @@ unsigned fgLangId(const FgApp& app) {
 
 bool fgVietnamese(HWND fg, const FgApp& app) {
     const int prop = fgTipProp(fg);
-    const unsigned lang = fgLangId(app);
+    const unsigned lang = fgYieldLangId(app);
     // Portable: no TIP of its own. Vietnamese = not yielding to a Vietnamese keyboard there
     // (core/portable.h yields) + this app's remembered state.
     // The remembered state (in memory) before the password-box check (three window calls):
     // both only read, so the order changes nothing but the cost of a key in an English app.
-    if (portableMode()) {
+    // (The installed build in hook mode, core/hook_mode.h: the same.)
+    if (hookTyping()) {
         if (portable::yields(prop, lang) || !storedVietnamese(app.identity)) return false;
         const FocusedField f = focusedField(app.tid);
         return portableComposesHere(false, true, f.password, f.asTyped);
@@ -85,9 +132,9 @@ bool fgVietnamese(HWND fg, const FgApp& app) {
 
 int fgPassReason(HWND fg, const FgApp& app) {
     if (fgVietnamese(fg, app)) return static_cast<int>(PassReason::None);
-    if (!portableMode()) return static_cast<int>(PassReason::NotVietnameseThere);
+    if (!hookTyping()) return static_cast<int>(PassReason::NotVietnameseThere);
     const FocusedField f = focusedField(app.tid);
-    return static_cast<int>(portablePassReason(portable::yields(fgTipProp(fg), fgLangId(app)),
+    return static_cast<int>(portablePassReason(portable::yields(fgTipProp(fg), fgYieldLangId(app)),
                                                storedVietnamese(app.identity), f.password, f.asTyped));
 }
 
@@ -124,7 +171,8 @@ bool storedVietnamese(const std::wstring& identity) {
         portableAppLanguage(identity, on);
         return on;
     }
-    DWORD v = 1, sz = sizeof v;
+    // Hook mode: an app with no memory yet starts as in the portable build.
+    DWORD v = hookTyping() ? (g_portableDefaultVi.load() ? 1 : 0) : 1, sz = sizeof v;
     if (!identity.empty())
         RegGetValueW(HKEY_CURRENT_USER, kRegAppLang, identity.c_str(), RRF_RT_REG_DWORD, nullptr, &v, &sz);
     return v != 0;

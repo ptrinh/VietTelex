@@ -115,6 +115,7 @@ RowText rowText(const PageRow& r) {
         case PageControl::PerAppWin: return {S::PerAppWin, S::PerAppWinOn};
         case PageControl::DefaultInput: return {S::DefaultInputTitle, S::DefaultInputDesc};
         case PageControl::SwitchIndicator: return {S::SwitchIndicator, S::SwitchIndicatorDesc};
+        case PageControl::HookTyping: return {S::HookTyping, S::HookTypingDesc};
         case PageControl::TextPredictionLink: return {S::TextPrediction, S::TextPredictionCaption};
         case PageControl::ClearLearned: return {S::ClearLearned, S::ClearLearnedDesc};
         case PageControl::AddTonesHotkey: return {S::AddTonesHotkey, S::AddTonesHotkeyDesc};
@@ -240,6 +241,7 @@ const wchar_t* searchKeywords(const PageRow& r) {
         case PageControl::ProfileRows: return L"gõ lẫn tiếng anh mixed english profile hồ sơ song ngữ";
         case PageControl::SwitchHotkey: return L"hotkey phím tắt ctrl shift alt z win space";
         case PageControl::SwitchIndicator: return L"thông báo chữ v e indicator";
+        case PageControl::HookTyping: return L"hook tsf text services không gõ được tiếng việt portable sendinput";
         case PageControl::UiLanguage: return L"tiếng việt english ngôn ngữ giao diện language";
         case PageControl::IconPicker: return L"icon logo cờ ngôi sao flag star taskbar";
         case PageControl::About: return L"update phiên bản version giới thiệu about";

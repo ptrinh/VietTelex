@@ -168,6 +168,7 @@ std::vector<std::string> buildHeader(const Settings& s) {
     f.emplace_back("ui language", uiLanguage());
     f.emplace_back("keyboards", keyboards());
     f.emplace_back("other enabled text services", otherTextServices());
+    f.emplace_back("input mode", inputModeLine());
     f.emplace_back("display", dpi());
     f.emplace_back("settings", formatSettingsSummary(s));
     f.emplace_back("updates", updates(s));

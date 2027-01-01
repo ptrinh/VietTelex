@@ -147,7 +147,8 @@ std::string formatSettingsSummary(const Settings& s) {
         out += k.name;
     }
     out += " | switch " + s.switchHotkey + " | ui " + s.uiLanguage + " | game hotkey " + s.gameModeHotkey +
-           " | add-tones hotkey " + s.addTonesHotkey + " | indicator " + s.switchIndicator;
+           " | add-tones hotkey " + s.addTonesHotkey + " | indicator " + s.switchIndicator +
+           " | hook typing " + s.hookTyping;
     out += " | per-app " + std::to_string(s.appModes.size());
     if (!s.appModes.empty()) {
         // Count per mode (Composition .. Direct), never the app names.

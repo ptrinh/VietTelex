@@ -205,6 +205,8 @@ std::vector<PageRow> settingsPageRows(SettingsPage page, const Settings& s, cons
                 b.endExpander();
             }
             b.section(PageSection::Support);
+            // The portable copy always types by hook: no choice to show (core/hook_mode.h).
+            if (!ctx.portable) b.control(PageControl::HookTyping);
             b.toggle(&Settings::debugLogging);
             if (!ctx.portable) b.control(PageControl::Uninstall);
             b.control(PageControl::Links);

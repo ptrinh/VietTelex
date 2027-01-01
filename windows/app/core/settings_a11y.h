@@ -99,6 +99,7 @@ constexpr Element elementOf(RowKind kind, int id) {
                 case PageControl::Uninstall: return Element::ActionButton;
                 case PageControl::SwitchHotkey:
                 case PageControl::SwitchIndicator:
+                case PageControl::HookTyping:
                 case PageControl::AddTonesHotkey:
                 case PageControl::GameHotkey:
                 case PageControl::UiLanguage:

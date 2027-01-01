@@ -204,6 +204,9 @@ enum class S {
     // (2.0.8) Welcome: Windows did not switch to VietTelex by itself — say so, offer the
     // action; and the line once it is selected.
     WelcomeSelectAsk, WelcomeSelectButton, WelcomeSelectDone,
+    // Hook typing in the installed build (core/hook_mode.h): the Settings row and the
+    // welcome's line while it is on.
+    HookTyping, HookTypingDesc, ReadyHookNote,
     Count
 };
 
