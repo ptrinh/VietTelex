@@ -516,8 +516,8 @@ enum TapWordBreak {
 /// lý kế tiếp tiêu thụ trên TAP thread (cùng cách pendingEngineReset). IMK: bỏ cụm
 /// trên MAIN. Tên in-process `com.viettelex.resetComposition` giữ nguyên vai trò cũ.
 /// BẤT ĐỒNG BỘ: post rồi gửi phím ngay thì phím có thể tới trước tín hiệu. Post dồn
-/// dập được gộp (Gate). Công tắc Cài đặt → Nâng cao / Gỡ lỗi (`AppState.endWordSignal`,
-/// mặc định bật); tắt = không đăng ký observer nào.
+/// dập được gộp (Gate). Luôn bật từ 2.0.5 (công tắc trong Cài đặt đã bỏ, lựa chọn "tắt"
+/// lưu từ bản cũ bị bỏ qua).
 enum EndWordSignal {
     static let name = "com.viettelex.endWord"
     /// Hai lần post cách nhau ít hơn ngưỡng này ⇒ lần sau bị bỏ (script post dồn dập,
@@ -550,9 +550,10 @@ enum EndWordSignal {
     /// Đã đăng ký observer nào chưa (Darwin hoặc distributed).
     static var isRegistered: Bool { lock.withLock { notifyToken != -1 || distributedRegistered } }
 
-    /// MAIN, lúc khởi động (không chạy trong test host) và mỗi lần đổi công tắc trong
-    /// Cài đặt. Tắt ⇒ gỡ cả hai observer: không đăng ký gì, chi phí 0.
-    static func install() { apply(enabled: AppState.shared.endWordSignal) }
+    /// MAIN, lúc khởi động (không chạy trong test host): luôn đăng ký.
+    static func install() { apply(enabled: true) }
+
+    /// `enabled: false` gỡ cả hai observer — chỉ test dùng.
 
     static func apply(enabled: Bool) {
         lock.lock()

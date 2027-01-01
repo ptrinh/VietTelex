@@ -221,11 +221,11 @@ Until one of those is done, A2 still gives you real **per-interval** timings
 
 ---
 
-## Experiment (25/12/2026, default OFF) — skip the word-start caret query
+## Skip the word-start caret query (experiment 25/12/2026, always on since macOS 2.0.5)
 
 In-place mode asks the client for the caret (`selectedRange()`, one synchronous XPC
-round trip) on the first key of every word. With **Settings → Advanced / Debugging →
-"Skip the caret query at the start of a word (experimental)"** ON (the default since 26/12/2026), that query is skipped
+round trip) on the first key of every word. That query is skipped (a Settings switch until
+2.0.5; always on since, the switch was removed)
 for a word that directly follows a plain space ending a word we were tracking — the
 caret is then `anchor + onLen + 1` from our own bookkeeping (`App/Sources/WordStartCaret.swift`).
 
