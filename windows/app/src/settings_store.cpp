@@ -399,6 +399,7 @@ Settings loadSettings() {
     if (st.string(L"convertTo", str)) s.convertTo = narrow(str);
     if (st.string(L"convertHotkey", str)) s.convertHotkey = narrow(str);
     if (st.string(L"chordWatch", str)) s.chordWatch = narrow(str);
+    if (st.string(L"hookTyping", str)) s.hookTyping = narrow(str);
     if (st.string(L"trayIconStyle", str)) s.trayIconStyle = narrow(str);
     std::string json;
     StringMap m;
@@ -435,6 +436,7 @@ bool saveSettings(const Settings& s) {
         st.setString(L"convertTo", widen(s.convertTo));
         st.setString(L"convertHotkey", widen(s.convertHotkey));
         st.setString(L"trayIconStyle", widen(s.trayIconStyle));
+        st.setString(L"hookTyping", widen(s.hookTyping));
         StringMap sc;
         for (const auto& kv : s.shortcuts) sc[utf16ToUtf8(kv.first)] = utf16ToUtf8(kv.second);
         std::string j = toFlatJson(sc);

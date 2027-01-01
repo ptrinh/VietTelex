@@ -44,6 +44,7 @@ using std::min;
 #include "convert_logic.h"
 #include "foreground.h"
 #include "game_logic.h"
+#include "hook_mode.h"
 #include "macro_import.h"
 #include "icons.h"
 #include "input_switch.h"
@@ -103,6 +104,7 @@ enum Id : int {
     IdComboAddTones,
     IdComboGameHotkey,
     IdComboIndicator,
+    IdComboHookTyping,
     IdComboTrayStyle,
     IdComboEncoding,
     IdComboConvertFrom,   // Chuyển mã (core/convert_logic.h)
@@ -834,6 +836,9 @@ std::vector<Item> pageItems(int tab) {
                         break;
                     case PageControl::SwitchIndicator:
                         v.push_back(comboItem(S::SwitchIndicator, S::SwitchIndicatorDesc, IdComboIndicator));
+                        break;
+                    case PageControl::HookTyping:
+                        v.push_back(comboItem(S::HookTyping, S::HookTypingDesc, IdComboHookTyping));
                         break;
                     case PageControl::TextPredictionLink: {
                         // Word prediction is Windows' setting, not VietTelex's: one link
@@ -1679,8 +1684,9 @@ void createControls() {
                         SendMessageW(it.hwnd, CB_SETITEMHEIGHT, static_cast<WPARAM>(-1), px(32) - px(6));
                         break;
                     }
-                    case IdComboIndicator: {
-                        const S labels[] = {S::IndicatorAuto, S::On, S::Off};  // SwitchIndicator order
+                    case IdComboIndicator:
+                    case IdComboHookTyping: {
+                        const S labels[] = {S::IndicatorAuto, S::On, S::Off};  // SwitchIndicator / HookTyping order
                         it.hwnd = makeCombo(it.ctlId, labels, 3);
                         break;
                     }
@@ -2091,6 +2097,7 @@ void sync() {
             case IdComboAddTones: sel = static_cast<int>(addTonesHotkeyIndex(g_settings.addTonesHotkey)); break;
             case IdComboGameHotkey: sel = static_cast<int>(gameModeHotkeyIndex(g_settings.gameModeHotkey)); break;
             case IdComboIndicator: sel = static_cast<int>(parseSwitchIndicator(g_settings.switchIndicator)); break;
+            case IdComboHookTyping: sel = static_cast<int>(parseHookTyping(g_settings.hookTyping)); break;
             case IdComboTrayStyle: sel = static_cast<int>(parseTrayStyle(g_settings.trayIconStyle)); break;
             case IdComboEncoding: sel = g_settings.outputTcvn3 ? 1 : 0; break;
             case IdComboConvertFrom: sel = convertSourceIndex(convertChoiceNow()); break;
@@ -2598,6 +2605,12 @@ void onCommand(int id, int code, HWND ctl) {
             if (code == CBN_SELCHANGE && sel() >= 0 && sel() < 3) {
                 g_settings.switchIndicator = switchIndicatorName(static_cast<SwitchIndicator>(sel()));
                 changed();
+            }
+            break;
+        case IdComboHookTyping:
+            if (code == CBN_SELCHANGE && sel() >= 0 && sel() < 3) {
+                g_settings.hookTyping = hookTypingName(static_cast<HookTyping>(sel()));
+                changed();  // settingsChanged() -> applyHookTyping, hookConfigure
             }
             break;
         case IdComboTrayStyle:

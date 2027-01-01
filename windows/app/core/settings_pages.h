@@ -59,6 +59,7 @@ enum class PageControl : int {
     PerAppWin,           // Windows' "input method per app window": a switch on Windows' own value
     DefaultInput,        // make VietTelex Windows' default input method (only when advised)
     SwitchIndicator,     // V/E indicator when switching
+    HookTyping,          // installed build: type by keyboard hook in every app (core/hook_mode.h)
     TextPredictionLink,  // word prediction is a Windows setting: one link row, no switch
     ClearLearned,
     AddTonesHotkey,

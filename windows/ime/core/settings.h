@@ -147,6 +147,10 @@ struct Settings {
     // load, never written, no UI): "raw" = Raw Input, no permanent keyboard hook; "hook" =
     // the observe-only WH_KEYBOARD_LL of 1.3.47 and earlier (a way back if a machine needs it).
     std::string chordWatch = "raw";
+    // The installed build typing by keyboard hook in every app, as the portable build does
+    // (app/core/hook_mode.h): "auto" = only where Windows' text services cannot work, "on",
+    // "off". VietTelex.exe only; the text service does not read it.
+    std::string hookTyping = "auto";
     // Tray icon style (res/icon_ids.h TrayStyle): "letter" = V/E badge, "keyboard".
     std::string trayIconStyle = "letter";
     // Data

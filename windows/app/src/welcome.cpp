@@ -124,6 +124,9 @@ void build(bool keepPlace = false) {
     if (portableMode()) {
         add(L"STATIC", tr(S::ReadyPortableNote), SS_LEFT, 24, y, W - 48, 36);
         y += 40;
+    } else if (hookTyping()) {  // core/hook_mode.h
+        add(L"STATIC", tr(S::ReadyHookNote), SS_LEFT, 24, y, W - 48, 36);
+        y += 40;
     }
     // Windows did not switch to VietTelex (selectStep): say so, with the action.
     if (g_selectRow != SelectRow::None) {
@@ -205,10 +208,10 @@ void showSelectRow(SelectRow row) {
 void selectStep() {
     KillTimer(g_wnd, kSelectTimer);
     const bool active = tipActiveHere();
-    switch (welcomeSelectStep(portableMode(), active, g_selectRequests)) {
+    switch (welcomeSelectStep(hookTyping(), active, g_selectRequests)) {
         case WelcomeSelect::Done:
             KillTimer(g_wnd, kWatchTimer);
-            if (!portableMode())
+            if (!hookTyping())
                 appLog("app", "welcome: VietTelex is the keyboard of the try box (" +
                                   std::to_string(g_selectRequests) + " request(s))");
             if (g_selectRow == SelectRow::Ask) showSelectRow(SelectRow::Done);

@@ -180,6 +180,38 @@ kế tiếp như sau một lần đổi focus (các chốt theo focus cũng xoá
 vào một ô văn bản của trang ⇒ TIP và hook cùng gõ mọi từ (`tiếng viet đduog…`) cho tới khi đổi
 cửa sổ.
 
+### 5.4 Bản cài gõ bằng hook ở mọi ứng dụng (`hookTyping`)
+
+Bản cài có thể gõ như bản portable: hook bàn phím mức thấp của VietTelex.exe nuốt phím, giữ từ
+đang gõ trong phiên của mình rồi gửi Backspace + chữ (`KEYEVENTF_UNICODE`) trong một lượt
+`SendInput`, ở mọi ứng dụng, không qua TIP. Cùng engine, cài đặt, gõ tắt, chế độ theo app và
+phím chuyển Việt/Anh (Ctrl+Shift, bấm biểu tượng khay) như bản portable, vì dùng chính đường
+code đó (`app/core/hook_mode.h`; các nhánh `hookTyping()` thay cho `portableMode()` ở những chỗ
+quyết định việc gõ, nơi lưu cài đặt không đổi).
+
+- **Vì sao:** ở máy mà dịch vụ nhập văn bản của Windows (TSF) không chạy trong phiên, TIP không
+  bao giờ được nạp vào ứng dụng: cài xong, cửa sổ mở được, nhưng `tieengs` vẫn là `tieengs`. Gặp
+  lần đầu trên một nhân NT chạy ở user mode (thiếu phần IMM của win32k, không có ctfmon). Bản
+  portable 2.0.8 gõ được ở đó; bản cài thì không.
+- **Cài đặt:** Cài đặt → Chung → Hỗ trợ → "Gõ bằng hook bàn phím": Tự động (mặc định) / Bật /
+  Tắt (registry `hookTyping` = `auto` / `on` / `off`; bản portable không có dòng này).
+  - *Tự động:* hook chỉ gõ ở mọi nơi khi TSF không chạy được: VietTelex.exe ở window station
+    tương tác, `GetSystemMetrics(SM_IMMENABLED)` bằng 0 **và** cửa sổ của luồng giao diện không
+    có cửa sổ IME mặc định (`ImmGetDefaultIMEWnd`). Đo một lần lúc khởi động. Trên Windows có
+    TSF chạy bình thường thì không có gì thay đổi: TIP gõ, hook chỉ gõ ở app Direct / hook.
+  - *Bật:* như bản portable trên mọi Windows. Hook đứng ngoài ở cửa sổ đang dùng bàn phím tiếng
+    Việt (kể cả bàn phím VietTelex đã cài), nên không bao giờ bỏ dấu hai lần; muốn hook gõ thì
+    chọn bàn phím tiếng Anh của Windows. Ở chế độ này VietTelex không tự thêm / chọn mình trong
+    danh sách bàn phím lúc khởi động.
+  - *Tắt:* chỉ TIP, bất kể đo được gì.
+- **Xem quyết định:** đầu nhật ký gỡ lỗi có dòng `# input mode:`; `VietTelex.exe --input-mode
+  <file>` ghi đúng dòng đó ra file rồi thoát (chỉ đọc).
+- **Giới hạn (như bản portable):** không gõ được vào cửa sổ có quyền cao hơn (UIPI: tiến trình
+  hook phải chạy quyền ít nhất bằng, xem §10.1) và màn hình bảo mật (UAC, màn hình khoá); game
+  và ứng dụng đọc raw input hoặc từ chối phím giả lập thì không nhận; ô mật khẩu Win32 cổ điển
+  (`ES_PASSWORD`) được để yên, ô mật khẩu của trình duyệt / UWP thì hook không nhìn thấy; không
+  có gạch chân, gợi ý cạnh con trỏ, gợi ý từ (của TIP).
+
 ## 6. Bảng mã & đầu ra
 - Mặc định **Unicode dựng sẵn (NFC)**. Chuyển mã chỉ ở tầng xuất, engine luôn Unicode. Chưa làm:
   gõ ra Unicode tổ hợp (NFD), gõ ra VNI Windows (chuyển văn bản có sẵn sang VNI Windows: §6.2).

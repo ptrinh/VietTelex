@@ -563,6 +563,11 @@ const Pair kStrings[] = {
      L"The keyboard in use is not VietTelex yet. Click \"Select VietTelex\", or press Win+Space and pick VietTelex."},
     {L"Chọn VietTelex", L"Select VietTelex"},
     {L"Đã chọn VietTelex. Gõ thử ở ô phía trên.", L"VietTelex is selected. Try typing in the box above."},
+    {L"Gõ bằng hook bàn phím", L"Type with the keyboard hook"},
+    {L"Gõ như bản portable, không qua TSF. Tự động: chỉ khi Windows không chạy được TSF.",
+     L"Types like the portable build, without TSF. Auto: only where Windows cannot run TSF."},
+    {L"Máy này không chạy được dịch vụ nhập văn bản của Windows (TSF): VietTelex gõ bằng hook bàn phím, không gõ được vào ứng dụng chạy quyền cao hơn.",
+     L"Windows' text services (TSF) cannot run here: VietTelex types with the keyboard hook, and cannot type into apps running with higher rights."},
 };
 static_assert(sizeof(kStrings) / sizeof(kStrings[0]) == static_cast<size_t>(S::Count), "string table size");
 }  // namespace

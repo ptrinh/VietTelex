@@ -30,6 +30,21 @@ int fgTipProp(HWND fg);
 unsigned fgLangId(const FgApp& app);
 // Portable: the state of an app with no memory yet (!Settings::startEnglish).
 void setPortableDefaultVietnamese(bool on);
+
+// ---- hook typing (core/hook_mode.h) -------------------------------------------------------
+// Measures Windows' text services once (the first call, on the UI thread, before any window of
+// ours exists) and applies the `hookTyping` setting. Called at start and whenever the settings
+// change; true when hookTyping() changed.
+bool applyHookTyping(const std::string& setting);
+// The hook types in every app: the portable build, or the installed build in hook mode. Every
+// typing decision of the portable build asks this; where the settings live is portableMode().
+// Any thread.
+bool hookTyping();
+// fgLangId for a "does a Vietnamese keyboard type there?" question (portable::yields,
+// trayStateFor): 0 where text services cannot work (hook_mode.h yieldLangId).
+unsigned fgYieldLangId(const FgApp& app);
+// The mode and the measurement behind it, one line (debug-log header, --input-mode).
+std::string inputModeLine();
 // The thread's focused control is a classic Win32 password box (core/portable.h).
 bool focusedPasswordField(DWORD tid);
 // The thread's focused control: a classic password box, and / or a field its own process

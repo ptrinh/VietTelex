@@ -159,6 +159,7 @@ bool g_suspendedUi = false;    // UI thread: last hookSetSuspended (replayed to 
 struct UiState {
     Settings settings;
     HWINEVENTHOOK fgHook = nullptr;
+    bool fgHookOwn = false;      // fgHook also reports our own windows (portable / hook mode)
     bool directFromTip = false;  // TIP asked for direct mode for the current field
     bool adoptTyped = false;     // ...and its word in progress passed as typed (kDirectAdoptTyped)
     bool inlineAutocomplete = false;  // ...and the field is a Chromium address bar (#173)
@@ -1301,11 +1302,11 @@ void publishForegroundPortable(bool fresh, bool resync) {
     if (fg) GetWindowThreadProcessId(fg, &pid);
     const bool known = processIntegrity(pid, fgRid);
     integrityOf(GetCurrentProcess(), ourRid);
-    const bool yieldHere = portable::yields(fgTipProp(fg), fgLangId(u->fgApp));
+    const bool yieldHere = portable::yields(fgTipProp(fg), fgYieldLangId(u->fgApp));
     const bool password = focusedPasswordField(u->fgThread);
     const portable::HookPlan plan = portable::hookPlan(mode, password, yieldHere);
     bool hookOn = plan.install;
-    const char* why = hookOn ? "portable" : yieldHere ? "Vietnamese keyboard active (yield)"
+    const char* why = hookOn ? (portableMode() ? "portable" : "hook typing") : yieldHere ? "Vietnamese keyboard active (yield)"
                                           : password  ? "password field"
                                                       : "always English";
     if (hookOn && !directUsable(known, fgRid, ourRid)) {
@@ -1329,7 +1330,7 @@ void publishForegroundPortable(bool fresh, bool resync) {
 }
 
 void publishForeground(bool fresh, bool resync = false) {
-    if (portableMode()) return publishForegroundPortable(fresh, resync);
+    if (hookTyping()) return publishForegroundPortable(fresh, resync);  // portable, or hook mode (hook_mode.h)
     const AppMode mode = resolveAppMode(narrow(u->fgExe), u->settings.appModes);
     HWND fg = u->fgHwnd;  // (#225) as in the portable path
     DWORD pid = 0, fgRid = 0, ourRid = 0x2000;
@@ -1432,11 +1433,17 @@ void hookConfigure(const Settings& s) {
         ensureHookThread();  // posts these settings
     }
     // Always watch the foreground: built-in Direct rules (consoles, terminals) exist.
-    // Portable: our own windows too (the welcome's try box, Settings' fields) — there is no
-    // TIP to type in them.
-    if (!u->fgHook)
+    // Portable / hook mode: our own windows too (the welcome's try box, Settings' fields) —
+    // there is no TIP to type in them. The setting can change the mode while running.
+    if (u->fgHook && u->fgHookOwn != hookTyping()) {
+        UnhookWinEvent(u->fgHook);
+        u->fgHook = nullptr;
+    }
+    if (!u->fgHook) {
+        u->fgHookOwn = hookTyping();
         u->fgHook = SetWinEventHook(EVENT_SYSTEM_FOREGROUND, EVENT_SYSTEM_FOREGROUND, nullptr, winEventProc, 0, 0,
-                                    WINEVENT_OUTOFCONTEXT | (portableMode() ? 0 : WINEVENT_SKIPOWNPROCESS));
+                                    WINEVENT_OUTOFCONTEXT | (u->fgHookOwn ? 0 : WINEVENT_SKIPOWNPROCESS));
+    }
     // (#225) Nothing in front right now (an activation on its way): the window evaluated
     // last is evaluated again with the new settings; its foreground event follows.
     if (HWND now = GetForegroundWindow()) onForeground(now);

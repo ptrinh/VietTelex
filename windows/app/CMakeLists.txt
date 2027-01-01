@@ -28,7 +28,7 @@ if(VTX_IME_TESTS)
   add_executable(vtx_app_tests ../ime/tests/test_main.cpp tests/app_tests.cpp tests/typo_fix_tests.cpp
                  tests/onboarding_game_tests.cpp tests/word_prediction_tests.cpp tests/settings_pages_tests.cpp tests/raise_tests.cpp
                  tests/app_feel_tests.cpp tests/language_cleanup_tests.cpp tests/hook_reopen_tests.cpp tests/word_adopt_tests.cpp tests/omnibox_direct_tests.cpp tests/omnibox_reedit_tests.cpp tests/omnibox_guess_tests.cpp
-                 tests/robustness_tests.cpp tests/chord_watch_tests.cpp tests/convert_tests.cpp src/strings.cpp src/settings_text.cpp)  # portable UI text
+                 tests/robustness_tests.cpp tests/chord_watch_tests.cpp tests/hook_mode_tests.cpp tests/convert_tests.cpp src/strings.cpp src/settings_text.cpp)  # portable UI text
   target_include_directories(vtx_app_tests PRIVATE ../ime/tests)
   vtx_quote_include_src(vtx_app_tests)
   target_link_libraries(vtx_app_tests PRIVATE vtx_app_core)
@@ -106,7 +106,7 @@ if(WIN32)
     message(STATUS "VTX_EXPECTED_PUBLISHER not set: this build's self-updater will refuse all MSIs")
   endif()
   target_link_libraries(VietTelex PRIVATE vtx_app_core comctl32 comdlg32 shell32 advapi32 user32 gdi32 wtsapi32
-                        dwmapi uxtheme winhttp wintrust crypt32 ole32 oleaut32 uuid gdiplus msi winmm)
+                        dwmapi uxtheme winhttp wintrust crypt32 ole32 oleaut32 uuid gdiplus msi winmm imm32)
   # MSI-only helper (Binary table): quit the app before files are replaced, move in-use
   # TIP DLLs aside. Tiny, windowless, no settings/engine code.
   add_executable(VietTelexSetupHelper WIN32 src/setup_helper.cpp src/app_quit.cpp src/schtasks_run.cpp)
