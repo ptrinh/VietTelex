@@ -48,8 +48,8 @@ object StripGeometry {
 
     /**
      * #239: bảng ☰ đang mở mà dải đang vẽ ([hosted] — IME: dải có nội dung, không TalkBack) ⇒ dải CHỈ còn công cụ,
-     * không chữ gợi ý / thẻ Dán (cùng ý với dải của bảng sửa văn bản): ☰ (sáng) + con trỏ bên trái; ⚙️ 🎤 📋 bên
-     * phải (rồi 😊 / nhân vật / ⌄ như thường). Bảng ☰ bỏ hàng nút nhanh [Clipboard | Giọng nói | ⚙️] — danh sách mẫu
+     * không chữ gợi ý / thẻ Dán (cùng ý với dải của bảng sửa văn bản): ☰ (sáng), con trỏ, ⚙️, 🎤, 📋, 😊 chia đều
+     * ([evenCells]; nhân vật / ⌄ ở chỗ thường bên phải). Bảng ☰ bỏ hàng nút nhanh [Clipboard | Giọng nói | ⚙️] — danh sách mẫu
      * câu lấy chỗ đó, bàn phím không đổi chiều cao. Không có dải ⇒ false ⇒ bảng giữ hàng nút nhanh như cũ.
      */
     fun menuBar(templatesPlane: Boolean, hosted: Boolean): Boolean = templatesPlane && hosted

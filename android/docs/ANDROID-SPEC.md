@@ -278,11 +278,14 @@ bị kẹp trong khung IME. Path cache theo hình dạng.
   không xét quãng trôi và menu giữ đã mở thì trượt tự do (chọn mục bằng cách trượt ngón). Ô gợi ý,
   thẻ Dán, ô tìm / dán ở bàn emoji KHÔNG lọc, giữ ngưỡng 40 dp.
 - **Bảng ☰ mở** (#239) mà dải đang vẽ: dải chỉ còn công cụ, không chữ gợi ý / thẻ Dán (cùng ý với dải của
-  bảng sửa văn bản) — ☰ (sáng) + con trỏ bên trái; ⚙️ 🎤 📋 bên phải (rồi 😊 / nhân vật / ⌄ nếu bật). 🎤 📋 hiện
+  bảng sửa văn bản) — ☰ (sáng), con trỏ, ⚙️, 🎤, 📋, 😊 / Dịch chia đều bề ngang như dải chỉ có nút bên dưới
+  (trước 2.0.9: hai cụm dồn hai mép, giữa trống); ô nhân vật và ⌄ giữ chỗ thường ở mép phải, bảng đóng / mở
+  không làm chúng dời chỗ. 🎤 📋 hiện
   theo tính năng (máy có bộ nhận giọng nói, lịch sử clipboard bật), ⚙️ khi Mẫu câu bật; ⚙️ / 🎤 / 📋 làm đúng việc
-  của hàng nút đầu bảng trước đây (§10.2) và cùng luật bấm có chủ đích với nút bên cạnh. Pill đè dải (trạng
-  thái, xem trước vuốt ⌫, Khôi phục) chỉ vẽ trong khe giữa hai cụm nút (khe < 72 dp thì không vẽ) — công cụ
-  không nhường chỗ. `StripGeometry.menuBar`.
+  của hàng nút đầu bảng trước đây (§10.2) và cùng luật bấm có chủ đích với nút bên cạnh. Pill "Khôi phục" không vẽ lúc bảng
+  mở — công cụ của bảng không nhường chỗ; đóng bảng thì pill hiện lại. Dòng báo ngắn (kết quả ô "+" của bảng, xem
+  trước vuốt ⌫) thay các ô công cụ trong lúc báo, ☰ ở lại để đóng bảng — cả ở dải chỉ có nút bên dưới.
+  `StripGeometry.menuBar`.
 - **"Thanh gợi ý" tắt + "Giữ thanh công cụ"** (`StripMode.BUTTONS`, #239): mọi nút đang hiện chia đều bề ngang,
   theo thứ tự ☰, con trỏ, ⚙️ (mới — mở cài đặt; bảng ☰ mở thì là ⚙️ của bảng), 🎤, 📋, 😊 / Dịch, ⌄ — trước
   đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân vật (bề ngang cố định) giữ góc phải, ⌄ là ô

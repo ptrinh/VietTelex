@@ -196,16 +196,14 @@ class MenuToolsOnStripTest {
         assertTrue(TemplatesMenu.ADD_TEMPLATE in ids)
         assertTrue("dòng trọn: $rowsWithHead → ${s.pane.fullRows}", s.pane.fullRows >= rowsWithHead + 1)
 
-        // Dải: ☰ + con trỏ ở chỗ cũ bên trái; ⚙️ 🎤 📋 liền nhau sát mép phải, mỗi ô 40 dp.
+        // Dải: ☰, con trỏ, ⚙️, 🎤, 📋 chia đều cả bề ngang — không còn hai cụm dồn hai mép với khoảng trống ở giữa.
+        val w = s.strip.width.toFloat()
+        assertTrue(s.strip.evenForTest)
         val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
-        assertEquals(26 * d, xs[0], 0.5f)
-        assertEquals(74 * d, xs[1], 0.5f)
-        assertEquals(s.strip.width - 20 * d, xs[4], 0.5f)
-        assertEquals(40 * d, xs[4] - xs[3], 0.5f)
-        assertEquals(40 * d, xs[3] - xs[2], 0.5f)
-        assertTrue("hai cụm nút không chạm nhau", xs[2] - 20 * d > xs[1] + 22 * d)
-        val seen = runs(s).map { it.name }
-        assertEquals("trái → phải, giữa trống", listOf("menu", "edit", null, "gear", "mic", "clip"), seen)
+        for (i in xs.indices) assertEquals("tâm nút cách đều", w / 5 * (i + 0.5f), xs[i], 0.5f)
+        val seen = runs(s)
+        assertEquals("trái → phải, liền nhau", listOf("menu", "edit", "gear", "mic", "clip"), seen.map { it.name })
+        for (run in seen) assertTrue("${run.name}: vùng chạm ≥ 40 dp", run.r - run.l >= 40 * d)
 
         // ⚙️ làm đúng việc ⚙️ đầu bảng vẫn làm: mở trang quản lý mẫu câu; bảng không tự đóng.
         while (shadowOf(app).nextStartedActivity != null) { /* bỏ các intent cũ */ }
@@ -246,11 +244,10 @@ class MenuToolsOnStripTest {
         assertTrue(s.strip.menuBarForTest)
         s.strip.show(SuggestionSet(nextWords = listOf("một", "hai", "ba")))    // bảng đang mở mà gợi ý vẫn về
         // Có chữ gợi ý thì bình thường con trỏ / 🎤 / 📋 ẩn (#113) — bảng mở là hiện hết, bất kể.
-        val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
-        val y = s.strip.buttonCenterForTest("edit")!!.y
-        var x = xs[1] + 24 * s.d
-        while (x < xs[2] - 22 * s.d) { tap(s.strip, x, y); x += 16 * s.d }     // cả khe giữa hai cụm nút
-        assertEquals("bảng mở: giữa dải không có gì để chọn", 1, picked.size)
+        centers(s, "menu", "edit", "gear", "mic", "clip")
+        // Cả bề ngang dải là nút (chia đều): không điểm nào còn là ô gợi ý để chọn.
+        assertEquals("bảng mở: dải không còn ô gợi ý", listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+        assertEquals(1, picked.size)
         assertEquals(Plane.TEMPLATES, s.kb.plane)
 
         s.kb.setPlane(Plane.LETTERS)
@@ -259,6 +256,87 @@ class MenuToolsOnStripTest {
         val again = (0 until 8).firstNotNullOf { s.strip.slotCenterForTest(it) }
         tap(s.strip, again.x, again.y)
         assertEquals("đóng bảng: gợi ý chọn được như cũ", 2, picked.size)
+    }
+
+    /**
+     * Bật gợi ý, bảng ☰ mở (đề xuất thêm ở #239): công cụ chia đều phần dải bên trái ô nhân vật và ⌄ — hai ô đó đứng
+     * yên ở mép phải như lúc bảng đóng; bảng không có ⚙️ thì chia cho số nút còn lại; đóng bảng ⇒ bố cục thường.
+     */
+    @Test fun openPanelSpreadsTheToolsEvenly() {
+        val s = show(suggestionBar = true) { it.putBoolean(Keys.KEYBOARD_DISMISS_BUTTON, true) }
+        s.strip.show(SuggestionSet())
+        val d = s.d
+        val w = s.strip.width.toFloat()
+        val dz = KeyLayout.STRIP_ZONE_W * d
+        val dismissBefore = centers(s, "dismiss")[0]
+        assertFalse(s.strip.evenForTest)
+
+        open(s)
+        assertTrue(s.strip.menuBarForTest)
+        assertTrue(s.strip.evenForTest)
+        assertEquals("⌄ giữ ô riêng sát mép phải", dz, s.strip.dismissPx(), 0.5f)
+        assertEquals("⌄ không dời chỗ", dismissBefore, centers(s, "dismiss")[0], 0.5f)
+        var r = runs(s)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip", "dismiss"), r.map { it.name })
+        for (run in r.dropLast(1)) {
+            assertEquals("${run.name}: một phần năm phần dải bên trái ⌄", (w - dz) / 5, run.r - run.l, 1.5f)
+            assertTrue("${run.name}: vùng chạm ≥ 40 dp", run.r - run.l >= 40 * d)
+        }
+        val xs = centers(s, "menu", "edit", "gear", "mic", "clip")
+        for (i in xs.indices) assertEquals("tâm nút cách đều", (w - dz) / 5 * (i + 0.5f), xs[i], 0.5f)
+
+        // Ô nhân vật: giữ chỗ thường (trái ⌄); các nút chia đều phần còn lại.
+        s.strip.buddyDp = StripGeometry.BUDDY_W
+        val bw = StripGeometry.BUDDY_W * d
+        r = runs(s)
+        assertEquals(listOf("menu", "edit", "gear", "mic", "clip", "buddy", "dismiss"), r.map { it.name })
+        for (run in r.dropLast(2)) assertEquals(run.name, (w - dz - bw) / 5, run.r - run.l, 1.5f)
+        assertEquals("ô nhân vật sát trái ⌄", w - dz, r[5].r, 1.5f)
+        s.strip.buddyDp = 0f
+
+        // Đóng bảng: về bố cục thường (hai cụm, giữa là chỗ của gợi ý).
+        s.kb.setPlane(Plane.LETTERS)
+        pass(s.outer)
+        s.strip.show(SuggestionSet())
+        assertFalse(s.strip.evenForTest)
+        assertEquals(listOf("menu", "edit", null, "mic", "clip", "dismiss"), runs(s).map { it.name })
+
+        // Bảng không có ⚙️ (chỉ Công cụ): bốn nút chia đều.
+        val t = show(suggestionBar = true, tools = true, templates = false)
+        open(t)
+        assertTrue(t.strip.evenForTest)
+        val four = runs(t)
+        assertEquals(listOf("menu", "edit", "mic", "clip"), four.map { it.name })
+        for (run in four) assertEquals(run.name, t.strip.width / 4f, run.r - run.l, 1.5f)
+    }
+
+    /**
+     * Ô "+" của bảng báo kết quả ("Đã lưu…" / "Chưa có gì để lưu") trên dải trong lúc bảng vẫn mở: dải chia đều không
+     * còn khe trống ⇒ dòng báo thay các ô công cụ trong lúc báo (☰ ở lại để đóng bảng), hết báo thì công cụ hiện lại.
+     * Cả dải bật gợi ý lẫn dải chỉ có nút ("Giữ thanh công cụ" — lỗi có từ 2.0.7: dòng báo không hiện).
+     */
+    @Test fun statusMessageShowsWhileThePanelIsOpen() {
+        for (kept in listOf(false, true)) {
+            val s = show(suggestionBar = !kept, keepToolStrip = kept)
+            open(s)
+            assertTrue(s.strip.evenForTest)
+            s.kb.paneExtra(TemplatesMenu.ADD_TEMPLATE)           // ô "+" thật: IME lưu / từ chối rồi báo trên dải
+            assertEquals("kept=$kept: bảng vẫn mở", Plane.TEMPLATES, s.kb.plane)
+            val (l, r) = s.strip.pillSpanForTest() ?: throw AssertionError("kept=$kept: dòng báo không có chỗ")
+            assertTrue("kept=$kept: đủ rộng cho dòng báo", r - l >= StripGeometry.MIN_PILL_SPAN * s.d)
+            assertEquals("kept=$kept: nằm giữa cả dải", s.strip.width - r, l, 1f)
+            assertEquals("kept=$kept: lúc báo chỉ còn ☰", listOf("menu", null), runs(s).map { it.name })
+            tap(s, "menu")                                        // ☰ vẫn đóng được bảng
+            assertEquals(Plane.LETTERS, s.kb.plane)
+
+            open(s)
+            s.strip.showStatus(null)                              // hết báo: công cụ hiện lại đủ
+            assertEquals("kept=$kept", listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+            // Pill "Khôi phục" không đẩy công cụ của bảng đi (chúng thay hàng nút đầu bảng).
+            s.strip.showRestore(true)
+            assertEquals("kept=$kept", listOf("menu", "edit", "gear", "mic", "clip"), runs(s).map { it.name })
+            s.strip.showRestore(false)
+        }
     }
 
     /** Mẫu câu + Công cụ: đầu bảng chỉ còn thanh chọn [Mẫu câu | Công cụ]; 📋 🎤 ⚙️ trên dải ở cả hai thẻ. */

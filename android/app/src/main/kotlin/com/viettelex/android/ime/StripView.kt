@@ -26,9 +26,9 @@ import com.viettelex.keyboard.tr
  * Strip gợi ý (spec §6.6, §7.1): [☰ 52][ "nguyên văn" | từ 1 | từ 2 / ≤3 emoji ][😊][📋][nhân vật]([⌄ 52])
  * sát mép phải — nút ⌄ thu gọn đã bỏ (10/2026, nhường chỗ cho gợi ý); ⌄ ẨN BÀN PHÍM (11/2026) chỉ khi bật
  * "Nút ẩn bàn phím" (mặc định tắt ⇒ bố cục y như trước, [StripGeometry.dismissShown]); thẻ Dán kiểu iOS 27.
- * #239: bảng ☰ mở ⇒ dải chỉ còn công cụ — [☰][con trỏ] … [⚙️][🎤][📋][😊][nhân vật]([⌄]), không chữ gợi ý
- * ([StripGeometry.menuBar]); "Thanh gợi ý" tắt + "Giữ thanh công cụ" ⇒ mọi nút (thêm ⚙️) chia đều bề ngang
- * ([StripGeometry.evenCells]).
+ * #239: bảng ☰ mở ⇒ dải chỉ còn công cụ, chia đều — [☰][con trỏ][⚙️][🎤][📋][😊] rồi [nhân vật]([⌄]) ở chỗ
+ * thường, không chữ gợi ý ([StripGeometry.menuBar]); "Thanh gợi ý" tắt + "Giữ thanh công cụ" ⇒ mọi nút (thêm ⚙️)
+ * chia đều bề ngang ([StripGeometry.evenCells]).
  * View này PHỦ lên mép trên vùng phím 4 dp — chạm không trúng mục tiêu nào trả false
  * để rơi xuống [KeyboardView].
  */
@@ -133,6 +133,15 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     var buttonsOnly = false
         set(v) { if (field != v) { field = v; relayout(); onBuddySlot?.invoke(); requestLayout() } }   // root đặt lại ô nhân vật ([dismissPx])
     private fun evenMode() = buttonsOnly && suggestionsEnabled
+    /**
+     * #239 — bảng ☰ mở trên dải đang bật gợi ý: dải chỉ còn công cụ ([menuBar]) ⇒ cũng chia đều như dải chỉ có nút,
+     * thay cho hai cụm dồn hai mép với khoảng trống ở giữa. Khác [evenMode]: ⌄ và ô nhân vật giữ chỗ thường ở mép
+     * phải (bảng đóng / mở không làm chúng dời chỗ) — các nút chia đều phần bên trái chúng; ⚙️ chỉ có khi bảng có
+     * ⚙️ ([menuGear]).
+     */
+    private fun evenMenu() = menuBar && !evenMode()
+    /** Mép phải (px) của vùng chia đều: cả dải, hoặc mép trái ô ⌄ khi [evenMenu]. */
+    private fun evenRight(): Float = if (evenMenu()) width - dismissPx() else width.toFloat()
     private val evenL = FloatArray(StripGeometry.EVEN_COUNT)
     private var evenCell = 0f
     private var evenActions = 0
@@ -141,13 +150,22 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
      * vẽ / dò chạm (vài phép cộng; dải chỉ có nút không vẽ lại theo từng phím). Bố cục thường ⇒ false, không tính gì.
      */
     private fun even(): Boolean {
-        if (!evenMode() || !barVisible) return false
+        if (!barVisible) return false
+        val menu = evenMenu()
+        if (!menu && !evenMode()) return false
         val edit = editBar
         evenActions = if (edit) EditPanel.STRIP_ACTIONS.size else 0
-        evenCell = StripGeometry.evenCells(width.toFloat(), theme.dp(buddyDp), burgerShown(), gear = !edit, mic = voiceFx,
-            clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = dismissShown(), left = evenL)
+        evenCell = StripGeometry.evenCells(evenRight(), theme.dp(buddyDp), burgerShown(), gear = if (menu) menuGear() else !edit,
+            mic = voiceFx, clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = !menu && dismissShown(), left = evenL)
         return true
     }
+    /**
+     * Công cụ của dải chia đều (con trỏ, ⚙️, 🎤, 📋) có vẽ / chạm được không: như [tools], trừ lúc bảng ☰ mở mà có
+     * dòng báo ngắn ([statusText] — "Đã lưu mẫu câu" sau ô "+" của bảng — hoặc xem trước vuốt ⌫): bảng mở thì công
+     * cụ luôn hiện nên dòng báo không có chỗ ⇒ nhường các ô công cụ cho nó trong lúc báo (vài giây, rồi hiện lại);
+     * ☰ ở lại để đóng bảng. Pill "Khôi phục" (ở lâu, chạm được) KHÔNG đẩy công cụ của bảng đi — đóng bảng mới hiện.
+     */
+    private fun evenTools() = tools() && !(plane == Plane.TEMPLATES && (statusText != null || swipePreview != null))
     private fun evenHas(id: Int) = evenL[id] != StripGeometry.NO_CELL
     private fun evenCx(id: Int) = evenL[id] + evenCell / 2
 
@@ -369,11 +387,16 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 "mic" -> StripGeometry.EVEN_MIC
                 "clip" -> StripGeometry.EVEN_CLIP
                 "emoji", "translate" -> StripGeometry.EVEN_EMOJI
-                "dismiss" -> StripGeometry.EVEN_DISMISS
+                "dismiss" -> if (evenMenu()) -2 else StripGeometry.EVEN_DISMISS
                 "buddy" -> -1
                 else -> return null
             }
-            if (id < 0) width - theme.dp(buddyDp) / 2 else if (evenHas(id)) evenCx(id) else return null
+            when {
+                id == -2 -> width - dismissPx() / 2
+                id < 0 -> evenRight() - theme.dp(buddyDp) / 2
+                evenHas(id) -> evenCx(id)
+                else -> return null
+            }
         } else {
             val right = width - dismissPx() - theme.dp(buddyDp)
             val em = if (emojiButton) theme.dp(StripGeometry.EMOJI_W) else 0f
@@ -822,7 +845,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private fun drawEven(c: Canvas) {
         val cy = theme.dp(barCyDp())
         val icon = theme.dp(StripGeometry.ICON_OPEN)
-        val t = tools()
+        val t = evenTools()
         if (evenHas(StripGeometry.EVEN_MENU)) {
             val on = plane == Plane.TEMPLATES
             evenIcon(c, StripGeometry.EVEN_MENU, ImeIcons.GRID, cy, icon, on, on)
@@ -852,19 +875,19 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
 
     /**
      * Khung ngang của pill đè dải → [pillL] / [pillR] (px); false = không có chỗ ⇒ không vẽ, không chạm được. Bố cục
-     * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239, công cụ luôn hiện): khe giữa cụm trái và cụm
-     * phải. Dải chia đều: thay các ô công cụ (con trỏ…📋) và nằm giữa cả dải ([StripGeometry.centeredPillMargin]),
+     * thường: giữa dải, lề hai bên [sideW] (như cũ). Bảng ☰ mở (#239): dải chia đều, công cụ luôn hiện ⇒ pill
+     * "Khôi phục" không có chỗ (hiện lại khi đóng bảng); dòng báo ngắn thì thay các ô công cụ ([evenTools]). Dải chia đều: thay các ô công cụ (con trỏ…📋) và nằm giữa cả dải ([StripGeometry.centeredPillMargin]),
      * hoặc thay các ô lệnh clipboard khi bảng sửa mở; công cụ phải hiện (bảng ☰ / bảng clipboard đang mở) ⇒ không có chỗ.
      */
     private fun pillBox(): Boolean {
         if (even()) {
             when {
-                !tools() -> {
+                !evenTools() -> {
                     pillL = if (evenHas(StripGeometry.EVEN_MENU)) evenCell else 0f
                     pillR = when {
                         evenHas(StripGeometry.EVEN_EMOJI) -> evenL[StripGeometry.EVEN_EMOJI]
                         evenHas(StripGeometry.EVEN_DISMISS) -> evenL[StripGeometry.EVEN_DISMISS]
-                        else -> width - theme.dp(buddyDp)
+                        else -> evenRight() - theme.dp(buddyDp)
                     }
                     // ☰ ở lại bên trái ⇒ khe lệch phải: căn pill vào giữa cả dải khi còn đủ chỗ.
                     val m = StripGeometry.centeredPillMargin(width.toFloat(), pillL, pillR, theme.dp(StripGeometry.MIN_PILL_SPAN))
@@ -1137,12 +1160,12 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
     private fun findEven(x: Float, y: Float, strip: Float): Int {
         val bd = theme.dp(buddyDp)
         if (bd > 0f && com.viettelex.keyboard.BuddyTap.tickles(x.toDouble(), y.toDouble(),
-                com.viettelex.keyboard.BuddyRect((width - bd).toDouble(), 0.0, bd.toDouble(), strip.toDouble()), strip.toDouble(), buddyFigure))
+                com.viettelex.keyboard.BuddyRect((evenRight() - bd).toDouble(), 0.0, bd.toDouble(), strip.toDouble()), strip.toDouble(), buddyFigure))
             return T_BUDDY
         val overlay = overlayOn()
         if (overlay && pillBox() && x >= pillL && x < pillR)
             return if (swipePreview == null && statusText == null) T_RESTORE else T_NONE
-        val tools = tools()
+        val tools = evenTools()
         return when (StripGeometry.evenHit(x, evenCell, evenActions, evenL)) {
             StripGeometry.EVEN_MENU -> T_BURGER
             StripGeometry.EVEN_EDIT -> if (tools) T_EDIT else T_NONE
