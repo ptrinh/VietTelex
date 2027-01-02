@@ -84,26 +84,29 @@ object StripGeometry {
     const val EVEN_CLIP = 5
     const val EVEN_EMOJI = 6
     const val EVEN_DISMISS = 7
-    const val EVEN_COUNT = 8
+    /** 🗑 xoá sạch ô — chỉ lúc bảng ☰ mở trên dải (bảng bỏ hàng phím đáy, nơi 🗑 vốn nằm); đứng sau con trỏ. */
+    const val EVEN_CLEAR = 8
+    const val EVEN_COUNT = 9
     /** Nút không có mặt. */
     const val NO_CELL = -1f
 
     /**
      * Dải chỉ có nút: MỌI nút đang hiện chia đều bề ngang, theo thứ tự trái → phải ☰, con trỏ, (lệnh clipboard của
-     * bảng sửa), ⚙️, 🎤, 📋, 😊 / Dịch, ⌄ — trước đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân
+     * bảng sửa), 🗑 ([clear] — chỉ lúc bảng ☰ mở), ⚙️, 🎤, 📋, 😊 / Dịch, ⌄ — trước đây hai nút dồn mép trái, hai nút dồn mép phải, giữa trống. Ô nhân
      * vật ([buddy], bề ngang cố định — hình, không phải nút) giữ góc phải; các nút chia đều phần còn lại nên không ô
      * nào đè ô nào. Mép trái ô của nút id ghi vào [left] ([NO_CELL] = không có); trả bề ngang một ô (cùng đơn vị với
      * [width]). Con trỏ luôn có; [actions] lệnh chiếm [actions] ô liền nhau bắt đầu ở `left[EVEN_ACTIONS]`.
      */
     fun evenCells(width: Float, buddy: Float, menu: Boolean, gear: Boolean, mic: Boolean, clip: Boolean, actions: Int,
-                  emoji: Boolean, dismiss: Boolean, left: FloatArray): Float {
-        val n = (if (menu) 1 else 0) + 1 + actions + (if (gear) 1 else 0) + (if (mic) 1 else 0) + (if (clip) 1 else 0) +
-            (if (emoji) 1 else 0) + (if (dismiss) 1 else 0)
+                  emoji: Boolean, dismiss: Boolean, left: FloatArray, clear: Boolean = false): Float {
+        val n = (if (menu) 1 else 0) + 1 + actions + (if (clear) 1 else 0) + (if (gear) 1 else 0) + (if (mic) 1 else 0) +
+            (if (clip) 1 else 0) + (if (emoji) 1 else 0) + (if (dismiss) 1 else 0)
         val cell = maxOf(0f, width - buddy) / n
         var i = 0      // không closure: gọi trong onDraw của dải chỉ có nút
         if (menu) { left[EVEN_MENU] = i * cell; i++ } else left[EVEN_MENU] = NO_CELL
         left[EVEN_EDIT] = i * cell; i++
         if (actions > 0) { left[EVEN_ACTIONS] = i * cell; i += actions } else left[EVEN_ACTIONS] = NO_CELL
+        if (clear) { left[EVEN_CLEAR] = i * cell; i++ } else left[EVEN_CLEAR] = NO_CELL
         if (gear) { left[EVEN_GEAR] = i * cell; i++ } else left[EVEN_GEAR] = NO_CELL
         if (mic) { left[EVEN_MIC] = i * cell; i++ } else left[EVEN_MIC] = NO_CELL
         if (clip) { left[EVEN_CLIP] = i * cell; i++ } else left[EVEN_CLIP] = NO_CELL

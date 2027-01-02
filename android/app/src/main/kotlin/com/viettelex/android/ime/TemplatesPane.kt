@@ -109,6 +109,9 @@ class TemplatesPane(
     internal val fullRows: Int get() = chips.firstOrNull()?.let { TemplatesMenu.fullRows(bottom, it.t, it.b - it.t, 6 * d) } ?: 0
     @androidx.annotation.VisibleForTesting
     internal val cellCount: Int get() = chips.size
+    /** Test: mép dưới bảng (px, toạ độ bàn phím). */
+    @androidx.annotation.VisibleForTesting
+    internal val bottomPx: Float get() = bottom
     /** Test: id các ô đầu bảng ("gear" = ⚙️) và ô lưới không phải mẫu câu. */
     @androidx.annotation.VisibleForTesting
     internal fun extraIdsForTest(): List<String> = (header + chips).filter { it.item == null }.map { it.extraId ?: "gear" }

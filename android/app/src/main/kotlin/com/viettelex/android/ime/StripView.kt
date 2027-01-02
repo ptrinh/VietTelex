@@ -26,7 +26,7 @@ import com.viettelex.keyboard.tr
  * Strip gợi ý (spec §6.6, §7.1): [☰ 52][ "nguyên văn" | từ 1 | từ 2 / ≤3 emoji ][😊][📋][nhân vật]([⌄ 52])
  * sát mép phải — nút ⌄ thu gọn đã bỏ (10/2026, nhường chỗ cho gợi ý); ⌄ ẨN BÀN PHÍM (11/2026) chỉ khi bật
  * "Nút ẩn bàn phím" (mặc định tắt ⇒ bố cục y như trước, [StripGeometry.dismissShown]); thẻ Dán kiểu iOS 27.
- * #239: bảng ☰ mở ⇒ dải chỉ còn công cụ, chia đều — [☰][con trỏ][⚙️][🎤][📋][😊] rồi [nhân vật]([⌄]) ở chỗ
+ * #239: bảng ☰ mở ⇒ dải chỉ còn công cụ, chia đều — [☰][con trỏ][🗑][⚙️][🎤][📋][😊] rồi [nhân vật]([⌄]) ở chỗ
  * thường, không chữ gợi ý ([StripGeometry.menuBar]); "Thanh gợi ý" tắt + "Giữ thanh công cụ" ⇒ mọi nút (thêm ⚙️)
  * chia đều bề ngang ([StripGeometry.evenCells]).
  * View này PHỦ lên mép trên vùng phím 4 dp — chạm không trúng mục tiêu nào trả false
@@ -76,6 +76,11 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
          * (mở trang quản lý mẫu câu); false (dải chỉ có nút, bảng đóng / bảng chỉ có công cụ) ⇒ mở cài đặt.
          */
         fun onStripGear(manageTemplates: Boolean) {}
+        /**
+         * 🗑 trên dải (#239) — chỉ có lúc bảng ☰ mở: xoá sạch ô, đúng việc phím 🗑 ở hàng đáy của bảng (hàng đó đã bỏ
+         * khi ☰ trên dải đóng được bảng). Bảng vẫn mở.
+         */
+        fun onStripClear() {}
     }
 
     /** Điện thoại (không tablet): giữ lâu icon con trỏ = một tay. */
@@ -156,7 +161,8 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         val edit = editBar
         evenActions = if (edit) EditPanel.STRIP_ACTIONS.size else 0
         evenCell = StripGeometry.evenCells(evenRight(), theme.dp(buddyDp), burgerShown(), gear = if (menu) menuGear() else !edit,
-            mic = voiceFx, clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = !menu && dismissShown(), left = evenL)
+            mic = voiceFx, clip = clipFx, actions = evenActions, emoji = emojiButton, dismiss = !menu && dismissShown(), left = evenL,
+            clear = menuBar)          // bảng ☰ mở trên dải: bảng không còn hàng phím đáy ⇒ 🗑 của hàng đó lên đây
         return true
     }
     /**
@@ -337,6 +343,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         T_EDIT -> "edit"
         T_MIC -> "mic"
         T_GEAR -> "gear"
+        T_CLEAR -> "clear"
         T_EMOJI_BTN -> if (translateButton) "translate" else "emoji"
         T_DISMISS -> "dismiss"
         T_BUDDY -> "buddy"
@@ -384,6 +391,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 "menu" -> StripGeometry.EVEN_MENU
                 "edit" -> StripGeometry.EVEN_EDIT
                 "gear" -> StripGeometry.EVEN_GEAR
+                "clear" -> StripGeometry.EVEN_CLEAR
                 "mic" -> StripGeometry.EVEN_MIC
                 "clip" -> StripGeometry.EVEN_CLIP
                 "emoji", "translate" -> StripGeometry.EVEN_EMOJI
@@ -853,6 +861,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         if (t) {
             val on = plane == Plane.EDIT
             evenIcon(c, StripGeometry.EVEN_EDIT, ImeIcons.CURSOR, cy, icon, on || pressed == T_EDIT, on)
+            if (evenHas(StripGeometry.EVEN_CLEAR)) evenIcon(c, StripGeometry.EVEN_CLEAR, ImeIcons.TRASH, cy, icon, pressed == T_CLEAR, false)
             if (evenHas(StripGeometry.EVEN_GEAR)) evenIcon(c, StripGeometry.EVEN_GEAR, ImeIcons.SETTINGS, cy, icon, pressed == T_GEAR, false)
             if (evenHas(StripGeometry.EVEN_MIC)) evenIcon(c, StripGeometry.EVEN_MIC, ImeIcons.MIC, cy, icon, pressed == T_MIC, false)
             if (evenHas(StripGeometry.EVEN_CLIP)) evenIcon(c, StripGeometry.EVEN_CLIP, ImeIcons.CLIPBOARD, cy,
@@ -1058,7 +1067,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 if (guarded && !guardDown(e, target)) target = T_NONE
                 // Cú bấm còn có thể bị bỏ lúc nhấc (trượt, chạm phớt, phím gõ giữa chừng) ⇒ không sáng nút lúc đè.
                 val lit = !(guarded && guardFilters(target))
-                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_GEAR || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
+                if (lit && (target == T_SLOT || target == T_EMOJI || target == T_PASTE || target == T_RESTORE || target == T_PILL || target == T_EDIT || target == T_EMOJI_BTN || target == T_DISMISS || target == T_MIC || target == T_GEAR || target == T_CLEAR || target == T_PASTE_BTN || target == T_EDIT_ACT)) {
                     pressed = target; pressedIndex = targetIndex; invalidate()
                 }
                 // chốt từ đang HIỆN dưới ngón tay — gợi ý nền về trước lúc nhấc không được đổi nó
@@ -1173,6 +1182,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
                 val i = EditPanel.stripIndex(x, editSpanL(), editSpanR())
                 if (i < 0) T_NONE else { targetIndex = i; T_EDIT_ACT }
             }
+            StripGeometry.EVEN_CLEAR -> if (tools) T_CLEAR else T_NONE
             StripGeometry.EVEN_GEAR -> if (tools) T_GEAR else T_NONE
             StripGeometry.EVEN_MIC -> if (tools) T_MIC else T_NONE
             StripGeometry.EVEN_CLIP -> if (tools) T_CLIP else T_NONE
@@ -1189,6 +1199,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
             T_CLIP -> { feedback.click(Feedback.MODIFIER, this); listener?.onToggleClipboard() }
             T_MIC -> { feedback.click(Feedback.MODIFIER, this); listener?.onVoiceInput() }
             T_GEAR -> { feedback.click(Feedback.MODIFIER, this); listener?.onStripGear(menuBar && templatesEnabled) }
+            T_CLEAR -> { feedback.click(Feedback.MODIFIER, this); listener?.onStripClear() }
             T_EMOJI_BTN -> { feedback.click(Feedback.MODIFIER, this)
                 if (translateButton) listener?.onTranslateButton() else listener?.onEmojiButton() }
             T_BUDDY -> { feedback.buddyClick(); listener?.onBuddyTickle() }
@@ -1276,6 +1287,7 @@ class StripView(context: Context, private val theme: ImeTheme, private val feedb
         private const val T_PASTE_BTN = 15
         private const val T_EDIT_ACT = 16
         private const val T_GEAR = 17
+        private const val T_CLEAR = 18
         /** Bề ngang ô icon con trỏ (sau ô mẫu câu), dp. */
         const val STRIP_TOOL_W = StripGeometry.TOOL_W
         private const val LONG_MS = 450L

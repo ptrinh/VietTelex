@@ -377,5 +377,13 @@ class StripGeometryTest {
         assertEquals(120f, left[StripGeometry.EVEN_ACTIONS], 0.001f)
         assertEquals(StripGeometry.EVEN_ACTIONS, StripGeometry.evenHit(359f, edit, 4, left))
         assertEquals(StripGeometry.EVEN_EDIT, StripGeometry.evenHit(119f, edit, 4, left))
+        assertEquals("không xin 🗑 thì không có ô 🗑", StripGeometry.NO_CELL, left[StripGeometry.EVEN_CLEAR], 0f)
+        // Bảng ☰ mở: 🗑 (xoá sạch ô, từ hàng phím đáy của bảng) thêm một ô ngay sau con trỏ — sáu nút, 60 dp mỗi ô.
+        val menu = StripGeometry.evenCells(360f, 0f, menu = true, gear = true, mic = true, clip = true, actions = 0,
+            emoji = false, dismiss = false, left = left, clear = true)
+        assertEquals(60f, menu, 0.001f)
+        assertEquals(listOf(0f, 60f, 120f, 180f, 240f, 300f), listOf(StripGeometry.EVEN_MENU, StripGeometry.EVEN_EDIT,
+            StripGeometry.EVEN_CLEAR, StripGeometry.EVEN_GEAR, StripGeometry.EVEN_MIC, StripGeometry.EVEN_CLIP).map { left[it] })
+        assertEquals(StripGeometry.EVEN_CLEAR, StripGeometry.evenHit(150f, menu, 0, left))
     }
 }

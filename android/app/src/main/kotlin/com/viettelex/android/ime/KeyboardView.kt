@@ -323,7 +323,8 @@ class KeyboardView(
     }
     /**
      * #239: dải gợi ý đang vẽ ⇒ lúc bảng ☰ mở, nút nhanh 📋 / 🎤 và ⚙️ nằm trên dải (StripGeometry.menuBar), bảng bỏ
-     * hàng đó — danh sách mẫu câu thêm được một dòng, bàn phím không đổi chiều cao. IME đặt mỗi lần vào ô, cùng lúc
+     * hàng đó và bỏ cả hàng phím đáy ([LayoutConfig.menuStrip] — ☰ trên dải là lối đóng bảng) — danh sách mẫu câu
+     * thêm được dòng, bàn phím không đổi chiều cao. IME đặt mỗi lần vào ô, cùng lúc
      * cấu hình dải ([StripView.menuToolsOnStrip]); dải ẩn / TalkBack ⇒ false ⇒ đầu bảng như cũ.
      */
     var menuToolsOnStrip = false
@@ -1191,7 +1192,7 @@ class KeyboardView(
     val splitActive: Boolean get() = splitNow
     /** Một tay thực dùng: tách đôi đã chia hai bên ⇒ một tay vô nghĩa (như iOS). */
     private val oneHandNow: OneHandSide get() = if (splitNow) OneHandSide.OFF else oneHand
-    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers|$searchInStrip|$editActionsOnStrip"
+    private fun signature() = "$returnLabel|$inputKind|$needsGlobe|$width|$keyAreaPx|$numberSigned|$numberDecimal|$numberRow|$numberRowFull|$spaceSideKey|$emojiInStrip|$oneHand|$textToolsEnabled|$translateEnabled|$splitNow|$largeKeys|$iphoneBottomRow|$bigNumbers|$searchInStrip|$editActionsOnStrip|$menuToolsOnStrip"
 
     private fun rebuild() {
         if (width == 0) return
@@ -1205,7 +1206,7 @@ class KeyboardView(
             theme.tablet, returnLabel, numberSigned, numberDecimal, numberRow, oneHandNow,
             editTools = textToolsEnabled, numberRowFull = numberRowFull, editTranslate = translateEnabled,
             spaceSideKey = spaceSideKey, emojiInStrip = emojiInStrip, split = splitNow, largeKeys = largeKeys, iphoneBottomRow = iphoneBottomRow,
-            bigNumbers = bigNumbers, searchInStrip = searchInStrip, editStrip = editActionsOnStrip)
+            bigNumbers = bigNumbers, searchInStrip = searchInStrip, editStrip = editActionsOnStrip, menuStrip = menuToolsOnStrip)
         bigPadShown = KeyLayout.bigPadActive(cfg)
         keys = planeCache.getOrPut(plane) {
             ImeCost.layoutBuilds++
@@ -1227,7 +1228,9 @@ class KeyboardView(
         // Bảng mẫu câu / emoji chỉ dàn khi đang hiện (bảng chữ lúc hiện bàn phím không trả phí của chúng).
         if (plane == Plane.TEMPLATES) {
             syncTemplatesPane()
-            templatesPane.layout(width.toFloat(), keyAreaPx - KeyLayout.rowUnit(keyAreaPx, numberRow, d, numberRowFull))
+            // ☰ trên dải (#239): bảng không có hàng đáy ⇒ lấy cả vùng phím.
+            templatesPane.layout(width.toFloat(),
+                if (menuToolsOnStrip) keyAreaPx else keyAreaPx - KeyLayout.rowUnit(keyAreaPx, numberRow, d, numberRowFull))
         }
         val inStrip = searchInStrip
         emojiPane.layout(width.toFloat(), keyAreaPx, searchInStrip = inStrip)
