@@ -68,6 +68,7 @@ class PressGuardFlowTest {
         override fun onBuddyTickle() { fired += "buddy" }
         override fun onDismissKeyboard() { fired += "dismiss" }
         override fun onStripGear(manageTemplates: Boolean) { fired += "gear" }
+        override fun onStripClear() { fired += "clear" }
         override fun onSuggestion(item: String) { fired += "suggest:$item" }
         override fun onEmojiButtonHold(anchorCx: Float, anchorTop: Float, anchorBottom: Float, x: Float, y: Float): Boolean {
             fired += "emojiHold"; return holdOpens
@@ -367,7 +368,8 @@ class PressGuardFlowTest {
         warmContact(s.kb)
         val gear = center(s, "gear")
         assertTrue("⚙️ nằm trái 🎤", gear.x < center(s, "mic").x)
-        deliberateOnly(s, listOf("gear", "mic", "edit", "emoji", "dismiss", "buddy"))
+        // 🗑 (xoá sạch ô, không hoàn tác được) lên dải lúc bảng mở: càng phải chỉ nhận cú bấm có chủ đích.
+        deliberateOnly(s, listOf("clear", "gear", "mic", "edit", "emoji", "dismiss", "buddy"))
         // 📋 hiện lại cạnh 🎤: vẫn luật riêng của nó (đang gõ thì bỏ, bấm gọn thì mở).
         val z = s.strip.clipZoneForTest()!!
         val p = PointF(z.centerX(), z.centerY())

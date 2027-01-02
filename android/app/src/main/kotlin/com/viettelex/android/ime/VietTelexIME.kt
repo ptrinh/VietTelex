@@ -1903,6 +1903,9 @@ class VietTelexIME : InputMethodService(), KeyboardView.Listener, StripView.List
     /** ⚙️ trên dải (#239): bảng ☰ mở ⇒ trang quản lý mẫu câu (như ⚙️ đầu bảng); dải chỉ có nút ⇒ cài đặt. */
     override fun onStripGear(manageTemplates: Boolean) { if (manageTemplates) onOpenTemplates() else onOpenSettings() }
 
+    /** 🗑 trên dải lúc bảng ☰ mở (#239): xoá sạch ô — cùng đường với phím 🗑 ở hàng đáy của bảng. */
+    override fun onStripClear() = onKey(Key.ClearField)
+
     /** Có bộ nhận giọng nói + không phải ô mật khẩu ⇒ 🎤 ở menu giữ 😊, thanh gợi ý và đầu bảng ☰ (#175). */
     private fun applyVoiceAvailable() {
         val on = voice.available && !field.isSecure
